@@ -10,6 +10,7 @@ function mount(cancel: () => Promise<unknown>, opts: { failReload?: boolean } = 
   const slots: any[] = []; let at = 0; let effects: any[] = []; const prev: Record<number, any[]> = {};
   const react = {
     useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = typeof init === 'function' ? init() : init; return [slots[k], (v: any) => { slots[k] = typeof v === 'function' ? v(slots[k]) : v; }]; },
+    useRef: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = { current: init }; return slots[k]; },
     useCallback: (f: any, deps: any[]) => { const k = at++; const c = slots[k]; if (!c || deps.some((d, j) => d !== c.deps[j])) slots[k] = { f, deps }; return slots[k].f; },
     useEffect: (fn: any, deps?: any[]) => { effects.push({ k: at++, fn, deps }); },
   };

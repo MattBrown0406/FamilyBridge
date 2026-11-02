@@ -45,7 +45,8 @@ export function journeySteps(links: FamilyLink[]): JourneyStep[] {
   const steps: JourneyStep[] = [];
   for (const l of links) {
     if ((l.kind ?? 'ongoing') === 'ongoing') {
-      steps.push({ id: l.id, orgId: l.orgId, createdAt: l.createdAt, current: l.status === 'active', endedAt: l.revokedAt, endedBy: l.endedBy, endNote: l.endNote });
+      // Reconnecting starts a new stretch of care: it runs from then, not from the first connection.
+      steps.push({ id: l.id, orgId: l.orgId, createdAt: l.connectedAt ?? l.createdAt, current: l.status === 'active', endedAt: l.revokedAt, endedBy: l.endedBy, endNote: l.endNote });
     } else if (l.kind === 'crisis' && l.careEndedAt) {
       steps.push({ id: l.id, orgId: l.orgId, createdAt: l.createdAt, current: false, endedAt: l.careEndedAt, endedBy: l.careEndedBy, endNote: l.careEndNote });
     }

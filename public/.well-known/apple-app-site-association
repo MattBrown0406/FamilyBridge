@@ -1,0 +1,24 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": [
+          "4D2KRG86P2.app.lovable.feec162303784a959c1635217b29129c"
+        ],
+        "appID": "4D2KRG86P2.app.lovable.feec162303784a959c1635217b29129c",
+        "components": [
+          {
+            "/": "/join/*"
+          },
+          {
+            "/": "/connect/*"
+          }
+        ],
+        "paths": [
+          "/join/*",
+          "/connect/*"
+        ]
+      }
+    ]
+  }
+}

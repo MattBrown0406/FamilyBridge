@@ -20,12 +20,15 @@ import { addDays, dayKey, fmtDay, fmtWhen, isThisMonth, money, parseDay, relTime
 import { serverNowMs } from '@/lib/serverClock';
 import { moneyEventAt } from '@/lib/financeRules';
 import { uid } from '@/lib/id';
+import { viewLogAction } from '@/lib/accessLog';
 import { apptName } from '@/lib/labels';
+import { restoreDraft } from '@/lib/refusedDraft';
 import { answeringMembers, apptAttendance, boundaryAlignment, familyMembers, medAdherence, meetingsThisWeek, pct } from '@/lib/scores';
 import { medianReplyHours } from '@/lib/signals';
 import { fileShown } from '@/lib/shownFile';
 import { GuidanceCard } from '@/components/pro/GuidanceCard';
 import { ProErrorBanner } from '@/components/pro/ProErrorBanner';
+import { useFamily } from '@/store/FamilyStore';
 import { usePro } from '@/store/ProStore';
 import { TogetherSummary } from '@/components/pro/TogetherSummary';
 import { useCaseload, type CaseRow } from '@/store/useCaseload';
@@ -36,6 +39,8 @@ import { signalText } from '@/components/care/signalText';
 const TABS = ['overview', 'chat', 'insights', 'journey', 'tests', 'plan', 'tasks', 'messages', 'notes', 'sessions'] as const;
 type Tab = (typeof TABS)[number];
 const isTab = (x: unknown): x is Tab => typeof x === 'string' && (TABS as readonly string[]).includes(x);
+/** A 24-hour SOS link is a conversation: no tasks or sessions, which the family's side has no screen for. */
+const CRISIS_TABS: readonly Tab[] = TABS.filter((x) => x !== 'tasks' && x !== 'sessions');
 const DUE = ['none', 'today', 'tomorrow', 'in3', 'week'] as const;
 const DUE_OFFSET: Record<(typeof DUE)[number], number | null> = { none: null, today: 0, tomorrow: 1, in3: 3, week: 7 };
 /** Suggested default: tomorrow at 7 PM. */
@@ -52,13 +57,18 @@ export default function FamilyFile() {
   const { rows } = useCaseload();
   const row = rows.find((r) => r.c.link.familyId === id);
   // An unknown ?tab= (an old or mistyped link) opens the overview rather than a blank file.
-  const [tab, setTab] = useState<Tab>(isTab(initialTab) ? initialTab : 'overview');
+  const [chosenTab, setTab] = useState<Tab>(isTab(initialTab) ? initialTab : 'overview');
+  // A tab this link doesn't have (a link from before, or the link became an SOS session) opens the overview.
+  const tabs = row?.c.link.kind === 'crisis' ? CRISIS_TABS : TABS;
+  const tab = tabs.includes(chosenTab) ? chosenTab : 'overview';
   // Which family's file is in front (complete care leaves for the caseload only if it still is).
   useFocusEffect(useCallback(() => (id ? fileShown(id) : undefined), [id]));
 
+  // Logged only when something of the family's opened: a tab behind a lock card isn't "read your family chat".
+  const viewed = row ? viewLogAction(tab, row.c.link.scopes, row.c.family.insightsEnabled) : null;
   useEffect(() => {
-    if (row && isTab(tab) && tab !== 'notes') logView(row.c.link.familyId, `viewed_${tab}`);
-  }, [row?.c.link.familyId, tab]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (row && viewed) logView(row.c.link.familyId, viewed);
+  }, [row?.c.link.familyId, viewed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The caseload's read is still running, or the first one failed (offline): say that, not "isn't connected".
   if (!row && (loading || (!pro && error))) {
@@ -108,10 +118,10 @@ export default function FamilyFile() {
       <InviteToPractice row={row} />
 
       <Segmented
-        options={TABS}
+        options={tabs}
         value={tab}
         onChange={setTab}
-        labels={Object.fromEntries(TABS.map((x) => [x, t(`fileTabs.${x}`)])) as Record<Tab, string>}
+        labels={Object.fromEntries(tabs.map((x) => [x, t(`fileTabs.${x}`)])) as Record<Tab, string>}
         badges={{ messages: row.awaitingSince ? 1 : 0, tasks: row.overdue, insights: row.signals.some((x) => x.key === 'windowOpen') ? 1 : 0, tests: row.signals.filter((x) => x.key === 'positiveTest' || x.key === 'testMissed').length }}
       />
 
@@ -143,6 +153,9 @@ export default function FamilyFile() {
 
 function Overview({ row: r }: { row: CaseRow }) {
   const { t } = useTranslation('pro');
+  const { mode } = useFamily();
+  // The family decides, per practice, whether AI may be used on what they share (the demo has no AI).
+  const familyAiOff = mode === 'pro' && !r.c.link.aiAllowed;
   const { pro, update, staffName } = usePro();
   const f = r.c.family;
   const people = familyMembers(f);
@@ -224,11 +237,15 @@ function Overview({ row: r }: { row: CaseRow }) {
           <Ionicons name="sparkles" size={18} color={colors.plum} />
           <H2 style={{ fontSize: 15, flex: 1 }}>{t('aiTitle')}</H2>
         </Row>
-        <Row style={{ flexWrap: 'wrap', gap: 8 }}>
-          {(['summary', 'draft_message', 'next_steps', 'session_prep', 'handoff'] as const).map((task) => (
-            <Button key={task} small kind="secondary" title={t(`aiTasks.${task}`)} onPress={() => router.push({ pathname: '/pro/assistant', params: { family: r.c.link.familyId, task } })} />
-          ))}
-        </Row>
+        {familyAiOff ? (
+          <Small style={{ color: colors.ink }}>{t('familyAiOffBody')}</Small>
+        ) : (
+          <Row style={{ flexWrap: 'wrap', gap: 8 }}>
+            {(['summary', 'draft_message', 'next_steps', 'session_prep', 'handoff'] as const).map((task) => (
+              <Button key={task} small kind="secondary" title={t(`aiTasks.${task}`)} onPress={() => router.push({ pathname: '/pro/assistant', params: { family: r.c.link.familyId, task } })} />
+            ))}
+          </Row>
+        )}
       </Card>
 
       <Section title={t('activityTitle')}>
@@ -333,23 +350,31 @@ function Tasks({ row: r }: { row: CaseRow }) {
   const [title, setTitle] = useState('');
   const [who, setWho] = useState<string>('family');
   const [due, setDue] = useState<(typeof DUE)[number]>('in3');
-  const add = () => {
-    if (!title.trim()) return;
+  const [notSaved, setNotSaved] = useState(false);
+  const add = async () => {
+    const typed = title.trim();
+    if (!typed) return;
     const off = DUE_OFFSET[due];
-    update((s) => ({
-      ...s,
-      tasks: [...s.tasks, { id: uid(), familyId: r.c.link.familyId, orgId: s.org.id, assignedMemberId: who === 'family' ? undefined : who, title: title.trim(), dueDay: off === null ? undefined : dayKey(addDays(new Date(), off)), createdByStaffId: s.meId, createdAt: new Date().toISOString() }],
-    }));
     setTitle('');
+    setNotSaved(false);
+    const outcome = await update((s) => ({
+      ...s,
+      tasks: [...s.tasks, { id: uid(), familyId: r.c.link.familyId, orgId: s.org.id, assignedMemberId: who === 'family' ? undefined : who, title: typed, dueDay: off === null ? undefined : dayKey(addDays(new Date(), off)), createdByStaffId: s.meId, createdAt: new Date().toISOString() }],
+    }));
+    if (outcome === 'refused') {
+      setTitle((now) => restoreDraft(now, typed));
+      setNotSaved(true);
+    }
   };
   return (
     <View style={{ gap: space(4) }}>
       <Card style={{ gap: space(3) }}>
-        <Field label={t('newTask')} value={title} onChangeText={setTitle} placeholder={t('taskPlaceholder')} />
+        <Field label={t('newTask')} value={title} onChangeText={(v) => { setTitle(v); setNotSaved(false); }} placeholder={t('taskPlaceholder')} />
         <Label>{t('assignTo')}</Label>
         <Chips options={['family', ...ppl.map((p) => p.id)]} value={who} onChange={setWho} labels={{ family: t('wholeFamily'), ...Object.fromEntries(ppl.map((p) => [p.id, p.name])) }} />
         <Label>{t('dueLabel')}</Label>
         <Chips options={DUE} value={due} onChange={setDue} labels={Object.fromEntries(DUE.map((d) => [d, t(`dueOptions.${d}`)])) as Record<(typeof DUE)[number], string>} />
+        {notSaved ? <Small style={{ color: colors.coral }}>{t('notSavedKept')}</Small> : null}
         <Button title={t('assign')} icon="add" disabled={!title.trim()} onPress={add} />
       </Card>
       <TaskList
@@ -371,6 +396,7 @@ function Notes({ familyId }: { familyId: string }) {
   const { pro, me, update, staffName } = usePro();
   const [body, setBody] = useState('');
   const [confirmNote, setConfirmNote] = useState<string | null>(null);
+  const [notSaved, setNotSaved] = useState(false);
   const notes = pro!.notes.filter((n) => n.familyId === familyId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   return (
     <View style={{ gap: space(3) }}>
@@ -378,10 +404,17 @@ function Notes({ familyId }: { familyId: string }) {
         {t('notesPrivate')}
       </Intro>
       <Card style={{ gap: space(2) }}>
-        <TextInput value={body} onChangeText={setBody} multiline placeholder={t('notePlaceholder')} placeholderTextColor="#9AA5B1" style={{ minHeight: 80, fontSize: 15, color: colors.ink, textAlignVertical: 'top' }} />
-        <Button small title={t('addNote')} disabled={!body.trim()} onPress={() => {
-          update((s) => ({ ...s, notes: [{ id: uid(), familyId, orgId: s.org.id, authorStaffId: s.meId, body: body.trim(), createdAt: new Date(serverNowMs()).toISOString() }, ...s.notes] }));
+        <TextInput value={body} onChangeText={(v) => { setBody(v); setNotSaved(false); }} multiline placeholder={t('notePlaceholder')} placeholderTextColor="#9AA5B1" style={{ minHeight: 80, fontSize: 15, color: colors.ink, textAlignVertical: 'top' }} />
+        {notSaved ? <Small style={{ color: colors.coral }}>{t('notSavedKept')}</Small> : null}
+        <Button small title={t('addNote')} disabled={!body.trim()} onPress={async () => {
+          const typed = body.trim();
           setBody('');
+          setNotSaved(false);
+          const outcome = await update((s) => ({ ...s, notes: [{ id: uid(), familyId, orgId: s.org.id, authorStaffId: s.meId, body: typed, createdAt: new Date(serverNowMs()).toISOString() }, ...s.notes] }));
+          if (outcome === 'refused') {
+            setBody((now) => restoreDraft(now, typed));
+            setNotSaved(true);
+          }
         }} />
       </Card>
       {notes.map((n) => (
@@ -417,6 +450,7 @@ function Sessions({ familyId, sessions }: { familyId: string; sessions: CareSess
   const [when, setWhen] = useState<Date>(defaultSessionTime);
   const [recapFor, setRecapFor] = useState<string | null>(null);
   const [recap, setRecap] = useState('');
+  const [recapNotSaved, setRecapNotSaved] = useState(false);
   const now = Date.now();
   const inPast = when.getTime() <= now;
   const setSession = (sid: string, patch: Partial<CareSession>) => update((s) => ({ ...s, sessions: s.sessions.map((x) => (x.id === sid ? { ...x, ...patch } : x)) }));
@@ -445,17 +479,23 @@ function Sessions({ familyId, sessions }: { familyId: string; sessions: CareSess
             {s.summary ? <Body style={{ color: colors.muted }}>{s.summary}</Body> : null}
             {s.status === 'upcoming' && past ? (
               <Row style={{ flexWrap: 'wrap', gap: 8 }}>
-                <Button small kind="success" title={t('markAttended')} onPress={() => { setSession(s.id, { status: 'attended' }); setRecapFor(s.id); setRecap(''); }} />
+                <Button small kind="success" title={t('markAttended')} onPress={() => { setSession(s.id, { status: 'attended' }); setRecapFor(s.id); setRecap(''); setRecapNotSaved(false); }} />
                 <Button small kind="danger" title={t('markMissed')} onPress={() => setSession(s.id, { status: 'missed' })} />
               </Row>
             ) : null}
             {s.status === 'upcoming' && !past ? <ConfirmButton title={t('cancelSession')} message={t('cancelSessionConfirm', { when: fmtWhen(s.at) })} dismissTitle={t('keepSession')} onConfirm={() => setSession(s.id, { status: 'cancelled' })} /> : null}
-            {s.status === 'attended' && !s.summary && recapFor !== s.id ? <Button small kind="secondary" icon="create" title={t('addRecap')} onPress={() => { setRecapFor(s.id); setRecap(''); }} /> : null}
+            {s.status === 'attended' && !s.summary && recapFor !== s.id ? <Button small kind="secondary" icon="create" title={t('addRecap')} onPress={() => { setRecapFor(s.id); setRecap(''); setRecapNotSaved(false); }} /> : null}
             {recapFor === s.id ? (
               <View style={{ gap: 6 }}>
-                <Field value={recap} onChangeText={setRecap} multiline placeholder={t('recapPlaceholder')} />
+                <Field value={recap} onChangeText={(v) => { setRecap(v); setRecapNotSaved(false); }} multiline placeholder={t('recapPlaceholder')} />
                 <Small>{t('recapShared')}</Small>
-                <Button small title={t('common:actions.save')} disabled={!recap.trim()} onPress={() => { setSession(s.id, { summary: recap.trim() }); setRecapFor(null); }} />
+                {recapNotSaved ? <Small style={{ color: colors.coral }}>{t('notSavedKept')}</Small> : null}
+                {/* The box stays until the server has it: a refused save keeps what was typed here. */}
+                <Button small title={t('common:actions.save')} disabled={!recap.trim()} onPress={async () => {
+                  setRecapNotSaved(false);
+                  if ((await setSession(s.id, { summary: recap.trim() })) === 'refused') return setRecapNotSaved(true);
+                  setRecapFor((open) => (open === s.id ? null : open));
+                }} />
               </View>
             ) : null}
           </Card>

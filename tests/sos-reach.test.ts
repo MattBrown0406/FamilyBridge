@@ -24,7 +24,7 @@ function mountReach(care: any, actions: Record<string, any>) {
     'expo-router': { router: { push: (to: any) => (care.opened ??= []).push(to.params.orgId) } },
     react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'Fragment' },
     'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
-    'react-native': { ActivityIndicator: 'AI', StyleSheet: { create: (s: any) => s }, Text: 'Text', View: 'View' },
+    'react-native': { ActivityIndicator: 'AI', Platform: { OS: 'ios' }, StyleSheet: { create: (s: any) => s }, Text: 'Text', View: 'View' },
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
     '@/lib/dates': { dayKey: () => '2026-11-01', fmtDay: (d: string) => d },
     '@/lib/errors': { urgentSendFailure: () => 'crisis:sos.sendFailed' },

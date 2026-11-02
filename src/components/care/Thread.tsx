@@ -6,6 +6,7 @@ import { Pill, Row, Small } from '@/components/ui';
 import { fmtTime, relTime } from '@/lib/dates';
 import { LIMITS, limitTyped, overLimit } from '@/lib/limits';
 import { moderate } from '@/lib/moderation';
+import { restoreDraft } from '@/lib/refusedDraft';
 import { colors, radius, space } from '@/theme';
 import type { CareMessage } from '@/types';
 import { isFormerStaff, serverNowMs } from '@/store/careMap';
@@ -19,7 +20,8 @@ export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, d
   messages: CareMessage[];
   mineIs: 'family' | 'pro';
   nameOf: (m: CareMessage) => string;
-  onSend: (text: string) => void;
+  /** Resolves 'refused' when the server refused the message (and the store took it back): what was typed returns. */
+  onSend: (text: string) => void | Promise<'saved' | 'refused'>;
   placeholder: string;
   empty: string;
   /** The conversation has closed (e.g. a 24-hour session ran out): read-only, but anything typed stays. */
@@ -34,9 +36,10 @@ export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, d
   const [text, setText] = useState('');
   const [blocked, setBlocked] = useState<string[] | null>(null);
   const [tooLong, setTooLong] = useState(false);
+  const [notSent, setNotSent] = useState(false);
   const sorted = [...messages].sort((a, b) => a.at.localeCompare(b.at));
 
-  const send = () => {
+  const send = async () => {
     const body = text.trim();
     if (!body || disabled) return;
     // Over the database's 4000 characters: keep the text and say so.
@@ -46,9 +49,14 @@ export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, d
       setBlocked(r.reasons);
       return;
     }
-    onSend(body);
     setText('');
     setBlocked(null);
+    setNotSent(false);
+    const outcome = await Promise.resolve(onSend(body)).catch(() => 'refused' as const);
+    if (outcome === 'refused') {
+      setText((now) => restoreDraft(now, body));
+      setNotSent(true);
+    }
   };
 
   // Care messages carry the server's times, so "5 min ago" is counted on its clock (serverClock.ts).
@@ -82,6 +90,7 @@ export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, d
         </View>
       ) : null}
       {tooLong ? <Small style={{ color: colors.coral }}>{t('common:errors.tooLong', { max: LIMITS.message })}</Small> : null}
+      {notSent ? <Small style={{ color: colors.coral }}>{t('notSentKept')}</Small> : null}
       <View style={styles.composer}>
         <TextInput
           value={text}
@@ -89,6 +98,7 @@ export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, d
             setText(limitTyped(text, v, LIMITS.message));
             if (blocked) setBlocked(null);
             setTooLong(false);
+            setNotSent(false);
           }}
           placeholder={placeholder}
           placeholderTextColor="#9AA5B1"

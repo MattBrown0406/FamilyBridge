@@ -94,6 +94,10 @@
   "guidanceTitle": "Tu Coach IA sigue su orientación",
   "guidanceIntro": "Cuando alguien de tu familia le hace una pregunta al Coach IA, este se mantiene en línea con el enfoque de {{name}}:",
   "guidanceNone": "{{name}} aún no ha agregado orientación para tu Coach IA.",
+  "aiPermission": {
+    "title": "Permitir que esta consulta use IA con lo que compartimos",
+    "body": "Está desactivado a menos que lo actives. Cuando está activado, {{name}} puede usar el Asistente de IA de FamilyBridge con lo que compartes aquí, incluidos tus mensajes, tareas y resúmenes de sesión con ellos. Esa información va a Claude, una IA creada por Anthropic, para escribirles resúmenes y borradores. Anthropic no la usa para entrenar su IA. Puedes desactivarlo cuando quieras."
+  },
   "accessTitle": "Registro de accesos",
   "accessIntro": "Cada vez que alguien de esta consulta abre el expediente de tu familia.",
   "accessNone": "Nadie ha abierto tu expediente todavía.",
@@ -112,6 +116,7 @@
   "disconnect": "Desconectar",
   "disconnectConfirm": "¿Desconectar a {{name}}? Perderán de inmediato el acceso a todo, incluidos los mensajes. Puedes volver a conectarte más adelante con su código.",
   "blocked": "No enviado —",
+  "notSentKept": "No se envió. Tu mensaje sigue aquí para que puedas intentarlo de nuevo.",
   "doneBy": "Hecho por {{name}} · {{when}}",
   "due": "Vence {{day}}",
   "overdue": "Vencida · {{day}}",
@@ -127,7 +132,7 @@
   "urgent": "Urgente",
   "crisisBanner_one": "Sesión de crisis de 24 horas · queda {{count}} hora",
   "crisisBanner_other": "Sesión de crisis de 24 horas · quedan {{count}} horas",
-  "crisisBannerBody": "Solo mensajes — no ven nada más a menos que decidas compartirlo (Privacidad). Esta conversación se guarda para el cuidado de tu familia. Si alguien está en peligro, llama al 911.",
+  "crisisBannerBody": "Ven el nombre de tu familia, los nombres de sus miembros, los días en recuperación y estos mensajes. Nada más a menos que decidas compartirlo (Privacidad). Esta conversación se guarda para el cuidado de tu familia. Si alguien está en peligro, llama al 911.",
   "crisisEmpty": "Cuéntale lo que está pasando, con tus propias palabras. Te responderá aquí.",
   "handoff": {
     "label": "Siguiente paso recomendado",

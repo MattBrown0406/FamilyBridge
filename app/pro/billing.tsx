@@ -1,13 +1,13 @@
 import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Linking, Platform, Text, View } from 'react-native';
 import type { PurchasesStoreProduct } from 'react-native-purchases';
 import { Body, Button, Card, Chips, H2, Intro, Label, Row, Screen, Small } from '@/components/ui';
 import { dayKey, fmtDay } from '@/lib/dates';
 import { PRIVACY_URL, TERMS_URL } from '@/lib/legal';
-import { billingStatus, cancelRenewal, startCheckout, type PracticeBillingStatus } from '@/lib/practiceBilling';
-import { buyStoreProduct, getPracticeProducts, PRACTICE_PRODUCTS, purchasesAvailable } from '@/lib/purchases';
+import { billingStatus, cancelRenewal, settleAppStorePlan, startCheckout, type PracticeBillingStatus } from '@/lib/practiceBilling';
+import { buyStoreProduct, getPracticeProducts, PRACTICE_PRODUCTS, purchasesAvailable, restorePracticePlan } from '@/lib/purchases';
 import { useFamily } from '@/store/FamilyStore';
 import { usePro } from '@/store/ProStore';
 import { colors, space } from '@/theme';
@@ -43,18 +43,27 @@ export default function PracticeBilling() {
   const [msg, setMsg] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  // Left the screen: stop waiting for the App Store's change to reach the plan.
+  const left = useRef(false);
+  useEffect(() => {
+    left.current = false;
+    return () => {
+      left.current = true;
+    };
+  }, []);
 
-  /** Reads the plan; false when it couldn't be read (the plan shown, if any, is then the one read before). */
-  const load = useCallback(async (): Promise<boolean> => {
-    if (!orgId || demo || !owner) return false;
+  /** Reads the plan; null when it couldn't be read (the plan shown, if any, is then the one read before). */
+  const load = useCallback(async (): Promise<PracticeBillingStatus | null> => {
+    if (!orgId || demo || !owner) return null;
     try {
-      setStatus(await billingStatus(orgId));
+      const read = await billingStatus(orgId);
+      setStatus(read);
       setLoadFailed(false);
-      return true;
+      return read;
     } catch {
       // Never the server's wording. Without the current plan, the App Store options stay hidden (no double billing).
       setLoadFailed(true);
-      return false;
+      return null;
     }
   }, [orgId, demo, owner]);
 
@@ -79,20 +88,37 @@ export default function PracticeBilling() {
   const onApple = active && status?.source === 'apple';
   const onSquare = active && status?.source === 'square';
   const renewingOnSquare = onSquare && (status?.status === 'active' || status?.status === 'past_due');
-  const reloadSoon = () =>
-    setTimeout(() => {
-      load();
-      refresh().catch(() => {});
-    }, 4000);
+  /** The App Store has the change and the webhook brings it to the plan: read until it shows (the buttons stay busy). */
+  const settle = async (shows: (s: PracticeBillingStatus) => boolean) => {
+    const shown = await settleAppStorePlan(load, shows, { cancelled: () => left.current });
+    if (!left.current) refresh().catch(() => {});
+    return shown;
+  };
 
   const buyApple = async (p: PurchasesStoreProduct) => {
+    const meta = PRACTICE_PRODUCTS.find((x) => x.id === p.identifier);
     setBusy(p.identifier);
     setMsg(null);
     try {
       if (await buyStoreProduct(p)) {
         setMsg(t('billing.thanks'));
-        reloadSoon();
+        const shown = await settle((s) => s.source === 'apple' && s.plan === meta?.plan && s.billingPeriod === meta?.period);
+        if (!shown) setMsg(t('billing.stillUpdating'));
       }
+    } catch {
+      setMsg(t('billing.failed'));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const restoreApple = async () => {
+    setBusy('restore');
+    setMsg(null);
+    try {
+      if (!(await restorePracticePlan())) return setMsg(t('subscription:nothingToRestore'));
+      const shown = await settle((s) => s.source === 'apple' && s.plan !== 'none' && !!s.planUntil);
+      setMsg(shown ? t('subscription:restored') : t('billing.stillUpdating'));
     } catch {
       setMsg(t('billing.failed'));
     } finally {
@@ -212,6 +238,10 @@ export default function PracticeBilling() {
                 );
               })
             )}
+            {/* App Store guideline 3.1.1: auto-renewing plans sold here need a restore here (a practice can't reach /tools/subscription). */}
+            {purchasesAvailable ? (
+              <Button kind="secondary" icon="refresh" title={busy === 'restore' ? t('common:actions.oneMoment') : t('subscription:restore')} disabled={!!busy} onPress={restoreApple} />
+            ) : null}
             <Small>{t('billing.moreFamiliesIos')}</Small>
             <Small style={{ textAlign: 'center' }}>{t('billing.appleLegal')}</Small>
             <Row style={{ justifyContent: 'center', gap: space(4), flexWrap: 'wrap' }}>

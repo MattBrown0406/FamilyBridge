@@ -10,8 +10,8 @@
       "bundleIdentifier": "app.lovable.feec162303784a959c1635217b29129c",
       "supportsTablet": true,
       "infoPlist": {
-        "NSCameraUsageDescription": "FamilyBridge uses the camera to photograph receipts for family money requests.",
-        "NSPhotoLibraryUsageDescription": "FamilyBridge lets you attach a receipt photo to a family money request.",
+        "NSCameraUsageDescription": "FamilyBridge uses the camera when you choose to photograph a receipt for a family money request or a document like a lab report or discharge plan.",
+        "NSPhotoLibraryUsageDescription": "FamilyBridge lets you choose photos to attach: a receipt for a money request, a document like a lab report or discharge plan, a screenshot to show the AI Coach, or your practice's logo.",
         "ITSAppUsesNonExemptEncryption": false
       },
       "buildNumber": "1"
@@ -33,8 +33,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "FamilyBridge lets you attach a receipt photo to a family money request.",
-          "cameraPermission": "FamilyBridge uses the camera to photograph receipts for family money requests."
+          "photosPermission": "FamilyBridge lets you choose photos to attach: a receipt for a money request, a document like a lab report or discharge plan, a screenshot to show the AI Coach, or your practice's logo.",
+          "cameraPermission": "FamilyBridge uses the camera when you choose to photograph a receipt for a family money request or a document like a lab report or discharge plan."
         }
       ],
       [

@@ -66,6 +66,10 @@
   "accountsIntro": "Toca una cuenta para desactivarla, enviar un restablecimiento de contraseña o eliminarla.",
   "accountsTruncated": "Aquí solo se buscan las 50.000 cuentas más recientes, así que una cuenta más antigua no aparecerá.",
   "accountsCapped": "Se muestran las primeras 100 coincidencias; escribe más del correo.",
+  "listCapped": {
+    "families": "Se muestran las {{count}} familias más recientes. Busca por nombre para encontrar una más antigua.",
+    "practices": "Se muestran las {{count}} consultas más recientes. Busca por nombre para encontrar una más antigua."
+  },
   "enable": "Reactivar",
   "enabled": "Cuenta reactivada.",
   "disable": "Desactivar",
@@ -116,11 +120,13 @@
   "connectedPractices": "Consultas conectadas",
   "noneConnected": "Ninguna",
   "crisisSession": "Sesión de crisis",
+  "crisisSessionEnded": "Sesión de crisis terminada",
   "linkStatus": {
     "active": "Conectada",
     "revoked": "Desconectada"
   },
   "endsAt": "Termina {{when}}",
+  "endedAt": "Terminó {{when}}",
   "dangerZone": "Zona de peligro",
   "deleteFamily": "Eliminar familia",
   "deleteFamilyBody": "Elimina esta familia y todo lo que contiene — miembros, plan, mensajes, historial — para todos. No se puede deshacer.",
@@ -140,7 +146,7 @@
   "showMoreFamilies_other": "Mostrar {{count}} familias más",
   "openFamily": "Abrir familia",
   "deletePractice": "Eliminar consulta",
-  "deletePracticeBody": "Elimina esta consulta, su equipo, tareas, notas y conexiones con familias. Las familias conservan sus propios datos. No se puede deshacer.",
+  "deletePracticeBody": "Elimina esta consulta, su equipo, tareas, notas y conexiones con familias. Las familias conservan sus propios datos. Si el titular paga a través de la App Store, eliminarla no cancela el pago: Apple le sigue cobrando hasta que lo cancele en Ajustes → su nombre → Suscripciones. No se puede deshacer.",
   "crisis": {
     "title": "Sesiones SOS",
     "includedAvailable": "Sesión incluida disponible en este ciclo",
@@ -196,7 +202,15 @@
     "regenerate": "¿Crear códigos nuevos? Todos los códigos de familia y de personal que compartió esta práctica dejarán de funcionar.",
     "disable": "¿Desactivar {{email}}? No podrá iniciar sesión hasta que vuelvas a activar la cuenta.",
     "removePlan": "¿Quitar ahora el plan de pago de esta práctica? Sus familias pierden Family Plus incluido.",
-    "removePlanYes": "Quitar plan"
+    "removePlanYes": "Quitar plan",
+    "turnOn": "Activar",
+    "turnOff": "Desactivar",
+    "crisisLineOn": "¿Hacer de {{name}} la línea de crisis? Las familias sin un profesional que toquen SOS contactarán al equipo de esta consulta para una sesión de mensajes de 24 horas.",
+    "crisisLineOff": "¿Dejar de usar {{name}} como línea de crisis? Las familias sin un profesional no podrán iniciar una sesión SOS de 24 horas hasta que otra consulta sea la línea de crisis.",
+    "crisisPlusOn": "¿Exigir Plus para la sesión de 24 horas? Las familias sin FamilyBridge Plus no podrán iniciar ni comprar una desde SOS. Seguirán viendo las líneas 911 y 988.",
+    "crisisPlusOff": "¿Dejar de exigir Plus? Las familias sin FamilyBridge Plus podrán volver a contactar la línea de crisis desde SOS, así que puede recibir más sesiones que atender.",
+    "makeOwner": "¿Hacer a {{name}} titular de esta consulta? Podrá cambiar su plan y facturación, administrar su equipo y crear nuevos códigos de equipo.",
+    "makeStaff": "¿Hacer a {{name}} parte del equipo? Pierde de inmediato el control del plan, la facturación y el equipo de esta consulta."
   },
   "plusPill": "Plus",
   "errors": {
@@ -213,7 +227,8 @@
     "adminsOnly": "Solo los administradores de FamilyBridge pueden hacer esto.",
     "lastSeat": "Es el último miembro activo de la consulta. Para quitarlo, elimina la consulta (o su cuenta).",
     "lastOwner": "Es el único propietario activo de la consulta. Primero haz propietario a otra persona.",
-    "lastAccount": "Es la última cuenta de la familia. Elimina la familia, o primero agrega otra cuenta."
+    "lastAccount": "Es la última cuenta de la familia. Elimina la familia, o primero agrega otra cuenta.",
+    "crisisLineTaken": "Otra consulta ya es la línea de crisis. Desactívala allí primero."
   },
   "checkFailed": "No se pudo comprobar el acceso de administrador"
 }

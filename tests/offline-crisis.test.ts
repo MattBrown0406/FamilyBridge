@@ -54,7 +54,7 @@ test('Crisis & Safety offline: the reach card says it needs a connection, with n
   const { CrisisReach } = loadModule('src/components/care/CrisisReach.tsx', {
     '@expo/vector-icons': { Ionicons: 'I' }, 'expo-router': { router: { push: () => {} } }, react,
     'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' }, 'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
-    'react-native': { ActivityIndicator: 'AI', StyleSheet: { create: (s: any) => s }, Text: 'Text', View: 'View' },
+    'react-native': { ActivityIndicator: 'AI', Platform: { OS: 'ios' }, StyleSheet: { create: (s: any) => s }, Text: 'Text', View: 'View' },
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }), '@/lib/dates': { dayKey: () => '2026-11-01', fmtDay: (d: string) => d },
     '@/lib/errors': { urgentSendFailure: () => 'x' }, '@/lib/id': { uid: () => 'id' },
     '@/lib/limits': { LIMITS: { message: 4000 }, limitTyped: (_a: string, b: string) => b, overLimit: () => false },

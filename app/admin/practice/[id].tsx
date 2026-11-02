@@ -1,10 +1,12 @@
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
+import { ConfirmSwitch } from '@/components/admin/ConfirmSwitch';
 import { DangerConfirm } from '@/components/admin/DangerConfirm';
 import { useAdminQuery } from '@/components/admin/useAdmin';
 import { Avatar, Body, Button, Card, Chips, H2, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
+import { adminLinkExpired, adminLinkLive } from '@/lib/adminLinks';
 import { dayKey, fmtDay, fmtWhen } from '@/lib/dates';
 import { colors, space } from '@/theme';
 import { BILLING_PERIODS, PERIOD_MONTHS, PLAN_PRICES, type BillingPeriod } from '@/types';
@@ -31,6 +33,8 @@ export default function AdminPractice() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: p, error, reload, api } = useAdminQuery((a) => a.practice(id), [id]);
   const [msg, setMsg] = useState<string | null>(null);
+  // A refused crisis-line change (only one practice can be it) shows under its switch, not at the foot of the page.
+  const [crisisMsg, setCrisisMsg] = useState<string | null>(null);
   const [periodChoice, setPeriodChoice] = useState<BillingPeriod | null>(null);
   const [confirmNone, setConfirmNone] = useState(false);
   // A practice can have thousands of connected families: show them a page at a time.
@@ -104,13 +108,26 @@ export default function AdminPractice() {
       </Card>
 
       <Card tint={p.isCrisisLine ? colors.coralSoft : undefined} style={{ gap: 6 }}>
-        <Row style={{ alignItems: 'flex-start' }}>
-          <View style={{ flex: 1, gap: 2 }}>
-            <Body style={{ fontWeight: '800' }}>{t('crisisLineToggle')}</Body>
-            <Small style={{ color: colors.ink }}>{t('crisisLineBody')}</Small>
-          </View>
-          <Switch accessibilityLabel={t('crisisLineToggle')} disabled={busy} value={p.isCrisisLine} onValueChange={(v) => act(() => api.run({ action: 'practice.crisisLine', id: p.id, value: v }))} />
-        </Row>
+        <ConfirmSwitch
+          title={t('crisisLineToggle')}
+          body={t('crisisLineBody')}
+          value={p.isCrisisLine}
+          disabled={busy}
+          messageOn={t('confirm.crisisLineOn', { name: p.name })}
+          messageOff={t('confirm.crisisLineOff', { name: p.name })}
+          onConfirm={(v) =>
+            guard(async () => {
+              setCrisisMsg(null);
+              try {
+                await api.run({ action: 'practice.crisisLine', id: p.id, value: v });
+                await reload();
+              } catch (e) {
+                setCrisisMsg(e instanceof Error ? e.message : String(e));
+              }
+            })
+          }
+        />
+        {crisisMsg ? <Small style={{ color: colors.coral }}>{crisisMsg}</Small> : null}
       </Card>
 
       <Card style={{ gap: 8 }}>
@@ -168,9 +185,9 @@ export default function AdminPractice() {
             <Row style={{ flexWrap: 'wrap', gap: 8 }}>
               {s.status === 'pending' ? <Button small kind="success" icon="checkmark" title={t('approve')} disabled={busy} onPress={() => act(() => api.run({ action: 'staff.update', id: s.id, status: 'active' }))} /> : null}
               {s.role === 'staff' ? (
-                <Button small kind="secondary" icon="star" title={t('makeOwner')} disabled={busy} onPress={() => act(() => api.run({ action: 'staff.update', id: s.id, role: 'owner' }))} />
+                <ConfirmButton kind="secondary" icon="star" title={t('makeOwner')} message={t('confirm.makeOwner', { name: s.name })} disabled={busy} onConfirm={() => act(() => api.run({ action: 'staff.update', id: s.id, role: 'owner' }))} />
               ) : (
-                <Button small kind="secondary" title={t('makeStaff')} disabled={busy} onPress={() => act(() => api.run({ action: 'staff.update', id: s.id, role: 'staff' }))} />
+                <ConfirmButton kind="secondary" title={t('makeStaff')} message={t('confirm.makeStaff', { name: s.name })} disabled={busy} onConfirm={() => act(() => api.run({ action: 'staff.update', id: s.id, role: 'staff' }))} />
               )}
               <ConfirmButton icon="person-remove" disabled={busy} title={t('removeStaff')} message={t('confirm.removeStaff', { name: s.name })} onConfirm={() => act(() => api.run({ action: 'staff.remove', id: s.id }))} />
             </Row>
@@ -178,15 +195,17 @@ export default function AdminPractice() {
         ))}
       </Section>
 
-      <Section title={t('connectedFamilies', { count: p.families.length })}>
+      {/* Only families connected now: disconnected links and SOS sessions that ran out stay in the list, marked as such. */}
+      <Section title={t('connectedFamilies', { count: p.families.filter((f) => adminLinkLive(f)).length })}>
         {p.families.length === 0 ? <Small>{t('noneConnected')}</Small> : null}
         {p.families.slice(0, shownFamilies).map((f) => (
           <Card key={f.linkId} style={{ gap: 4 }}>
             <Row style={{ justifyContent: 'space-between' }}>
               <Body style={{ fontWeight: '700', flex: 1 }} >{f.name}</Body>
-              <Pill text={f.kind === 'crisis' ? t('crisisSession') : t(`linkStatus.${f.status}`)} color={f.status === 'active' ? colors.sage : colors.muted} />
+              <Pill text={f.kind !== 'crisis' ? t(`linkStatus.${f.status}`) : adminLinkLive(f) ? t('crisisSession') : t('crisisSessionEnded')} color={adminLinkLive(f) ? colors.sage : colors.muted} />
             </Row>
-            {f.expiresAt ? <Small>{t('endsAt', { when: fmtWhen(f.expiresAt) })}</Small> : null}
+            {f.expiresAt && adminLinkLive(f) ? <Small>{t('endsAt', { when: fmtWhen(f.expiresAt) })}</Small> : null}
+            {f.expiresAt && adminLinkExpired(f) ? <Small>{t('endedAt', { when: fmtWhen(f.expiresAt) })}</Small> : null}
             <Button small kind="ghost" title={t('openFamily')} onPress={() => router.push({ pathname: '/admin/family/[id]', params: { id: f.familyId } })} />
           </Card>
         ))}

@@ -2,17 +2,15 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { Body, Card, H2, Intro, Label, Pill, Row, Section, Small } from '@/components/ui';
+import { INSIGHT_SCOPES } from '@/lib/accessLog';
 import { dayKey, fmtDay, relTime } from '@/lib/dates';
 import { serverNowMs } from '@/lib/serverClock';
 import type { CaseRow } from '@/store/useCaseload';
-import type { Scope } from '@/types';
 import { colors, space } from '@/theme';
 
 const WIN = { closed: colors.muted, opening: colors.sunrise, open: colors.sage };
 
-/** Family Insights (when the family shares chat) and letters the family chose to share. */
-const INSIGHT_SCOPES: Scope[] = ['chat', 'plan', 'checkins', 'money', 'appointments', 'tests', 'meetings'];
-
+/** Family Insights (when the family shares everything they're built from, and has them on) and letters they shared. */
 export function ProInsights({ row }: { row: CaseRow }) {
   const { t } = useTranslation('insights');
   const { t: tp } = useTranslation('pro');
@@ -25,11 +23,15 @@ export function ProInsights({ row }: { row: CaseRow }) {
   const memberName = (id?: string | null) => f.members.find((m) => m.id === id)?.name ?? '';
   // Insights are built from all of these, so a practice reads them only when the family shares every one.
   const insightsShared = INSIGHT_SCOPES.every((k) => row.c.link.scopes[k]);
+  // The family turned Insights off: the server stops giving them to the practice, and a copy on screen isn't shown.
+  const insightsOff = f.insightsEnabled === false;
 
   return (
     <View style={{ gap: space(4) }}>
       {!insightsShared ? (
         <Intro icon="lock-closed">{tp('insightsNotShared')}</Intro>
+      ) : insightsOff ? (
+        <Intro icon="power">{tp('insightsTurnedOff')}</Intro>
       ) : !d ? (
         <Small>{tp('insightsNone')}</Small>
       ) : (

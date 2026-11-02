@@ -5,7 +5,7 @@ import { Platform, Share, Text, View } from 'react-native';
 import { Body, Button, Card, Intro, Label, Pill, Row, Screen, Section, Small, Stat } from '@/components/ui';
 import { INTEGRITY_CHECK, INTEGRITY_CHECK_READY } from '@/data/integrityCheck';
 import { dayKey } from '@/lib/dayKeys';
-import { integrityWeek, outcomesReport, shiftMonth } from '@/lib/outcomes';
+import { integrityWeek, linkStartedAt, outcomesReport, shiftMonth } from '@/lib/outcomes';
 import { serverNowMs } from '@/lib/serverClock';
 import { usePro } from '@/store/ProStore';
 import { colors, space } from '@/theme';
@@ -32,7 +32,7 @@ export default function OutcomesReportScreen() {
   const reply = r.medianReplyHours === null ? '–' : t('report.hours', { count: Math.round(r.medianReplyHours * 10) / 10, hours: new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 }).format(r.medianReplyHours) });
   const inCheck = pro.cases
     .filter((c) => c.link.kind !== 'crisis')
-    .map((c) => ({ c, week: integrityWeek(c.link.createdAt) }))
+    .map((c) => ({ c, week: integrityWeek(linkStartedAt(c.link)) }))
     .filter((x): x is { c: (typeof pro.cases)[number]; week: number } => x.week !== null)
     .sort((a, b) => b.week - a.week);
 

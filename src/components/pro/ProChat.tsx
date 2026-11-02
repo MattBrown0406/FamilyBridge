@@ -7,6 +7,7 @@ import { dayKey, fmtDay, fmtTime } from '@/lib/dates';
 import { uid } from '@/lib/id';
 import { LIMITS, limitTyped, overLimit } from '@/lib/limits';
 import { moderate } from '@/lib/moderation';
+import { restoreDraft } from '@/lib/refusedDraft';
 import { useFamily } from '@/store/FamilyStore';
 import { usePro } from '@/store/ProStore';
 import type { CaseRow } from '@/store/useCaseload';
@@ -49,17 +50,23 @@ export function ProChat({ row }: { row: CaseRow }) {
           : staffName(m.senderStaffId) || t('chat.otherPractice')
       : member(m.memberId)?.name ?? (isFormerMember(m.memberId) ? t('common:formerMember') : '');
 
-  const send = () => {
+  const send = async () => {
     const body = text.trim();
     if (!body) return;
     // Over the database's 4000 characters: keep the text and say so.
     if (overLimit(body, LIMITS.message)) return setWarn(t('common:errors.tooLong', { max: LIMITS.message }));
     if (moderate(body).level === 'block') return setWarn(t('chat.blocked'));
     const msg: ChatMessage = { id: uid(), memberId: 'system', senderStaffId: pro.meId, orgId: pro.org.id, text: body, at: new Date().toISOString(), kind: 'message', replyTo: replyTo?.id };
-    update((s) => ({ ...s, cases: s.cases.map((c) => (c.link.id === row.c.link.id ? { ...c, family: { ...c.family, chat: [...c.family.chat, msg] } } : c)) }));
+    const replying = replyTo;
     setText('');
     setReplyTo(null);
     setWarn(null);
+    const outcome = await update((s) => ({ ...s, cases: s.cases.map((c) => (c.link.id === row.c.link.id ? { ...c, family: { ...c.family, chat: [...c.family.chat, msg] } } : c)) }));
+    if (outcome === 'refused') {
+      setText((now) => restoreDraft(now, body));
+      setReplyTo((now) => now ?? replying);
+      setWarn(t('notSavedKept'));
+    }
   };
 
   return (

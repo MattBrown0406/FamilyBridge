@@ -51,7 +51,7 @@ test('a phone 25 h behind the server: a just-started SOS session is live, about 
     '@expo/vector-icons': { Ionicons: 'Ionicons' }, 'expo-router': { router: { push: () => {} } },
     react: h.react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'Fragment' },
     'react-i18next': { useTranslation: () => ({ t }) },
-    'react-native': { ActivityIndicator: 'AI', StyleSheet: { create: (s: any) => s }, Text: 'Text', View: 'View' },
+    'react-native': { ActivityIndicator: 'AI', Platform: { OS: 'ios' }, StyleSheet: { create: (s: any) => s }, Text: 'Text', View: 'View' },
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
     '@/lib/dates': { dayKey: () => '2026-11-01', fmtDay: (d: string) => d }, '@/lib/errors': { urgentSendFailure: () => 'x' },
     '@/lib/id': { uid: () => 'id' }, '@/lib/limits': { LIMITS: { message: 4000 }, limitTyped: (_a: string, b: string) => b, overLimit: () => false },
@@ -191,7 +191,7 @@ test('a phone 25 h ahead of the server: a care message sent 5 min ago reads "5 m
   const { Thread } = loadModule('src/components/care/Thread.tsx', {
     ...base, react: h.react, 'react-native': { Pressable: 'P', StyleSheet: { create: (s: any) => s }, Text: 'Text', TextInput: 'TextInput', View: 'View' },
     '@/lib/limits': { LIMITS: { message: 4000 }, limitTyped: (_a: string, b: string) => b, overLimit: () => false },
-    '@/lib/moderation': { moderate: () => null }, '@/store/careMap': careMap,
+    '@/lib/moderation': { moderate: () => null }, '@/lib/refusedDraft': { restoreDraft: (_n: string, t: string) => t }, '@/store/careMap': careMap,
   });
   h.reset();
   const shown = all(Thread({ messages: [msg], mineIs: 'pro', nameOf: () => 'Ana', onSend: () => {}, placeholder: '', empty: '' }));
@@ -222,7 +222,7 @@ test('a phone 25 h ahead of the server: a task done 5 min ago and a family messa
     react: { useCallback: (f: any) => f }, '@/i18n': { t: (s: string) => s }, '@/lib/errors': { friendlyError: (s: string) => s }, '@/lib/id': { uid: () => 'id' },
     '@/lib/scores': { canManageFamily: () => true }, '@/lib/supabase': { supabase: null }, '@/store/careMap': careMap,
     '@/lib/purchases': { buyCrisisSession: async () => false, getCrisisPackage: async () => null },
-    '@/store/FamilyStore': { useFamily: () => ({ state, me: { id: 'm1' }, mode: 'demo', update: (fn: any) => { state = fn(state); }, refresh: async () => {}, poll: async () => {} }) },
+    '@/store/FamilyStore': { useFamily: () => ({ state, me: { id: 'm1' }, mode: 'demo', update: (fn: any) => { state = fn(state); }, save: async (fn: any) => { state = fn(state); return null; }, refresh: async () => {}, poll: async () => {} }) },
   }).useCare();
   await care.sendMessage('o', 'hello');
   const at = Date.parse(state.care.messages[0].at);
