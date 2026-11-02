@@ -4923,5 +4923,46 @@ do $$ begin
     'connect_org locks the family first, then the practice';
 end $$;
 
+-- 60m) trust_steps.wording_version: 0 on insert whatever the app sends; a reword adds 1 (and a sent value is
+--      ignored); an agreement sent for the old wording_version updates no row, one for the current version does.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000610a1'), ('00000000-0000-0000-0000-0000000610a2');
+insert into families(id, name) values ('00000000-0000-0000-0000-0000000610f1', 'Trust 60m');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000610b1', '00000000-0000-0000-0000-0000000610f1', '00000000-0000-0000-0000-0000000610a1', 'Mom', 'parent', 'active'),
+  ('00000000-0000-0000-0000-0000000610b2', '00000000-0000-0000-0000-0000000610f1', '00000000-0000-0000-0000-0000000610a2', 'Sam', 'recovery', 'active');
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000610a1';
+insert into trust_steps(id, family_id, title, requirement, wording_version)
+  values ('00000000-0000-0000-0000-0000000610e1', '00000000-0000-0000-0000-0000000610f1', 'Car keys', 'Thirty days sober', 7);
+do $$ declare n int; begin
+  assert (select wording_version = 0 from trust_steps where id = '00000000-0000-0000-0000-0000000610e1'), 'a new step starts at 0, whatever the app sends';
+  -- Mom rewords it (and tries to set the version herself).
+  update trust_steps set requirement = 'Sixty days sober', wording_version = 42 where id = '00000000-0000-0000-0000-0000000610e1';
+  assert (select wording_version = 1 from trust_steps where id = '00000000-0000-0000-0000-0000000610e1'), 'a reword adds 1; the sent value is ignored';
+  -- A change that isn't wording (status, back to working) keeps it.
+  update trust_steps set status = 'paused', wording_version = 5 where id = '00000000-0000-0000-0000-0000000610e1';
+  assert (select wording_version = 1 from trust_steps where id = '00000000-0000-0000-0000-0000000610e1'), 'other changes keep it';
+  update trust_steps set status = 'working' where id = '00000000-0000-0000-0000-0000000610e1';
+  -- Sam agrees from the old copy (version 0): no row.
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000610a2', true);
+  update trust_steps set agreements = '{"00000000-0000-0000-0000-0000000610b2": "agree"}'
+   where id = '00000000-0000-0000-0000-0000000610e1' and wording_version = 0;
+  get diagnostics n = row_count;
+  assert n = 0, 'an Agree on the old wording updates no row';
+  assert not (select agreements ? '00000000-0000-0000-0000-0000000610b2' from trust_steps where id = '00000000-0000-0000-0000-0000000610e1'), 'and is not recorded';
+  -- From the current copy (version 1): recorded, and the version stays (Sam can't change it either).
+  update trust_steps set agreements = '{"00000000-0000-0000-0000-0000000610b2": "agree"}', wording_version = 9
+   where id = '00000000-0000-0000-0000-0000000610e1' and wording_version = 1;
+  get diagnostics n = row_count;
+  assert n = 1 and (select agreements ->> '00000000-0000-0000-0000-0000000610b2' = 'agree' and wording_version = 1
+                    from trust_steps where id = '00000000-0000-0000-0000-0000000610e1'), 'an Agree on the current wording is recorded';
+end $$;
+reset role;
+do $$ begin
+  assert (select column_default = '0' and is_nullable = 'NO' and data_type = 'integer' from information_schema.columns
+          where table_schema = 'public' and table_name = 'trust_steps' and column_name = 'wording_version'), 'integer, not null, default 0';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;

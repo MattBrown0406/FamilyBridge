@@ -4418,3 +4418,58 @@ begin
    where family_id = p_family and to_org = oid and kind = 'invite' and status = 'pending';
   return lid;
 end $$;
+
+-- 60m) A stale Agree on a trust step counted for wording the person never saw: a parent rewords a step (agreements
+--     reset to the parent's own), the person in recovery taps Agree on the old copy before the change reaches them,
+--     and the merge put that agreement onto the new wording, so the step could then be marked earned.
+--     trust_steps.wording_version (integer, not null, default 0; existing rows 0) counts the step's wording: the
+--     server sets it, 0 on insert, and adds 1 on every app update that changes the title, the requirement or the
+--     days (the same change that resets the agreements); a value the app sends is ignored. The app sends its
+--     agreement only where wording_version is the one it showed (an eq filter), so an Agree on old wording updates
+--     no row. Writes outside the app (service role, SQL) are as before and leave it as they set it.
+alter table public.trust_steps add column if not exists wording_version integer not null default 0;
+create or replace function public.start_trust_step()
+returns trigger language plpgsql set search_path = public as $$  -- runs as the caller, so it can tell app writes apart
+declare me uuid;
+begin
+  if current_user not in ('authenticated', 'anon') or auth.uid() is null then return new; end if;
+  me := my_member_id(new.family_id);
+  new.agreements := case when me is not null and jsonb_typeof(new.agreements) = 'object' and new.agreements ? me::text
+                         then jsonb_build_object(me::text, new.agreements -> me::text) else '{}'::jsonb end;
+  if me is not null then new.created_by := me; end if;
+  if new.status = 'earned' and not trust_step_agreed(new.family_id, new.agreements) then new.status := 'working'; end if;
+  new.earned_at := case when new.status = 'earned' then now() end;
+  new.wording_version := 0;  -- the server's count, not the app's
+  return new;
+end $$;
+
+create or replace function public.merge_trust_step()
+returns trigger language plpgsql set search_path = public as $$  -- runs as the caller, so it can tell app writes apart
+declare me uuid := my_member_id(new.family_id); merged jsonb := old.agreements;
+begin
+  if current_user not in ('authenticated', 'anon') then return new; end if;
+  if me is null then raise exception 'not a member of this family'; end if;
+  merged := case when new.agreements ? me::text then merged || jsonb_build_object(me::text, new.agreements -> me::text) else merged - me::text end;
+  new.agreements := merged;
+  new.family_id := old.family_id; new.created_by := old.created_by; new.created_at := old.created_at;
+  new.wording_version := old.wording_version;  -- the server's count, not the app's
+  if not is_family_helper(old.family_id) then
+    new.title := old.title; new.requirement := old.requirement; new.days := old.days;
+    new.status := old.status; new.earned_at := old.earned_at;
+  else
+    -- New wording is a new agreement: everyone else answers again.
+    if new.title is distinct from old.title or new.requirement is distinct from old.requirement or new.days is distinct from old.days then
+      new.agreements := case when merged ? me::text then jsonb_build_object(me::text, merged -> me::text) else '{}'::jsonb end;
+      new.wording_version := old.wording_version + 1;
+    end if;
+    -- Earned only once everyone agrees.
+    if new.status = 'earned' and old.status <> 'earned' and not trust_step_agreed(old.family_id, new.agreements) then
+      new.status := old.status; new.earned_at := old.earned_at;
+    elsif new.status = 'earned' and old.status <> 'earned' then
+      new.earned_at := now();
+    elsif new.status <> 'earned' then
+      new.earned_at := null;
+    end if;
+  end if;
+  return new;
+end $$;
