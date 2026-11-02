@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useTogether } from '@/components/together/useTogether';
 import { Body, Button, Card, Empty, H2, Intro, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
+import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { analyzeRound, myResponse, type TopicResult, type TopicStatus } from '@/lib/together';
 import { useFamily } from '@/store/FamilyStore';
@@ -18,9 +19,12 @@ export default function AlignmentMap() {
   const { t } = useTranslation('together');
   // Larger text (Dynamic Type / font scale) needs a taller history chart, or its labels spill above the card.
   const { fontScale } = useWindowDimensions();
-  const { state, me, update } = useFamily();
+  const { state, me, save } = useFamily();
   const { lovedName, helper, current, previous, rounds, round } = useTogether();
   const [added, setAdded] = useState<string[]>([]);
+  // Adding waits for the store: "Added" only once the agenda has it; a refusal shows its reason on that topic.
+  const [adding, setAdding] = useState<string | null>(null);
+  const [addErr, setAddErr] = useState<{ key: string; text: string } | null>(null);
   const mine = myResponse(state, me.id, round);
 
   if (!helper) {
@@ -33,10 +37,15 @@ export default function AlignmentMap() {
   }
 
   const label = (key: string, v: number) => t(`check.q.${key}.${Math.min(5, Math.max(1, Math.round(v)))}`);
-  const toMeeting = (topic: TopicResult) => {
+  const toMeeting = async (topic: TopicResult) => {
+    if (adding) return;
     const text = t('map.agendaItem', { topic: t(`check.q.${topic.key}.text`, { name: lovedName }) });
-    update((s) => (s.agenda.some((a) => !a.done && a.text === text) ? s : { ...s, agenda: [...s.agenda, { id: uid(), text, addedBy: me.id, done: false, source: 'alignment' }] }));
-    setAdded((a) => [...a, topic.key]);
+    setAdding(topic.key);
+    setAddErr(null);
+    const refused = await save((s) => (s.agenda.some((a) => !a.done && a.text === text) ? s : { ...s, agenda: [...s.agenda, { id: uid(), text, addedBy: me.id, done: false, source: 'alignment' }] }));
+    setAdding(null);
+    if (refused) setAddErr({ key: topic.key, text: friendlyError(refused) });
+    else setAdded((a) => [...a, topic.key]);
   };
   const approach = current?.topics.filter((x) => x.kind === 'approach') ?? [];
   const feelings = current?.topics.filter((x) => x.kind === 'feeling') ?? [];
@@ -82,9 +91,10 @@ export default function AlignmentMap() {
                   added.includes(x.key) ? (
                     <Pill text={t('map.added')} color={colors.sage} icon="checkmark" />
                   ) : (
-                    <Button small kind="secondary" icon="people-circle" title={t('map.talkAbout')} onPress={() => toMeeting(x)} />
+                    <Button small kind="secondary" icon="people-circle" title={adding === x.key ? t('common:actions.oneMoment') : t('map.talkAbout')} disabled={!!adding} onPress={() => toMeeting(x)} />
                   )
                 ) : null}
+                {addErr?.key === x.key ? <Small style={{ color: colors.coralDeep }}>{addErr.text}</Small> : null}
               </Card>
             ))}
           </Section>

@@ -13,7 +13,7 @@ test('alignment: the history chart grows with font scale; the spread count is no
   const m = loadModule('app/tools/alignment.tsx', {
     '@expo/vector-icons': { Ionicons: 'I' }, 'expo-router': { Stack: { Screen: 'S' }, router: {} }, react: { useState: () => [] }, 'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
     'react-native': rn, '@/components/together/useTogether': { useTogether: () => ({}) }, '@/components/ui': P, '@/lib/id': { uid: () => 'x' },
-    '@/lib/together': { analyzeRound: () => null, myResponse: () => null }, '@/store/FamilyStore': { useFamily: () => ({}) }, '@/theme': { colors: {}, radius: {}, space: () => 0 },
+    '@/lib/together': { analyzeRound: () => null, myResponse: () => null }, '@/lib/errors': { friendlyError: (m: string) => m }, '@/store/FamilyStore': { useFamily: () => ({}) }, '@/theme': { colors: {}, radius: {}, space: () => 0 },
     'react/jsx-runtime': { jsx: () => null, jsxs: () => null, Fragment: 'F' },
   });
   assert.equal(m.chartHeight(1), 140, 'unchanged at 1x');
@@ -40,7 +40,7 @@ test('alignment: each bar is a share of the room between its labels (no cap), th
   const m = loadModule('app/tools/alignment.tsx', {
     '@expo/vector-icons': { Ionicons: 'I' }, 'expo-router': { Stack: { Screen: 'S' }, router: {} }, react: { useState: () => [] }, 'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
     'react-native': rn, '@/components/together/useTogether': { useTogether: () => ({}) }, '@/components/ui': P, '@/lib/id': { uid: () => 'x' },
-    '@/lib/together': { analyzeRound: () => null, myResponse: () => null }, '@/store/FamilyStore': { useFamily: () => ({}) }, '@/theme': { colors: {}, radius: {}, space: (n: number) => n * 4 },
+    '@/lib/together': { analyzeRound: () => null, myResponse: () => null }, '@/lib/errors': { friendlyError: (m: string) => m }, '@/store/FamilyStore': { useFamily: () => ({}) }, '@/theme': { colors: {}, radius: {}, space: (n: number) => n * 4 },
     'react/jsx-runtime': { jsx: () => null, jsxs: () => null, Fragment: 'F' },
   });
   const room = (fs: number) => m.chartHeight(fs) - 2 * 16 - 2 - 2 * 18 * fs - 2 * 4;

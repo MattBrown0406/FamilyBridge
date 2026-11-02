@@ -55,7 +55,7 @@ function WindowMeter({ state }: { state: WindowState }) {
 
 export default function Insights() {
   const { t } = useTranslation('insights');
-  const { state, me, member, mode, update, refresh: reload } = useFamily();
+  const { state, me, member, mode, update, save, refresh: reload } = useFamily();
   const ai = useAiConsent();
   const plus = usePlus();
   // Free families: one on-demand read a month, so they can see what Insights does.
@@ -65,6 +65,12 @@ export default function Insights() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [logOpen, setLogOpen] = useState(false);
+  // Saving a conversation waits for the store: a refused one keeps the sheet and the text, with the reason.
+  const [logSaving, setLogSaving] = useState(false);
+  const logSavingNow = useRef(false);
+  const [logErr, setLogErr] = useState<string | null>(null);
+  // One id for the note being saved, so Save again after a refusal can't add it twice.
+  const logId = useRef<string | null>(null);
   const [channel, setChannel] = useState<ConversationLog['channel']>('in_person');
   const [mood, setMood] = useState<LovedOneMood>('calm');
   const [help, setHelp] = useState(false);
@@ -141,9 +147,23 @@ export default function Insights() {
     }
   };
 
-  const saveLog = () => {
-    const x: ConversationLog = { id: uid(), memberId: me.id, day: dayKey(), channel, theirMood: mood, helpMentioned: help, summary: summary.trim(), source: 'manual' };
-    update((s) => ({ ...s, conversations: [x, ...(s.conversations ?? [])] }));
+  const saveLog = async () => {
+    if (logSavingNow.current) return;
+    const x: ConversationLog = { id: (logId.current ??= uid()), memberId: me.id, day: dayKey(), channel, theirMood: mood, helpMentioned: help, summary: summary.trim(), source: 'manual' };
+    logSavingNow.current = true;
+    setLogSaving(true);
+    setLogErr(null);
+    const refused = await save((s) => {
+      const list = s.conversations ?? [];
+      return { ...s, conversations: list.some((c) => c.id === x.id) ? list.map((c) => (c.id === x.id ? x : c)) : [x, ...list] };
+    });
+    logSavingNow.current = false;
+    setLogSaving(false);
+    if (refused) {
+      setLogErr(friendlyError(refused));
+      return;
+    }
+    logId.current = null;
     setLogOpen(false);
     // A mention of help can mean a window is opening: with Plus, re-read the family's situation right away. (A free
     // family's one read a month stays theirs to start.)
@@ -373,7 +393,7 @@ export default function Insights() {
       <Small>{t('privacy', { name: lovedName })}</Small>
       {state.insightsEnabled ? <Button small kind="ghost" icon="power" title={t('off.turnOff')} onPress={() => setEnabled(false)} /> : null}
 
-      <Sheet visible={logOpen} onClose={() => setLogOpen(false)} title={t('logs.add')}>
+      <Sheet visible={logOpen} onClose={() => { setLogOpen(false); setLogErr(null); }} title={t('logs.add')}>
         <Label>{t('logs.how')}</Label>
         <Chips options={CHANNELS} value={channel} onChange={setChannel} labels={Object.fromEntries(CHANNELS.map((c) => [c, t(`channels.${c}`)]))} />
         <Label>{t('logs.mood', { name: lovedName })}</Label>
@@ -386,7 +406,8 @@ export default function Insights() {
           <Switch value={help} onValueChange={setHelp} accessibilityLabel={t('logs.help')} />
         </Row>
         <Field label={t('logs.what')} value={summary} onChangeText={(v) => setSummary(limitTyped(summary, v, LIMITS.conversationSummary))} multiline placeholder={t('logs.placeholder')} />
-        <Button title={t('common:actions.save')} disabled={!summary.trim()} onPress={saveLog} />
+        {logErr ? <Small style={{ color: colors.coralDeep }}>{logErr}</Small> : null}
+        <Button title={logSaving ? t('common:actions.oneMoment') : t('common:actions.save')} disabled={!summary.trim() || logSaving} onPress={saveLog} />
       </Sheet>
     </Screen>
   );
