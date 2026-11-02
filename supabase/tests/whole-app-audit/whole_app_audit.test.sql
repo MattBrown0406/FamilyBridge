@@ -3871,5 +3871,85 @@ do $$ begin
   assert exists (select 1 from intervention_letters where id = '00000000-0000-0000-0000-0000000598e3'), 'the draft is still there';
 end $$;
 
+-- 59i) set_link_guidance with p_fields: a lead-only call keeps the guidance, a guidance-only call keeps the lead,
+--      no p_fields writes both as before; an unknown, null or empty field list is refused; the caller checks hold
+--      (staff of the linked practice only; a lead from another practice is ignored). There is one function.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000599a1'), ('00000000-0000-0000-0000-0000000599a2'),
+  ('00000000-0000-0000-0000-0000000599a3'), ('00000000-0000-0000-0000-0000000599a4');
+insert into families(id, name) values ('00000000-0000-0000-0000-0000000599f1', 'Guidance 59');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000599b1', '00000000-0000-0000-0000-0000000599f1', '00000000-0000-0000-0000-0000000599a1', 'Mom', 'parent', 'active');
+insert into organizations(id, name, kind, connect_code, staff_code) values
+  ('00000000-0000-0000-0000-0000000599c1', 'Practice 599', 'interventionist', 'C599C0DE', 'S599C0DE'),
+  ('00000000-0000-0000-0000-0000000599c2', 'Other 599', 'interventionist', 'C599C0D2', 'S599C0D2');
+insert into org_staff(id, org_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000599d1', '00000000-0000-0000-0000-0000000599c1', '00000000-0000-0000-0000-0000000599a2', 'Ann', 'owner', 'active'),
+  ('00000000-0000-0000-0000-0000000599d2', '00000000-0000-0000-0000-0000000599c1', '00000000-0000-0000-0000-0000000599a3', 'Ben', 'staff', 'active'),
+  ('00000000-0000-0000-0000-0000000599d3', '00000000-0000-0000-0000-0000000599c2', '00000000-0000-0000-0000-0000000599a4', 'Out', 'owner', 'active');
+insert into family_links(id, family_id, org_id, status, kind, scopes) values
+  ('00000000-0000-0000-0000-0000000599e1', '00000000-0000-0000-0000-0000000599f1', '00000000-0000-0000-0000-0000000599c1', 'active', 'ongoing', '{"chat":true}');
+do $$ begin
+  assert (select count(*) = 1 from pg_proc where proname = 'set_link_guidance' and pronamespace = 'public'::regnamespace), 'one set_link_guidance';
+  assert has_function_privilege('authenticated', 'public.set_link_guidance(uuid, text, uuid, text[])', 'execute'), 'signed-in users';
+  assert not has_function_privilege('anon', 'public.set_link_guidance(uuid, text, uuid, text[])', 'execute'), 'not anon';
+end $$;
+set local role authenticated;
+do $$ declare L uuid := '00000000-0000-0000-0000-0000000599e1'; ok boolean; f text[]; g text; ld uuid; who text; begin
+  -- Without p_fields: both written, as before (Ann: guidance and herself as lead).
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000599a2', true);
+  perform set_link_guidance(L, 'Ann''s guidance', '00000000-0000-0000-0000-0000000599d1');
+  select guidance, lead_staff_id into g, ld from family_links where id = L;
+  assert g = 'Ann''s guidance' and ld = '00000000-0000-0000-0000-0000000599d1', 'both written';
+  -- Ben, from an older copy (empty guidance), changes only the lead: the guidance stays.
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000599a3', true);
+  perform set_link_guidance(L, '', '00000000-0000-0000-0000-0000000599d2', array['lead']);
+  select guidance, lead_staff_id into g, ld from family_links where id = L;
+  assert g = 'Ann''s guidance' and ld = '00000000-0000-0000-0000-0000000599d2', 'lead-only keeps the guidance';
+  -- Ann, from her older copy (herself as lead), changes only the guidance: the lead stays Ben.
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000599a2', true);
+  perform set_link_guidance(L, 'Newer guidance', '00000000-0000-0000-0000-0000000599d1', array['guidance']);
+  select guidance, lead_staff_id into g, ld from family_links where id = L;
+  assert g = 'Newer guidance' and ld = '00000000-0000-0000-0000-0000000599d2', 'guidance-only keeps the lead';
+  -- Both named: both written. A null lead keeps the lead; a lead from another practice is ignored.
+  perform set_link_guidance(L, 'Both', '00000000-0000-0000-0000-0000000599d1', array['lead', 'guidance']);
+  select guidance, lead_staff_id into g, ld from family_links where id = L;
+  assert g = 'Both' and ld = '00000000-0000-0000-0000-0000000599d1', 'both named';
+  perform set_link_guidance(L, 'Null lead', null);
+  perform set_link_guidance(L, 'Outside lead', '00000000-0000-0000-0000-0000000599d3', array['guidance', 'lead']);
+  select guidance, lead_staff_id into g, ld from family_links where id = L;
+  assert g = 'Outside lead' and ld = '00000000-0000-0000-0000-0000000599d1', 'null and outside leads keep the lead';
+  -- Unknown, null or empty field lists: refused, nothing written.
+  foreach f slice 1 in array array[array['title', 'lead'], array['lead', null], array['Guidance', 'lead']] loop
+    ok := false;
+    begin
+      perform set_link_guidance(L, 'nope', '00000000-0000-0000-0000-0000000599d2', f);
+    exception when others then ok := sqlerrm = 'unknown field' and sqlstate = '22023';
+    end;
+    assert ok, 'refused: ' || array_to_string(f, ',', 'null');
+  end loop;
+  ok := false;
+  begin
+    perform set_link_guidance(L, 'nope', '00000000-0000-0000-0000-0000000599d2', '{}'::text[]);
+  exception when others then ok := sqlerrm = 'unknown field';
+  end;
+  assert ok, 'an empty list is refused';
+  -- Not the linked practice's staff (a family member, another practice's owner): not your family.
+  foreach who in array array['00000000-0000-0000-0000-0000000599a1', '00000000-0000-0000-0000-0000000599a4'] loop
+    perform set_config('request.jwt.claim.sub', who, true);
+    ok := false;
+    begin
+      perform set_link_guidance(L, 'nope', null, array['guidance']);
+    exception when others then ok := sqlerrm = 'not your family';
+    end;
+    assert ok, 'refused for ' || who;
+  end loop;
+end $$;
+reset role;
+do $$ begin
+  assert (select guidance = 'Outside lead' and lead_staff_id = '00000000-0000-0000-0000-0000000599d1' from family_links
+          where id = '00000000-0000-0000-0000-0000000599e1'), 'nothing written by the refused calls';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;
