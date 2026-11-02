@@ -245,7 +245,8 @@ export function Sheet({ visible, onClose, title, children }: { visible: boolean;
         <Pressable accessibilityRole="button" style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel={t('common:actions.close')} />
         <View style={s.sheet}>
           <View style={s.sheetHead}>
-            <H2>{title}</H2>
+            {/* Shrinks and wraps so a long title never pushes the close button off the sheet. */}
+            <H2 style={{ flexShrink: 1 }}>{title}</H2>
             <IconButton icon="close" onPress={onClose} label={t('common:actions.close')} color={colors.muted} />
           </View>
           <KeyboardAwareScrollView contentContainerStyle={{ gap: space(4), paddingBottom: space(8) }} keyboardShouldPersistTaps="handled" bottomOffset={24}>
@@ -304,5 +305,5 @@ const s = StyleSheet.create({
   input: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line, borderRadius: radius.sm, paddingHorizontal: 12, paddingVertical: 11, fontSize: 15, color: colors.ink },
   sheetBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(15,25,35,0.45)' },
   sheet: { backgroundColor: colors.bg, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, padding: space(5), maxHeight: '90%', width: '100%', maxWidth: 760, alignSelf: 'center' },
-  sheetHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: space(4) },
+  sheetHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: space(2), marginBottom: space(4) },
 });
