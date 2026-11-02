@@ -9,6 +9,7 @@
   "openTasks_one": "{{count}} tarea abierta",
   "openTasks_other": "{{count}} tareas abiertas",
   "connected": "Conectado",
+  "sessionEnded": "Sesión terminada",
   "kinds": {
     "treatment_center": "Centro de tratamiento",
     "interventionist": "Intervencionista",

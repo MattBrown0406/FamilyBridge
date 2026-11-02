@@ -97,7 +97,8 @@ export default function ProfessionalDetail() {
               {link.leadStaffId ? ` · ${t('leadBy', { name: staffName(link.leadStaffId) })}` : ''}
             </Small>
           </View>
-          <Pill text={t('connected')} color={colors.sage} icon="link" />
+          {/* An SOS session that ran out stays on screen read-only: it isn't connected any more. */}
+          {expired ? <Pill text={t('sessionEnded')} color={colors.muted} icon="time" /> : <Pill text={t('connected')} color={colors.sage} icon="link" />}
         </Row>
         {link.kind === 'crisis' ? null : <Small>{reply === null ? t('replyUnknown') : t('replyTime', { hours: Math.max(1, Math.round(reply)) })}</Small>}
       </Card>
