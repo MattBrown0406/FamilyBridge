@@ -232,8 +232,11 @@ export async function pushProDiff(sb: SupabaseClient, prev: ProState, next: ProS
   const prevLinks = new Map(prev.cases.map((c) => [c.link.id, c.link]));
   for (const c of next.cases) {
     const old = prevLinks.get(c.link.id);
-    if (old && (old.guidance !== c.link.guidance || old.leadStaffId !== c.link.leadStaffId)) {
-      ops.push(sb.rpc('set_link_guidance', { p_link: c.link.id, p_guidance: c.link.guidance, p_lead: c.link.leadStaffId ?? null }));
+    if (!old) continue;
+    // Only the field(s) this edit changed: the other keeps what's stored (a teammate may have changed it meanwhile).
+    const fields = [...(old.guidance !== c.link.guidance ? ['guidance'] : []), ...(old.leadStaffId !== c.link.leadStaffId ? ['lead'] : [])];
+    if (fields.length) {
+      ops.push(sb.rpc('set_link_guidance', { p_link: c.link.id, p_guidance: c.link.guidance, p_lead: c.link.leadStaffId ?? null, p_fields: fields }));
     }
   }
 
