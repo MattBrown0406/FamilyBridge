@@ -3252,3 +3252,71 @@ returns table (family_id uuid) language sql volatile security definer set search
   select p.id from picked p join claimed c on c.id = p.id order by p.at;
 $$;
 revoke all on function public.families_needing_insights(int) from public, anon, authenticated;
+
+-- 59k) Insights queue, continued: a new boundary didn't count as something new, and outreach was compared on sent_at,
+--     which the phone sets, so a phone whose clock ran behind hid its outreach from the queue. A boundary saved
+--     since the last read counts now, and outreach counts by a new created_at, the time the server saved the row
+--     (existing rows take their sent_at; sent_at stays the time the person gave). The server sets created_at: an
+--     app write can't set or change it (the app doesn't send it). A "not held" entry in a boundary's log has only
+--     a day, so it still doesn't count on its own (known gap). Everything else in the queue is as in 59j.
+do $$
+begin
+  if not exists (select 1 from information_schema.columns
+                 where table_schema = 'public' and table_name = 'outreach_messages' and column_name = 'created_at') then
+    alter table public.outreach_messages add column created_at timestamptz not null default now();
+    update public.outreach_messages set created_at = sent_at;
+  end if;
+end $$;
+create index if not exists outreach_family_created on public.outreach_messages (family_id, created_at desc);
+create or replace function public.stamp_outreach_created()
+returns trigger language plpgsql as $$
+begin
+  if current_user in ('authenticated', 'anon') then
+    if tg_op = 'INSERT' then new.created_at := now(); else new.created_at := old.created_at; end if;
+  end if;
+  return new;
+end $$;
+revoke all on function public.stamp_outreach_created() from public, anon, authenticated;
+drop trigger if exists stamp_outreach_created on public.outreach_messages;
+create trigger stamp_outreach_created before insert or update on public.outreach_messages
+  for each row execute function public.stamp_outreach_created();
+create or replace function public.families_needing_insights(p_limit int default 40)
+returns table (family_id uuid) language sql volatile security definer set search_path = public as $$
+  with last as (select f.id, coalesce(max(i.created_at), 'epoch'::timestamptz) at from families f
+                left join family_insights i on i.family_id = f.id
+                where f.insights_enabled
+                  and (f.insights_tried_at is null or f.insights_tried_at < now() - interval '6 hours')
+                group by f.id),
+  picked as materialized (
+    select l.id, l.at from last l
+    where l.at < now() - interval '20 hours'
+      and family_is_premium(l.id)
+      and (exists (select 1 from chat_messages c where c.family_id = l.id and c.at > l.at)
+        or exists (select 1 from conversation_logs v where v.family_id = l.id and v.created_at > l.at)
+        or exists (select 1 from check_ins k where k.family_id = l.id
+                   and coalesce(k.updated_at, k.created_at, k.day::timestamp at time zone 'UTC') > l.at)
+        or exists (select 1 from drug_tests d where d.family_id = l.id and d.created_at > l.at)
+        or exists (select 1 from warning_observations w where w.family_id = l.id and w.created_at > l.at)
+        or exists (select 1 from family_moments o where o.family_id = l.id and o.created_at > l.at)
+        or exists (select 1 from outreach_messages t where t.family_id = l.id and t.created_at > l.at)
+        or exists (select 1 from boundaries b where b.family_id = l.id and b.created_at > l.at)
+        or exists (select 1 from finance_requests r where r.family_id = l.id and r.created_at > l.at)
+        or exists (select 1 from meeting_logs g where g.family_id = l.id and g.created_at > l.at)
+        -- appointments keep no created_at: one whose time has come since the last read counts.
+        or exists (select 1 from appointments a where a.family_id = l.id and a.at > l.at and a.at <= now()))
+      -- Enough to read (as the insights function counts it: chat since 30 days ago; logs and check-ins by UTC day).
+      and ((select count(*) from (select 1 from chat_messages c where c.family_id = l.id and c.at >= now() - interval '30 days' limit 2) x)
+           + (select count(*) from (select 1 from conversation_logs v where v.family_id = l.id
+                                    and v.day >= ((now() - interval '30 days') at time zone 'UTC')::date limit 2) y) >= 2
+        or exists (select 1 from check_ins k where k.family_id = l.id and k.day >= ((now() - interval '30 days') at time zone 'UTC')::date))
+      and exists (select 1 from family_members m where m.family_id = l.id and m.status = 'active' and m.role <> 'recovery' and m.user_id is not null)
+    order by l.at
+    limit p_limit),
+  -- The claim. Checked again on the row it updates, so a run overlapping another doesn't take a family twice.
+  claimed as (
+    update families f set insights_tried_at = now() from picked p
+     where f.id = p.id and (f.insights_tried_at is null or f.insights_tried_at < now() - interval '6 hours')
+    returning f.id)
+  select p.id from picked p join claimed c on c.id = p.id order by p.at;
+$$;
+revoke all on function public.families_needing_insights(int) from public, anon, authenticated;

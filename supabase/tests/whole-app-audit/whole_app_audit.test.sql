@@ -1318,7 +1318,8 @@ insert into appointments(family_id, member_id, kind, title, at) values
 -- Back-date 55's (after insert, in case a guard stamps the time).
 update warning_observations set created_at = now() - interval '48 hours' where family_id = '00000000-0000-0000-0000-0000000d0055';
 update family_moments set created_at = now() - interval '48 hours' where family_id = '00000000-0000-0000-0000-0000000d0055';
-update outreach_messages set sent_at = now() - interval '48 hours' where family_id = '00000000-0000-0000-0000-0000000d0055';
+update outreach_messages set sent_at = now() - interval '48 hours', created_at = now() - interval '48 hours'
+ where family_id = '00000000-0000-0000-0000-0000000d0055';
 set local session_replication_role = replica;  -- the money guard keeps created_at; skip it to back-date
 update finance_requests set created_at = now() - interval '48 hours' where family_id = '00000000-0000-0000-0000-0000000d0055';
 set local session_replication_role = origin;
@@ -1331,6 +1332,38 @@ do $$ declare n int; picked uuid[]; begin
   end loop;
   assert not ('00000000-0000-0000-0000-0000000d0054'::uuid = any(picked)), 'an upcoming appointment isn''t new';
   assert not ('00000000-0000-0000-0000-0000000d0055'::uuid = any(picked)), 'nothing new since the last insight';
+end $$;
+-- 28c) (59k) A new boundary counts (Q56). Outreach counts by when the server saved it, not the phone's sent_at:
+--      Q57's text says it was sent two days ago (a phone clock behind) but was saved just now. An app write can't
+--      set or change created_at.
+insert into auth.users(id) select ('00000000-0000-0000-0000-0000000c00' || n)::uuid from generate_series(56, 57) n;
+insert into families(id, name, insights_enabled) select ('00000000-0000-0000-0000-0000000d00' || n)::uuid, 'Q' || n, true from generate_series(56, 57) n;
+insert into family_members(id, family_id, user_id, name, role, status)
+  select ('00000000-0000-0000-0000-0000000e00' || n)::uuid, ('00000000-0000-0000-0000-0000000d00' || n)::uuid,
+         ('00000000-0000-0000-0000-0000000c00' || n)::uuid, 'P', 'parent', 'active' from generate_series(56, 57) n;
+insert into family_subscriptions(family_id, active_until) select ('00000000-0000-0000-0000-0000000d00' || n)::uuid, now() + interval '30 days' from generate_series(56, 57) n;
+insert into family_insights(family_id, trigger, window_state, data, created_at)
+  select ('00000000-0000-0000-0000-0000000d00' || n)::uuid, 'daily', 'open', '{}', now() - interval '24 hours' from generate_series(56, 57) n;
+insert into check_ins(family_id, member_id, day, mood, stress, created_at)
+  select ('00000000-0000-0000-0000-0000000d00' || n)::uuid, ('00000000-0000-0000-0000-0000000e00' || n)::uuid,
+         ((now() - interval '48 hours') at time zone 'UTC')::date, 3, 3, now() - interval '48 hours' from generate_series(56, 57) n;
+insert into boundaries(family_id, owner_id, category, if_text, then_text) values
+  ('00000000-0000-0000-0000-0000000d0056', '00000000-0000-0000-0000-0000000e0056', 'money', 'asks for cash', 'we say no');
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000c0057';
+insert into outreach_messages(id, family_id, member_id, channel, body, sent_at, created_at) values
+  ('00000000-0000-0000-0000-0000000f0057', '00000000-0000-0000-0000-0000000d0057', '00000000-0000-0000-0000-0000000e0057', 'text', 'thinking of you',
+   now() - interval '48 hours', now() - interval '72 hours');
+update outreach_messages set created_at = now() - interval '72 hours', body = 'thinking of you!' where id = '00000000-0000-0000-0000-0000000f0057';
+reset role;
+do $$ declare picked uuid[]; begin
+  assert (select created_at = now() and sent_at = now() - interval '48 hours' and body = 'thinking of you!' from outreach_messages
+          where id = '00000000-0000-0000-0000-0000000f0057'), 'created_at set by the server and kept; sent_at as given';
+  assert (select is_nullable = 'NO' and column_default = 'now()' from information_schema.columns
+          where table_name = 'outreach_messages' and column_name = 'created_at'), 'created_at not null, defaults to now()';
+  select array_agg(family_id) into picked from families_needing_insights(1000);
+  assert '00000000-0000-0000-0000-0000000d0056'::uuid = any(picked), 'a new boundary counts';
+  assert '00000000-0000-0000-0000-0000000d0057'::uuid = any(picked), 'outreach saved since, with an old sent_at, counts';
 end $$;
 
 -- 29) The respect filter lets everyday phrases through and still blocks threats.
