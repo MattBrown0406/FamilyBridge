@@ -242,12 +242,17 @@ async function start(db: Row, userId: string, body: Row) {
     .select('id')
     .single();
   if (error) throw error;
-  // Re-check after inserting, so parallel starts can't slip past the daily limit (a failed re-check removes it too).
-  const after = await countToday().catch(async (e) => {
+  // Re-check after inserting, so parallel starts can't slip past the daily limit: today's sessions in order of
+  // (created_at, id), and this one is kept only if it's among the first PLUS_PER_DAY. Every parallel start sees the
+  // same order, so exactly the ones within the limit survive (a failed re-check removes this one too).
+  const { data: today, error: todayErr } = await db.from('rehearsal_sessions').select('id, created_at').eq('user_id', userId).gte('created_at', since);
+  if (todayErr) {
     await db.from('rehearsal_sessions').delete().eq('id', s.id);
-    throw e;
-  });
-  if (after > PLUS_PER_DAY) {
+    throw todayErr;
+  }
+  const ranked = ((today ?? []) as Row[]).sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const place = ranked.findIndex((r) => r.id === s.id);
+  if (place < 0 || place >= PLUS_PER_DAY) {
     await db.from('rehearsal_sessions').delete().eq('id', s.id);
     return json({ error: 'limit_plus' }, 429);
   }
@@ -321,6 +326,26 @@ async function debrief(db: Row, s: Row) {
   if (s.debrief) return json(s.debrief);
   const transcript = (s.transcript ?? []) as Line[];
   if (transcript.filter((l) => l.role === 'user').length < 2) return json({ error: 'too_short' }, 400);
+  // Claim the debrief before the AI call: a compare-and-set on pending_at (the session's "a write is under way" mark,
+  // as a reply uses it), so parallel debriefs make one AI call. A claim older than the call can run (a request that
+  // died) can be taken over. The claim is given back when the debrief fails, so the person can try again.
+  if (s.pending_at && Date.now() - new Date(s.pending_at).getTime() < 180_000) return json({ error: 'busy' }, 409);
+  const claimAt = new Date().toISOString();
+  let claim = db.from('rehearsal_sessions').update({ pending_at: claimAt }).eq('id', s.id).is('debrief', null);
+  claim = s.pending_at ? claim.eq('pending_at', s.pending_at) : claim.is('pending_at', null);
+  const { data: claimed, error: claimErr } = await claim.select('id');
+  if (claimErr) throw claimErr;
+  if (!claimed?.length) return json({ error: 'busy' }, 409);
+  const release = () => db.from('rehearsal_sessions').update({ pending_at: null }).eq('id', s.id).eq('pending_at', claimAt).then(() => {}, () => {});
+  try {
+    return await writeDebrief(db, s, transcript, release);
+  } catch (e) {
+    await release();
+    throw e;
+  }
+}
+
+async function writeDebrief(db: Row, s: Row, transcript: Line[], release: () => Promise<void>) {
   const res = await client.messages.create(
     {
       model: MODEL,
@@ -339,6 +364,7 @@ async function debrief(db: Row, s: Row) {
     d = JSON.parse(raw) as Row;
   } catch (e) {
     console.error('rehearse debrief unusable', res.stop_reason, e);
+    await release();
     return json({ error: FAILED }, 502);
   }
   const score = (v: unknown) => Math.min(5, Math.max(1, Math.round(Number(v) || 3)));
@@ -348,7 +374,9 @@ async function debrief(db: Row, s: Row) {
     workOn: (d.workOn ?? []).slice(0, 3).map((x: string) => cut(String(x), 300)),
     tryThis: cut(String(d.tryThis ?? ''), 300),
   };
-  await db.from('rehearsal_sessions').update({ debrief: clean, ended_at: new Date().toISOString() }).eq('id', s.id);
+  // Unsaved, the next debrief would ask the AI again: a failed save throws (502, and the claim is given back).
+  const { error: saveErr } = await db.from('rehearsal_sessions').update({ debrief: clean, ended_at: new Date().toISOString(), pending_at: null }).eq('id', s.id);
+  if (saveErr) throw saveErr;
   return json(clean);
 }
 
