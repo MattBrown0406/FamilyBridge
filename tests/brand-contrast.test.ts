@@ -151,7 +151,6 @@ function candidates(v: string): string[] {
 test('a text element only takes a readable text color (ink, muted, teal, a deep variant, white or textColor)', () => {
   const bad: string[] = [];
   for (const p of [...files('app'), ...files('src')]) {
-    if (p === 'app/onboarding.tsx') continue; // another fixer's this round
     let src: string;
     try { src = readFileSync(p, 'utf8'); } catch { continue; } // not in the baseline
     for (const tag of openingTags(src)) {
