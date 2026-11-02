@@ -285,6 +285,9 @@ export type NotifyEvent =
   | 'warning_sign'
   | 'came_home';
 
+/** The newest opens of a family's file read per practice (its page shows up to this many). */
+export const ACCESS_PER_PRACTICE = 15;
+
 /** The family's side of its professional relationships (links, practices, shared workspace). */
 export async function loadCare(sb: SupabaseClient, familyId: string): Promise<FamilyCare> {
   const { data: linkRows, error } = await sb.from('family_links').select('*').eq('family_id', familyId);
@@ -299,6 +302,17 @@ export async function loadCare(sb: SupabaseClient, familyId: string): Promise<Fa
     if (handoffs.error) throw handoffs.error;
     return { links: [], orgs: [], staff: [], tasks: [], messages: [], sessions: [], access: [], handoffs: (handoffs.data ?? []).map(handoffFrom) };
   }
+  // Who opened the file, newest first, per practice: each practice's page shows its own recent opens, which a busy
+  // practice's would crowd out of one list for all of them. One practice's read failing fails the whole read.
+  const readAccess = async () => {
+    const parts = await Promise.all(orgIds.map((orgId) =>
+      sb.from('access_log').select('*').eq('family_id', familyId).eq('org_id', orgId).order('at', { ascending: false }).limit(ACCESS_PER_PRACTICE)));
+    const failed = parts.find((r) => r.error);
+    if (failed) return { data: null, error: failed.error };
+    const rows = parts.flatMap((r) => (r.data ?? []) as Row[]);
+    rows.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    return { data: rows, error: null };
+  };
   const [orgs, staff, tasks, messages, sessions, access, handoffs] = await Promise.all([
     sb.from('organizations').select('id, name, kind, is_crisis_line, brand_name, brand_logo_path, brand_primary, brand_accent, white_label_until, plan, plan_until, billing_period').in('id', orgIds),
     sb.from('org_staff').select('id, org_id, name, title, role, status').in('org_id', orgIds).eq('status', 'active'),
@@ -306,7 +320,7 @@ export async function loadCare(sb: SupabaseClient, familyId: string): Promise<Fa
     readAll(() => sb.from('care_tasks').select('*').eq('family_id', familyId)),
     readAll(() => sb.from('care_messages').select('*').eq('family_id', familyId), { order: { column: 'at' } }),
     readAll(() => sb.from('care_sessions').select('*').eq('family_id', familyId), { order: { column: 'at' } }),
-    sb.from('access_log').select('*').eq('family_id', familyId).order('at', { ascending: false }).limit(50),
+    readAccess(),
     readHandoffs(),
   ]);
   // A failed read is not an empty list (it would hide messages and tasks); the caller keeps what it had.
