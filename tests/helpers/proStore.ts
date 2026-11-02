@@ -1,8 +1,12 @@
 // The real ProStore under hand-rendered hooks: state updates made in one synchronous run land in one render (as React
 // batches them), and effects run after each render. An optional view is rendered after the store on every render,
 // with props read from the store's current value, so a screen sees exactly the batches the store commits.
+import * as careMap from '../../src/store/careMap';
 import * as serverClock from '../../src/lib/serverClock';
 import { loadModule } from './module';
+
+// How a read picks its families is the real thing; the reads themselves are the harness's.
+const proSync = loadModule('src/store/proSync.ts', { '@/store/careMap': careMap, '@/store/sync': {} });
 
 type Instance = { slots: any[] };
 export function proStoreHarness() {
@@ -20,6 +24,8 @@ export function proStoreHarness() {
   let timerId = 0;
   const io = {
     load: async (_sb: unknown, m: any, _u: string, _local: any, _opts: any): Promise<any> => null,
+    loadFamily: async (_sb: unknown, _familyId: string, _u: string): Promise<any> => null,
+    onChange: null as ((familyId?: string) => void) | null,
     push: async (..._args: any[]): Promise<any> => ({ errors: [], events: [] }),
   };
   const same = (a: any[], b: any[]) => a?.length === b?.length && a.every((x, i) => Object.is(x, b[i]));
@@ -62,8 +68,10 @@ export function proStoreHarness() {
     '@/store/proSync': {
       findMyStaff: async () => ({ orgId: 'o1', staffId: 's1', status: 'active' }),
       loadPractice: (...a: [unknown, any, string, any, any]) => io.load(...a),
+      loadProFamily: (...a: [unknown, string, string]) => io.loadFamily(...a),
       pushProDiff: (...a: any[]) => io.push(...a),
-      subscribePractice: () => ({}),
+      familiesToRead: proSync.familiesToRead, pollBatch: proSync.pollBatch,
+      subscribePractice: (_sb: unknown, _org: string, change: (familyId?: string) => void) => { io.onChange = change; return {}; },
     },
   }, {
     setTimeout: (fn: () => any) => { timers.set(++timerId, fn); return timerId; },
