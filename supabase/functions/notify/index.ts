@@ -102,11 +102,13 @@ async function handle(req: Request): Promise<Response> {
   const workspace = event === 'care_message' || event === 'care_task' || event === 'crisis_started' || event === 'handoff_request' || event === 'handoff_accepted' || event === 'care_completed' || event === 'pro_chat';
   if (workspace && !internal) return json({ sent: 0, note: 'sent by server' });
   if (!workspace && internal) return json({ error: 'unsupported' }, 400);
-  const { data: callerRows } = userId ? await admin.from('family_members').select('id, family_id, name, role, status, user_id').eq('user_id', userId) : { data: [] };
+  const { data: callerRows, error: callerError } = userId ? await admin.from('family_members').select('id, family_id, name, role, status, user_id').eq('user_id', userId) : { data: [], error: null };
+  if (callerError) throw callerError; // a failed read, not forbidden
   const caller = (callerRows ?? []) as (Member & { family_id: string })[];
 
   const load = async (table: string) => {
-    const { data } = await admin.from(table).select('*').eq('id', id).maybeSingle();
+    const { data, error } = await admin.from(table).select('*').eq('id', id).maybeSingle();
+    if (error) throw error; // a failed read, not a missing row
     return data as Record<string, any> | null;
   };
   const membersOf = async (fid: string) => {
@@ -149,20 +151,28 @@ async function handle(req: Request): Promise<Response> {
     }
   };
   const staffOf = async (orgId: string) => {
-    const { data } = await admin.from('org_staff').select('id, user_id, name').eq('org_id', orgId).eq('status', 'active');
+    const { data, error } = await admin.from('org_staff').select('id, user_id, name').eq('org_id', orgId).eq('status', 'active');
+    if (error) throw error; // a failed read, not nobody to tell
     return (data ?? []) as { id: string; user_id: string | null; name: string }[];
   };
-  // Each person's email address and language: the locale of their newest push token, else English.
+  // Each person's email address and language: the locale of their newest push token, else English. A failed lookup is
+  // logged and counted in emailLookupsFailed (that person gets no email from this call).
+  let emailLookupsFailed = 0;
   const emailsOf = async (userIds: (string | null)[]) => {
     const ids = [...new Set(userIds.filter((x): x is string => !!x))];
     const lang = new Map<string, Lang>();
     if (ids.length) {
-      const { data: toks } = await admin.from('push_tokens').select('user_id, locale, updated_at').in('user_id', ids).order('updated_at', { ascending: false });
+      const { data: toks, error: toksError } = await admin.from('push_tokens').select('user_id, locale, updated_at').in('user_id', ids).order('updated_at', { ascending: false });
+      if (toksError) console.error('notify: email languages read failed (English used)', toksError.message);
       for (const t of (toks ?? []) as { user_id: string; locale: string | null }[]) if (!lang.has(t.user_id)) lang.set(t.user_id, t.locale === 'es' ? 'es' : 'en');
     }
     const out: { email: string; lang: Lang }[] = [];
     for (const uid of ids) {
-      const { data } = await admin.auth.admin.getUserById(uid);
+      const { data, error } = await admin.auth.admin.getUserById(uid);
+      if (error) {
+        emailLookupsFailed++;
+        console.error('notify: email address lookup failed', uid, error.message);
+      }
       if (data?.user?.email) out.push({ email: data.user.email, lang: lang.get(uid) ?? 'en' });
     }
     return out;
@@ -172,10 +182,12 @@ async function handle(req: Request): Promise<Response> {
 
   if (event === 'crisis_started') {
     // A family started a 24-hour crisis session: push + email everyone staffing the crisis line.
-    const { data: link } = await admin.from('family_links').select('family_id, org_id, kind, connected_by').eq('id', id).maybeSingle();
+    const { data: link, error: linkError } = await admin.from('family_links').select('family_id, org_id, kind, connected_by').eq('id', id).maybeSingle();
+    if (linkError) throw linkError;
     if (!link || link.kind !== 'crisis') return json({ error: 'not found' }, 404);
     familyId = link.family_id;
-    const { data: fam } = await admin.from('families').select('name').eq('id', familyId).single();
+    const { data: fam, error: famError } = await admin.from('families').select('name').eq('id', familyId).maybeSingle();
+    if (famError) throw famError;
     const { data: starter } = await admin.from('family_members').select('name, user_id').eq('id', link.connected_by).maybeSingle();
     senderUserId = starter?.user_id ?? null;
     const staff = await staffOf(link.org_id);
@@ -184,10 +196,12 @@ async function handle(req: Request): Promise<Response> {
     const who = starter?.name ?? 'Someone';
     set([`🚨 Crisis session — ${fam?.name ?? 'A family'}`, `${who} started a 24-hour crisis session and is waiting for you.`], [`🚨 Sesión de crisis — ${fam?.name ?? 'Una familia'}`, `${who} inició una sesión de crisis de 24 horas y te está esperando.`]);
   } else if (event === 'handoff_request' || event === 'handoff_accepted') {
-    const { data: h } = await admin.from('care_handoffs').select('*').eq('id', id).maybeSingle();
+    const { data: h, error: hError } = await admin.from('care_handoffs').select('*').eq('id', id).maybeSingle();
+    if (hError) throw hError;
     if (!h) return json({ error: 'not found' }, 404);
     familyId = h.family_id;
-    const { data: fam } = await admin.from('families').select('name').eq('id', familyId).single();
+    const { data: fam, error: famError } = await admin.from('families').select('name').eq('id', familyId).maybeSingle();
+    if (famError) throw famError;
     senderUserId = null;
     if (event === 'handoff_request') {
       recipients = approversOf((await membersOf(familyId!)).filter(isCurrent));
@@ -237,7 +251,8 @@ async function handle(req: Request): Promise<Response> {
     const who = `${st?.name ?? 'Your professional'} (${org?.brand_name ?? org?.name ?? ''})`;
     set([`${who} · Family chat`, row.text], [`${who} · Chat familiar`, row.text]);
   } else if (event === 'care_completed') {
-    const { data: link } = await admin.from('family_links').select('family_id, org_id, end_note, ended_by').eq('id', id).maybeSingle();
+    const { data: link, error: linkError } = await admin.from('family_links').select('family_id, org_id, end_note, ended_by').eq('id', id).maybeSingle();
+    if (linkError) throw linkError;
     if (!link || link.ended_by !== 'practice') return json({ error: 'not found' }, 404);
     familyId = link.family_id;
     const { data: org } = await admin.from('organizations').select('name, brand_name').eq('id', link.org_id).single();
@@ -251,7 +266,8 @@ async function handle(req: Request): Promise<Response> {
     if (!row) return json({ error: 'not found' }, 404);
     familyId = row.family_id;
     const { data: org } = await admin.from('organizations').select('name').eq('id', row.org_id).single();
-    const { data: fam } = await admin.from('families').select('name').eq('id', familyId).single();
+    const { data: fam, error: famError } = await admin.from('families').select('name').eq('id', familyId).maybeSingle();
+    if (famError) throw famError;
     const staff = await staffOf(row.org_id);
     const everyone = await membersOf(familyId!);
     const family = everyone.filter(isCurrent);
@@ -266,8 +282,11 @@ async function handle(req: Request): Promise<Response> {
         // Every urgent message tries the email of its 10-minute run, keyed by the run's first message: Resend sends at
         // most one email per key, so the run's email goes out once, by whichever message first gets it through (a
         // failed send of the first one doesn't hold back the next).
-        emailKey = `urgent-email-${await urgentEmailRun(admin, row)}`;
+        const runKey = `urgent-email-${await urgentEmailRun(admin, row)}`;
         emailTo = await emailsOf(staff.map((st) => st.user_id));
+        // Someone's address couldn't be looked up: this message's email goes to the others under its own key, leaving
+        // the run's key unused, so the next urgent message in the run sends the run's email to everyone, them included.
+        emailKey = emailLookupsFailed ? `urgent-email-msg-${row.id}` : runKey;
       } else {
         set([`${who} (${practice})`, row.text], [`${who} (${practice})`, row.text]);
       }
@@ -384,7 +403,8 @@ async function handle(req: Request): Promise<Response> {
     familyId = id;
     const me = activeIn(familyId);
     if (!me || me.role === 'recovery') return json({ error: 'forbidden' }, 403);
-    const { data: fam } = await admin.from('families').select('came_home').eq('id', familyId).maybeSingle();
+    const { data: fam, error: famError } = await admin.from('families').select('came_home').eq('id', familyId).maybeSingle();
+    if (famError) throw famError; // a failed read, not nothing to tell
     const home = fam?.came_home as { from?: string; day?: string } | null;
     if (!home?.day || Math.abs(Date.now() - new Date(`${home.day}T12:00:00Z`).getTime()) > 4 * 864e5) return json({ sent: 0 });
     const current = (await membersOf(familyId)).filter((m) => m.status === 'active' && !m.left_at);
