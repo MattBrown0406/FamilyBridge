@@ -1,0 +1,68 @@
+# Year-end audit: deploy order
+
+Migrations first, then functions. The functions below call columns and RPCs the migrations add.
+
+## 1. Migrations
+
+Apply every pending migration, in order, then check that none is left:
+
+```sh
+supabase migration list --linked   # what is pending
+supabase db push --linked          # applies them in order
+supabase migration list --linked   # nothing pending
+```
+
+`20261102000000_year_end_audit.sql` runs after `20261101000000_whole_app_audit.sql`. Both must be applied before any function below.
+`admin` needs `20261101000000` in particular: `admin_remove_member` lives there.
+
+Notices the year-end migration can print, neither of which stops it:
+
+- `turned off N extra crisis line(s)`: there was more than one crisis line. The oldest stays, which is where SOS sessions already went.
+- `goals with steps that are not a list exist`: `goals_steps_is_array` stays NOT VALID. New writes are checked, old rows aren't. Those goals still crash the Goals screen until they are repaired; find them with `select id, family_id from goals where jsonb_typeof(steps) <> 'array'`.
+
+What it changes in existing rows, once:
+
+- duplicate pending handoffs and invites: all but the oldest are cancelled;
+- families whose only account holders are the person in recovery, still marked `active`, with a recovery start day: moved to `recovery`;
+- pending money requests that nobody but the requester could ever vote on go back to `declined`;
+- `family_links.connected_at` is filled from `created_at`; every link starts with `ai_allowed = false`;
+- `crisis_sessions.paged_at` is filled from `started_at`, so no old session is paged again.
+
+## 2. Functions
+
+All of them, after the migrations. Each one bundles a changed file:
+
+| Function | Why |
+| --- | --- |
+| `admin` | Second crisis line answers 409; `capped` on the family and practice lists; shared Square code |
+| `coach` | AI SDK pinned |
+| `crisis-close` | Pages again while `paged_at` is empty; transcript lines record `sender_member_id`; AI SDK pinned |
+| `delete-account` | Shared Square code |
+| `doc-ai` | Image limit 5M base64 characters, as in `coach`; AI SDK pinned |
+| `insights` | AI SDK pinned |
+| `lab-results` | Rejection removes the linked test and tells the family; a changed result tells the family |
+| `live-coach` | Only cues count against the limit; failures are given back; 911/988 on a refusal; AI SDK pinned |
+| `notify` | Failed reads answer 5xx; sets `paged_at`; who votes on money is told; missed-appointment nudge skips the person in recovery |
+| `outreach` | AI SDK pinned |
+| `practice-billing` | `https://familybridge-app.vercel.app` is an allowed return address; shared Square code |
+| `pro-assistant` | Answers 403 `family_ai_off` unless the family allowed it; AI SDK pinned |
+| `rehearse` | AI SDK pinned |
+| `revenuecat-webhook` | Shared Square code |
+| `square-webhook` | Shared Square code (no wallets, previous subscription kept, admin emailed on `manual`) |
+
+```sh
+for f in admin coach crisis-close delete-account doc-ai insights lab-results live-coach notify outreach practice-billing pro-assistant rehearse revenuecat-webhook square-webhook; do
+  supabase functions deploy "$f" --project-ref <ref>
+done
+```
+
+## Timing to decide before deploying
+
+**`pro-assistant` stops for every family the moment it deploys**, because every link starts with `ai_allowed = false`. Families can only turn it on with an app build that calls `set_link_ai`. Ship that build first, or expect practices to see `family_ai_off` until families update and allow it.
+
+Live Coaching keeps working between the two steps: `bump_live_usage` takes no argument too, and counts that as a cue until `live-coach` is deployed.
+
+## Needed outside this repo
+
+- `app_admins.email` must hold the addresses to tell when a paid practice plan lands on `manual` (no renewal). `RESEND_API_KEY` is the existing one.
+- Payment links already open keep offering Apple Pay and Google Pay. A payment through one lands on `manual` and emails an admin.
