@@ -43,7 +43,8 @@ export default function Rehearse() {
   const [temperament, setTemperament] = useState<Temperament>('defensive');
   const [gender, setGender] = useState<Gender>(guessGender(loved?.relation) ?? 'male');
   const [age, setAge] = useState<Age>(guessAge(loved?.relation));
-  const [speak, setSpeak] = useState(true);
+  // Spoken replies start off on the website's demo: a web page that talks unasked is a surprise.
+  const [speak, setSpeak] = useState(process.env.EXPO_PUBLIC_DEMO_SITE !== '1');
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [lines, setLines] = useState<Shown[]>([]);
   const [draft, setDraft] = useState('');

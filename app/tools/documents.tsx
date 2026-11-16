@@ -36,6 +36,8 @@ export default function Documents() {
   const releases = visibleReleases(state, me);
   const today = dayKey();
   const [problem, setProblem] = useState<string | null>(null);
+  // A document that wouldn't open says so in its own card: the top of the screen may be scrolled out of sight.
+  const [unopened, setUnopened] = useState<{ id: string; text: string } | null>(null);
 
   /* ----- adding a document ----- */
   const audiences = audiencesFor(me);
@@ -117,11 +119,13 @@ export default function Documents() {
 
   const openDocument = async (d: FamilyDocument) => {
     setProblem(null);
+    setUnopened(null);
     setBusy(`open-${d.id}`);
     const url = await documentUrl(d.path, { demo, familyId: state.familyId }).catch(() => null);
     setBusy(null);
-    if (!url) return setProblem(t(demo ? 'errors.demoOpen' : 'errors.open'));
-    Linking.openURL(url).catch(() => setProblem(t(demo ? 'errors.demoOpen' : 'errors.open')));
+    const failed = () => setUnopened({ id: d.id, text: t(demo ? 'errors.demoOpen' : 'errors.open') });
+    if (!url) return failed();
+    Linking.openURL(url).catch(failed);
   };
 
   const removeDocument = async (d: FamilyDocument) => {
@@ -267,6 +271,7 @@ export default function Documents() {
                 <Button small kind="secondary" icon="open-outline" title={busy === `open-${d.id}` ? t('common:actions.oneMoment') : t('docs.open')} disabled={!!busy} onPress={() => openDocument(d)} />
                 {canRemoveDocument(d, me, manages) ? <ConfirmButton title={t('common:actions.delete')} message={t('docs.deleteConfirm')} icon="trash-outline" onConfirm={() => removeDocument(d)} /> : null}
               </Row>
+              {unopened?.id === d.id ? <Small style={{ color: colors.coralDeep }}>{unopened.text}</Small> : null}
             </Card>
           );
         }) : <Empty icon="folder-open-outline" title={t('docs.emptyTitle')} body={t('docs.emptyBody')} />}

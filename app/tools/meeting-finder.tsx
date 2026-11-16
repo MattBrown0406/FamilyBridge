@@ -263,7 +263,7 @@ export default function MeetingFinder() {
             )}
           </Card>
 
-          {!live ? <Small>{t('demo.note')}</Small> : null}
+          {!live ? <Small>{t(process.env.EXPO_PUBLIC_DEMO_SITE === '1' ? 'demo.noteSite' : 'demo.note')}</Small> : null}
           {problem ? (
             <Card tint={colors.coralSoft} style={{ gap: space(2) }}>
               <Body>{problem}</Body>

@@ -97,7 +97,10 @@ export const LANGUAGES: { code: Language; label: string }[] = [
 export const NAMESPACES = ['common', 'auth', 'approval', 'today', 'chat', 'coach', 'plan', 'tools', 'finances', 'meetings', 'appointments', 'medications', 'boundaries', 'goals', 'relapse', 'familyMeeting', 'wins', 'checkin', 'care', 'crisis', 'family', 'subscription', 'moderation', 'reminders', 'receipts', 'pro', 'careTeam', 'admin', 'live', 'tests', 'aftercare', 'letters', 'insights', 'ai', 'account', 'rehearse', 'together', 'program', 'safety', 'finder', 'location', 'documents', 'shifts'] as const;
 const KEY = 'familybridge:language';
 
-const device = getLocales()[0]?.languageCode?.startsWith('es') ? 'es' : 'en';
+// The website's demo sits beside a tour written in English that names the app's buttons, so it opens in English
+// whatever the browser's language (a visitor can still switch in the app's settings).
+const demoSite = process.env.EXPO_PUBLIC_DEMO_SITE === '1';
+const device = !demoSite && getLocales()[0]?.languageCode?.startsWith('es') ? 'es' : 'en';
 
 // Resources are bundled, so init is synchronous and the first render is already translated.
 i18n.use(initReactI18next).init({

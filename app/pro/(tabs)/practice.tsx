@@ -252,7 +252,7 @@ export default function Practice() {
       {mode === 'proDemo' ? (
         <>
           <Button kind="ghost" icon="refresh" title={t('resetDemo')} onPress={resetDemo} />
-          <Button kind="ghost" icon="log-out-outline" title={t('leaveDemo')} onPress={leaveDemo} />
+          {process.env.EXPO_PUBLIC_DEMO_SITE === '1' ? null : <Button kind="ghost" icon="log-out-outline" title={t('leaveDemo')} onPress={leaveDemo} />}
         </>
       ) : (
         <Button kind="ghost" icon="log-out-outline" title={t('signOut')} onPress={signOut} />

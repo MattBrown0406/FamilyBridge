@@ -2,6 +2,7 @@
   "coachName": "Coach",
   "rewordPrompt": "Ayúdame a decir esto de una forma más calmada que igual deje claro mi punto: \"{{text}}\"",
   "demoUnavailable": "El coach está disponible cuando creas una cuenta de FamilyBridge (Herramientas → Miembros de la familia → Salir de la demostración). Si es urgente, toca SOS arriba para ver las líneas de crisis.",
+  "demoUnavailableSite": "El coach está apagado en esta demostración. En la app responde con lo que tu propia familia ha acordado. Si es urgente, toca SOS arriba para ver las líneas de crisis.",
   "notConnected": "Todavía no estoy conectado. Si es urgente, toca SOS arriba para ver las líneas de crisis.",
   "error": "Lo siento — no pude responder en este momento ({{message}}). Por favor, inténtalo de nuevo.",
   "networkError": "error de red",

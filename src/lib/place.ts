@@ -14,6 +14,9 @@ const NAME_TIMEOUT_MS = 4_000;
  * earlier, in Settings) and Error('location-unavailable') when the phone can't say where it is.
  */
 export async function capturePlace(): Promise<Place> {
+  // The website's demo (a sample family in the visitor's browser) never asks a visitor for their location: a check-in
+  // there records a sample place.
+  if (Platform.OS === 'web' && process.env.EXPO_PUBLIC_DEMO_SITE === '1') return { lat: 34.1466, lng: -118.1445, accuracyM: 20, place: 'Colorado Blvd, Pasadena, CA' };
   const perm = await Location.requestForegroundPermissionsAsync().catch(() => null);
   if (!perm?.granted) throw new Error('location-denied');
   let pos: Location.LocationObject | null = null;

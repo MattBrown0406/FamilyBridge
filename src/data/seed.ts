@@ -63,7 +63,8 @@ export function seedFamily(now: Date = new Date()): FamilyState {
       { id: uid(), memberId: jordan, type: 'SMART', name: 'SMART Recovery Online', date: d(-3), verification: 'self' },
       { id: uid(), memberId: dana, type: 'Al-Anon', name: 'Hope for Today Al-Anon', date: d(-2), verification: 'self', takeaway: 'I can love him without managing his recovery.' },
       { id: uid(), memberId: mike, type: 'CRAFT group', name: 'CRAFT Family Skills (Zoom)', date: d(-5), verification: 'self' },
-      // A thinner month before: "What changed lately" has something to compare this week's three meetings with.
+      { id: uid(), memberId: jordan, type: 'NA', name: 'Clean and Serene NA', date: d(-9), verification: 'self' },
+      // A thinner month before: "What changed lately" has something to compare the last two weeks' four meetings with.
       { id: uid(), memberId: jordan, type: 'AA', name: 'Sunrise Serenity Group', date: d(-22), verification: 'self' },
       { id: uid(), memberId: jordan, type: 'AA', name: 'Big Book Study', date: d(-30), verification: 'self' },
     ],
@@ -207,6 +208,7 @@ export function seedFamily(now: Date = new Date()): FamilyState {
     ...seedSafety({ jordan, dana, mike, sam }, d, at),
     ...seedLocation({ jordan, dana, meetingLogId: bigBookLog }, at),
     ...emptyDocuments(),
+    documents: seedDocuments({ jordan, dana, mike }, at),
     releases: seedReleases({ jordan, dana, mike }, d, at),
     premium: true,
     insightsEnabled: true,
@@ -331,6 +333,19 @@ function seedLocation(p: { jordan: string; dana: string; meetingLogId: string },
       { id: uid(), memberId: p.jordan, kind: 'meeting', meetingLogId: p.meetingLogId, label: 'Big Book Study', at: at(-2, 18, 58), lat: 34.1561, lng: -118.1319, accuracyM: 15, place: 'Community Center, Pasadena, CA', outAt: at(-2, 20, 4), outLat: 34.1561, outLng: -118.1319, outPlace: 'Community Center, Pasadena, CA' },
     ],
   };
+}
+
+/**
+ * The papers a family keeps reaching for. In the demo there is no file behind them (nothing is uploaded): they show
+ * who can open each one, and what the practice sees.
+ */
+function seedDocuments(p: { jordan: string; dana: string; mike: string }, at: (n: number, h: number, m?: number) => string): FamilyState['documents'] {
+  return [
+    { id: uid(), uploadedBy: p.dana, title: 'Court date notice', category: 'legal', path: '', mime: 'application/pdf', sizeBytes: 96_000, audience: 'helpers', sharePro: false, createdAt: at(-9, 9) },
+    { id: uid(), uploadedBy: p.jordan, title: 'Aftercare schedule', category: 'treatment', path: '', mime: 'image/jpeg', sizeBytes: 780_000, audience: 'family', sharePro: true, createdAt: at(-30, 12) },
+    { id: uid(), uploadedBy: p.mike, title: 'Insurance card, front and back', category: 'insurance', path: '', mime: 'image/jpeg', sizeBytes: 1_240_000, audience: 'helpers', sharePro: false, createdAt: at(-38, 18) },
+    { id: uid(), uploadedBy: p.dana, title: 'Discharge plan from Summit', category: 'treatment', path: '', mime: 'application/pdf', sizeBytes: 412_000, audience: 'family', sharePro: true, createdAt: at(-40, 10) },
+  ];
 }
 
 /** A release Jordan signed so the family's practice can talk with Dana and Mike. */

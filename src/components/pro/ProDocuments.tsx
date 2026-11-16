@@ -24,6 +24,7 @@ export function ProDocuments({ row }: { row: CaseRow }) {
   const f = row.c.family;
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [unopened, setUnopened] = useState<{ id: string; text: string } | null>(null);
   const docs = (f.documents ?? []).filter((d) => d.sharePro && d.audience !== 'mine').sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const releases = (f.releases ?? []).filter((r) => r.orgId === row.c.link.orgId).sort((a, b) => b.signedAt.localeCompare(a.signedAt));
   const today = dayKey();
@@ -31,11 +32,12 @@ export function ProDocuments({ row }: { row: CaseRow }) {
 
   const open = async (d: FamilyDocument) => {
     setProblem(null);
+    setUnopened(null);
     setBusy(d.id);
     const url = await documentUrl(d.path, { demo, familyId: row.c.link.familyId }).catch(() => null);
     setBusy(null);
-    if (!url) return setProblem(t(demo ? 'errors.demoOpen' : 'errors.open'));
-    Linking.openURL(url).catch(() => setProblem(t('errors.open')));
+    if (!url) return setUnopened({ id: d.id, text: t(demo ? 'errors.demoOpen' : 'errors.open') });
+    Linking.openURL(url).catch(() => setUnopened({ id: d.id, text: t('errors.open') }));
   };
 
   return (
@@ -70,6 +72,7 @@ export function ProDocuments({ row }: { row: CaseRow }) {
             <Pill text={t(`category.${d.category}`)} color={colors.plum} />
           </Row>
           <Button small kind="secondary" icon="open-outline" title={busy === d.id ? t('common:actions.oneMoment') : t('docs.open')} disabled={!!busy} onPress={() => open(d)} />
+          {unopened?.id === d.id ? <Small style={{ color: colors.coralDeep }}>{unopened.text}</Small> : null}
         </Card>
       ))}
       <Small>{t('pro.note')}</Small>

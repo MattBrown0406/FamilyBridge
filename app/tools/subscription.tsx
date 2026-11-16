@@ -158,7 +158,7 @@ export default function Subscription() {
 
       {!ownActive && (!sponsored || sponsorEndsSoon) ? (
         mode === 'demo' ? (
-          <Intro icon="information-circle">{t('demo')}</Intro>
+          <Intro icon="information-circle">{t(process.env.EXPO_PUBLIC_DEMO_SITE === '1' ? 'demoSite' : 'demo')}</Intro>
         ) : !storeReady ? (
           <View style={{ gap: space(2) }}>
             <Intro icon="information-circle">{Platform.OS === 'web' ? t('webOnly') : t('comingSoon')}</Intro>

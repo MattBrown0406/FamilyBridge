@@ -195,6 +195,7 @@
   },
   "demo": {
     "note": "Demo: reuniones de ejemplo. Inicia sesión para buscar reuniones reales.",
+    "noteSite": "Demo: reuniones de ejemplo. La app busca reuniones reales.",
     "names": [
       "Grupo Serenidad del Amanecer",
       "Libro Grande al mediodía",

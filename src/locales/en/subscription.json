@@ -40,6 +40,7 @@
   "restored": "Purchases restored.",
   "nothingToRestore": "No previous purchases found for this account.",
   "demo": "Create an account to subscribe. Demo mode is free and local to this device.",
+  "demoSite": "Purchases are switched off in this demo. It is free and stays in this browser.",
   "webOnly": "Subscriptions are available in the FamilyBridge iPhone app.",
   "getApp": "Get the iPhone app",
   "comingSoon": "Subscriptions are coming soon. Everything else is free to use today.",

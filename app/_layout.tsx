@@ -16,6 +16,7 @@ import { FamilyProvider, useFamily } from '@/store/FamilyStore';
 import { ProProvider } from '@/store/ProStore';
 import { AiConsentProvider } from '@/components/AiConsent';
 import { BrandProvider } from '@/components/BrandProvider';
+import { DemoSiteBridge } from '@/components/DemoSiteBridge';
 import { familyScreenLayout } from '@/components/FamilyScreenLayout';
 import { colors } from '@/theme';
 
@@ -194,6 +195,7 @@ export default function RootLayout() {
         </BrandProvider>
         </AiConsentProvider>
         <Gate />
+        <DemoSiteBridge />
         </ProProvider>
       </FamilyProvider>
       </KeyboardProvider>

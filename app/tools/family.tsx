@@ -282,7 +282,7 @@ export default function Family() {
       ) : (
         <>
           <Button title={t('resetDemo')} kind="ghost" icon="refresh" onPress={resetDemo} />
-          <Button title={t('leaveDemo')} kind="ghost" icon="log-in-outline" onPress={leaveDemo} />
+          {process.env.EXPO_PUBLIC_DEMO_SITE === '1' ? null : <Button title={t('leaveDemo')} kind="ghost" icon="log-in-outline" onPress={leaveDemo} />}
         </>
       )}
 

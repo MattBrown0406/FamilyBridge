@@ -195,6 +195,7 @@
   },
   "demo": {
     "note": "Demo: sample meetings. Sign in to search real ones.",
+    "noteSite": "Demo: sample meetings. The app searches real ones.",
     "names": [
       "Sunrise Serenity Group",
       "Lunchtime Big Book",

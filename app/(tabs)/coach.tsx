@@ -182,7 +182,7 @@ export default function Coach() {
     const mine = push({ from: 'me', text: attached.length ? `📎 ${t('live:shots.attached', { count: attached.length })}\n${body}` : body });
     setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
     if (!coachConfigured || mode !== 'synced') {
-      push({ from: 'coach', text: mode === 'demo' ? t('demoUnavailable') : t('notConnected') }, fid);
+      push({ from: 'coach', text: mode === 'demo' ? t(process.env.EXPO_PUBLIC_DEMO_SITE === '1' ? 'demoUnavailableSite' : 'demoUnavailable') : t('notConnected') }, fid);
       return;
     }
     setBusy(true);
