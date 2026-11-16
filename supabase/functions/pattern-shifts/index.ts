@@ -4,7 +4,7 @@
 // something changed; what changed stays in the app.
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { sendPush } from '../_shared/push.ts';
-import { alertKeys, BASE_DAYS, computeShifts, RECENT_DAYS, shiftRecoveryIds, shouldAlert, type ShiftInput } from '../_shared/shifts.ts';
+import { alertKeys, BASE_DAYS, computeShifts, keysToRemember, RECENT_DAYS, shiftRecoveryIds, shouldAlert, type ShiftInput } from '../_shared/shifts.ts';
 
 // deno-lint-ignore no-explicit-any
 type Row = Record<string, any>;
@@ -58,9 +58,9 @@ const dayAt = (at: unknown, hours: number): string => {
 };
 
 /**
- * The clocks a family's phones may be on, as hours from UTC: Hawaii to central Europe. The check runs at 16:00 UTC,
- * when all of them are on the same date. A family is told only about what shows on every one of them, so the push
- * never leads to a screen with nothing on it.
+ * The clocks a family's phones may be on, as hours from UTC: Hawaii to central Europe. A family is told only about
+ * what shows on every one of them (each with its own "today"), so the push never leads to a screen with nothing on
+ * it, whatever hour the check runs.
  */
 export const PHONE_OFFSETS = [0, -10, -9, -8, -7, -6, -5, -4, -3, 1, 2];
 
@@ -75,7 +75,7 @@ export function inputFrom(now: Date, rows: FamilyRows, hours = 0): ShiftInput & 
   const current = rows.members.filter((m) => m.status === 'active' && !m.left_at);
   const helpers = current.filter((m) => m.role !== 'recovery' && m.role !== 'professional');
   return {
-    today: day(now),
+    today: dayAt(now.toISOString(), hours),
     older: rows.older,
     // The same people the app counts: in the family now, plus their own rows from before a remove-and-rejoin. Never
     // someone who was removed and has not come back, and never someone still waiting to be approved.
@@ -178,7 +178,8 @@ async function checkFamily(admin: SupabaseClient, familyId: string, now: Date): 
   // Claimed before sending (compare-and-set on the last alert's time), so two runs can't both tell the family; put
   // back if no push was accepted, so the family isn't silenced for a week by a push that never went.
   const stamp = now.toISOString();
-  const claim = admin.from('family_shift_alerts').update({ alerted_at: stamp, alerted_keys: keys }).eq('family_id', familyId);
+  const remembered = keysToRemember(keys, { alertedAt: prevAt ? new Date(prevAt).getTime() : null, keys: prevKeys }, now.getTime());
+  const claim = admin.from('family_shift_alerts').update({ alerted_at: stamp, alerted_keys: remembered }).eq('family_id', familyId);
   const { data: claimed, error: claimError } = await (prevAt ? claim.eq('alerted_at', prevAt) : claim.is('alerted_at', null)).select('family_id');
   if (claimError) throw new Error(claimError.message);
   if (!claimed?.length) return false;

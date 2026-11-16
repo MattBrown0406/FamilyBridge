@@ -29,6 +29,7 @@ function mount(path: string, given: Record<string, any>, globals: Record<string,
     '@/theme': { colors: names(), radius: names(), space: (n: number) => n * 4, textColor: (c: string) => c },
     'react-native': new Proxy({ Platform: { OS: 'ios' }, StyleSheet: { create: (x: any) => x, absoluteFill: {} }, Linking: { openURL() {} } } as any, { get: (o, k) => (k in o ? o[k] : String(k)) }),
     '@/lib/locationRules': loadModule('src/lib/locationRules.ts', {}),
+    '@/lib/serverClock': { serverNowMs: (ms: number = Date.now()) => ms },
     '@/lib/shifts': { familyShifts: () => ({ shifts: [], trajectory: 'unknown', enough: false }), shiftsToRaise: () => [] },
     ...given,
   };

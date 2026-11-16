@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { loadModule } from './helpers/module';
 
-const denied = { requestCameraPermissionsAsync: async () => ({ granted: false }), launchCameraAsync: async () => { throw new Error('not reached'); }, launchImageLibraryAsync: async () => ({ canceled: true, assets: [] }) };
+const denied = { UIImagePickerPreferredAssetRepresentationMode: { Compatible: 'compatible' }, requestCameraPermissionsAsync: async () => ({ granted: false }), launchCameraAsync: async () => { throw new Error('not reached'); }, launchImageLibraryAsync: async () => ({ canceled: true, assets: [] }) };
 const el = (type: any, props: any) => ({ type, props });
 const all = (n: any): any[] => (!n || typeof n !== 'object' ? [] : Array.isArray(n) ? n.flatMap(all) : [n, ...all(n.props?.children)]);
 

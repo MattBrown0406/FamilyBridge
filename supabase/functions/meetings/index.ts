@@ -20,7 +20,7 @@ const LIMIT = 80;
 const KEEP_MS = 6 * 3600e3;
 const FETCH_MS = 25_000;
 /** At most this many of a city's neighbouring AA lists are read for one search. */
-const MAX_FEEDS = 3;
+const MAX_FEEDS = 4;
 /** Searches one person can make a minute (per running copy: a brake, not a meter). */
 const PER_MINUTE = 20;
 
@@ -43,7 +43,8 @@ async function tsmlList(url: string, source: string): Promise<Meeting[]> {
     // deno-lint-ignore no-explicit-any
     const rows: unknown[] | null = Array.isArray(data) ? data : Array.isArray((data as any)?.meetings) ? (data as any).meetings : null;
     // Not a list at all (an error page that answered 200): a failure, never "this place has no meetings".
-    if (!rows) throw new Error('list answered something that is not a list');
+    // Nor an empty one: every list here has meetings, so none at all is a fault on its side, and is not kept as "none".
+    if (!rows || !rows.length) throw new Error('list answered something that is not a list');
     // deno-lint-ignore no-explicit-any
     meetings = rows.map((r) => fromTsml(r as any, source)).filter((m): m is Meeting => !!m);
   } catch (e) {
@@ -86,8 +87,10 @@ async function handle(req: Request): Promise<Response> {
     if (fellowship === 'na') return json({ error: 'Not available here.' }, 400);
     if (fellowship === 'aa') {
       const data = await getJson(`${AA_ONLINE}?hours=3`);
+      // An answer that isn't a list is a fault on their side: "couldn't reach it", never "no meetings soon".
+      if (!Array.isArray(data)) throw new Error('the online list answered something that is not a list');
       // deno-lint-ignore no-explicit-any
-      const all = (Array.isArray(data) ? data : []).map((r) => fromOiaa(r as any)).filter((m): m is Meeting => !!m);
+      const all = data.map((r) => fromOiaa(r as any)).filter((m): m is Meeting => !!m);
       return json({ ...onlineSoon(all, now, 3, LIMIT), covered: true, areas: ['AA online'] });
     }
     const list = NATIONAL[fellowship];
@@ -109,8 +112,10 @@ async function handle(req: Request): Promise<Response> {
     });
     if (day !== null) q.set('weekdays', String(day + 1));
     const data = await getJson(`${NA_SEARCH}?${q}`);
+    // NA's list answers an empty list where there are no meetings; anything that isn't a list is a fault on its side.
+    if (!Array.isArray(data)) throw new Error('the NA list answered something that is not a list');
     // deno-lint-ignore no-explicit-any
-    const all = (Array.isArray(data) ? data : []).map((r) => fromBmlt(r as any)).filter((m): m is Meeting => !!m);
+    const all = data.map((r) => fromBmlt(r as any)).filter((m): m is Meeting => !!m);
     return json({ ...nearby(all, at, radius, day, LIMIT), covered: true, areas: ['NA'] });
   }
 
@@ -122,18 +127,18 @@ async function handle(req: Request): Promise<Response> {
     const read = lists.flatMap((l) => (l.status === 'fulfilled' ? l.value : []));
     // Every list for this place failed: an error, not "no meetings".
     if (lists.every((l) => l.status === 'rejected')) throw new Error('every AA list for this place failed');
-    // A neighbouring office's list can reach a few miles into a city whose own list is closed (Los Angeles, from Orange
-    // County's): those meetings are shown, but the place itself isn't covered, and the app says so.
-    const own = feeds.map((f, i) => ({ ok: lists[i].status === 'fulfilled', here: miles(at, f) <= f.reach }));
     const found = nearby(read, at, radius, day, LIMIT);
-    // This place's own list is the one that failed: that is "couldn't reach the list", whatever a neighbouring list
-    // has in range. A handful of meetings from next door must not pass for this place's meetings, or for "none here".
-    if (own.some((f) => f.here && !f.ok)) throw new Error('the AA list for this place failed');
-    // Covered only when this place's own list has meetings near it. A wide list's circle takes in cities with an
-    // office of their own that isn't open to the app (Boston inside Maine's, Austin inside San Antonio's): there the
-    // answer is "not covered", with the official finder, never "no meetings".
-    const ownMeetings = lists.flatMap((l, i) => (l.status === 'fulfilled' && own[i].here ? l.value : []));
-    return json({ ...found, covered: coversPlace(ownMeetings, at, radius), areas: feeds.filter((_, i) => lists[i].status === 'fulfilled').map((f) => f.name) });
+    // Covered when a list that answered has a meeting right here (judged on every day, whatever day was asked for).
+    // A neighbouring office's list can reach into a city whose own list is closed (Los Angeles from Orange County's,
+    // San Francisco from the East Bay's): those meetings are shown, but the place isn't covered, and the app says so
+    // and points to AA's own finder, never "no meetings".
+    const covered = coversPlace(read, at);
+    // A list that should hold this place's meetings failed, and none that answered has any here: that is "couldn't
+    // reach the list", not "this place isn't covered". Where another list does cover it (two offices overlap, as in
+    // Stamford), its meetings are the answer.
+    const failedHere = feeds.some((f, i) => lists[i].status === 'rejected' && miles(at, f) <= f.reach);
+    if (!covered && failedHere) throw new Error('the AA list for this place failed');
+    return json({ ...found, covered, areas: feeds.filter((_, i) => lists[i].status === 'fulfilled').map((f) => f.name) });
   }
 
   const list = NATIONAL[fellowship];

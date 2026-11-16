@@ -58,6 +58,28 @@ npx supabase@2.109.1 secrets set PATTERN_SHIFT_ALERTS=on --project-ref iqyjgieix
 Until then the daily check answers `{"skipped":"off"}` and reads nothing: an older build has no screen for its push to
 lead to.
 
+## Follow-up after the fifth audit (build 2)
+
+Steps 1 and 2 above are done (2026-11-15). The fifth audit's fixes need three more things, in this order:
+
+```sh
+npx supabase@2.109.1 db push --linked          # applies 20261116000000_location_helpers_only.sql
+for f in meetings pattern-shifts; do
+  npx supabase@2.109.1 functions deploy "$f" --project-ref iqyjgieixvctpcfhugvn --use-api
+done
+```
+
+- `20261116000000`: someone in a family's list with the role "professional" no longer reads the family's location
+  check-ins and cannot ask where anyone is (their own check-ins stay theirs). The daily check now also picks families
+  with nothing logged for up to 28 days, not 14. No rows change.
+- `meetings`: a place counts as covered by an AA list only when that list has a meeting within 5 miles of it; a list
+  that answers something that isn't a list is an error, never "no meetings"; online AA meetings keep their women's,
+  men's, LGBTQ and young people's tags.
+- `pattern-shifts`: a quiet family is counted in days someone was active, not in messages; a concern that comes and
+  goes is not told again within the week; each clock is counted with its own "today".
+- Then build 6.3 (2). The quiet-family rule is also in the app, so the build and `pattern-shifts` go together (the push
+  is still off, so nothing depends on the order).
+
 ## Outside this repo
 
 - App Store privacy label: the app now collects precise location (only when someone taps to share it; never in the

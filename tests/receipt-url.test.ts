@@ -6,7 +6,7 @@ import { loadModule } from './helpers/module';
 
 const signed: string[] = [];
 const receipts = loadModule('src/lib/receipts.ts', {
-  'expo-image-picker': {}, 'react-native': { Platform: { OS: 'ios' } }, '@/lib/webImagePick': { pickWebImages: async () => [] },
+  'expo-image-picker': { UIImagePickerPreferredAssetRepresentationMode: { Compatible: 'compatible' } }, 'react-native': { Platform: { OS: 'ios' } }, '@/lib/webImagePick': { pickWebImages: async () => [] },
   '@/lib/supabase': { supabase: { storage: { from: (b: string) => ({ createSignedUrl: async (p: string) => (signed.push(`${b}:${p}`), { data: { signedUrl: `https://proj.supabase.co/sign/${p}` } }) }) } } },
 });
 

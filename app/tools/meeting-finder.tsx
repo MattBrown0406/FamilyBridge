@@ -147,16 +147,19 @@ export default function MeetingFinder() {
     if (current && (at || !live)) void run(current, 'near', at, day, r);
   };
 
+  // Sample meetings carry the same ids under every fellowship: what was logged is kept per fellowship.
+  const wentKey = (m: FoundMeeting) => `${current?.key ?? ''}:${m.id}`;
   // "I went": straight into the Meeting Tracker, as what the person says (nothing here checks it).
   const went = (m: FoundMeeting) => {
-    if (!current || logged[m.id]) return;
-    setLogged((x) => ({ ...x, [m.id]: 'saving' }));
-    const id = (wentIds.current[m.id] ??= uid());
+    const k = wentKey(m);
+    if (!current || logged[k]) return;
+    setLogged((x) => ({ ...x, [k]: 'saving' }));
+    const id = (wentIds.current[k] ??= uid());
     void save((s) => ({ ...s, meetings: withNewRow(s.meetings, { id, memberId: me.id, type: current.logAs, name: m.name.slice(0, 80), date: dayKey(), verification: 'self' as const }, { first: true }) })).then((refused) => {
       setLogged((x) => {
         const next = { ...x };
-        if (refused) delete next[m.id];
-        else next[m.id] = 'saved';
+        if (refused) delete next[k];
+        else next[k] = 'saved';
         return next;
       });
       if (refused) setProblem(friendlyError(refused));
@@ -203,8 +206,11 @@ export default function MeetingFinder() {
               onPress={() => open(hasPoint ? mapsUrl({ lat: m.lat!, lng: m.lng! }, m.place || m.name, Platform.OS === 'ios') : mapsSearchUrl(m.address, Platform.OS === 'ios'))} />
           ) : null}
           {openable(m.url) ? <Button small kind="secondary" icon="videocam" title={t('result.join')} onPress={() => open(m.url!)} /> : null}
-          <Button small kind={logged[m.id] === 'saved' ? 'success' : 'ghost'} icon={logged[m.id] === 'saved' ? 'checkmark' : 'add'} disabled={!!logged[m.id]}
-            title={logged[m.id] === 'saved' ? t('result.logged') : t('result.went')} onPress={() => went(m)} />
+          {/* Logged as today's: offered only for a meeting that is today's (one with no day is online, starting soon). */}
+          {m.day == null || m.day === today ? (
+            <Button small kind={logged[wentKey(m)] === 'saved' ? 'success' : 'ghost'} icon={logged[wentKey(m)] === 'saved' ? 'checkmark' : 'add'} disabled={!!logged[wentKey(m)]}
+              title={logged[wentKey(m)] === 'saved' ? t('result.logged') : t('result.went')} onPress={() => went(m)} />
+          ) : null}
         </Row>
       </Card>
     );

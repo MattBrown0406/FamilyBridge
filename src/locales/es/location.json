@@ -28,7 +28,8 @@
     "placeholder": "p. ej., el trabajo, casa de mamá, el gimnasio",
     "button": "Registrarme aquí",
     "whoHelper": "Los demás familiares que apoyan pueden ver tus registros. La persona en recuperación no.",
-    "whoRecovery": "Los familiares que te apoyan pueden ver tus registros. Tú decides cuándo hacer uno."
+    "whoRecovery": "Los familiares que te apoyan pueden ver tus registros. Tú decides cuándo hacer uno.",
+    "another": "Registrarme en otro lugar"
   },
   "ask": {
     "title": "Preguntar dónde está alguien",
@@ -76,10 +77,14 @@
   "place": {
     "unnamed": "Ubicación registrada",
     "cleared": "La ubicación ya no se guarda",
-    "map": "Mapa"
+    "map": "Mapa",
+    "approx": "Zona aproximada: {{place}}",
+    "approxUnnamed": "Solo una zona aproximada"
   },
   "today": {
     "asked": "{{name}} pregunta dónde estás",
-    "askedSub": "Comparte una vez, o di que ahora no. Tú decides."
+    "askedSub": "Comparte una vez, o di que ahora no. Tú decides.",
+    "answered": "{{name}} compartió dónde está",
+    "answeredSub": "Míralo en Registros de ubicación."
   }
 }

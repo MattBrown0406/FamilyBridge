@@ -51,6 +51,13 @@ export function openCheckin(s: Pick<FamilyState, 'locationCheckins'>, memberId: 
     .sort((a, b) => b.at.localeCompare(a.at))[0];
 }
 
+/**
+ * A point the phone gave only roughly (its owner has "Precise Location" off: the point can be miles out). It is shown
+ * as an area, never as a street.
+ */
+export const APPROX_METERS = 500;
+export const isApproximate = (accuracyM: number | undefined | null): boolean => typeof accuracyM === 'number' && accuracyM > APPROX_METERS;
+
 /** Whole minutes between check-in and check-out; undefined while still checked in. */
 export const stayMinutes = (c: LocationCheckin): number | undefined =>
   c.outAt ? Math.max(0, Math.round((new Date(c.outAt).getTime() - new Date(c.at).getTime()) / 60e3)) : undefined;

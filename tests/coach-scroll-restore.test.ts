@@ -34,7 +34,7 @@ function mount(opts: { coach?: Row[]; ask?: () => Promise<string> } = {}) {
     'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
     'react-native': new Proxy({ Platform: { OS: 'ios' }, StyleSheet: { create: (s: unknown) => s } }, { get: (o: Row, k) => (k in o ? o[k as string] : String(k)) }),
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
-    'expo-image-picker': { launchImageLibraryAsync: async () => ({ canceled: false, assets: [{ uri: 'file:/s1.jpg', base64: 'QUJD', mimeType: 'image/jpeg' }] }) },
+    'expo-image-picker': { UIImagePickerPreferredAssetRepresentationMode: { Compatible: 'compatible' }, launchImageLibraryAsync: async () => ({ canceled: false, assets: [{ uri: 'file:/s1.jpg', base64: 'QUJD', mimeType: 'image/jpeg' }] }) },
     '@/lib/webImagePick': { pickWebImages: async () => [], WEB_IMAGE_TYPES: [], webBase64: async () => '' },
     '@/components/ConfirmButton': { ConfirmButton: 'ConfirmButton' }, '@/components/safety/CrisisNotice': { CrisisNotice: 'CrisisNotice' }, '@/lib/coach': { MAX_SHOT_BYTES: 3_700_000, askCoach: opts.ask ?? (async () => 'ok'), coachConfigured: true, CoachError, coachFailureText: () => 'failed', looksLikeCrisis: () => false },
     '@/lib/limits': { clip: (s: string) => s },

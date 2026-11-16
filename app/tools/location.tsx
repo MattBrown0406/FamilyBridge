@@ -8,9 +8,10 @@ import { Avatar, Body, Button, Card, Empty, Field, H2, Intro, Label, MemberPicke
 import { fmtWhen } from '@/lib/dates';
 import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
-import { askBlocked, canAsk, mapsUrl, openCheckin, requestState, sharingOn, stayMinutes, waitingFor, type RequestState } from '@/lib/locationRules';
+import { askBlocked, canAsk, isApproximate, mapsUrl, openCheckin, requestState, sharingOn, stayMinutes, waitingFor, type RequestState } from '@/lib/locationRules';
 import { withNewRow } from '@/lib/newRow';
 import { capturePlace } from '@/lib/place';
+import { serverNowMs } from '@/lib/serverClock';
 import { useNow } from '@/lib/useNow';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
@@ -26,8 +27,14 @@ const openMap = (p: { lat: number; lng: number }, label: string) => Linking.open
 export default function LocationCheckins() {
   const { t } = useTranslation('location');
   const { state, me, member, mode, save } = useFamily();
-  const nowMs = useNow();
+  // Requests lapse, and check-ins close, by the server's clock: a phone whose own clock is off must not show a live
+  // request as lapsed.
+  const nowMs = serverNowMs(useNow());
   const helper = me.role !== 'recovery';
+  // Someone in the family's list as a professional (a counsellor, a sponsor) is not one of its helpers for location:
+  // they neither see the family's check-ins nor ask (the server's rule too).
+  const seesFamily = helper && me.role !== 'professional';
+  const [another, setAnother] = useState(false);
   const [label, setLabel] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
@@ -47,7 +54,7 @@ export default function LocationCheckins() {
   const open = openCheckin(state, me.id, nowMs);
   // The demo keeps the whole family's rows on the phone; the same rules as the server's are applied to what is shown.
   const requests = state.locationRequests.filter((r) => r.requesterId === me.id || r.targetId === me.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const checkins = state.locationCheckins.filter((c) => c.memberId === me.id || helper).sort((a, b) => b.at.localeCompare(a.at));
+  const checkins = state.locationCheckins.filter((c) => c.memberId === me.id || seesFamily).sort((a, b) => b.at.localeCompare(a.at));
   const nameOf = (id: string) => member(id)?.name ?? t('someone');
 
   const locationProblem = (e: unknown) => t(e instanceof Error && e.message === 'location-denied' ? 'errors.denied' : 'errors.unavailable');
@@ -79,6 +86,7 @@ export default function LocationCheckins() {
       finish(await save((s) => ({ ...s, locationCheckins: withNewRow(s.locationCheckins, row, { first: true, keep: ['at'] }) })), () => {
         newCheckin.current = null;
         setLabel('');
+        setAnother(false);
       });
     } catch (e) {
       stop();
@@ -138,12 +146,20 @@ export default function LocationCheckins() {
   const cancel = (r: LocationRequest) => save((s) => ({ ...s, locationRequests: s.locationRequests.filter((x) => x.id !== r.id) })).then((refused) => { if (refused) setProblem(friendlyError(refused)); });
   const remove = (c: LocationCheckin) => save((s) => ({ ...s, locationCheckins: s.locationCheckins.filter((x) => x.id !== c.id) })).then((refused) => { if (refused) setProblem(friendlyError(refused)); });
 
-  const placeLine = (place: string | undefined, lat: number | undefined, lng: number | undefined, mapLabel: string) => (
-    <Row style={{ flexWrap: 'wrap', gap: 8 }}>
-      <Ionicons name="location" size={16} color={colors.bridge} />
-      <Small style={{ color: colors.ink, flexShrink: 1 }}>{place || t(lat !== undefined ? 'place.unnamed' : 'place.cleared')}</Small>
-      {lat !== undefined && lng !== undefined ? <Button small kind="ghost" icon="map-outline" title={t('place.map')} onPress={() => openMap({ lat, lng }, mapLabel)} /> : null}
-    </Row>
+  // A rough point (Precise Location off) is said to be rough: it can be miles from where the person is.
+  // The pin and the name stay on one line together (a long name wraps beside its pin, not under it); Map sits below.
+  const placeLine = (place: string | undefined, lat: number | undefined, lng: number | undefined, mapLabel: string, accuracyM?: number) => (
+    <View style={{ gap: 6 }}>
+      <Row style={{ gap: 8, alignItems: 'flex-start' }}>
+        <Ionicons name="location" size={16} color={colors.bridge} style={{ marginTop: 2 }} />
+        <Small style={{ color: colors.ink, flex: 1 }}>
+          {isApproximate(accuracyM) ? (place ? t('place.approx', { place }) : t('place.approxUnnamed')) : place || t(lat !== undefined ? 'place.unnamed' : 'place.cleared')}
+        </Small>
+      </Row>
+      {lat !== undefined && lng !== undefined ? (
+        <Row><Button small kind="ghost" icon="map-outline" title={t('place.map')} onPress={() => openMap({ lat, lng }, mapLabel)} /></Row>
+      ) : null}
+    </View>
   );
 
   return (
@@ -176,20 +192,23 @@ export default function LocationCheckins() {
           <Card tint={colors.sageSoft} style={{ gap: space(2) }}>
             <H2 style={{ fontSize: 16 }}>{t('here.in', { when: fmtWhen(open.at) })}</H2>
             {open.label ? <Body>{open.label}</Body> : null}
-            {placeLine(open.place, open.lat, open.lng, open.label)}
+            {placeLine(open.place, open.lat, open.lng, open.label, open.accuracyM)}
             <Button small icon="exit-outline" title={busy === `out-${open.id}` ? t('common:actions.oneMoment') : t('here.out')} disabled={!!busy} onPress={() => checkOut(open)} />
             <Small>{t('here.outHint')}</Small>
+            {/* Somewhere new without checking out first: the earlier check-in simply has no check-out. */}
+            {another ? null : <Button small kind="ghost" icon="add" title={t('here.another')} disabled={!!busy} onPress={() => setAnother(true)} />}
           </Card>
-        ) : (
+        ) : null}
+        {!open || another ? (
           <Card style={{ gap: space(2) }}>
             <Field label={t('here.label')} value={label} onChangeText={(v) => setLabel(v.slice(0, 120))} placeholder={t('here.placeholder')} />
             <Button icon="location" title={busy === 'checkin' ? t('common:actions.oneMoment') : t('here.button')} disabled={!!busy} onPress={checkIn} />
             <Small>{t(helper ? 'here.whoHelper' : 'here.whoRecovery')}</Small>
           </Card>
-        )}
+        ) : null}
       </Section>
 
-      {helper ? (
+      {seesFamily ? (
         <Section title={t('ask.title')}>
           {askable.length ? (
             <Card style={{ gap: space(2) }}>
@@ -235,7 +254,7 @@ export default function LocationCheckins() {
               </Row>
               <Small>{fmtWhen(r.createdAt)}</Small>
               {r.note ? <Small style={{ color: colors.ink }}>“{r.note}”</Small> : null}
-              {st === 'shared' ? placeLine(r.place, r.lat, r.lng, nameOf(r.targetId)) : null}
+              {st === 'shared' ? placeLine(r.place, r.lat, r.lng, nameOf(r.targetId), r.accuracyM) : null}
               {sent && st === 'pending' ? <ConfirmButton title={t('history.cancel')} message={t('history.cancelConfirm')} icon="close" onConfirm={() => cancel(r)} /> : null}
             </Card>
           );
@@ -256,7 +275,7 @@ export default function LocationCheckins() {
                 {p?.name} · {fmtWhen(c.at)}
                 {mins !== undefined ? ` · ${t('history.stayed', { count: mins })}` : ''}
               </Small>
-              {placeLine(c.place, c.lat, c.lng, c.label || p?.name || '')}
+              {placeLine(c.place, c.lat, c.lng, c.label || p?.name || '', c.accuracyM)}
               {c.memberId === me.id ? <ConfirmButton title={t('common:actions.delete')} message={t('history.deleteConfirm')} icon="trash-outline" onConfirm={() => remove(c)} /> : null}
             </Card>
           );

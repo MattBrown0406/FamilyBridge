@@ -50,6 +50,7 @@
     "stayed_one": "{{count}} minuto ahí",
     "stayed_other": "{{count}} minutos ahí",
     "denied": "FamilyBridge no tiene permiso para usar tu ubicación. Actívalo en Ajustes, o elige otra opción.",
-    "unavailable": "Tu teléfono no pudo saber dónde estás. Inténtalo de nuevo, o elige otra opción."
+    "unavailable": "Tu teléfono no pudo saber dónde estás. Inténtalo de nuevo, o elige otra opción.",
+    "near": "cerca de {{place}}"
   }
 }

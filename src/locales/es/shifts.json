@@ -105,7 +105,7 @@
     },
     "familyQuiet": {
       "title": "La familia se ha quedado callada",
-      "detail": "La actividad de la familia aquí bajó a {{to}}; en dos semanas normales eran unas {{from}}.",
+      "detail": "Alguien de la familia estuvo activo aquí {{to}} de los últimos 14 días; lo normal eran unos {{from}}.",
       "prompt": "El agotamiento suele verse como silencio. Pregúntense cómo están, y tú también."
     }
   },

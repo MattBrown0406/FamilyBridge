@@ -1,9 +1,12 @@
 import * as Location from 'expo-location';
 import { Platform } from 'react-native';
+import { isApproximate } from '@/lib/locationRules';
 import type { Place } from '@/types';
 
 /** How long to wait for the phone to say where it is. */
 const FIX_TIMEOUT_MS = 20_000;
+/** And for a name for that point: the point is what matters, and is saved without one. */
+const NAME_TIMEOUT_MS = 4_000;
 
 /**
  * Where the phone is right now, read once because its owner tapped a button. Only "while using the app" access is ever
@@ -27,16 +30,21 @@ export async function capturePlace(): Promise<Place> {
   if (!pos) throw new Error('location-unavailable');
   const { latitude: lat, longitude: lng, accuracy } = pos.coords;
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) throw new Error('location-unavailable');
-  return { lat, lng, accuracyM: accuracy != null && Number.isFinite(accuracy) ? Math.round(accuracy) : undefined, place: await nameOf(lat, lng) };
+  const accuracyM = accuracy != null && Number.isFinite(accuracy) ? Math.round(accuracy) : undefined;
+  const place = await Promise.race([nameOf(lat, lng, isApproximate(accuracyM)), new Promise<undefined>((done) => setTimeout(() => done(undefined), NAME_TIMEOUT_MS))]);
+  return { lat, lng, accuracyM, place };
 }
 
-/** A readable name for a point, from the phone's own geocoder (none on the web: the point is still saved). */
-async function nameOf(lat: number, lng: number): Promise<string | undefined> {
+/**
+ * A readable name for a point, from the phone's own geocoder (none on the web: the point is still saved). A rough
+ * point is named by its town only: a street there would be a guess.
+ */
+async function nameOf(lat: number, lng: number, rough: boolean): Promise<string | undefined> {
   if (Platform.OS === 'web') return undefined;
   try {
     const [a] = await Location.reverseGeocodeAsync({ latitude: lat, longitude: lng });
     if (!a) return undefined;
-    const street = a.name && a.name !== a.city ? a.name : a.street ?? '';
+    const street = rough ? '' : a.name && a.name !== a.city ? a.name : a.street ?? '';
     const text = [street, a.city ?? a.subregion ?? '', a.region ?? ''].map((x) => (x ?? '').trim()).filter(Boolean).join(', ');
     return text ? text.slice(0, 200) : undefined;
   } catch {

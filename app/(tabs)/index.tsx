@@ -20,6 +20,7 @@ import { carryingALot, currentPact, doneBy, hasSignedLatest, helpRequest, lesson
 import { usePlus } from '@/components/PlusUpsell';
 import { kitStatus, lowerTolerance, onDuty, radar } from '@/lib/safety';
 import { waitingFor } from '@/lib/locationRules';
+import { serverNowMs } from '@/lib/serverClock';
 import { familyShifts, shiftsToRaise } from '@/lib/shifts';
 import { DEFAULT_FINANCE_RULES } from '@/lib/financeRules';
 import { remindsApptCheckIn, remindsDoses, remindsKit } from '@/lib/todayReminders';
@@ -114,8 +115,15 @@ export default function Today() {
   // Family safety: a higher overdose-risk window, warning signs adding up, and naloxone that needs replacing.
   if (helper && lowerTolerance(state, now)) todos.push({ key: 'tolerance', icon: 'alert-circle', color: colors.coral, title: ts('today.tolerance', { name: lovedName }), sub: ts('today.toleranceSub'), href: '/tools/naloxone' });
   // Someone asked where I am: answering is always my choice, so it comes near the top.
-  for (const req of waitingFor(state, me.id, now.getTime())) {
+  // (By the server's clock: that is the one a request lapses by.)
+  const serverNow = serverNowMs(now.getTime());
+  for (const req of waitingFor(state, me.id, serverNow)) {
     todos.push({ key: `where-${req.id}`, icon: 'location', color: colors.sunrise, title: tl('today.asked', { name: member(req.requesterId)?.name ?? tl('someone') }), sub: tl('today.askedSub'), href: '/tools/location' });
+  }
+  // And someone answered what I asked: for the next two hours, the way to their answer is here (the push only opens the app).
+  for (const req of state.locationRequests) {
+    if (req.requesterId !== me.id || req.status !== 'shared' || !req.respondedAt || serverNow - new Date(req.respondedAt).getTime() >= 2 * 3600e3) continue;
+    todos.push({ key: `answered-${req.id}`, icon: 'location', color: colors.sage, title: tl('today.answered', { name: member(req.targetId)?.name ?? tl('someone') }), sub: tl('today.answeredSub'), href: '/tools/location' });
   }
   // Something has shifted in the last two weeks (helpers only; the same rules the daily alert uses).
   const raised = helper ? shiftsToRaise(familyShifts(state, now)) : [];

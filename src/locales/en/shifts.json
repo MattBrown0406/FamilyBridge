@@ -105,7 +105,7 @@
     },
     "familyQuiet": {
       "title": "The family has gone quiet",
-      "detail": "Family activity here is down to {{to}}, from about {{from}} in a usual two weeks.",
+      "detail": "Someone in the family was active here on {{to}} of the last 14 days; about {{from}} was usual.",
       "prompt": "Burnout often shows up as silence. Check on each other, and on yourself."
     }
   },

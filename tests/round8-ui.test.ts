@@ -974,7 +974,7 @@ test('round 26: a receipt photo is not uploaded once another family is open', as
   const receipts = loadModule(
     'src/lib/receipts.ts',
     {
-      'expo-image-picker': {},
+      'expo-image-picker': { UIImagePickerPreferredAssetRepresentationMode: { Compatible: 'compatible' } },
       'react-native': { Platform: { OS: 'ios' } },
       '@/lib/webImagePick': { pickWebImages: async () => [] },
       '@/lib/supabase': { supabase: { storage: { from: () => ({ upload: async (path: string) => (uploads.push(path), { error: null }) }) } } },

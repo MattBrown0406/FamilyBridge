@@ -42,7 +42,8 @@ export async function pickPhotos(camera: boolean): Promise<DocFile[]> {
   // ("All files" in the dialog), and the pick never settles: photos go through the file picker instead, limited to
   // the image types, so an unsupported file fails as 'unsupported'.
   if (Platform.OS === 'web') return pickDocuments(IMAGE_TYPES, (t) => IMAGE_TYPES.includes(t));
-  const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.7, base64: true, allowsMultipleSelection: !camera, selectionLimit: 5 };
+  // Compatible: a photo kept in Apple's HEIC format is handed over as a JPEG, which is what it is then stored and sent as.
+  const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.7, base64: true, allowsMultipleSelection: !camera, selectionLimit: 5, preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible };
   if (camera) {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     if (!perm.granted) throw pickError('camera-denied');

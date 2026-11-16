@@ -7,7 +7,8 @@ import { FamilySquaresOffer } from '@/components/ServiceOffers';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, isPickable, Label, MemberPicker, Pill, Progress, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { addDays, dayKey, fmtDay } from '@/lib/dates';
 import { friendlyError } from '@/lib/errors';
-import { checkinFor, CHECKOUT_HOURS, stayMinutes } from '@/lib/locationRules';
+import { checkinFor, CHECKOUT_HOURS, isApproximate, stayMinutes } from '@/lib/locationRules';
+import { serverNowMs } from '@/lib/serverClock';
 import { capturePlace } from '@/lib/place';
 import { uid } from '@/lib/id';
 import { withNewRow } from '@/lib/newRow';
@@ -112,16 +113,18 @@ export default function Meetings() {
   };
 
   const [leaving, setLeaving] = useState<string | null>(null);
+  // Shown on the card that was tapped: the top of the screen is out of sight from down the list.
+  const [outFailed, setOutFailed] = useState<{ id: string; text: string } | null>(null);
   const checkOut = async (c: LocationCheckin) => {
     if (leaving) return;
     setLeaving(c.id);
-    setFailed(null);
+    setOutFailed(null);
     try {
       const p = await capturePlace();
       const refused = await saveEdit((s) => ({ ...s, locationCheckins: s.locationCheckins.map((x) => (x.id === c.id && !x.outAt ? { ...x, outAt: new Date().toISOString(), outLat: p.lat, outLng: p.lng, outPlace: p.place } : x)) }));
-      if (refused) setFailed(friendlyError(refused));
+      if (refused) setOutFailed({ id: c.id, text: friendlyError(refused) });
     } catch (e) {
-      setFailed(t(e instanceof Error && e.message === 'location-denied' ? 'checkIn.denied' : 'checkIn.unavailable'));
+      setOutFailed({ id: c.id, text: t(e instanceof Error && e.message === 'location-denied' ? 'checkIn.denied' : 'checkIn.unavailable') });
     } finally {
       setLeaving(null);
     }
@@ -179,7 +182,7 @@ export default function Meetings() {
           // saved as someone else's, says nothing about them.
           const checkin = linked && linked.memberId === m.memberId && (linked.memberId === me.id || me.role !== 'recovery') ? linked : undefined;
           const stayed = checkin ? stayMinutes(checkin) : undefined;
-          const canLeave = !!checkin && checkin.memberId === me.id && !checkin.outAt && Date.now() - new Date(checkin.at).getTime() < CHECKOUT_HOURS * 3600e3;
+          const canLeave = !!checkin && checkin.memberId === me.id && !checkin.outAt && serverNowMs() - new Date(checkin.at).getTime() < CHECKOUT_HOURS * 3600e3;
           return (
             <Card key={m.id} style={{ gap: 6 }}>
               <Row style={{ justifyContent: 'space-between' }}>
@@ -195,12 +198,19 @@ export default function Meetings() {
                 </Small>
                 {/* The person logging simply picks this and nothing is checked: what they say, not proof. */}
                 {checkin ? (
-                  <Pill text={[t('checkIn.recorded'), checkin.place, stayed !== undefined ? t('checkIn.stayed', { count: stayed }) : ''].filter(Boolean).join(' · ')} icon="location" color={colors.bridge} />
+                  <Pill text={t('checkIn.recorded')} icon="location" color={colors.bridge} />
                 ) : (
                   <Pill text={VERIFY_LABEL[m.verification]} icon="person" color={colors.muted} />
                 )}
               </Row>
+              {/* Where, and for how long, on a line of its own: a place name is too long for the label. */}
+              {checkin && (checkin.place || stayed !== undefined) ? (
+                <Small style={{ color: colors.ink }}>
+                  {[checkin.place && isApproximate(checkin.accuracyM) ? t('checkIn.near', { place: checkin.place }) : checkin.place, stayed !== undefined ? t('checkIn.stayed', { count: stayed }) : ''].filter(Boolean).join(' · ')}
+                </Small>
+              ) : null}
               {canLeave ? <Button small kind="secondary" icon="exit-outline" title={leaving === checkin!.id ? t('common:actions.oneMoment') : t('checkIn.out')} disabled={!!leaving} onPress={() => checkOut(checkin!)} /> : null}
+              {checkin && outFailed?.id === checkin.id ? <Small style={{ color: colors.coralDeep }}>{outFailed.text}</Small> : null}
               {m.takeaway ? <Body style={{ fontStyle: 'italic', color: colors.muted }}>"{m.takeaway}"</Body> : null}
               {/* As the server allows: that person, whoever acts for them, or a parent or partner. */}
               {managesMedsFor(state, me.id, mode === 'synced', m.memberId) || canManageFamily(me, state.members, mode === 'demo') ? (

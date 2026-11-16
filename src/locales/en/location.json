@@ -28,7 +28,8 @@
     "placeholder": "e.g. Work, Mom’s house, the gym",
     "button": "Check in here",
     "whoHelper": "The other helpers in your family can see your check-ins. The person in recovery cannot.",
-    "whoRecovery": "Your family’s helpers can see your check-ins. You choose when to make one."
+    "whoRecovery": "Your family’s helpers can see your check-ins. You choose when to make one.",
+    "another": "Check in somewhere else"
   },
   "ask": {
     "title": "Ask where someone is",
@@ -76,10 +77,14 @@
   "place": {
     "unnamed": "Location recorded",
     "cleared": "Location no longer kept",
-    "map": "Map"
+    "map": "Map",
+    "approx": "Approximate area: {{place}}",
+    "approxUnnamed": "Approximate area only"
   },
   "today": {
     "asked": "{{name}} is asking where you are",
-    "askedSub": "Share once, or say not now. It’s your choice."
+    "askedSub": "Share once, or say not now. It’s your choice.",
+    "answered": "{{name}} shared where they are",
+    "answeredSub": "See it in Location Check-ins."
   }
 }

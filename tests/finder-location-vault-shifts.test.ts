@@ -568,27 +568,41 @@ test('documents: a release that was saved on a lost first try is never sent agai
   const sign = source.slice(source.indexOf('const sign = async'), source.indexOf('const revoke ='));
   const landed = sign.indexOf('state.releases.find((r) => r.id === newRelease.current)');
   assert.ok(landed > 0 && landed < sign.indexOf('await save('), 'the check comes before anything is saved');
-  assert.match(sign, /if \(landed\) \{[\s\S]*?newRelease\.current = null;[\s\S]*?if \(!unchanged\) setProblem\(t\('release\.savedAsFirstSigned'\)\);\s*return;/);
+  assert.match(sign, /else if \(landed\) \{[\s\S]*?newRelease\.current = null;[\s\S]*?if \(!unchanged\) setProblem\(t\('release\.savedAsFirstSigned'\)\);\s*return;/);
+  // One since revoked is over (a new release is signed), and the term, purpose and name count as changes too.
+  assert.match(sign, /if \(landed\?\.revokedAt\) newRelease\.current = null;/);
+  assert.match(sign, /landed\.expiresOn === expiresOn && landed\.purpose === [\s\S]*?landed\.signedName === /);
   for (const lang of ['en', 'es']) assert.ok(json(`src/locales/${lang}/documents.json`).release.savedAsFirstSigned);
 });
 
-test('finder: a place is covered only when its own list has meetings near it, not just because a wide list reaches it', () => {
+test('finder: a place is covered when a list has a meeting right there, not because a wide list reaches it', () => {
   const at = { lat: 42.36, lng: -71.06 }; // Boston, inside the circle Maine's list reaches
   const m = (id: string, lat: number, lng: number, over: Record<string, unknown> = {}) => ({ id, name: id, day: 1, time: '19:00', place: '', address: '', lat, lng, inPerson: true, online: false, tags: [], source: 'Maine', ...over });
   const portland = [m('a', 43.66, -70.26), m('b', 43.65, -70.25), m('c', 43.68, -70.3), m('d', 43.7, -70.2)];
-  assert.equal(N.coversPlace(portland, at, 15), false);
-  assert.equal(N.coversPlace([], at, 15), false);
-  // Three in-person meetings within 20 miles is a list that serves the place; two, or online ones, is not.
-  const near = [m('x', 42.4, -71.1), m('y', 42.3, -71.0), m('z', 42.45, -71.2)];
-  assert.equal(N.coversPlace([...portland, ...near], at, 15), true);
-  assert.equal(N.coversPlace(near.slice(0, 2), at, 15), false);
-  assert.equal(N.coversPlace(near.map((x) => ({ ...x, inPerson: false, online: true })), at, 15), false);
-  // A wider search widens what counts as near.
-  const out = [m('p', 42.36, -71.75), m('q', 42.36, -71.76), m('r', 42.36, -71.77)]; // about 35 miles west
-  assert.equal(N.coversPlace(out, at, 15), false);
-  assert.equal(N.coversPlace(out, at, 50), true);
+  assert.equal(N.coversPlace(portland, at), false);
+  assert.equal(N.coversPlace([], at), false);
+  // A neighbour's meetings a town away don't make this place covered (San Francisco from the East Bay's list)...
+  assert.equal(N.coversPlace([m('n1', 42.36, -71.2), m('n2', 42.45, -71.2)], at), false);
+  // ...one in-person meeting right here does, as in a small town with a single weekly meeting.
+  assert.equal(N.coversPlace([...portland, m('x', 42.39, -71.1)], at), true);
+  assert.equal(N.coversPlace([m('online', 42.36, -71.06, { inPerson: false, online: true })], at), false);
+  assert.equal(N.coversPlace([m('nowhere', 42.36, -71.06, { lat: undefined, lng: undefined })], at), false);
+  // The lists read for a place reach a quarter past each list's usual extent (College Station, on Houston's list).
+  const houston = { id: 'h', name: 'Houston', state: 'Texas', url: 'https://example.org', lat: 29.76, lng: -95.37, reach: 70 };
+  const collegeStation = { lat: 30.63, lng: -96.33 };
+  assert.ok(N.miles(collegeStation, houston) > 75);
+  assert.deepEqual(N.feedsCovering([houston], collegeStation, 5).map((f: any) => f.id), ['h']);
+  assert.deepEqual(N.feedsCovering([houston], { lat: 32.78, lng: -96.8 }, 15), []); // Dallas is not Houston's
   const source = readFileSync('supabase/functions/meetings/index.ts', 'utf8');
-  assert.match(source, /covered: coversPlace\(ownMeetings, at, radius\)/);
+  assert.match(source, /const covered = coversPlace\(read, at\);/);
+  // A failed list is an error only when nothing that answered covers the place (two offices can overlap).
+  assert.match(source, /if \(!covered && failedHere\) throw new Error/);
+  // An answer that isn't a list, or a list with nothing in it, is a fault on the list's side, never "no meetings".
+  assert.match(source, /if \(!rows \|\| !rows\.length\) throw/);
+  assert.equal((source.match(/if \(!Array\.isArray\(data\)\) throw/g) ?? []).length, 2);
+  // Who an online AA meeting is for is given apart, as `communities`.
+  const online = N.fromOiaa({ name: 'Women in the Solution', conference_url: 'https://zoom.us/j/1', nextEventUTC: '2026-11-16T02:00:00Z', types: ['O'], communities: ['W'] });
+  assert.ok(online.tags.includes('W'));
 });
 
 test('shifts: the daily check tells a family only what their phones also show, whatever US clock they are on', () => {
@@ -615,4 +629,65 @@ test('shifts: the daily check tells a family only what their phones also show, w
   assert.equal(fn.inputFrom(now, med).meds[0].startDay, '2026-11-02');
   const source = readFileSync('supabase/functions/pattern-shifts/index.ts', 'utf8');
   assert.match(source, /const keys = sharedAlertKeys\(now, rows\);/);
+});
+
+test('shifts: a quiet family is counted in days someone was active, not in messages', () => {
+  // Steady helpers (three days a week) and one evening of forty messages three weeks ago: still steady.
+  const steady = each([1, 3, 5, 8, 10, 12, 15, 17, 19, 22, 24, 26, 29, 31, 33, 36, 38, 41], (a) => ({ memberId: 'mom', day: day(a) }));
+  const burst = Array.from({ length: 40 }, () => ({ memberId: 'dad', day: day(21) }));
+  assert.deepEqual(shifts.computeShifts(input({ activity: [...steady, ...burst] })).shifts, []);
+  // Active most days, then nearly nothing: that is quiet, however few messages each day held.
+  const before = each([14, 15, 17, 18, 20, 21, 23, 24, 26, 27, 29, 30, 32, 33, 35, 36, 38, 39, 41], (a) => ({ memberId: 'mom', day: day(a) }));
+  const quiet = shifts.computeShifts(input({ activity: [...before, { memberId: 'mom', day: day(6) }] }));
+  assert.deepEqual(quiet.shifts.map((s: any) => [s.key, s.size, s.to]), [['familyQuiet', 'moderate', 1]]);
+  assert.deepEqual(shifts.computeShifts(input({ activity: before })).shifts.map((s: any) => [s.key, s.size]), [['familyQuiet', 'notable']]);
+});
+
+test('shifts: a concern that comes and goes is not new each time it comes back', () => {
+  const DAY = 864e5;
+  const t0 = Date.UTC(2026, 10, 1, 16);
+  // Told about A on day 0; A drops out on day 1 and B appears on day 2: B is new, and A stays remembered.
+  assert.deepEqual(shifts.keysToRemember(['meetingsDown'], {}, t0), ['meetingsDown']);
+  assert.equal(shifts.shouldAlert(['moneyUp'], { alertedAt: t0, keys: ['meetingsDown'] }, t0 + 2 * DAY), true);
+  const day2 = shifts.keysToRemember(['moneyUp'], { alertedAt: t0, keys: ['meetingsDown'] }, t0 + 2 * DAY);
+  assert.deepEqual(day2, ['meetingsDown', 'moneyUp']);
+  // A is back on day 4: already told this week, so no push (before, it counted as new again every other day).
+  assert.equal(shifts.shouldAlert(['meetingsDown'], { alertedAt: t0 + 2 * DAY, keys: day2 }, t0 + 4 * DAY), false);
+  // After a week, what was told before is forgotten and only what is told now is kept.
+  assert.deepEqual(shifts.keysToRemember(['meetingsDown'], { alertedAt: t0, keys: ['moneyUp'] }, t0 + 8 * DAY), ['meetingsDown']);
+  const source = readFileSync('supabase/functions/pattern-shifts/index.ts', 'utf8');
+  assert.match(source, /alerted_keys: remembered/);
+  // Each clock is counted with its own "today", so the check is right whatever hour it runs.
+  assert.match(source, /today: dayAt\(now\.toISOString\(\), hours\),/);
+});
+
+test('location: a rough point is shown as an area, and someone in the family as a professional is not a helper for it', () => {
+  assert.equal(L.isApproximate(undefined), false);
+  assert.equal(L.isApproximate(65), false);
+  assert.equal(L.isApproximate(500), false);
+  assert.equal(L.isApproximate(3200), true);
+  const place = readFileSync('src/lib/place.ts', 'utf8');
+  assert.match(place, /nameOf\(lat, lng, isApproximate\(accuracyM\)\)/);
+  assert.match(place, /const street = rough \? '' :/);
+  const screen = readFileSync('app/tools/location.tsx', 'utf8');
+  assert.match(screen, /const seesFamily = helper && me\.role !== 'professional';/);
+  assert.match(screen, /c\.memberId === me\.id \|\| seesFamily\)/);
+  assert.match(screen, /const nowMs = serverNowMs\(useNow\(\)\);/);
+  const sql = readFileSync('supabase/migrations/20261116000000_location_helpers_only.sql', 'utf8');
+  assert.equal((sql.match(/not public\.i_am_family_professional\(family_id\)/g) ?? []).length, 2);
+  assert.match(sql, /or i_am_family_professional\(new\.family_id\) then/);
+  for (const lang of ['en', 'es']) {
+    const loc = json(`src/locales/${lang}/location.json`);
+    assert.ok(loc.place.approx.includes('{{place}}') && loc.place.approxUnnamed && loc.here.another && loc.today.answered.includes('{{name}}') && loc.today.answeredSub);
+    assert.ok(json(`src/locales/${lang}/meetings.json`).checkIn.near.includes('{{place}}'));
+  }
+});
+
+test('photos: a library photo is asked for in a format every screen can open, wherever one is picked', () => {
+  // The picker otherwise hands back Apple's HEIC bytes, which were then stored and sent labelled as JPEG.
+  for (const file of ['src/lib/documents.ts', 'src/lib/receipts.ts', 'src/lib/docAi.ts', 'app/(tabs)/coach.tsx']) {
+    assert.match(readFileSync(file, 'utf8'), /preferredAssetRepresentationMode: ImagePicker\.UIImagePickerPreferredAssetRepresentationMode\.Compatible/, file);
+  }
+  // The finder's "I went" logs today's date: it is offered only for a meeting that is today's.
+  assert.match(readFileSync('app/tools/meeting-finder.tsx', 'utf8'), /\{m\.day == null \|\| m\.day === today \? \(/);
 });

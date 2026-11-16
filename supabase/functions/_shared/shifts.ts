@@ -205,8 +205,11 @@ export function computeShifts(input: ShiftInput): ShiftReport {
   if (asks.known && asks.r >= 3 && asks.r >= asks.b * 2) add('moneyUp', 'concern', asks.r >= 5 ? 'moderate' : 'minor', asks.b, asks.r);
 
   // The helpers themselves going quiet in the app.
-  const active = counts(input.activity.filter((a) => helpers.has(a.memberId)), undefined, input.older?.activity);
-  if (active.settled && active.b >= 8 && active.r <= active.b * 0.3) add('familyQuiet', 'concern', active.r === 0 && active.b >= 12 ? 'notable' : 'moderate', active.b, active.r);
+  // Counted in days someone was active, not in messages: one long evening of chat three weeks ago is one day, and
+  // must not make steady use since look like silence.
+  const helperDays = [...new Set(input.activity.filter((a) => helpers.has(a.memberId)).map((a) => a.day))].map((day) => ({ day }));
+  const active = counts(helperDays, undefined, input.older?.activity);
+  if (active.settled && active.b >= 5 && active.r <= active.b * 0.3) add('familyQuiet', 'concern', active.r === 0 && active.b >= 8 ? 'notable' : 'moderate', active.b, active.r);
 
   const weight: Record<ShiftSize, number> = { minor: 1, moderate: 2, notable: 3 };
   const score = shifts.reduce((n, s) => n + (s.tone === 'better' ? weight[s.size] : -weight[s.size]), 0);
@@ -220,6 +223,16 @@ export function computeShifts(input: ShiftInput): ShiftReport {
 export const alertKeys = (shifts: Shift[]): string[] => shifts.filter((s) => s.tone === 'concern' && s.size !== 'minor').map((s) => s.key).sort();
 
 const DAY = 864e5;
+/** The same concerns are mentioned again only after this long. */
+const REPEAT_MS = 6.5 * DAY;
+/**
+ * What to remember having told a family, when telling them now. Everything told in the last week stays remembered:
+ * a concern that comes and goes from one day to the next is then not "new" each time it returns.
+ */
+export function keysToRemember(keys: string[], last: { alertedAt?: number | null; keys?: string[] | null }, nowMs: number): string[] {
+  const recent = last.alertedAt && nowMs - last.alertedAt < REPEAT_MS ? last.keys ?? [] : [];
+  return [...new Set([...recent, ...keys])].sort();
+}
 /**
  * Whether to tell the helpers now. The same shifts are mentioned again only after a week; a new one can be mentioned
  * after two days, so a family is never told every morning.
@@ -229,7 +242,7 @@ export function shouldAlert(keys: string[], last: { alertedAt?: number | null; k
   if (!last.alertedAt) return true;
   // Half a day of slack: the daily check runs at the same hour, and "a week ago to the minute" must count as a week.
   const since = nowMs - last.alertedAt;
-  if (since >= 6.5 * DAY) return true;
+  if (since >= REPEAT_MS) return true;
   const told = new Set(last.keys ?? []);
   return since >= 1.5 * DAY && keys.some((k) => !told.has(k));
 }

@@ -164,7 +164,8 @@ export function fromOiaa(m: Raw): Meeting | null {
   const starts = typeof m.nextEventUTC === 'string' && Number.isFinite(Date.parse(m.nextEventUTC)) ? new Date(m.nextEventUTC).toISOString() : undefined;
   if (!name || (!url && !phone) || !starts) return null;
   // Open or closed is given on its own, as `type`.
-  const formats: string[] = [...(Array.isArray(m.formats) ? m.formats : []), ...(Array.isArray(m.types) ? m.types : []), m.type].filter((t): t is string => typeof t === 'string');
+  // Who a meeting is for (women, men, LGBTQ, young people) is given apart too, as `communities`.
+  const formats: string[] = [...(Array.isArray(m.formats) ? m.formats : []), ...(Array.isArray(m.types) ? m.types : []), ...(Array.isArray(m.communities) ? m.communities : []), m.type].filter((t): t is string => typeof t === 'string');
   const langs: string[] = Array.isArray(m.languages) ? m.languages.filter((t: unknown): t is string => typeof t === 'string') : [];
   return {
     id: `oiaa:${text(String(m.slug ?? name), 80)}:${starts}`,
@@ -185,9 +186,13 @@ export function fromOiaa(m: Raw): Meeting | null {
   };
 }
 
-/** The feeds whose area could hold a meeting within `radius` miles of the search. */
+/**
+ * The feeds whose area could hold a meeting within `radius` miles of the search. `reach` is how far most of a list's
+ * meetings lie from its middle, not all of them (College Station is on Houston's list, past its reach), so the lists
+ * read are chosen a quarter wider. Which of them really serves the place is decided from their meetings (coversPlace).
+ */
 export const feedsCovering = (feeds: Feed[], at: { lat: number; lng: number }, radius: number): Feed[] =>
-  feeds.filter((f) => miles(at, f) <= f.reach + radius).sort((a, b) => miles(at, a) - miles(at, b));
+  feeds.filter((f) => miles(at, f) <= f.reach * 1.25 + radius).sort((a, b) => miles(at, a) - miles(at, b));
 
 const byTime = (a: Meeting, b: Meeting) => (a.day ?? 9) - (b.day ?? 9) || (a.time ?? '99').localeCompare(b.time ?? '99') || (a.miles ?? 0) - (b.miles ?? 0);
 
@@ -211,22 +216,16 @@ export function nearby(all: Meeting[], at: { lat: number; lng: number }, radius:
   return { meetings: kept.sort(byTime), truncated };
 }
 
-/** How many in-person meetings a list needs close to a place, and how close, before it counts as covering it. */
-export const COVER_MIN = 3;
-export const COVER_MILES = 20;
+/** How close an in-person meeting has to be for a list to count as this place's own. */
+export const COVER_MILES = 5;
 /**
- * Whether these lists really cover a place: a few of their in-person meetings are close by. Standing inside the circle
- * an office's list reaches is not enough. Maine's list reaches as far as Boston, which has its own office and none of
- * Maine's meetings: "no meetings here" would be wrong there, and "this place isn't covered" is right.
+ * Whether the lists that answered cover a place: one of their in-person meetings is right there, whatever distance
+ * was searched. Standing inside the circle an office's list reaches is not enough (Maine's reaches to Boston, which
+ * has its own office and none of Maine's meetings), and neither is a neighbour's meeting a town away (San Francisco
+ * from the East Bay's list, Austin from San Antonio's). A small town with one weekly meeting is covered by it.
  */
-export function coversPlace(all: Meeting[], at: { lat: number; lng: number }, radius: number): boolean {
-  const within = Math.max(radius, COVER_MILES);
-  let close = 0;
-  for (const m of all) {
-    if (!m.inPerson || m.lat === undefined || m.lng === undefined) continue;
-    if (miles(at, { lat: m.lat, lng: m.lng }) <= within && ++close >= COVER_MIN) return true;
-  }
-  return false;
+export function coversPlace(all: Meeting[], at: { lat: number; lng: number }): boolean {
+  return all.some((m) => m.inPerson && m.lat !== undefined && m.lng !== undefined && miles(at, { lat: m.lat, lng: m.lng }) <= COVER_MILES);
 }
 
 /** How far a time zone is from UTC at an instant, in minutes; null for a zone this runtime doesn't know. */

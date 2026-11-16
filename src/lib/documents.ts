@@ -41,7 +41,8 @@ export async function pickDocument(source: 'camera' | 'library' | 'files'): Prom
     if (sizeBytes > DOC_MAX_BYTES) throw new Error('too-big');
     return { uri: a.uri, name: a.name, mime, sizeBytes };
   }
-  const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.7, allowsEditing: false };
+  // Compatible: a photo kept in Apple's HEIC format is handed over as a JPEG, which is what it is then stored and sent as.
+  const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.7, allowsEditing: false, preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible };
   if (source === 'camera') {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     if (!perm.granted) throw new Error('camera-denied');

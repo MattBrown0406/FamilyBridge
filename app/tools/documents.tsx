@@ -51,6 +51,7 @@ export default function Documents() {
   const pending = useRef<{ id: string; path: string } | null>(null);
   // Holds off a second tap made before the re-render that disables the button (it would upload the file twice).
   const running = useRef(false);
+  const picking = useRef(false);
   const hasPro = (state.care?.links ?? []).some((l) => isLinkLive(l) && l.kind !== 'crisis');
 
   const closeAdd = () => {
@@ -64,16 +65,23 @@ export default function Documents() {
   };
 
   const choose = async (source: (typeof SOURCES)[number]) => {
+    // One picker at a time: a second tap while the first is opening is refused by the phone, and must not leave
+    // "that file type isn't supported" beside a file that was then picked.
+    if (picking.current) return;
+    picking.current = true;
     setSheetProblem(null);
     try {
       const picked = await pickDocument(source);
       if (!picked) return;
+      setSheetProblem(null);
       setFile(picked);
       pending.current = null;
       if (!title.trim()) setTitle(picked.name.replace(/\.[a-z0-9]+$/i, '').replace(/[-_]+/g, ' ').slice(0, 120));
     } catch (e) {
       const code = e instanceof Error ? e.message : '';
       setSheetProblem(t(code === 'too-big' ? 'errors.tooBig' : code === 'camera-denied' ? 'errors.cameraDenied' : 'errors.unsupported'));
+    } finally {
+      picking.current = false;
     }
   };
 
@@ -170,9 +178,12 @@ export default function Documents() {
     // The first try was saved after all (its answer was lost, and the reload has since brought it back). A signed
     // release can't be edited, so nothing is sent: it stands as it was signed, and a changed form is told so.
     const landed = newRelease.current ? state.releases.find((r) => r.id === newRelease.current) : undefined;
-    if (landed) {
+    // (One since revoked is over: what is signed now is a new release, with its own id.)
+    if (landed?.revokedAt) newRelease.current = null;
+    else if (landed) {
       const set = (xs: string[]) => [...xs].sort().join('|');
-      const unchanged = set(landed.recipients) === set(named) && set(landed.info) === set(info) && (landed.orgId ?? null) === (org?.id ?? null) && landed.provider === provider.slice(0, 160);
+      const unchanged = set(landed.recipients) === set(named) && set(landed.info) === set(info) && (landed.orgId ?? null) === (org?.id ?? null) && landed.provider === provider.slice(0, 160)
+        && landed.expiresOn === expiresOn && landed.purpose === (purpose.trim() || t('release.purposeDefault')).slice(0, 300) && landed.signedName === signedName.trim().slice(0, 120);
       newRelease.current = null;
       setSigning(false);
       setSheetProblem(null);
