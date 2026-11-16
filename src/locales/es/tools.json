@@ -129,6 +129,18 @@
     "naloxone": {
       "title": "Listos ante una sobredosis",
       "blurb": "Kits de Narcan, práctica, dónde conseguirla"
+    },
+    "finder": {
+      "title": "Buscar una reunión",
+      "blurb": "AA, NA y más cerca de ti, y grupos para familias"
+    },
+    "location": {
+      "title": "Registros de ubicación",
+      "blurb": "“Estoy aquí”, una vez y por decisión propia"
+    },
+    "documents": {
+      "title": "Documentos",
+      "blurb": "Planes, seguro y autorizaciones firmadas en un solo lugar"
     }
   },
   "offers": {

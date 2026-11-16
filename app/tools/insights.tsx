@@ -17,6 +17,7 @@ import { InsightsFreeLimit, refreshInsights } from '@/lib/insights';
 import { supabase } from '@/lib/supabase';
 import { useAiConsent } from '@/components/AiConsent';
 import { FreeLeft, PlusUpsell, usePlus } from '@/components/PlusUpsell';
+import { ShiftsCard } from '@/components/shifts/ShiftsCard';
 import { useFreeAi } from '@/lib/freeAi';
 import { recoveryMember } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
@@ -167,6 +168,8 @@ export default function Insights() {
       <Intro icon="sparkles" color={colors.plum}>
         {t('intro', { name: lovedName })}
       </Intro>
+      {/* What changed lately: plain arithmetic on what the family logs, so it is here for every family, Plus or not. */}
+      <ShiftsCard />
       {live && !plus ? (free.usedUp ? <PlusUpsell feature="insights" usedUp={free.hadFree} /> : <FreeLeft kind="insights" left={free.left} />) : null}
 
       {d?.safety ? (

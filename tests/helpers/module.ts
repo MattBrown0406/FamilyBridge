@@ -34,8 +34,12 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     if (!(name in deps) && name === '@/lib/id' && path === 'app/tools/professional/[orgId].tsx') return { uid: () => 'id' };
     if (!(name in deps) && name === '@/lib/messageAudience') return loadModule('src/lib/messageAudience.ts', {});
     if (!(name in deps) && name === '@/lib/newRow') return loadModule('src/lib/newRow.ts', {});
+    // The location and document rules are plain functions with nothing to stand in for.
+    if (!(name in deps) && name === '@/lib/locationRules') return loadModule('src/lib/locationRules.ts', {});
+    if (!(name in deps) && name === '@/lib/documentRules') return loadModule('src/lib/documentRules.ts', { '../types': loadModule('src/types.ts', {}) });
     if (!(name in deps) && name === '@/components/admin/AdminLoading') return { AdminLoading: 'AdminLoading' };
     if (!(name in deps) && name === '@/components/pro/ProNotLoaded') return { ProNotLoaded: 'ProNotLoaded' };
+    if (!(name in deps) && name === '@/components/pro/ProDocuments') return { ProDocuments: 'ProDocuments' };
     if (!(name in deps) && name === '@/components/unsavedChanges') return { confirmLeave: async () => true, useUnsavedGuard() {} };
     assert.ok(name in deps, `Missing dependency: ${name}`);
     return deps[name];

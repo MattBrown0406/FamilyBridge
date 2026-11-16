@@ -19,8 +19,8 @@
   "toName": "Para {{name}}",
   "from": "De {{name}}",
   "bodyPlaceholder": "Querido/a …",
-  "words_one": "{{count}} palabra · unos {{minutes}} min para leerla en voz alta",
-  "words_other": "{{count}} palabras · unos {{minutes}} min para leerla en voz alta",
+  "words_one": "{{count}} palabra · unos {{minutes}} min para leerla en voz alta · que quepa en una página",
+  "words_other": "{{count}} palabras · unos {{minutes}} min para leerla en voz alta · que quepa en una página",
   "getFeedback": "Recibir comentarios de la IA",
   "reading": "Leyendo tu carta…",
   "save": "Guardar",
@@ -34,30 +34,18 @@
     "ready": "Lista"
   },
   "guide": {
-    "toggle": "Cómo escribirla (6 partes)",
-    "love": {
-      "title": "Empieza con amor",
-      "body": "Di claramente que lo/la amas y por qué estás ahí."
+    "toggle": "Cómo escribirla (3 párrafos)",
+    "whyHere": {
+      "title": "Párrafo 1 — Por qué estás aquí",
+      "body": "Comienza expresando tu amor y dejando claro que estás aquí por ese amor. Menciona cualidades específicas que valoras en él/ella — amabilidad, humor, lealtad, creatividad, compasión — aunque en este momento parezcan apagadas. Puedes incluir un recuerdo breve que refleje quién es en su mejor momento. El objetivo es que entienda que esta reunión parte del cuidado, no del castigo ni la vergüenza."
     },
-    "memories": {
-      "title": "Un buen recuerdo",
-      "body": "Uno o dos momentos concretos que le recuerden quién es para ti."
+    "howAffected": {
+      "title": "Párrafo 2 — Cómo te ha afectado",
+      "body": "Empieza con: “Tu consumo de sustancias me ha afectado de las siguientes maneras.” Luego describe dos o tres momentos concretos usando frases en primera persona: “Cuando tú ___, yo sentí ___.” Enfócate en cómo te sentiste, no en diagnosticar ni enumerar conductas. Mantén el tono desde el amor."
     },
-    "impact": {
-      "title": "Lo que has visto",
-      "body": "Momentos concretos en que la adicción dolió, contados con “Yo sentí…”, no “Tú siempre…”."
-    },
-    "noBlame": {
-      "title": "Sin etiquetas ni culpas",
-      "body": "Deja fuera palabras como adicto o borracho, el sarcasmo y las viejas discusiones."
-    },
-    "ask": {
-      "title": "La petición",
-      "body": "Una petición clara y amorosa: “¿Aceptarías hoy la ayuda que está lista para ti?”"
-    },
-    "bottomLine": {
-      "title": "Tu límite",
-      "body": "Solo si tu familia lo acordó: qué harás diferente si dice que no. Sobre tus acciones, no una amenaza."
+    "requestBoundary": {
+      "title": "Párrafo 3 — La petición y el límite",
+      "body": "Haz una petición clara y directa: “Quiero que elijas ir a tratamiento hoy.” Describe lo que esperas que sea su relación si acepta ayuda. Di claramente qué cambiará si no lo hace — solo límites que estés genuinamente dispuesta/o a cumplir. Cierra reafirmando tu amor y preguntándole directamente si está dispuesta/o a aceptar ayuda."
     }
   },
   "fb": {

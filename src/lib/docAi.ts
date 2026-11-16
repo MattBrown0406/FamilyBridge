@@ -109,7 +109,7 @@ export async function readDocument<M extends keyof Results>(mode: M, input: { fi
     return demoResult(mode, input.text ?? '') as Results[M];
   }
   const { data, error } = await supabase.functions.invoke('doc-ai', {
-    body: { mode, files: input.files?.map(({ media_type, data: d }) => ({ media_type, data: d })), text: input.text, recipient: input.recipient, language: i18n.language === 'es' ? 'es' : 'en' },
+    body: { mode, files: input.files?.map(({ media_type, data: d }) => ({ media_type, data: d })), text: input.text, recipient: input.recipient, language: i18n.language === 'es' ? 'es' : 'en', ...(mode === 'letter' ? { template: 3 } : {}) },
   });
   if (error) throw new Error(docFailureText(await functionFailure(error)));
   return (data as { result: Results[M] }).result;
@@ -159,7 +159,7 @@ function demoResult(mode: keyof Results, text: string): Results[keyof Results] {
     tone: blame ? 'mixed' : 'loving',
     strengths: ['Opens with love', 'Uses a specific memory'],
     concerns: blame ? [{ quote: blame[0], issue: 'Blame or a label', suggestion: 'Describe one moment and how it felt: "When …, I felt …"' }] : [],
-    missing: /today|help|treatment|program/i.test(text) ? [] : ['ask'],
+    missing: /today|help|treatment|program/i.test(text) ? [] : ['requestBoundary'],
     readMinutes: Math.max(0.5, Math.round((text.split(/\s+/).length / 130) * 2) / 2),
   } satisfies LetterFeedback;
 }

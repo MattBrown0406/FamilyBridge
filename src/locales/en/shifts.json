@@ -1,0 +1,124 @@
+{
+  "title": "What changed lately",
+  "trajectory": {
+    "improving": {
+      "title": "Things are moving in a good direction",
+      "pill": "Improving",
+      "body": "More is going better than worse compared with the weeks before."
+    },
+    "steady": {
+      "title": "Holding steady",
+      "pill": "Steady",
+      "body": "The last two weeks look much like the four before them."
+    },
+    "softening": {
+      "title": "A few things have changed",
+      "pill": "A few changes",
+      "body": "Small changes add up. They are easier to talk about now than later."
+    },
+    "slipping": {
+      "title": "Several things have changed",
+      "pill": "Several changes",
+      "body": "A good moment for a calm family huddle, and to make sure your plan is ready."
+    },
+    "unknown": {
+      "title": "Not enough history yet",
+      "pill": "Getting started",
+      "body": "Once your family has logged things for about four weeks, this compares the last two weeks with the ones before."
+    }
+  },
+  "items": {
+    "meetingsDown": {
+      "title": "Fewer meetings",
+      "detail": "{{name}} went to {{to}} in the last two weeks; about {{from}} was usual before.",
+      "prompt": "Ask what is getting in the way, not why they stopped: “What would make it easier to get to one this week?”"
+    },
+    "meetingsUp": {
+      "title": "More meetings",
+      "detail": "{{name}} went to {{to}} in the last two weeks, up from about {{from}}.",
+      "prompt": "Notice it out loud. A short “I see how hard you’re working” goes a long way."
+    },
+    "checkInsStopped": {
+      "title": "Daily check-ins have dropped off",
+      "detail": "{{to}} in the last two weeks; about {{from}} was usual before.",
+      "prompt": "A gentle ask works better than a reminder: “I miss seeing how your days are going.”"
+    },
+    "moodDown": {
+      "title": "Mood has dipped",
+      "detail": "Check-in mood averaged {{to}} out of 5, down from {{from}}.",
+      "prompt": "Lead with care, not questions about using: “You’ve seemed low lately. I’m here.”"
+    },
+    "moodUp": {
+      "title": "Mood is up",
+      "detail": "Check-in mood averaged {{to}} out of 5, up from {{from}}.",
+      "prompt": "Say what you see. Good stretches are worth naming."
+    },
+    "stressUp": {
+      "title": "Stress is climbing",
+      "detail": "Check-in stress averaged {{to}} out of 10, up from {{from}}.",
+      "prompt": "Ask what would take one thing off their plate this week."
+    },
+    "stressDown": {
+      "title": "Stress has eased",
+      "detail": "Check-in stress averaged {{to}} out of 10, down from {{from}}.",
+      "prompt": "Ask what has been helping, so the family can protect it."
+    },
+    "cravingUp": {
+      "title": "Cravings are stronger",
+      "detail": "Cravings averaged {{to}} out of 10, up from {{from}}.",
+      "prompt": "Open the relapse plan together, and make sure naloxone is within reach."
+    },
+    "cravingDown": {
+      "title": "Cravings have eased",
+      "detail": "Cravings averaged {{to}} out of 10, down from {{from}}.",
+      "prompt": "Ask what is working. It is useful to know for the next hard week."
+    },
+    "dosesDown": {
+      "title": "Medication is being missed",
+      "detail": "{{to}} of shared doses were taken in the last two weeks, down from {{from}}.",
+      "prompt": "Ask about side effects or a refill before assuming anything."
+    },
+    "dosesUp": {
+      "title": "Medication is back on track",
+      "detail": "{{to}} of shared doses were taken in the last two weeks, up from {{from}}.",
+      "prompt": "A quiet thank-you is enough."
+    },
+    "missedAppointments": {
+      "title": "Appointments are being missed",
+      "detail": "{{to}} missed in the last two weeks; about {{from}} was usual before.",
+      "prompt": "Offer a ride or a reminder rather than a lecture."
+    },
+    "boundariesSlipping": {
+      "title": "Boundaries aren’t holding",
+      "detail": "{{to}} logged as not held in the last two weeks; about {{from}} was usual before.",
+      "prompt": "Bring it to the family meeting: is the boundary still the right one, and is everyone backing it?"
+    },
+    "boundariesHolding": {
+      "title": "Boundaries are holding",
+      "detail": "None were logged as not held in the last two weeks.",
+      "prompt": "Tell each other. Holding a line together is hard work."
+    },
+    "moneyUp": {
+      "title": "More money requests",
+      "detail": "{{to}} in the last two weeks; about {{from}} was usual before.",
+      "prompt": "Answer with one voice. Check what your pact says before anyone says yes."
+    },
+    "familyQuiet": {
+      "title": "The family has gone quiet",
+      "detail": "Family activity here is down to {{to}}, from about {{from}} in a usual two weeks.",
+      "prompt": "Burnout often shows up as silence. Check on each other, and on yourself."
+    }
+  },
+  "size": {
+    "minor": "Small",
+    "moderate": "Worth a look",
+    "notable": "Notable",
+    "better": "Going better"
+  },
+  "how": "This compares the last two weeks with the four weeks before, using only what your family has logged. No AI is involved. Only the family’s helpers see it. The person in recovery does not, and is told on their check-in screen that helpers see a summary of what they share.",
+  "today": {
+    "title": "Something has shifted lately",
+    "sub_one": "{{count}} change in the last two weeks is worth a look.",
+    "sub_other": "{{count}} changes in the last two weeks are worth a look."
+  }
+}

@@ -12,6 +12,7 @@ function family(over: Partial<FamilyState> = {}): FamilyState {
   const base: FamilyState = {
     stage: 'active', alignment: [], asks: [], pacts: [], signatures: [], scripts: [], treatmentPlans: [], trustSteps: [], progress: [], familyMeetings: [],
     moments: [], outreach: [], observations: [], naloxoneKits: [], training: [], outreachRotation: {}, radarShared: false, riskDates: [],
+    locationSharing: [], locationRequests: [], locationCheckins: [], documents: [], releases: [],
     version: 1, familyName: 'Test', currentMemberId: 'mom', recoveryStartDay: '2026-06-01',
     members: [{ id: 'j', name: 'J', role: 'recovery', relation: 'Son', color: '#000' }, { id: 'mom', name: 'M', role: 'parent', relation: 'Mom', color: '#000' }],
     financeRules: { monthlyCap: 500, noCash: true, requireReceipt: true, approvalsNeeded: 1 }, financeRequests: [],

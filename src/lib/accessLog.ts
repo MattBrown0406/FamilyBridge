@@ -11,7 +11,7 @@ export const insightsReadable = (scopes: Scopes, insightsEnabled?: boolean) => i
  * theirs was opened. A tab whose scope is off shows a lock card, so "read your family chat" would be untrue (also on an
  * SOS link, where every scope starts off). The practice's own Notes are never logged.
  */
-export function viewLogAction(tab: string, scopes: Scopes, insightsEnabled?: boolean, sharedLetters = false): string | null {
+export function viewLogAction(tab: string, scopes: Scopes, insightsEnabled?: boolean, sharedLetters = false, sharedDocuments = false): string | null {
   switch (tab) {
     case 'notes':
       return null;
@@ -25,6 +25,9 @@ export function viewLogAction(tab: string, scopes: Scopes, insightsEnabled?: boo
       // The tab also shows the letters the family shared with the practice, whatever else is locked.
       if (insightsReadable(scopes, insightsEnabled)) return sharedLetters ? 'viewed_insights_letters' : 'viewed_insights';
       return sharedLetters ? 'viewed_letters' : null;
+    case 'documents':
+      // Only what the family shared with the practice is there: with nothing shared, nothing was opened.
+      return sharedDocuments ? 'viewed_documents' : null;
     case 'overview':
       // With nothing shared the overview's tiles are all locked: they opened the file, not the family's progress.
       return Object.values(scopes).some(Boolean) ? 'viewed_overview' : 'viewed';

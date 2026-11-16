@@ -1,3 +1,5 @@
+import { emptyDocuments } from '@/lib/documentRules';
+import { emptyLocation } from '@/lib/locationRules';
 import { emptySafety } from '@/lib/safety';
 import { emptyTogether } from '@/lib/together';
 import { addDays, dayKey } from '@/lib/dates';
@@ -41,6 +43,8 @@ function makeFamily(p: Profile, now: Date): { family: FamilyState; ids: { loved:
   const f: FamilyState = {
     ...emptyTogether(),
     ...emptySafety(),
+    ...emptyLocation(),
+    ...emptyDocuments(),
     version: 1,
     familyId: uid(),
     familyName: p.familyName,

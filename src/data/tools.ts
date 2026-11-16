@@ -7,7 +7,7 @@ import type { FamilyStage } from '@/types';
 export type ToolGroup = 'accountability' | 'samePage' | 'wellbeing' | 'safety';
 export const TOOL_GROUPS: readonly ToolGroup[] = ['accountability', 'samePage', 'wellbeing', 'safety'];
 
-export type ToolKey = 'finances' | 'meetings' | 'appointments' | 'medications' | 'boundaries' | 'goals' | 'relapse' | 'meeting' | 'checkin' | 'wins' | 'care' | 'crisis' | 'family' | 'professionals' | 'liveCoach' | 'insights' | 'tests' | 'aftercare' | 'letters' | 'rehearse' | 'alignment' | 'pact' | 'ask' | 'program' | 'treatment' | 'trust' | 'support' | 'rightNow' | 'outreach' | 'radar' | 'naloxone';
+export type ToolKey = 'finances' | 'meetings' | 'appointments' | 'medications' | 'boundaries' | 'goals' | 'relapse' | 'meeting' | 'checkin' | 'wins' | 'care' | 'crisis' | 'family' | 'professionals' | 'liveCoach' | 'insights' | 'tests' | 'aftercare' | 'letters' | 'rehearse' | 'alignment' | 'pact' | 'ask' | 'program' | 'treatment' | 'trust' | 'support' | 'rightNow' | 'outreach' | 'radar' | 'naloxone' | 'finder' | 'location' | 'documents';
 
 /** Title/blurb display text lives in the `tools` namespace under `items.<key>.{title,blurb}`. */
 export interface ToolDef {
@@ -36,6 +36,8 @@ export function toolsFor(role: string, stage: FamilyStage | undefined, showAll =
 export const TOOLS: ToolDef[] = [
   { key: 'finances', icon: 'wallet', color: colors.sage, href: '/tools/finances', group: 'accountability' },
   { key: 'meetings', icon: 'people', color: colors.bridge, href: '/tools/meetings', group: 'accountability' },
+  { key: 'finder', icon: 'search', color: colors.bridge, href: '/tools/meeting-finder', group: 'accountability' },
+  { key: 'location', icon: 'location', color: colors.sage, href: '/tools/location', group: 'accountability' },
   { key: 'tests', icon: 'flask', color: colors.plum, href: '/tools/drug-tests', group: 'accountability', stages: LATER },
   { key: 'appointments', icon: 'calendar', color: colors.coral, href: '/tools/appointments', group: 'accountability', stages: LATER },
   { key: 'medications', icon: 'medical', color: colors.plum, href: '/tools/medications', group: 'accountability', stages: LATER },
@@ -50,6 +52,7 @@ export const TOOLS: ToolDef[] = [
   { key: 'goals', icon: 'flag', color: colors.sunrise, href: '/tools/goals', group: 'samePage' },
   { key: 'relapse', icon: 'git-branch', color: colors.coral, href: '/tools/relapse-plan', group: 'samePage', stages: LATER },
   { key: 'aftercare', icon: 'document-text', color: colors.bridge, href: '/tools/aftercare', group: 'samePage', stages: LATER },
+  { key: 'documents', icon: 'folder-open', color: colors.bridge, href: '/tools/documents', group: 'samePage' },
   { key: 'letters', icon: 'mail', color: colors.plum, href: '/tools/letters', group: 'samePage', helpersOnly: true, stages: ['active'] },
   { key: 'meeting', icon: 'people-circle', color: colors.bridge, href: '/tools/family-meeting', group: 'samePage' },
   { key: 'rehearse', icon: 'chatbubbles', color: colors.bridge, href: '/tools/rehearse', group: 'wellbeing', helpersOnly: true },

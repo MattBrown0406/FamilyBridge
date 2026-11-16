@@ -1,6 +1,8 @@
 import { addDays, dayKey } from '@/lib/dates';
 import { uid } from '@/lib/id';
 import { DEMO_LOGO } from '@/data/demoLogo';
+import { emptyDocuments } from '@/lib/documentRules';
+import { emptyLocation } from '@/lib/locationRules';
 import { emptySafety } from '@/lib/safety';
 import type { FamilyCare, FamilyState } from '@/types';
 
@@ -25,6 +27,7 @@ export function seedFamily(now: Date = new Date()): FamilyState {
   const allAgree = (except?: string) =>
     Object.fromEntries(family.map((id) => [id, id === except ? 'discuss' : 'agree'])) as Record<string, 'agree' | 'discuss'>;
 
+  const bigBookLog = uid();
   const sertraline = uid();
   const naltrexone = uid();
 
@@ -55,10 +58,14 @@ export function seedFamily(now: Date = new Date()): FamilyState {
     meetingGoals: { [jordan]: 5, [dana]: 2, [mike]: 1, [sam]: 1 },
     meetings: [
       { id: uid(), memberId: jordan, type: 'AA', name: 'Sunrise Serenity Group', date: d(-1), verification: 'sponsor', takeaway: 'Talked about HALT — hungry, angry, lonely, tired.' },
-      { id: uid(), memberId: jordan, type: 'AA', name: 'Big Book Study', date: d(-2), verification: 'photo' },
+      // Checked in from his phone: the tracker shows the place and how long he stayed (seedLocation).
+      { id: bigBookLog, memberId: jordan, type: 'AA', name: 'Big Book Study', date: d(-2), verification: 'location' },
       { id: uid(), memberId: jordan, type: 'SMART', name: 'SMART Recovery Online', date: d(-3), verification: 'self' },
       { id: uid(), memberId: dana, type: 'Al-Anon', name: 'Hope for Today Al-Anon', date: d(-2), verification: 'self', takeaway: 'I can love him without managing his recovery.' },
       { id: uid(), memberId: mike, type: 'CRAFT group', name: 'CRAFT Family Skills (Zoom)', date: d(-5), verification: 'self' },
+      // A thinner month before: "What changed lately" has something to compare this week's three meetings with.
+      { id: uid(), memberId: jordan, type: 'AA', name: 'Sunrise Serenity Group', date: d(-22), verification: 'self' },
+      { id: uid(), memberId: jordan, type: 'AA', name: 'Big Book Study', date: d(-30), verification: 'self' },
     ],
     appointments: [
       { id: uid(), memberId: jordan, kind: 'IOP', title: 'Intensive outpatient', provider: 'Pathways IOP', at: at(0, 18), status: 'upcoming' },
@@ -145,7 +152,7 @@ export function seedFamily(now: Date = new Date()): FamilyState {
           tone: 'mixed',
           strengths: ['Opens with love and a specific memory ("teaching Sam to ride her bike")', 'Describes a real moment with an "I" statement ("I sat by the window until 4 a.m.")', 'Makes a clear, loving ask with help already arranged'],
           concerns: [{ quote: "You always lie to me and I'm tired of it.", issue: '"Always" + blame', suggestion: 'When I didn\'t know what was true, I felt alone and scared.' }],
-          missing: ['bottomLine'],
+          missing: ['requestBoundary'],
           readMinutes: 1.5,
           at: at(-2, 21, 5),
         },
@@ -198,6 +205,9 @@ export function seedFamily(now: Date = new Date()): FamilyState {
     coach: [],
     ...seedTogether({ jordan, dana, mike, sam }, at, now),
     ...seedSafety({ jordan, dana, mike, sam }, d, at),
+    ...seedLocation({ jordan, dana, meetingLogId: bigBookLog }, at),
+    ...emptyDocuments(),
+    releases: seedReleases({ jordan, dana, mike }, d, at),
     premium: true,
     insightsEnabled: true,
     plan: { sponsorOrg: 'Harbor Recovery', sponsorUntil: '2099-01-01T00:00:00.000Z' },
@@ -303,9 +313,32 @@ export function emptyFamily(familyName: string, you: { name: string; role: Famil
     premium: false,
     plan: undefined,
     ...emptySafety(),
+    ...emptyLocation(),
+    ...emptyDocuments(),
     homeState: undefined,
     cameHome: undefined,
   };
+}
+
+/** Location: Jordan lets the family ask, checked in (and out) at a meeting two days ago, and answered Dana once. */
+function seedLocation(p: { jordan: string; dana: string; meetingLogId: string }, at: (n: number, h: number, m?: number) => string): Pick<FamilyState, 'locationSharing' | 'locationRequests' | 'locationCheckins'> {
+  return {
+    locationSharing: [{ memberId: p.jordan, since: at(-20, 9) }],
+    locationRequests: [
+      { id: uid(), requesterId: p.dana, targetId: p.jordan, note: 'Just checking you got to work okay.', status: 'shared', createdAt: at(-1, 8, 40), expiresAt: at(-1, 10, 40), respondedAt: at(-1, 8, 52), lat: 34.1478, lng: -118.1445, accuracyM: 20, place: 'Colorado Blvd, Pasadena, CA' },
+    ],
+    locationCheckins: [
+      { id: uid(), memberId: p.jordan, kind: 'meeting', meetingLogId: p.meetingLogId, label: 'Big Book Study', at: at(-2, 18, 58), lat: 34.1561, lng: -118.1319, accuracyM: 15, place: 'Community Center, Pasadena, CA', outAt: at(-2, 20, 4), outLat: 34.1561, outLng: -118.1319, outPlace: 'Community Center, Pasadena, CA' },
+    ],
+  };
+}
+
+/** A release Jordan signed so the family's practice can talk with Dana and Mike. */
+function seedReleases(p: { jordan: string; dana: string; mike: string }, d: (n: number) => string, at: (n: number, h: number, m?: number) => string): FamilyState['releases'] {
+  return [{
+    id: uid(), signerId: p.jordan, orgId: DEMO_ORG_ID, provider: 'Harbor Recovery', recipients: [p.dana, p.mike], recipientNames: 'Dana, Mike',
+    info: ['attendance', 'progress', 'discharge'], purpose: 'So my family can support my recovery.', expiresOn: d(320), signedName: 'Jordan Carter', signedAt: at(-45, 15), formVersion: 1,
+  }];
 }
 
 /** Family safety: a quiet week with two warning signs, two Narcan kits (one expiring soon) and a texting rotation. */

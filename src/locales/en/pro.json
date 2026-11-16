@@ -115,7 +115,8 @@
     "messages": "Messages",
     "notes": "Notes",
     "sessions": "Sessions",
-    "journey": "Journey"
+    "journey": "Journey",
+    "documents": "Documents"
   },
   "attentionTitle": "This week at a glance",
   "metrics": {

@@ -827,8 +827,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         if (cancelled || epoch.current !== demoEpoch) return;
         if (raw) {
           const parsed = JSON.parse(raw) as FamilyState;
-          // Demos saved before drug tests / insights / white label / Together / family safety existed start fresh so the new features have sample data.
-          if (parsed?.version === 1 && Array.isArray(parsed.chat) && parsed.chat.every(Boolean) && !demoIsStale(parsed.chat.map((m) => m.at)) && Array.isArray(parsed.drugTests) && Array.isArray(parsed.pacts) && Array.isArray(parsed.naloxoneKits) && parsed.care?.handoffs?.length && parsed.chat.some((m) => m.senderStaffId)) setBoth(parsed);
+          // Demos saved before drug tests / insights / white label / Together / family safety / location check-ins / documents existed start fresh so the new features have sample data.
+          if (parsed?.version === 1 && Array.isArray(parsed.chat) && parsed.chat.every(Boolean) && !demoIsStale(parsed.chat.map((m) => m.at)) && Array.isArray(parsed.drugTests) && Array.isArray(parsed.pacts) && Array.isArray(parsed.naloxoneKits) && Array.isArray(parsed.locationCheckins) && Array.isArray(parsed.documents) && parsed.care?.handoffs?.length && parsed.chat.some((m) => m.senderStaffId)) setBoth(parsed);
         }
         if (cancelled || identity.current) return;
         go('demo');
@@ -1044,8 +1044,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       .then((raw) => {
         if (epoch.current !== started) return;
         const parsed = raw ? (JSON.parse(raw) as FamilyState) : null;
-        // A demo saved before the Together or family-safety features starts fresh (it has none of their data).
-        setBoth(parsed?.version === 1 && Array.isArray(parsed.pacts) && Array.isArray(parsed.naloxoneKits) && !demoIsStale((parsed.chat ?? []).map((m) => m.at)) ? parsed : seedFamily());
+        // A demo saved before the Together, family-safety, location or document features starts fresh (it has none of their data).
+        setBoth(parsed?.version === 1 && Array.isArray(parsed.pacts) && Array.isArray(parsed.naloxoneKits) && Array.isArray(parsed.locationCheckins) && Array.isArray(parsed.documents) && !demoIsStale((parsed.chat ?? []).map((m) => m.at)) ? parsed : seedFamily());
       })
       .catch(() => { if (epoch.current === started) setBoth(seedFamily()); })
       .finally(() => { if (epoch.current === started) go('demo'); });

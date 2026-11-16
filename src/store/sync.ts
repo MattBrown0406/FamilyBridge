@@ -7,6 +7,7 @@ import type {
   FamilyMeetingRecord, FamilyScript, FamilyState, FinanceRequest, Goal, Boundary, InterventionLetter, MeetingLog, Medication, Member, Pact, PactSignature,
   ProgramProgress, TreatmentPlan, TrustStep, Win,
   FamilyMoment, NaloxoneKit, OutreachMessage, SafetyTraining, WarningObservation,
+  FamilyDocument, InfoRelease, LocationCheckin, LocationRequest, LocationSharing,
 } from '@/types';
 
 // Kept here (not imported from types) so sync.ts loads without runtime deps on '@/types'; matches FAMILY_FOCUSES.
@@ -256,10 +257,58 @@ const training: Spec<SafetyTraining> = {
   deleteMatch: (x) => ({ member_id: x.memberId, kind: x.kind }),
 };
 
+/* ---------- Location check-ins ---------- */
+const num = (v: unknown): number | undefined => (v === null || v === undefined || !Number.isFinite(Number(v)) ? undefined : Number(v));
+const locationSharing: Spec<LocationSharing> = {
+  table: 'location_sharing',
+  key: (x) => x.memberId,
+  toRow: (x, f) => ({ family_id: f, member_id: x.memberId }),
+  fromRow: (r) => ({ memberId: r.member_id, since: ts(r.created_at)! }),
+  // On is a row, off is no row: nothing to edit, and another phone of theirs may have saved the same choice first.
+  insertOnly: true,
+  sameRowSaved: true,
+  deleteMatch: (x) => ({ member_id: x.memberId }),
+};
+const locationRequests: Spec<LocationRequest> = {
+  table: 'location_requests',
+  key: (x) => x.id,
+  // The server sets when it was asked, when it lapses and when it was answered.
+  toRow: (x, f) => ({ id: x.id, family_id: f, requester_id: x.requesterId, target_id: x.targetId, note: x.note, status: x.status, lat: x.lat ?? null, lng: x.lng ?? null, accuracy_m: x.accuracyM ?? null, place: x.place ?? null }),
+  fromRow: (r) => ({ id: r.id, requesterId: r.requester_id, targetId: r.target_id, note: r.note ?? '', status: r.status, createdAt: ts(r.created_at)!, expiresAt: ts(r.expires_at)!, respondedAt: ts(r.responded_at), lat: num(r.lat), lng: num(r.lng), accuracyM: num(r.accuracy_m), place: opt(r.place) }),
+  // Taking a request back only while nobody has answered it: one answered meanwhile comes back instead of vanishing here.
+  deleteMatch: (x) => ({ id: x.id, status: 'pending' }),
+  deleteReadBack: () => true,
+};
+const locationCheckins: Spec<LocationCheckin> = {
+  table: 'location_checkins',
+  key: (x) => x.id,
+  // The server stamps both times with its own clock.
+  toRow: (x, f) => ({ id: x.id, family_id: f, member_id: x.memberId, kind: x.kind, meeting_log_id: x.meetingLogId ?? null, label: x.label, lat: x.lat ?? null, lng: x.lng ?? null, accuracy_m: x.accuracyM ?? null, place: x.place ?? null, out_lat: x.outLat ?? null, out_lng: x.outLng ?? null, out_place: x.outPlace ?? null }),
+  fromRow: (r) => ({ id: r.id, memberId: r.member_id, kind: r.kind, meetingLogId: opt(r.meeting_log_id), label: r.label ?? '', at: ts(r.at)!, lat: num(r.lat), lng: num(r.lng), accuracyM: num(r.accuracy_m), place: opt(r.place), outAt: ts(r.out_at), outLat: num(r.out_lat), outLng: num(r.out_lng), outPlace: opt(r.out_place) }),
+};
+
+/* ---------- Documents and releases ---------- */
+const documents: Spec<FamilyDocument> = {
+  table: 'family_documents',
+  key: (x) => x.id,
+  toRow: (x, f) => ({ id: x.id, family_id: f, uploaded_by: x.uploadedBy, title: x.title, category: x.category, path: x.path, mime: x.mime, size_bytes: x.sizeBytes, audience: x.audience, share_pro: x.sharePro }),
+  fromRow: (r) => ({ id: r.id, uploadedBy: r.uploaded_by, title: r.title, category: r.category, path: r.path, mime: r.mime, sizeBytes: Number(r.size_bytes) || 0, audience: r.audience, sharePro: !!r.share_pro, createdAt: ts(r.created_at)! }),
+  // A delete the policy refuses changes no rows and answers no error: read back, so it isn't taken for done.
+  deleteReadBack: () => true,
+};
+const releases: Spec<InfoRelease> = {
+  table: 'info_releases',
+  key: (x) => x.id,
+  // Signed once (the server stamps when); afterwards only revoked_at changes, and the server stamps that too.
+  toRow: (x, f) => ({ id: x.id, family_id: f, signer_id: x.signerId, org_id: x.orgId ?? null, provider: x.provider, recipients: x.recipients, recipient_names: x.recipientNames, info: x.info, purpose: x.purpose, expires_on: x.expiresOn, signed_name: x.signedName, revoked_at: x.revokedAt ?? null, form_version: x.formVersion }),
+  fromRow: (r) => ({ id: r.id, signerId: r.signer_id, orgId: opt(r.org_id), provider: r.provider, recipients: r.recipients ?? [], recipientNames: r.recipient_names ?? '', info: r.info ?? [], purpose: r.purpose ?? '', expiresOn: r.expires_on, signedName: r.signed_name, signedAt: ts(r.signed_at)!, revokedAt: ts(r.revoked_at), formVersion: Number(r.form_version) || 1 }),
+};
+
 const COLLECTIONS = {
   financeRequests: finance, meetings, appointments, medications, doseLogs, chat, boundaries, goals, agenda, wins, checkIns, careTeam, drugTests, letters, conversations,
   alignment, asks, pacts, signatures, scripts, treatmentPlans, trustSteps, progress, familyMeetings,
   moments, outreach, observations, naloxoneKits, training,
+  locationSharing, locationRequests, locationCheckins, documents, releases,
 } as const;
 type CollKey = keyof typeof COLLECTIONS;
 const KEYS = Object.keys(COLLECTIONS) as CollKey[];
@@ -285,7 +334,9 @@ export type NotifyEvent =
   | 'trust_earned'
   | 'moment'
   | 'warning_sign'
-  | 'came_home';
+  | 'came_home'
+  | 'location_request'
+  | 'location_answer';
 
 /** The family's side of its professional relationships (links, practices, shared workspace). */
 export async function loadCare(sb: SupabaseClient, familyId: string, signal?: AbortSignal): Promise<FamilyCare> {
@@ -619,6 +670,8 @@ function eventsFor(k: CollKey, old: unknown, x: unknown): NotifyEvent | null {
   // Family safety: a helper told the others about a hard moment; a warning sign (the server decides if it's time to huddle).
   if (k === 'moments') return n.toldFamily && !o?.toldFamily ? 'moment' : null;
   if (k === 'observations') return !o ? 'warning_sign' : null;
+  // Location: the person asked hears about the request; the person who asked hears the answer.
+  if (k === 'locationRequests') return !o ? 'location_request' : o.status === 'pending' && n.status !== 'pending' ? 'location_answer' : null;
   return null;
 }
 
@@ -645,6 +698,7 @@ const READ_BACK = new Set([
   'families', 'family_members', 'care_tasks', 'finance_requests', 'meeting_logs', 'appointments', 'boundaries', 'goals', 'agenda_items', 'wins',
   'check_ins', 'care_contacts', 'drug_tests', 'intervention_letters', 'alignment_responses', 'family_pacts', 'pact_signatures', 'family_scripts',
   'treatment_plans', 'trust_steps', 'family_meetings', 'warning_observations', 'naloxone_kits',
+  'location_requests', 'location_checkins', 'family_documents', 'info_releases',
 ]);
 type UpdateQuery = PromiseLike<{ error: { message: string } | null }> & { select: (columns: string) => PromiseLike<{ error: { message: string } | null; data?: unknown }> };
 function changedRow(table: string, q: UpdateQuery, always = false): PromiseLike<{ error: { message: string } | null }> {

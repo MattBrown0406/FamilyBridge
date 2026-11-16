@@ -31,7 +31,7 @@ function familyStore(initial: any, keepOnRefusal?: (before: any, edited: any) =>
 const base = () => ({
   familyId: 'f1', familyName: 'Lee', premium: false, stage: 'recovery',
   members: [{ id: 'dana', name: 'Dana', role: 'parent', userId: 'u1', color: '#000' }, { id: 'jordan', name: 'Jordan', role: 'recovery', userId: 'u2', color: '#111' }],
-  goals: [], meetings: [], meetingGoals: {}, appointments: [], medications: [], doseLogs: [], boundaries: [], drugTests: [], labs: [], labKits: [], trustSteps: [], wins: [], agenda: [], asks: [], familyMeetings: [], pacts: [], scripts: [], alignment: [], careTeam: [],
+  goals: [], meetings: [], meetingGoals: {}, locationSharing: [], locationRequests: [], locationCheckins: [], documents: [], releases: [], appointments: [], medications: [], doseLogs: [], boundaries: [], drugTests: [], labs: [], labKits: [], trustSteps: [], wins: [], agenda: [], asks: [], familyMeetings: [], pacts: [], scripts: [], alignment: [], careTeam: [],
   progress: [], recoveryStartDay: '2026-01-01', relapsePlan: { warningSigns: [], steps: [], whatWeWillNotDo: [] },
 });
 
@@ -55,6 +55,8 @@ function mount(path: string, store: any, given: Record<string, any> = {}, mode =
     '@/components/ui': new Proxy({ isPickable: () => true }, { get: (o: any, k) => (k in o ? o[k] : String(k)) }),
     '@/lib/errors': { friendlyError: (m: string) => `friendly:${m}` },
     '@/lib/newRow': loadModule('src/lib/newRow.ts', {}),
+    '@/lib/locationRules': loadModule('src/lib/locationRules.ts', {}),
+    '@/lib/shifts': { familyShifts: () => ({ shifts: [], trajectory: 'unknown', enough: false }), shiftsToRaise: () => [] },
     '@/lib/id': { uid: (() => { let n = 0; return () => `id${n++}`; })() },
     '@/lib/limits': { LIMITS: {}, overLimit: () => false, limitTyped: (_a: string, b: string) => b, clip: (s: string) => s, centsAmount: (n: number) => n, parseRefillDays: () => 30, MAX_REFILL_DAYS: 3650 },
     '@/store/FamilyStore': { useFamily: () => ({ state: store.state, me: store.state.members[0], member: (id: string) => store.state.members.find((m: any) => m.id === id), mode, update: store.update, save: store.save, refresh: store.refresh ?? (async () => {}), reset() {}, signOut() {}, leaveDemo() {}, isAdmin: false }) },

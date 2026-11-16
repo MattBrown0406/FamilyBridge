@@ -51,7 +51,7 @@ const URGENT_EMAIL_GAP_MS = 10 * 60e3;
 /** How many of a day's urgent messages the run check reads. */
 const URGENT_RUN_READ = 1000;
 
-type Event = 'member_pending' | 'finance_request' | 'finance_vote' | 'pause' | 'appointment_missed' | 'win' | 'boundary_proposed' | 'care_message' | 'care_task' | 'crisis_started' | 'handoff_request' | 'handoff_accepted' | 'care_completed' | 'pro_chat' | 'ask' | 'pact_updated' | 'trust_earned' | 'moment' | 'warning_sign' | 'came_home';
+type Event = 'member_pending' | 'finance_request' | 'finance_vote' | 'pause' | 'appointment_missed' | 'win' | 'boundary_proposed' | 'care_message' | 'care_task' | 'crisis_started' | 'handoff_request' | 'handoff_accepted' | 'care_completed' | 'pro_chat' | 'ask' | 'pact_updated' | 'trust_earned' | 'moment' | 'warning_sign' | 'came_home' | 'location_request' | 'location_answer';
 interface Member { id: string; user_id: string | null; name: string; role: string; status: string; left_at?: string | null; created_at?: string }
 
 /**
@@ -383,6 +383,43 @@ async function handle(req: Request): Promise<Response> {
       };
       recipients = helpers;
       set(['Time for a calm family huddle', `${distinct} warning signs were noticed this week. Talk it through together — your relapse plan is ready in FamilyBridge.`], ['Es momento de hablar en familia', `Se notaron ${distinct} señales de alerta esta semana. Háblenlo con calma entre ustedes: su plan ante una recaída está listo en FamilyBridge.`]);
+    }
+  } else if (event === 'location_request' || event === 'location_answer') {
+    // Location: one person asked where another is. Only those two ever hear about it, and where someone is never goes
+    // on a lock screen.
+    const row = await load('location_requests');
+    if (!row) return json({ error: 'not found' }, 404);
+    familyId = row.family_id;
+    const me = activeIn(familyId!);
+    if (!me) return json({ error: 'forbidden' }, 403);
+    const current = (await membersOf(familyId!)).filter(isCurrent);
+    // Each ask and each answer is announced once: the claim is a compare-and-set on its own column, put back if no
+    // push was accepted, so calling again (or a second phone) sends nothing more.
+    const claim = async (column: 'notified_at' | 'answer_notified_at') => {
+      const stamp = new Date().toISOString();
+      const { data: claimed, error: claimError } = await admin.from('location_requests').update({ [column]: stamp }).eq('id', id).is(column, null).select('id');
+      if (claimError) throw claimError;
+      if (!claimed?.length) return false;
+      unclaim = async () => {
+        const { error } = await admin.from('location_requests').update({ [column]: null }).eq('id', id).eq(column, stamp);
+        if (error) console.error('notify: could not put back', column, id, error.message);
+      };
+      return true;
+    };
+    if (event === 'location_request') {
+      if (row.requester_id !== me.id) return json({ error: 'forbidden' }, 403);
+      // Answered, lapsed or taken back since: nothing to ask any more.
+      if (row.status !== 'pending' || !row.expires_at || new Date(row.expires_at).getTime() <= Date.now()) return json({ sent: 0 });
+      if (!(await claim('notified_at'))) return json({ sent: 0 });
+      recipients = current.filter((m) => m.id === row.target_id);
+      set([`${me.name} is asking where you are`, 'Open FamilyBridge to share where you are once, or to say not now.'], [`${me.name} pregunta dónde estás`, 'Abre FamilyBridge para compartir dónde estás una vez, o para decir que ahora no.']);
+    } else {
+      if (row.target_id !== me.id) return json({ error: 'forbidden' }, 403);
+      if (row.status === 'pending') return json({ sent: 0 });
+      if (!(await claim('answer_notified_at'))) return json({ sent: 0 });
+      recipients = current.filter((m) => m.id === row.requester_id);
+      if (row.status === 'shared') set([`${me.name} shared where they are`, 'Open FamilyBridge to see it.'], [`${me.name} compartió dónde está`, 'Abre FamilyBridge para verlo.']);
+      else set([`${me.name} answered your request`, `${me.name} chose not to share their location right now.`], [`${me.name} respondió a tu solicitud`, `${me.name} prefirió no compartir su ubicación por ahora.`]);
     }
   } else if (event === 'came_home') {
     // The loved one is home after treatment, detox, jail or a hospital stay: tolerance is lower, so overdose risk is higher.

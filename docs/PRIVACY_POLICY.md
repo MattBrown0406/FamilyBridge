@@ -21,6 +21,12 @@ FamilyBridge ("we," "our," or "us"), operated by Freedom Interventions, LLC, hel
 
 **Photos and documents you choose to upload.** Receipt photos, lab reports, discharge or aftercare plans, and screenshots you ask the coach to look at. Lab reports, aftercare plans and screenshots are read once to give you a result and are not stored.
 
+**Location, only when you tap a button.** ⚖️ FamilyBridge asks for your location only while you are using the app, and reads it once each time you choose to: when you search for meetings near you, when you check in at a place ("I'm here") or at a meeting, and when you answer a family member who asked where you are. **FamilyBridge never tracks your location in the background.** For a meeting search, your position is rounded to about half a mile before it leaves your phone, it is passed to the fellowship's public meeting list without anything that identifies you, and it is not saved. For a check-in or an answer, we store the point, how accurate your phone said it was, a place name, and the time. Exact map points are deleted after 90 days; the place name and time remain as your family's record until you delete the check-in or your account. Two exceptions: an answer you gave to a family member who asked where you were stays with the two of you and can't be deleted by you, and if you leave or are removed from a family, the check-ins you made while you were in it stay in that family's record.
+
+**Documents you keep in the vault.** Files you add to Documents (for example a discharge plan, an insurance card or a court notice) are stored privately for your family until you delete them.
+
+**Releases of information you sign.** If you sign a release in the app: the provider you name, the family members you name, what you allow to be shared, the purpose, the end date, the name you typed to sign, and when you signed or revoked it.
+
 **Professional information.** If you use FamilyBridge as a professional: your name, title, practice name, and your practice's branding (logo and colors), plus the notes, tasks, sessions and messages you create for families who connect with you.
 
 **Purchases.** Whether you have an active subscription or purchased SOS session, handled through Apple and our subscription provider. We never receive your card details.
@@ -43,6 +49,10 @@ We do not sell your personal information, and we do not use it for advertising.
 ## Who can see your information
 
 **Your family.** Information you add to your family is visible to the other approved members of your family, as the app describes. Some items are more private: medications are visible to your family only if you choose to share them; intervention letters are private to the writer unless shared, and **the person in recovery can never see intervention letters, conversation notes or Family Insights.**
+
+**Location is the most restricted.** Nobody can ask where you are unless you have turned that on for yourself, and you choose each time whether to answer. Only family helpers can ask; an answer is visible only to you and the person who asked. Check-ins you make are visible to your family's helpers; **a helper's check-ins and location are never shown to the person in recovery.** Professionals cannot see location information.
+
+**Documents and releases.** For each document you add, you choose who can open it: your whole family, the family's helpers only, or only you, and whether a professional you are connected with can open it. A release you sign is visible to you, to the family members it names, and to the practice it names if that practice is connected to your family in the app.
 
 **Professionals you connect.** A parent or partner in your family decides whether to connect a professional (for example a treatment center, interventionist, therapist, coach, sober living or outpatient program) and chooses exactly which areas they can see — money, meetings, appointments, medications, drug tests, your plan, check-ins, and family chat (off unless you turn it on). A professional who can see family chat can also post in it, clearly labeled. You can change these choices or disconnect at any time, and your family can see a log of when professionals viewed your information.
 

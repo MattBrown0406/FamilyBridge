@@ -1,0 +1,121 @@
+{
+  "title": "Documents",
+  "intro": "Keep the papers your family keeps reaching for in one private place: a discharge plan, an insurance card, a court date. And sign a release so a provider can talk with your family.",
+  "errors": {
+    "tooBig": "That file is over 10 MB. Try a smaller photo or a shorter PDF.",
+    "cameraDenied": "FamilyBridge isn’t allowed to use the camera. You can turn it on in your phone’s Settings.",
+    "unsupported": "That file type isn’t supported. Add a PDF or a photo (JPEG, PNG or WebP).",
+    "upload": "The file didn’t upload. Check your connection and try again.",
+    "demoOpen": "Demo: files stay on this device and can’t be opened from here.",
+    "open": "Couldn’t open that document. Try again in a moment.",
+    "remove": "Couldn’t remove that document. Try again in a moment.",
+    "releaseDates": "A release has to end on a date within the next two years."
+  },
+  "docs": {
+    "title": "Family documents",
+    "add": "Add a document",
+    "meta": "{{name}} · {{when}} · {{size}}",
+    "someone": "A family member",
+    "whoSees": "Who can open it",
+    "sharePro": "Also share with our professional",
+    "sharedPro": "Shared with your professional.",
+    "open": "Open",
+    "deleteConfirm": "Delete this document for everyone who can see it? This can’t be undone.",
+    "emptyTitle": "No documents yet",
+    "emptyBody": "Add a discharge plan, an insurance card or anything your family needs to find quickly.",
+    "privacy": "Documents are stored privately for your family. Each one opens only for the people you choose.",
+    "types": "A PDF or a photo, up to 10 MB.",
+    "name": "Name",
+    "namePlaceholder": "e.g. Discharge plan from Pathways",
+    "kind": "What is it?",
+    "saving": "Uploading…"
+  },
+  "category": {
+    "treatment": "Treatment",
+    "medical": "Medical",
+    "insurance": "Insurance",
+    "legal": "Legal",
+    "release": "Signed release",
+    "other": "Other"
+  },
+  "audience": {
+    "family": "Whole family",
+    "helpers": "Helpers only",
+    "mine": "Only me"
+  },
+  "audienceNote": {
+    "family": "Everyone in the family can open this, including the person in recovery.",
+    "helpers": "Only the family’s helpers can open this. The person in recovery cannot.",
+    "mine": "Only you can open this."
+  },
+  "source": {
+    "camera": "Take a photo",
+    "library": "Choose a photo",
+    "files": "Choose a file"
+  },
+  "release": {
+    "title": "Releases of information",
+    "new": "Sign a release",
+    "about": "A release is your written permission for a provider to talk with the family members you name. You sign it for your own information, and you can take it back at any time.",
+    "signedBy": "Signed by {{name}} on {{date}}",
+    "state": {
+      "active": "Active",
+      "expired": "Ended",
+      "revoked": "Revoked"
+    },
+    "mayTalkWith": "May talk with: {{names}}",
+    "about2": "About: {{info}}",
+    "revokedOn": "Revoked {{date}}",
+    "endedOn": "Ended {{date}}",
+    "endsOn": "Ends {{date}}",
+    "share": "Share a copy",
+    "revoke": "Revoke",
+    "revokeConfirm": "Revoke this release? The provider should stop sharing once they know. Tell them directly too.",
+    "notLegal": "FamilyBridge is not a law firm and this is not legal advice. A provider may ask you to sign their own form before they share anything.",
+    "formIntro": "This is for your own information. It says who may share it, who they may share it with, and for how long.",
+    "provider": "Who may share information about you?",
+    "otherProvider": "Someone else",
+    "providerPlaceholder": "Name of the program or provider",
+    "providerInApp": "{{name}} is connected to your family in FamilyBridge and will be able to see this release.",
+    "recipients": "Who may they talk with?",
+    "nobody": "There is nobody else in your family yet to name.",
+    "what": "What may they share?",
+    "info": {
+      "attendance": "Whether I am attending",
+      "progress": "How my treatment is going",
+      "tests": "Drug and alcohol test results",
+      "medications": "My medications",
+      "appointments": "Appointments and schedule",
+      "discharge": "Discharge and aftercare plans",
+      "billing": "Billing and insurance",
+      "substance_use": "Substance use treatment records"
+    },
+    "purpose": "Why? (optional)",
+    "purposeDefault": "So my family can support my care.",
+    "term": "How long should it last?",
+    "terms": {
+      "90": "3 months",
+      "180": "6 months",
+      "365": "1 year",
+      "730": "2 years"
+    },
+    "signHere": "Type your full name to sign",
+    "agree": "I have read this, it is about my own information, and I am signing it by choice.",
+    "sign": "Sign release",
+    "savedAsFirstSigned": "Your release was already saved the first time, exactly as you signed it then. A signed release can’t be changed: to change it, revoke it and sign a new one.",
+    "text": {
+      "heading": "RELEASE OF INFORMATION",
+      "body": "I, {{signer}}, give {{provider}} permission to share information about my care with: {{recipients}}.\nWhat may be shared: {{info}}.\nPurpose: {{purpose}}\nThis permission ends on {{expires}}.",
+      "rights": "I can take this permission back at any time by revoking it in FamilyBridge or by telling the provider in writing; that does not undo what was already shared. My care does not depend on signing this. Information shared with my family may include substance use treatment records and may no longer be protected by privacy law once it is shared.",
+      "signed": "Signed electronically by {{name}} on {{date}}.",
+      "revoked": "REVOKED on {{date}}.",
+      "id": "FamilyBridge record {{id}}"
+    }
+  },
+  "pro": {
+    "title": "Documents and releases shared with you",
+    "none": "Nothing shared yet. A family member can share a document with you, or sign a release naming your practice, from Documents.",
+    "release": "Release signed by {{name}}",
+    "note": "You see only what the family chose to share with your practice. A release shows what its signer allows; follow your own consent requirements before sharing anything."
+  }
+}

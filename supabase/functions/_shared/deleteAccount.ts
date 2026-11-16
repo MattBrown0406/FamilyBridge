@@ -88,18 +88,28 @@ export async function deleteAccount(admin: SupabaseClient, uid: string): Promise
     if (m.status !== 'pending') {
       const { data: others } = await admin.from('family_members').select('id').eq('family_id', m.family_id).neq('id', m.id).not('user_id', 'is', null).eq('status', 'active').throwOnError();
       continues = !!others?.length;
-      if (!continues) await removeFolder(admin, 'receipts', m.family_id);
+      if (!continues) {
+        await removeFolder(admin, 'receipts', m.family_id);
+        await removeFolder(admin, 'documents', m.family_id);
+      }
     }
     // The family goes on: their own requests go with their member row, so remove those requests' receipt photos too
     // (the others could still open them). Best effort, like other file cleanup: a failure is logged, not blocking.
     if (continues) await removeOwnReceipts(admin, m.id, m.family_id);
+    // The same for the documents they added, whose rows go with their member row: the paths are read now and the
+    // files removed only once the row is gone, so a failure below leaves a member with their documents.
+    const documents = continues ? await ownDocumentPaths(admin, m.id, m.family_id) : [];
     // Leaves the family, or deletes it if they're its last account — decided under a lock, so two people deleting
     // at the same moment can't both leave and strand the family's records.
     const { data: outcome } = await admin.rpc('delete_account_membership', { p_member: m.id }).throwOnError();
     if (outcome === 'family') {
       await removeFolder(admin, 'receipts', m.family_id); // someone else left in the meantime
+      await removeFolder(admin, 'documents', m.family_id);
       removed.families++;
-    } else if (outcome === 'member') removed.members++;
+    } else if (outcome === 'member') {
+      await removeDocumentPaths(admin, documents);
+      removed.members++;
+    }
   }
 
   await admin.from('push_tokens').delete().eq('user_id', uid).throwOnError();
@@ -136,6 +146,29 @@ export async function ownReceiptPaths(admin: SupabaseClient, memberId: string, f
     .map((r) => r.receipt_path as string))];
 }
 
+/** The paths removeOwnDocuments would remove, read now (before the rows go with the member's row): only paths in the family's own folder. [] on a failed read (logged). */
+export async function ownDocumentPaths(admin: SupabaseClient, memberId: string, familyId: string): Promise<string[]> {
+  const { data, error } = await admin.from('family_documents').select('path').eq('uploaded_by', memberId).eq('family_id', familyId);
+  if (error) {
+    console.error('remove documents on delete: read', error.message);
+    return [];
+  }
+  return [...new Set(((data ?? []) as { path: string | null }[])
+    .map((r) => r.path).filter((p): p is string => typeof p === 'string' && p.startsWith(`${familyId}/`) && !p.includes('..')))];
+}
+
+/** Removes those document files. Never throws: a failed removal is logged. */
+export async function removeDocumentPaths(admin: SupabaseClient, paths: string[]) {
+  try {
+    for (let i = 0; i < paths.length; i += 1000) {
+      const { error: removeError } = await admin.storage.from('documents').remove(paths.slice(i, i + 1000));
+      if (removeError) throw removeError;
+    }
+  } catch (e) {
+    console.error('remove documents on delete', e);
+  }
+}
+
 /** Removes those receipt photos. Never throws: a failed removal is logged. */
 export async function removeReceiptPaths(admin: SupabaseClient, paths: string[]) {
   try {
@@ -160,7 +193,7 @@ export async function handOnOwnership(admin: SupabaseClient, orgId: string, next
   await admin.rpc('admin_set_staff', { p_staff: nextStaffId, p_status: null, p_role: 'owner' }).throwOnError();
 }
 
-/** Removes every file in a family's (receipts) or practice's (branding) storage folder. Throws on failure. */
+/** Removes every file in a family's (receipts, documents) or practice's (branding) storage folder. Throws on failure. */
 export async function removeFolder(admin: SupabaseClient, bucket: string, folder: string) {
   // Listing returns at most 1,000 files, so keep going until the folder is empty.
   for (;;) {

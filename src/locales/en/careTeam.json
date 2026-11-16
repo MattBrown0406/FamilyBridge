@@ -113,6 +113,7 @@
     "viewed_tests": "{{name}} viewed your test results",
     "viewed_insights": "{{name}} viewed your Family Insights",
     "viewed_letters": "{{name}} read the letters you shared",
+    "viewed_documents": "{{name}} looked at the documents and releases you shared",
     "viewed_insights_letters": "{{name}} viewed your Family Insights and read the letters you shared",
     "viewed_journey": "{{name}} viewed your journey"
   },

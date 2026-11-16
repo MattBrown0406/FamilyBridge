@@ -1,0 +1,60 @@
+import * as Location from 'expo-location';
+import { Platform } from 'react-native';
+import type { Place } from '@/types';
+
+/** How long to wait for the phone to say where it is. */
+const FIX_TIMEOUT_MS = 20_000;
+
+/**
+ * Where the phone is right now, read once because its owner tapped a button. Only "while using the app" access is ever
+ * asked for; nothing is tracked in the background. Throws Error('location-denied') when access is refused (now or
+ * earlier, in Settings) and Error('location-unavailable') when the phone can't say where it is.
+ */
+export async function capturePlace(): Promise<Place> {
+  const perm = await Location.requestForegroundPermissionsAsync().catch(() => null);
+  if (!perm?.granted) throw new Error('location-denied');
+  let pos: Location.LocationObject | null = null;
+  try {
+    // A phone that never answers (deep indoors) must not leave a screen waiting for good.
+    pos = await Promise.race([
+      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('location-timeout')), FIX_TIMEOUT_MS)),
+    ]);
+  } catch {
+    // Indoors a fresh fix can fail: the last one the phone has, if it is recent, still says where they are.
+    pos = await Location.getLastKnownPositionAsync({ maxAge: 5 * 60e3 }).catch(() => null);
+  }
+  if (!pos) throw new Error('location-unavailable');
+  const { latitude: lat, longitude: lng, accuracy } = pos.coords;
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) throw new Error('location-unavailable');
+  return { lat, lng, accuracyM: accuracy != null && Number.isFinite(accuracy) ? Math.round(accuracy) : undefined, place: await nameOf(lat, lng) };
+}
+
+/** A readable name for a point, from the phone's own geocoder (none on the web: the point is still saved). */
+async function nameOf(lat: number, lng: number): Promise<string | undefined> {
+  if (Platform.OS === 'web') return undefined;
+  try {
+    const [a] = await Location.reverseGeocodeAsync({ latitude: lat, longitude: lng });
+    if (!a) return undefined;
+    const street = a.name && a.name !== a.city ? a.name : a.street ?? '';
+    const text = [street, a.city ?? a.subregion ?? '', a.region ?? ''].map((x) => (x ?? '').trim()).filter(Boolean).join(', ');
+    return text ? text.slice(0, 200) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The point for a city, ZIP code or address someone typed, from the phone's own geocoder. Null when it finds nothing
+ * (or on the web, which has no geocoder): the screen then asks for a different wording.
+ */
+export async function findPlace(text: string): Promise<{ lat: number; lng: number } | null> {
+  const q = text.trim();
+  if (q.length < 2 || Platform.OS === 'web') return null;
+  try {
+    const [hit] = await Location.geocodeAsync(q);
+    return hit && Number.isFinite(hit.latitude) && Number.isFinite(hit.longitude) ? { lat: hit.latitude, lng: hit.longitude } : null;
+  } catch {
+    return null;
+  }
+}

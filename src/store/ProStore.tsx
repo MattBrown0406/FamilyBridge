@@ -21,7 +21,7 @@ const localKey = (u: string) => `familybridge:proLocal:${u}`;
  */
 export const usableProDemo = (saved: ProState | null): saved is ProState =>
   saved?.version === 1 && Array.isArray(saved.cases) && Array.isArray(saved.staff) && Array.isArray(saved.tasks) && Array.isArray(saved.messages)
-  && saved.cases.every((c) => Array.isArray(c?.family?.drugTests) && Array.isArray(c.family.pacts) && Array.isArray(c.family.signatures) && Array.isArray(c.family.trustSteps) && Array.isArray(c.family.asks) && Array.isArray(c.family.naloxoneKits));
+  && saved.cases.every((c) => Array.isArray(c?.family?.drugTests) && Array.isArray(c.family.pacts) && Array.isArray(c.family.signatures) && Array.isArray(c.family.trustSteps) && Array.isArray(c.family.asks) && Array.isArray(c.family.naloxoneKits) && Array.isArray(c.family.locationCheckins) && Array.isArray(c.family.documents));
 /** A staff request as the server has it after approve_staff: active when approved, gone when declined. */
 const withApproval = (p: ProState, staffId: string, approve: boolean): ProState => ({
   ...p,

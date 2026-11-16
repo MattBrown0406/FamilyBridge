@@ -9,7 +9,7 @@ const { usableProDemo } = loadModule('src/store/ProStore.tsx', {
   react, 'react/jsx-runtime': {}, 'react-native': {}, '@/lib/errors': {}, '@/lib/id': {}, '@/lib/notify': {}, '@/lib/serverClock': {}, '@/lib/supabase': {},
   '@react-native-async-storage/async-storage': {}, '@/data/proSeed': {}, '@/store/FamilyStore': {}, '@/store/proSync': {},
 });
-const family = { drugTests: [], pacts: [], signatures: [], trustSteps: [], asks: [], naloxoneKits: [] };
+const family = { drugTests: [], pacts: [], signatures: [], trustSteps: [], asks: [], naloxoneKits: [], locationCheckins: [], documents: [] };
 const demo = (cases: unknown[]) => ({ version: 1, staff: [], tasks: [], messages: [], cases });
 
 test('a saved Professional demo is used only if the screens can show it', () => {

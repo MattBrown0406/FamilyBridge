@@ -28,6 +28,8 @@ function mount(path: string, given: Record<string, any>, globals: Record<string,
     'react-i18next': { useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'en' } }) },
     '@/theme': { colors: names(), radius: names(), space: (n: number) => n * 4, textColor: (c: string) => c },
     'react-native': new Proxy({ Platform: { OS: 'ios' }, StyleSheet: { create: (x: any) => x, absoluteFill: {} }, Linking: { openURL() {} } } as any, { get: (o, k) => (k in o ? o[k] : String(k)) }),
+    '@/lib/locationRules': loadModule('src/lib/locationRules.ts', {}),
+    '@/lib/shifts': { familyShifts: () => ({ shifts: [], trajectory: 'unknown', enough: false }), shiftsToRaise: () => [] },
     ...given,
   };
   const deps = new Proxy(base, { has: () => true, get: (o, k) => (k in o ? o[k as string] : names()) });
@@ -41,7 +43,7 @@ const textOf = (tree: any): string => JSON.stringify(all(tree).map((n) => [n.pro
 
 const family = (over: any = {}) => ({
   familyId: 'f1', familyName: 'Lee', members: [{ id: 'dana', name: 'Dana', role: 'parent', userId: 'u1' }, { id: 'jordan', name: 'Jordan', role: 'recovery', userId: 'u2' }],
-  agenda: [], wins: [], familyMeetings: [], asks: [], boundaries: [], outreach: [], outreachRotation: {}, conversations: [], observations: [], riskDates: [], naloxoneKits: [], training: [], moments: [],
+  agenda: [], wins: [], familyMeetings: [], asks: [], boundaries: [], locationSharing: [], locationRequests: [], locationCheckins: [], documents: [], releases: [], outreach: [], outreachRotation: {}, conversations: [], observations: [], riskDates: [], naloxoneKits: [], training: [], moments: [],
   relapsePlan: { warningSigns: [], steps: [], whatWeWillNotDo: [] }, financeRequests: [], financeRules: { monthlyCap: 600, noCash: true, requireReceipt: true, approvalsNeeded: 2 }, drugTests: [], labKits: [], labs: [], letters: [], ...over,
 });
 

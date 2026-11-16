@@ -12,6 +12,7 @@ import { TaskList } from '@/components/care/TaskList';
 import { InviteToPractice } from '@/components/pro/InviteToPractice';
 import { replyAudience, type ReplyAudience } from '@/lib/messageAudience';
 import { ProChat } from '@/components/pro/ProChat';
+import { ProDocuments } from '@/components/pro/ProDocuments';
 import { ProInsights } from '@/components/pro/ProInsights';
 import { ProJourney } from '@/components/pro/ProJourney';
 import { ProTests } from '@/components/pro/ProTests';
@@ -39,11 +40,14 @@ import { colors, radius, space } from '@/theme';
 import { SCOPES, type CareSession, type ChatMessage, type Scope } from '@/types';
 import { signalText } from '@/components/care/signalText';
 
-const TABS = ['overview', 'chat', 'insights', 'journey', 'tests', 'plan', 'tasks', 'messages', 'notes', 'sessions'] as const;
+const TABS = ['overview', 'chat', 'insights', 'journey', 'tests', 'plan', 'documents', 'tasks', 'messages', 'notes', 'sessions'] as const;
 type Tab = (typeof TABS)[number];
 const isTab = (x: unknown): x is Tab => typeof x === 'string' && (TABS as readonly string[]).includes(x);
-/** A 24-hour SOS link is a conversation: no tasks or sessions, which the family's side has no screen for. */
-const CRISIS_TABS: readonly Tab[] = TABS.filter((x) => x !== 'tasks' && x !== 'sessions');
+/**
+ * A 24-hour SOS link is a conversation: no tasks or sessions, which the family's side has no screen for, and no
+ * documents, which a family shares only with a practice it works with.
+ */
+const CRISIS_TABS: readonly Tab[] = TABS.filter((x) => x !== 'tasks' && x !== 'sessions' && x !== 'documents');
 const DUE = ['none', 'today', 'tomorrow', 'in3', 'week'] as const;
 const DUE_OFFSET: Record<(typeof DUE)[number], number | null> = { none: null, today: 0, tomorrow: 1, in3: 3, week: 7 };
 /** Suggested default: tomorrow at 7 PM. */
@@ -81,7 +85,9 @@ export default function FamilyFile() {
   useFocusEffect(useCallback(() => (id ? fileShown(id) : undefined), [id]));
 
   // Logged only when something of the family's opened: a tab behind a lock card isn't "read your family chat".
-  const viewed = row ? viewLogAction(tab, row.c.link.scopes, row.c.family.insightsEnabled, (row.c.family.letters ?? []).some((l) => l.sharePro)) : null;
+  // Documents shared with the practice, or a release that names it: opening that tab is logged for the family too.
+  const sharedDocuments = !!row && ((row.c.family.documents ?? []).some((d) => d.sharePro && d.audience !== 'mine') || (row.c.family.releases ?? []).some((r) => r.orgId === row.c.link.orgId));
+  const viewed = row ? viewLogAction(tab, row.c.link.scopes, row.c.family.insightsEnabled, (row.c.family.letters ?? []).some((l) => l.sharePro), sharedDocuments) : null;
   useEffect(() => {
     if (row && viewed) logView(row.c.link.familyId, viewed);
   }, [row?.c.link.familyId, viewed]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -158,6 +164,7 @@ export default function FamilyFile() {
       {tab === 'journey' ? <ProJourney row={row} /> : null}
       {tab === 'tests' ? <ProTests row={row} /> : null}
       {tab === 'plan' ? <Plan row={row} guidanceDraft={draft(`guidance:${id}`)} /> : null}
+      {tab === 'documents' ? <ProDocuments row={row} /> : null}
       {tab === 'tasks' ? <Tasks row={row} draft={draft(`task:${id}`)} who={taskWho} due={taskDue} /> : null}
       {tab === 'messages' ? (
         <View style={{ gap: space(3) }}>

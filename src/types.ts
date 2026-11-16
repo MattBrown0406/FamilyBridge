@@ -222,7 +222,8 @@ export interface LabKit {
   registeredBy?: string;
 }
 
-export type LetterSection = 'love' | 'memories' | 'impact' | 'noBlame' | 'ask' | 'bottomLine';
+/** The three paragraphs of an intervention letter (the guide's template). */
+export type LetterSection = 'whyHere' | 'howAffected' | 'requestBoundary';
 export interface LetterFeedback {
   overall: string;
   tone: 'loving' | 'mixed' | 'harsh';
@@ -498,6 +499,117 @@ export interface FamilyState {
   radarShared: boolean;
   riskDates: RiskDate[];
   cameHome?: CameHome;
+  /* Location check-ins */
+  /** Who has said the family may ask where they are (each person turns this on for themselves). */
+  locationSharing: LocationSharing[];
+  /** "Where are you right now?" requests I sent or was sent (never anyone else's). */
+  locationRequests: LocationRequest[];
+  /** "I'm here" check-ins: my own, and (for helpers) the family's. */
+  locationCheckins: LocationCheckin[];
+  /* Documents */
+  documents: FamilyDocument[];
+  releases: InfoRelease[];
+}
+
+/* ---------- Location check-ins ---------- */
+
+/** A place the phone reported, once, when its owner tapped a button. Nothing is ever tracked in the background. */
+export interface Place {
+  lat: number;
+  lng: number;
+  /** How sure the phone was, in meters. */
+  accuracyM?: number;
+  /** A readable address or neighborhood, when the phone could name one. */
+  place?: string;
+}
+
+export interface LocationSharing {
+  memberId: string;
+  since: string;
+}
+
+export type LocationRequestStatus = 'pending' | 'shared' | 'declined';
+export interface LocationRequest {
+  id: string;
+  requesterId: string;
+  targetId: string;
+  note: string;
+  status: LocationRequestStatus;
+  createdAt: string;
+  /** Unanswered by then, it lapses (two hours, set by the server). */
+  expiresAt: string;
+  respondedAt?: string;
+  /** Coordinates are kept 90 days; the place name stays. */
+  lat?: number;
+  lng?: number;
+  accuracyM?: number;
+  place?: string;
+}
+
+export interface LocationCheckin {
+  id: string;
+  memberId: string;
+  kind: 'checkin' | 'meeting';
+  /** The meeting log this check-in belongs to. */
+  meetingLogId?: string;
+  label: string;
+  at: string;
+  lat?: number;
+  lng?: number;
+  accuracyM?: number;
+  place?: string;
+  outAt?: string;
+  outLat?: number;
+  outLng?: number;
+  outPlace?: string;
+}
+
+/* ---------- Documents and releases ---------- */
+
+export const DOC_CATEGORIES = ['treatment', 'medical', 'insurance', 'legal', 'release', 'other'] as const;
+export type DocCategory = (typeof DOC_CATEGORIES)[number];
+/** Who in the family may open a document: everyone, the helpers only, or only whoever added it. */
+export type DocAudience = 'family' | 'helpers' | 'mine';
+export const DOC_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'] as const;
+export type DocType = (typeof DOC_TYPES)[number];
+/** The largest file the vault takes (the bucket's own limit). */
+export const DOC_MAX_BYTES = 10 * 1024 * 1024;
+
+export interface FamilyDocument {
+  id: string;
+  uploadedBy: string;
+  title: string;
+  category: DocCategory;
+  /** Storage path (synced) or a local file URI (demo). */
+  path: string;
+  mime: DocType;
+  sizeBytes: number;
+  audience: DocAudience;
+  sharePro: boolean;
+  createdAt: string;
+}
+
+export const RELEASE_INFO = ['attendance', 'progress', 'tests', 'medications', 'appointments', 'discharge', 'billing', 'substance_use'] as const;
+export type ReleaseInfo = (typeof RELEASE_INFO)[number];
+/** A signed permission for a provider to talk with named family members. Never edited; its signer can revoke it. */
+export interface InfoRelease {
+  id: string;
+  signerId: string;
+  /** Set when the provider is a practice the family is connected to in the app (that practice can then read it). */
+  orgId?: string;
+  provider: string;
+  /** Family members who may receive the information. */
+  recipients: string[];
+  /** Their names as written when it was signed. */
+  recipientNames: string;
+  info: ReleaseInfo[];
+  purpose: string;
+  /** YYYY-MM-DD */
+  expiresOn: string;
+  signedName: string;
+  signedAt: string;
+  revokedAt?: string;
+  formVersion: number;
 }
 
 /* ---------- Family safety ---------- */

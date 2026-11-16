@@ -19,6 +19,8 @@ import { useTogether } from '@/components/together/useTogether';
 import { carryingALot, currentPact, doneBy, hasSignedLatest, helpRequest, lessonOfWeek, lessonOpen, myResponse, signers, trackFor } from '@/lib/together';
 import { usePlus } from '@/components/PlusUpsell';
 import { kitStatus, lowerTolerance, onDuty, radar } from '@/lib/safety';
+import { waitingFor } from '@/lib/locationRules';
+import { familyShifts, shiftsToRaise } from '@/lib/shifts';
 import { DEFAULT_FINANCE_RULES } from '@/lib/financeRules';
 import { remindsApptCheckIn, remindsDoses, remindsKit } from '@/lib/todayReminders';
 import { useFamily } from '@/store/FamilyStore';
@@ -77,6 +79,8 @@ export default function Today() {
   const { t: tt } = useTranslation('together');
   const { t: tp } = useTranslation('program');
   const { t: ts } = useTranslation('safety');
+  const { t: tl } = useTranslation('location');
+  const { t: tsh } = useTranslation('shifts');
   const { state, me, member, mode } = useFamily();
   const { lovedName, helper, current, demo, round } = useTogether();
   // In the family: a request this account was waiting on was approved, whenever that happened.
@@ -109,6 +113,13 @@ export default function Today() {
   if (help) todos.push({ key: `help-${help.id}`, icon: 'sunny', color: colors.sage, title: tt('today.window', { name: lovedName }), sub: tt('today.windowSub'), href: '/tools/treatment-plan' });
   // Family safety: a higher overdose-risk window, warning signs adding up, and naloxone that needs replacing.
   if (helper && lowerTolerance(state, now)) todos.push({ key: 'tolerance', icon: 'alert-circle', color: colors.coral, title: ts('today.tolerance', { name: lovedName }), sub: ts('today.toleranceSub'), href: '/tools/naloxone' });
+  // Someone asked where I am: answering is always my choice, so it comes near the top.
+  for (const req of waitingFor(state, me.id, now.getTime())) {
+    todos.push({ key: `where-${req.id}`, icon: 'location', color: colors.sunrise, title: tl('today.asked', { name: member(req.requesterId)?.name ?? tl('someone') }), sub: tl('today.askedSub'), href: '/tools/location' });
+  }
+  // Something has shifted in the last two weeks (helpers only; the same rules the daily alert uses).
+  const raised = helper ? shiftsToRaise(familyShifts(state, now)) : [];
+  if (raised.length) todos.push({ key: 'shift', icon: 'pulse', color: colors.sunrise, title: tsh('today.title'), sub: tsh('today.sub', { count: raised.length }), href: '/tools/insights' });
   const signs = helper || (me.role === 'recovery' && state.radarShared) ? radar(state, now) : undefined;
   if (signs?.level === 'huddle') todos.push({ key: 'huddle', icon: 'people', color: colors.coral, title: ts('today.huddle'), sub: ts('today.huddleSub', { count: signs.signs.length }), href: '/tools/radar' });
   const synced = mode === 'synced';

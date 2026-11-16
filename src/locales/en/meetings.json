@@ -40,5 +40,16 @@
     "takeaway": "One thing I took away (optional)"
   },
   "goalLower": "Lower {{name}}'s goal",
-  "goalRaise": "Raise {{name}}'s goal"
+  "goalRaise": "Raise {{name}}'s goal",
+  "find": "Find a meeting",
+  "checkIn": {
+    "hintOn": "Your phone’s location is recorded once when you save. Your family’s helpers can see it; nothing is tracked afterwards.",
+    "hintOff": "A location can only be recorded for yourself, for a meeting you are at today. Otherwise this is just what the person says.",
+    "recorded": "Location recorded",
+    "out": "Check out",
+    "stayed_one": "{{count}} minute there",
+    "stayed_other": "{{count}} minutes there",
+    "denied": "FamilyBridge isn’t allowed to use your location. Turn it on in Settings, or choose another option.",
+    "unavailable": "Your phone couldn’t tell where you are just now. Try again, or choose another option."
+  }
 }

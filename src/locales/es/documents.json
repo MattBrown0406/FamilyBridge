@@ -1,0 +1,121 @@
+{
+  "title": "Documentos",
+  "intro": "Guarda en un solo lugar privado los papeles que tu familia siempre anda buscando: un plan de alta, la tarjeta del seguro, una fecha en la corte. Y firma una autorización para que un proveedor pueda hablar con tu familia.",
+  "errors": {
+    "tooBig": "Ese archivo pesa más de 10 MB. Prueba con una foto más pequeña o un PDF más corto.",
+    "cameraDenied": "FamilyBridge no tiene permiso para usar la cámara. Puedes activarlo en los Ajustes de tu teléfono.",
+    "unsupported": "Ese tipo de archivo no es compatible. Agrega un PDF o una foto (JPEG, PNG o WebP).",
+    "upload": "El archivo no se subió. Revisa tu conexión e inténtalo de nuevo.",
+    "demoOpen": "Demo: los archivos se quedan en este dispositivo y no se pueden abrir desde aquí.",
+    "open": "No se pudo abrir ese documento. Inténtalo de nuevo en un momento.",
+    "remove": "No se pudo quitar ese documento. Inténtalo de nuevo en un momento.",
+    "releaseDates": "Una autorización tiene que terminar en una fecha dentro de los próximos dos años."
+  },
+  "docs": {
+    "title": "Documentos de la familia",
+    "add": "Agregar un documento",
+    "meta": "{{name}} · {{when}} · {{size}}",
+    "someone": "Un familiar",
+    "whoSees": "Quién puede abrirlo",
+    "sharePro": "Compartir también con nuestro profesional",
+    "sharedPro": "Compartido con su profesional.",
+    "open": "Abrir",
+    "deleteConfirm": "¿Borrar este documento para todos los que pueden verlo? No se puede deshacer.",
+    "emptyTitle": "Aún no hay documentos",
+    "emptyBody": "Agrega un plan de alta, la tarjeta del seguro o cualquier cosa que tu familia necesite encontrar rápido.",
+    "privacy": "Los documentos se guardan de forma privada para tu familia. Cada uno se abre solo para las personas que tú eliges.",
+    "types": "Un PDF o una foto, de hasta 10 MB.",
+    "name": "Nombre",
+    "namePlaceholder": "p. ej., Plan de alta de Pathways",
+    "kind": "¿Qué es?",
+    "saving": "Subiendo…"
+  },
+  "category": {
+    "treatment": "Tratamiento",
+    "medical": "Médico",
+    "insurance": "Seguro",
+    "legal": "Legal",
+    "release": "Autorización firmada",
+    "other": "Otro"
+  },
+  "audience": {
+    "family": "Toda la familia",
+    "helpers": "Solo quienes apoyan",
+    "mine": "Solo yo"
+  },
+  "audienceNote": {
+    "family": "Todos en la familia pueden abrirlo, también la persona en recuperación.",
+    "helpers": "Solo los familiares que apoyan pueden abrirlo. La persona en recuperación no.",
+    "mine": "Solo tú puedes abrirlo."
+  },
+  "source": {
+    "camera": "Tomar una foto",
+    "library": "Elegir una foto",
+    "files": "Elegir un archivo"
+  },
+  "release": {
+    "title": "Autorizaciones para compartir información",
+    "new": "Firmar una autorización",
+    "about": "Una autorización es tu permiso por escrito para que un proveedor hable con los familiares que tú nombres. La firmas para tu propia información, y puedes retirarla cuando quieras.",
+    "signedBy": "Firmada por {{name}} el {{date}}",
+    "state": {
+      "active": "Vigente",
+      "expired": "Terminada",
+      "revoked": "Revocada"
+    },
+    "mayTalkWith": "Puede hablar con: {{names}}",
+    "about2": "Sobre: {{info}}",
+    "revokedOn": "Revocada el {{date}}",
+    "endedOn": "Terminó el {{date}}",
+    "endsOn": "Termina el {{date}}",
+    "share": "Compartir una copia",
+    "revoke": "Revocar",
+    "revokeConfirm": "¿Revocar esta autorización? El proveedor debe dejar de compartir en cuanto lo sepa. Avísale también directamente.",
+    "notLegal": "FamilyBridge no es un despacho de abogados y esto no es asesoría legal. Un proveedor puede pedirte que firmes su propio formulario antes de compartir cualquier cosa.",
+    "formIntro": "Esto es para tu propia información. Dice quién puede compartirla, con quién, y por cuánto tiempo.",
+    "provider": "¿Quién puede compartir información sobre ti?",
+    "otherProvider": "Alguien más",
+    "providerPlaceholder": "Nombre del programa o proveedor",
+    "providerInApp": "{{name}} está conectado con tu familia en FamilyBridge y podrá ver esta autorización.",
+    "recipients": "¿Con quién pueden hablar?",
+    "nobody": "Todavía no hay nadie más en tu familia a quien nombrar.",
+    "what": "¿Qué pueden compartir?",
+    "info": {
+      "attendance": "Si estoy asistiendo",
+      "progress": "Cómo va mi tratamiento",
+      "tests": "Resultados de pruebas de drogas y alcohol",
+      "medications": "Mis medicamentos",
+      "appointments": "Citas y horarios",
+      "discharge": "Planes de alta y de seguimiento",
+      "billing": "Facturación y seguro",
+      "substance_use": "Expedientes de tratamiento por consumo de sustancias"
+    },
+    "purpose": "¿Para qué? (opcional)",
+    "purposeDefault": "Para que mi familia pueda apoyar mi cuidado.",
+    "term": "¿Cuánto tiempo debe durar?",
+    "terms": {
+      "90": "3 meses",
+      "180": "6 meses",
+      "365": "1 año",
+      "730": "2 años"
+    },
+    "signHere": "Escribe tu nombre completo para firmar",
+    "agree": "Leí esto, se trata de mi propia información, y lo firmo por decisión propia.",
+    "sign": "Firmar autorización",
+    "savedAsFirstSigned": "Tu autorización ya se había guardado la primera vez, tal como la firmaste entonces. Una autorización firmada no se puede cambiar: para cambiarla, revócala y firma una nueva.",
+    "text": {
+      "heading": "AUTORIZACIÓN PARA COMPARTIR INFORMACIÓN",
+      "body": "Yo, {{signer}}, autorizo a {{provider}} a compartir información sobre mi cuidado con: {{recipients}}.\nQué se puede compartir: {{info}}.\nPropósito: {{purpose}}\nEste permiso termina el {{expires}}.",
+      "rights": "Puedo retirar este permiso en cualquier momento revocándolo en FamilyBridge o avisando al proveedor por escrito; eso no deshace lo que ya se compartió. Mi cuidado no depende de firmar esto. La información que se comparta con mi familia puede incluir expedientes de tratamiento por consumo de sustancias y puede dejar de estar protegida por las leyes de privacidad una vez compartida.",
+      "signed": "Firmado electrónicamente por {{name}} el {{date}}.",
+      "revoked": "REVOCADA el {{date}}.",
+      "id": "Registro de FamilyBridge {{id}}"
+    }
+  },
+  "pro": {
+    "title": "Documentos y autorizaciones compartidos contigo",
+    "none": "Aún no hay nada compartido. Un familiar puede compartir un documento contigo, o firmar una autorización que nombre a tu consultorio, desde Documentos.",
+    "release": "Autorización firmada por {{name}}",
+    "note": "Solo ves lo que la familia decidió compartir con tu consultorio. Una autorización muestra lo que permite quien la firmó; sigue tus propios requisitos de consentimiento antes de compartir cualquier cosa."
+  }
+}

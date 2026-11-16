@@ -769,7 +769,7 @@ test('round 24: counts of 1 read in the singular in both languages', async () =>
     ['together', 'hub.pactWaiting', { version: 3 }, '1 still to sign version 3', '2 still to sign version 3', 'Falta 1 por firmar la versión 3', 'Faltan 2 por firmar la versión 3'],
     ['pro', 'journey.earlierMessages', {}, "1 earlier message with previous providers is part of this family's history.", "2 earlier messages with previous providers are part of this family's history.",
       '1 mensaje con proveedores anteriores forma parte del historial de esta familia.', '2 mensajes con proveedores anteriores forman parte del historial de esta familia.'],
-    ['letters', 'words', { minutes: 1 }, '1 word · about 1 min to read aloud', '2 words · about 1 min to read aloud', '1 palabra · unos 1 min para leerla en voz alta', '2 palabras · unos 1 min para leerla en voz alta'],
+    ['letters', 'words', { minutes: 1 }, '1 word · about 1 min to read aloud · keep it to one page', '2 words · about 1 min to read aloud · keep it to one page', '1 palabra · unos 1 min para leerla en voz alta · que quepa en una página', '2 palabras · unos 1 min para leerla en voz alta · que quepa en una página'],
     ['together', 'trust.daysOf', { done: 0 }, '0 of 1 day', '0 of 2 days', '0 de 1 día', '0 de 2 días'],
   ];
   for (const [ns, key, o, en1, en2, es1, es2] of cases) {

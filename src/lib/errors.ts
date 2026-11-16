@@ -5,6 +5,15 @@ export const MESSAGE_MAX = 4000;
 
 /** Database/server messages the app knows. Order matters: the first match wins. */
 const KNOWN: [RegExp, string][] = [
+  // Location check-ins and releases: the server names each refusal (guard_location_request, guard_location_checkin,
+  // guard_info_release). First, so "location_off" is never read as "offline".
+  [/location_off\b/, 'location:errors.off'],
+  [/location_waiting\b/, 'location:errors.waiting'],
+  [/location_limit\b/, 'location:errors.limit'],
+  [/location_answered\b/, 'location:errors.answered'],
+  [/location_expired\b/, 'location:errors.expired'],
+  [/location_late\b/, 'location:errors.late'],
+  [/release_dates\b/, 'documents:errors.releaseDates'],
   [/failed to fetch|network request failed|networkerror|timed? ?out|offline|load failed/i, 'auth:errors.network'],
   [/not authenticated|jwt|sign in first|please sign in/i, 'auth:errors.signInFirst'],
   [/already a member of a family/i, 'auth:errors.alreadyInFamily'],
