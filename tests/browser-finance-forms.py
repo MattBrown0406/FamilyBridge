@@ -35,7 +35,7 @@ with sync_playwright() as pw:
             results[case] = 'Enter an amount' in g.locator('body').inner_text()
         else:
             click('Money rules')
-            inputs.nth(0 if case == 'cap' else 1).fill('41.25' if case == 'cap' else '-2')
+            inputs.nth(0 if case == 'cap' else 1).fill('41.25' if case == 'cap' else '-3')
             results[case] = g.get_by_role('button', name='Save', exact=True).is_disabled()
             if not results[case]:
                 click('Save')
