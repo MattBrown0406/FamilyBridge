@@ -4,6 +4,10 @@ import { dayKey } from '@/lib/dayKeys';
 import type { Appointment, FamilyState, Goal, Medication } from '@/types';
 
 export type Pick = Record<string, boolean>;
+/** Only offer a weekly target the Meetings editor can set. Zero means no target. */
+export function hasWeeklyTarget(n: number | null): n is number {
+  return n !== null && Number.isInteger(n) && n > 0 && n <= 14;
+}
 export const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /**
@@ -73,7 +77,7 @@ export function applyAftercare(s: FamilyState, plan: AftercareReading, pick: Pic
     medications: [...s.medications, ...meds],
     goals: [...s.goals, ...goals],
     careTeam: [...s.careTeam, ...contacts],
-    meetingGoals: pick.meet && plan.meetingsPerWeek ? { ...s.meetingGoals, [forId]: plan.meetingsPerWeek } : s.meetingGoals,
+    meetingGoals: pick.meet && hasWeeklyTarget(plan.meetingsPerWeek) ? { ...s.meetingGoals, [forId]: plan.meetingsPerWeek } : s.meetingGoals,
     relapsePlan: signs.length ? { ...s.relapsePlan, warningSigns: [...new Set([...s.relapsePlan.warningSigns, ...signs])], updatedAt: new Date().toISOString() } : s.relapsePlan,
   };
 }

@@ -11,7 +11,7 @@ import { fmtWhen } from '@/lib/dates';
 import { friendlyError } from '@/lib/errors';
 import { apptName } from '@/lib/labels';
 import { readDocument, type AftercareReading, type DocFile } from '@/lib/docAi';
-import { addedCount, applyAftercare, aftercareDate, medTimes, type Pick } from '@/lib/aftercare';
+import { addedCount, applyAftercare, aftercareDate, hasWeeklyTarget, medTimes, type Pick } from '@/lib/aftercare';
 import { recoveryDefault } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
@@ -84,7 +84,7 @@ export default function Aftercare() {
     try {
       const out = await readDocument('aftercare', input, !live);
       if (!out.readable) return setErr(t('unreadable'));
-      const all: Pick = { meet: out.meetingsPerWeek != null };
+      const all: Pick = { meet: hasWeeklyTarget(out.meetingsPerWeek) };
       out.appointments.forEach((_, i) => (all[`a${i}`] = true));
       out.medications.forEach((_, i) => (all[`m${i}`] = true));
       out.goals.forEach((_, i) => (all[`g${i}`] = true));
@@ -195,7 +195,7 @@ export default function Aftercare() {
               <Small>{t('medsOwnerOnly', { name: forName, list: plan.medications.map((m) => m.name).filter(Boolean).join(', ') })}</Small>
             </Section>
           ) : null}
-          {plan.meetingsPerWeek ? (
+          {hasWeeklyTarget(plan.meetingsPerWeek) ? (
             <Section title={t('sections.meetings')}>
               <Card>
                 <CheckRow on={!!pick.meet} onPress={() => toggle('meet')} title={t('meetingGoal', { count: plan.meetingsPerWeek })} sub={plan.meetingTypes.join(', ')} />
