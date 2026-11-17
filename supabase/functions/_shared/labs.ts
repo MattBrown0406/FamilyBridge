@@ -41,6 +41,14 @@ function isoDay(v: unknown): string | undefined {
 
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
+// Null/omitted flags assert nothing; never let a nonempty string stand in for true.
+function labFlag(v: unknown): boolean | undefined | 'invalid' {
+  if (v == null) return undefined;
+  if (typeof v === 'boolean') return v;
+  const text = typeof v === 'string' ? v.trim().toLowerCase() : '';
+  return text === 'true' ? true : text === 'false' ? false : 'invalid';
+}
+
 /** FamilyBridge's own documented format (what we give a lab that has no format of its own). */
 function generic(p: Json): LabResult[] {
   // One result, { results: [...] }, or a bare array of results.
@@ -51,30 +59,37 @@ function generic(p: Json): LabResult[] {
     if (!isObject(r)) return { kitCode: '', status: 'resulted', invalid: 'invalid entry' };
     const kitCode = String(r.kit_code ?? r.specimen_id ?? '').toUpperCase().trim();
     // A result whose analytes can't all be read isn't saved at all (a positive could be the unreadable one).
+    if (r.analytes != null && !Array.isArray(r.analytes)) return { kitCode, status: 'resulted', invalid: 'invalid entry: analytes must be an array' };
     if (Array.isArray(r.analytes) && !r.analytes.every(isObject)) return { kitCode, status: 'resulted', invalid: 'invalid entry: every analyte must be an object' };
     const analytes = Array.isArray(r.analytes) ? (r.analytes as Json[]) : [];
     // Results are read as the lab may write them (" Positive", "NEGATIVE ").
     const value = (v: unknown) => String(v ?? '').trim().toLowerCase();
-    const positives = analytes.filter((a) => value(a.result) === 'positive' && !a.prescribed).map((a) => substanceName(String(a.name)));
+    const observed = labFlag(r.observed);
+    const normalized = analytes.map((a) => ({ result: value(a.result), prescribed: labFlag(a.prescribed), name: a.name }));
+    if (observed === 'invalid' || normalized.some((a) => a.prescribed === 'invalid')) {
+      return { kitCode, status: 'resulted', invalid: 'invalid observed or prescribed flag' };
+    }
+    const positives = normalized.filter((a) => a.result === 'positive' && !a.prescribed).map((a) => substanceName(String(a.name)));
     // With no overall result from the lab: positive when an analyte is (and not prescribed), negative only when every
     // analyte is negative or a prescribed positive. Anything else (pending, inconclusive, no result, no analytes) is
     // pending, which isn't saved as a verified result.
-    const settled = (a: Json) => { const v = value(a.result); return v === 'negative' || (v === 'positive' && !!a.prescribed); };
-    const derived = positives.length ? 'positive' : analytes.length && analytes.every(settled) ? 'negative' : 'pending';
+    const settled = normalized.length && normalized.every((a) => a.result === 'negative' || (a.result === 'positive' && a.prescribed === true));
+    const derived = positives.length ? 'positive' : settled ? 'negative' : 'pending';
     const overall = r.result == null ? derived : value(r.result);
     // Read as the lab may write them ("Urine", " RESULTED"), before they're checked against the known values.
-    const status = String(r.status ?? '').trim().toLowerCase();
+    const status = String(r.status ?? 'resulted').trim().toLowerCase();
+    if (!['collected', 'received', 'resulted', 'rejected'].includes(status)) return { kitCode, status: 'resulted', invalid: 'unknown kit status' };
     const specimen = String(r.specimen ?? '').trim().toLowerCase();
     return {
       kitCode,
-      status: (['collected', 'received', 'resulted', 'rejected'].includes(status) ? status : 'resulted') as LabResult['status'],
+      status: status as LabResult['status'],
       collectedOn: r.collected_at ? isoDay(r.collected_at) : undefined,
       resultedOn: r.resulted_at ? isoDay(r.resulted_at) : undefined,
       kind: (['saliva', 'urine', 'hair', 'blood'].includes(specimen) ? specimen : undefined) as LabResult['kind'],
       result: (['negative', 'positive', 'dilute', 'pending'].includes(overall) ? overall : 'pending') as LabResult['result'],
       // Only when the lab sent analytes: without them a later update says nothing about substances.
-      substances: Array.isArray(r.analytes) ? ([...new Set(positives)] as string[]) : undefined,
-      observed: r.observed === undefined ? undefined : !!r.observed,
+      substances: Array.isArray(r.analytes) ? (overall === 'positive' ? [...new Set(positives)] : []) : undefined,
+      observed,
       reportUrl: typeof r.report_url === 'string' && r.report_url.startsWith('https://') ? r.report_url : undefined,
       note: typeof r.note === 'string' ? cut(r.note, 500) : undefined,
     };

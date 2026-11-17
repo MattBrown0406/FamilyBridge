@@ -92,8 +92,9 @@ export const MONEY = { min: 0.01, max: 99_999_999.99 } as const;
 
 /** The amount the database would store, rounded to cents, or null when it is outside what the column takes. */
 export const centsAmount = (n: number): number | null => {
-  if (!Number.isFinite(n)) return null;
-  const c = Math.round(n * 100) / 100;
+  // Shift decimal digits before rounding: multiplying a binary float can turn 10.075 into 1007.499… .
+  if (!Number.isFinite(n) || n < 0.005 || n >= MONEY.max + 1) return null;
+  const c = Math.round(Number(`${n}e2`)) / 100;
   return c >= MONEY.min && c <= MONEY.max ? c : null;
 };
 

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
+import { terminalRpc } from './helpers/terminalRpc';
 import { loadModule } from './helpers/module';
 
 // Round-5 audit: a lab result saved as a drug test but not linked to its kit (the lab_kits save failed) must not be
@@ -64,7 +65,7 @@ function harness(o: { drugTests?: Row[]; memberName?: string; now?: string } = {
   const RealDate = Date;
   const FixedDate = o.now ? class extends RealDate { constructor(...a: any[]) { super(...((a.length ? a : [o.now]) as [])); } static now() { return new RealDate(o.now!).getTime(); } } : RealDate;
   loadModule('supabase/functions/lab-results/index.ts', {
-    'npm:@supabase/supabase-js@2': { createClient: () => ({ from }) },
+    'npm:@supabase/supabase-js@2': { createClient: () => ({ from, rpc: terminalRpc(tables, () => failKitSave ? '08006' : undefined) }) },
     '../_shared/labs.ts': labs,
     '../_shared/push.ts': push,
   }, { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } }, fetch, Date: FixedDate });
@@ -81,7 +82,7 @@ test('lab-results: a failed kit save is reported so the lab retries, and the ret
   const r = await h.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'negative' });
   assert.equal(r.status, 207);
   assert.equal(r.body.results[0].ok, false);
-  assert.equal(h.tables.drug_tests.length, 1);
+  assert.equal(h.tables.drug_tests.length, 0, 'failed transition does not save a partial result');
   assert.equal(h.pushes.length, 0, 'the family is told once the result is linked');
 
   // The lab sends it again (here with a correction): the same result is linked and updated, not duplicated or refused.
@@ -203,11 +204,11 @@ test('lab-results: a correction that changes the result tells the family without
   assert.equal(h.tables.drug_tests[0].result, 'positive');
   assert.deepEqual(pushed(h), ['Lab result ready', 'Lab result corrected']);
   assert.doesNotMatch(JSON.stringify(h.pushes), /positive|THC/);
-  // Saved but the kit's save failed: told now, since the resend won't see a change.
+  // Failed correction: nobody is told until the retry commits.
   h.setFailKitSave(true);
   assert.equal((await h.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'dilute' })).status, 207);
   h.setFailKitSave(false);
-  assert.equal(pushed(h).length, 3);
+  assert.equal(pushed(h).length, 2);
   await h.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'dilute' });
   assert.equal(pushed(h).length, 3);
 });
@@ -396,10 +397,7 @@ test('lab-results: a correction of a result saved before the tested person left 
 });
 
 test('lab-results: a resend of a result saved (but not linked) before the tested person left links it, with no push', async () => {
-  const h = harness();
-  h.setFailKitSave(true);
-  assert.equal((await h.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'positive' })).status, 207);
-  h.setFailKitSave(false);
+  const h = harness({ drugTests: [{ id: 'legacy', family_id: 'f1', member_id: 'm1', lab_id: 'lab1', external_ref: 'KIT-1234', result: 'positive' }] });
   Object.assign(h.tables.family_members[0], { left_at: '2026-11-01T00:00:00Z', user_id: null });
   const r = await h.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'negative' });
   assert.deepEqual([r.status, r.body.results], [200, [{ kit_code: 'KIT-1234', ok: true }]]);

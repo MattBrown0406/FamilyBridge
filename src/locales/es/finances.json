@@ -73,6 +73,8 @@
     "send": "Enviar a la familia"
   },
   "rules": {
+    "invalidApprovals": "Escribe un número entero del 1 al {{max}}.",
+    "invalidCap": "Escribe un límite de cero o más dólares enteros, usando solo dígitos.",
     "monthlyLimit": "Límite mensual ($)",
     "approvalsNeeded": "Aprobaciones necesarias",
     "noCash": "Sin efectivo — pagar directo a los proveedores",
