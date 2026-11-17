@@ -1,0 +1,12 @@
+--- a/src/lib/docAi.ts
++++ b/src/lib/docAi.ts
+@@ -136,2 +136,9 @@
+ function demoResult(mode: keyof Results, text: string): Results[keyof Results] {
++  if (mode === 'aftercare' && text.startsWith('Synthetic contact regression:')) {
++    const names = ['', '   ', 'TBD', '  tBd\t'];
++    if (text.endsWith('mixed')) names.splice(2, 0, 'Fixture First');
++    if (text.endsWith('mixed')) names.push('Fixture Later');
++    return { readable: true, summary: text, contacts: names.map((name, i) => ({name, role: `Fixture role ${i}`, phone: null})), appointments: [], medications: [], meetingsPerWeek: null, meetingTypes: [], goals: [], warningSigns: [], cautions: [] };
++  }
++
+   if (mode === 'lab')
