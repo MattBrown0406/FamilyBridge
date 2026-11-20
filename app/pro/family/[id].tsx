@@ -25,6 +25,7 @@ import { serverNowMs } from '@/lib/serverClock';
 import { moneyEventAt } from '@/lib/financeRules';
 import { uid } from '@/lib/id';
 import { viewLogAction } from '@/lib/accessLog';
+import { everyoneReleased, orgPaid } from '@/lib/chatRelease';
 import { apptName } from '@/lib/labels';
 import { restoreDraft } from '@/lib/refusedDraft';
 import { answeringMembers, apptAttendance, boundaryAlignment, familyMembers, medAdherence, meetingsThisWeek, pct } from '@/lib/scores';
@@ -86,8 +87,10 @@ export default function FamilyFile() {
 
   // Logged only when something of the family's opened: a tab behind a lock card isn't "read your family chat".
   // Documents shared with the practice, or a release that names it: opening that tab is logged for the family too.
-  const sharedDocuments = !!row && ((row.c.family.documents ?? []).some((d) => d.sharePro && d.audience !== 'mine') || (row.c.family.releases ?? []).some((r) => r.orgId === row.c.link.orgId));
-  const viewed = row ? viewLogAction(tab, row.c.link.scopes, row.c.family.insightsEnabled, (row.c.family.letters ?? []).some((l) => l.sharePro), sharedDocuments) : null;
+  // A family the practice pays for: every document that reached it counts.
+  const sharedDocuments = !!row && ((row.c.family.documents ?? []).some((d) => row.c.link.licensed || (d.sharePro && d.audience !== 'mine')) || (row.c.family.releases ?? []).some((r) => r.orgId === row.c.link.orgId));
+  const insightsReleased = !row?.c.link.licensed || everyoneReleased(row.c.family.members, row.c.family.chatReleases, row.c.link.orgId);
+  const viewed = row ? viewLogAction(tab, row.c.link.scopes, row.c.family.insightsEnabled, (row.c.family.letters ?? []).some((l) => l.sharePro), sharedDocuments, insightsReleased) : null;
   // Again while it stays on screen (the chat keeps reading new messages) and when the app comes back to it: the server
   // keeps one entry per half hour, so a file left open for days still shows each time it was read. Only while it is on
   // screen: with another screen pushed on top (the AI Assistant), nothing of the family is being read here.
@@ -266,8 +269,26 @@ function Overview({ row: r }: { row: CaseRow }) {
 
   const checkInNotes = [...f.checkIns].filter((c) => c.note).sort((a, b) => b.day.localeCompare(a.day)).slice(0, 5);
 
+  // Shared with the practice only under each person's release (the database decides which rows arrive): newest first.
+  const checkins = [...(f.locationCheckins ?? [])].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 8);
   return (
     <View style={{ gap: space(4) }}>
+      {r.c.link.licensed ? <Small>{t('licensedLine')}</Small> : null}
+      {/* Not paying: what a plan would open up for this family (the trial's taste of it). */}
+      {mode === 'pro' && pro && !orgPaid(pro.org) && (r.c.link.kind ?? 'ongoing') === 'ongoing' ? (
+        <Card tint={colors.sunriseSoft} style={{ gap: space(2) }}>
+          <Row>
+            <Ionicons name="star" size={18} color={colors.sunrise} />
+            <Body style={{ flex: 1, fontWeight: '800' }}>{t('paidPreview.title')}</Body>
+          </Row>
+          <Small style={{ color: colors.ink }}>{t('paidPreview.body', { family: f.familyName })}</Small>
+          {pro.staff.find((x) => x.id === pro.meId)?.role === 'owner' ? (
+            <Button small icon="card" title={t('billing.open')} onPress={() => router.push('/pro/billing')} />
+          ) : (
+            <Small>{t('paidPreview.staff')}</Small>
+          )}
+        </Card>
+      ) : null}
       <Card style={{ gap: space(2.5) }}>
         <H2 style={{ fontSize: 15 }}>{t('attentionTitle')}</H2>
         {r.signals.length === 0 ? <Small>{t(Object.values(r.c.link.scopes).some(Boolean) ? 'onTrackLine' : 'nothingSharedLine')}</Small> : null}
@@ -322,7 +343,7 @@ function Overview({ row: r }: { row: CaseRow }) {
           <Small style={{ color: colors.ink }}>{t('familyAiOffBody')}</Small>
         ) : (
           <Row style={{ flexWrap: 'wrap', gap: 8 }}>
-            {(['summary', 'draft_message', 'next_steps', 'session_prep', 'handoff'] as const).map((task) => (
+            {(['summary', 'draft_message', 'next_steps', 'session_prep', 'handoff', 'note_dap', 'note_soap'] as const).map((task) => (
               <Button key={task} small kind="secondary" title={t(`aiTasks.${task}`)} onPress={() => router.push({ pathname: '/pro/assistant', params: { family: r.c.link.familyId, task } })} />
             ))}
           </Row>
@@ -343,6 +364,23 @@ function Overview({ row: r }: { row: CaseRow }) {
           </Row>
         ))}
       </Section>
+
+      {checkins.length ? (
+        <Section title={t('locationTitle')}>
+          {checkins.map((c) => (
+            <Row key={c.id} style={{ alignItems: 'flex-start' }}>
+              <Ionicons name="location" size={15} color={colors.bridge} style={{ marginTop: 2 }} />
+              <View style={{ flex: 1 }}>
+                <Small style={{ color: colors.ink }}>{[memberName(c.memberId), c.label, c.place].filter(Boolean).join(' · ')}</Small>
+                <Small style={{ fontSize: 11 }}>
+                  {fmtWhen(c.at)}
+                  {c.outAt ? ` · ${t('locationLeft', { time: fmtWhen(c.outAt) })}` : ''}
+                </Small>
+              </View>
+            </Row>
+          ))}
+        </Section>
+      ) : null}
     </View>
   );
 }
@@ -355,6 +393,7 @@ function Plan({ row: r, guidanceDraft }: { row: CaseRow; guidanceDraft: Draft })
   const people = answeringMembers(f);
   const memberName = (mid?: string) => f.members.find((m) => m.id === mid)?.name ?? '';
   const staff = pro!.staff.filter((x) => x.status === 'active');
+  const owner = pro!.staff.find((x) => x.id === pro!.meId)?.role === 'owner';
   const setLink = (patch: Partial<typeof r.c.link>) =>
     update((s) => ({ ...s, cases: s.cases.map((c) => (c.link.id === r.c.link.id ? { ...c, link: { ...c.link, ...patch } } : c)) }));
   return (
@@ -363,7 +402,17 @@ function Plan({ row: r, guidanceDraft }: { row: CaseRow; guidanceDraft: Draft })
 
       <Card style={{ gap: space(2) }}>
         <Label>{t('leadTitle')}</Label>
-        <Chips options={staff.map((x) => x.id)} value={r.c.link.leadStaffId ?? ''} onChange={(v) => setLink({ leadStaffId: v })} labels={Object.fromEntries(staff.map((x) => [x.id, x.name]))} />
+        {/* Only the owner assigns who is responsible (the server holds to it); a one-person practice is responsible for all. */}
+        {staff.length <= 1 ? (
+          <Small>{t('leadSolo')}</Small>
+        ) : owner ? (
+          <Chips options={staff.map((x) => x.id)} value={r.c.link.leadStaffId ?? ''} onChange={(v) => setLink({ leadStaffId: v })} labels={Object.fromEntries(staff.map((x) => [x.id, x.name]))} />
+        ) : (
+          <>
+            <Body>{staffName(r.c.link.leadStaffId) || t('unassigned')}</Body>
+            <Small>{t('leadOwnerOnly')}</Small>
+          </>
+        )}
       </Card>
 
       {!r.c.link.scopes.plan ? (
@@ -532,6 +581,8 @@ function Sessions({ familyId, sessions, draftFor, open }: { familyId: string; se
   const [recapFor, setRecapFor] = open;
   const [recap, setRecap] = draftFor(recapFor ?? '');
   const [recapNotSaved, setRecapNotSaved] = useState(false);
+  // Sessions come oldest first; the newest past one with a recap is what a progress note is drafted from.
+  const latestRecapped = [...sessions].reverse().find((x) => !!x.summary && new Date(x.at).getTime() < Date.now())?.id;
   const now = Date.now();
   const inPast = when.getTime() <= now;
   const setSession = (sid: string, patch: Partial<CareSession>) => update((s) => ({ ...s, sessions: s.sessions.map((x) => (x.id === sid ? { ...x, ...patch } : x)) }));
@@ -570,6 +621,14 @@ function Sessions({ familyId, sessions, draftFor, open }: { familyId: string; se
             </Row>
             <Small>{staffName(s.staffId) || t('common:formerStaff')}</Small>
             {s.summary ? <Body style={{ color: colors.muted }}>{s.summary}</Body> : null}
+            {/* The latest session with a recap: a progress-note draft from it (the AI Assistant writes from the latest one). */}
+            {s.id === latestRecapped ? (
+              <Row style={{ flexWrap: 'wrap', gap: 8 }}>
+                {(['note_dap', 'note_soap'] as const).map((task) => (
+                  <Button key={task} small kind="secondary" icon="document-text-outline" title={t(`aiTasks.${task}`)} onPress={() => router.push({ pathname: '/pro/assistant', params: { family: familyId, task } })} />
+                ))}
+              </Row>
+            ) : null}
             {s.status === 'upcoming' && past ? (
               <Row style={{ flexWrap: 'wrap', gap: 8 }}>
                 <Button small kind="success" title={t('markAttended')} onPress={() => { setSession(s.id, { status: 'attended' }); setRecapFor(s.id); setRecapNotSaved(false); }} />

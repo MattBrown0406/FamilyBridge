@@ -62,6 +62,10 @@
       "title": "Nuestros profesionales",
       "blurb": "Tu terapeuta, coach o programa — mensajes, tareas, sesiones"
     },
+    "directory": {
+      "title": "Buscar un profesional",
+      "blurb": "Intervencionistas, coaches familiares, terapeutas, consejeros"
+    },
     "liveCoach": {
       "title": "Coach en vivo",
       "blurb": "Ayuda en tiempo real en una llamada, charla o mensaje"

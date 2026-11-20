@@ -3,7 +3,7 @@ import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import { accessFrom, FORMER_MEMBER_ID, FORMER_STAFF_ID, handoffFrom, serverNowMs, syncServerClock, linkFrom, messageFrom, messageTo, orgFrom, sessionFrom, staffFrom, taskFrom } from '@/store/careMap';
 import type {
   FamilyCare, FamilyFocus,
-  AgendaItem, AlignmentResponse, AlignmentRound, Appointment, Ask, CareContact, ChatMessage, CheckIn, ConversationLog, DoseLog, DrugTest, FamilyInsight,
+  AgendaItem, AlignmentResponse, AlignmentRound, Appointment, Ask, CareContact, ChatMessage, ChatRelease, CheckIn, ConversationLog, DoseLog, DrugTest, FamilyInsight,
   FamilyMeetingRecord, FamilyScript, FamilyState, FinanceRequest, Goal, Boundary, InterventionLetter, MeetingLog, Medication, Member, Pact, PactSignature,
   ProgramProgress, TreatmentPlan, TrustStep, Win,
   FamilyMoment, NaloxoneKit, OutreachMessage, SafetyTraining, WarningObservation,
@@ -313,7 +313,7 @@ const COLLECTIONS = {
 type CollKey = keyof typeof COLLECTIONS;
 const KEYS = Object.keys(COLLECTIONS) as CollKey[];
 export const SYNCED_TABLES = [
-  'families', 'family_members', 'family_subscriptions', 'family_links', 'care_handoffs', 'care_tasks', 'care_messages', 'care_sessions', 'access_log', 'family_insights', 'lab_kits',
+  'families', 'family_members', 'family_subscriptions', 'family_links', 'care_handoffs', 'care_tasks', 'care_messages', 'care_sessions', 'access_log', 'family_insights', 'chat_releases', 'lab_kits',
   ...KEYS.map((k) => COLLECTIONS[k].table),
 ];
 
@@ -415,6 +415,8 @@ export interface LoadOptions {
   deadlineMs?: number;
   /** What a practice's reads share, so a caseload asks for each once (see ProReads). */
   proReads?: ProReads;
+  /** A practice reading a family its plan covers: the family's release answers are read too (otherwise there are none). */
+  licensed?: boolean;
 }
 
 /** Shared by the family reads of one practice load. */
@@ -541,7 +543,7 @@ async function readFamily(sb: SupabaseClient, familyId: string, userId: string, 
   const clock = opts.asPro ? Promise.resolve() : syncServerClock(sb);
   const readTable = (k: CollKey) => reads.required(readAll(() => sig(sb.from(COLLECTIONS[k].table).select('*').eq('family_id', familyId))));
   const shared = opts.proReads ?? {};
-  const [fam, mem, sub, ins, labs, kits, rest] = await reads.race(Promise.all([
+  const [fam, mem, sub, ins, labs, kits, rel, rest] = await reads.race(Promise.all([
     // No data and no error: pro_family refused this family, and the rest of the read has no use.
     reads.required(sig(opts.asPro ? sb.rpc('pro_family', { fid: familyId }) : sb.from('families').select('*').eq('id', familyId).single()), (r) => r.error ?? (r.data ? null : new FamilyUnavailableError())),
     reads.required(sig(sb.from('family_members').select('*').eq('family_id', familyId).order('created_at'))),
@@ -551,6 +553,11 @@ async function readFamily(sb: SupabaseClient, familyId: string, userId: string, 
     reads.required(sig(sb.from('family_insights').select('id, created_at, trigger, data').eq('family_id', familyId).order('created_at', { ascending: false }).limit(5)), unlessMissing),
     reads.required(opts.proReads ? sharedLabs(sb, opts.proReads) : sig(sb.rpc('active_labs')), unlessMissing),
     reads.required(readAll(() => sig(sb.from('lab_kits').select('*').eq('family_id', familyId)), { order: { column: 'created_at', ascending: false } }), unlessMissing),
+    // Each member's answer to the release of a practice that pays for the family (the family and that practice read them).
+    // A practice has none to read for a family it doesn't pay for: no request then (a caseload asks for little per family).
+    opts.asPro && !opts.licensed
+      ? Promise.resolve({ data: [], error: null })
+      : reads.required(readAll(() => sig(sb.from('chat_releases').select('*').eq('family_id', familyId)), { order: { column: 'answered_at' } }), unlessMissing),
     // Every row, not the first max_rows: a family with years of dose logs or check-ins must still read today's.
     opts.asPro ? proCollections(sb, familyId, shared, reads, readTable) : Promise.all(KEYS.map(readTable)),
   ]));
@@ -564,6 +571,7 @@ async function readFamily(sb: SupabaseClient, familyId: string, userId: string, 
   const insRows = rowsOrMissing(ins);
   const labRows = rowsOrMissing(labs);
   const kitRows = rowsOrMissing(kits);
+  const releaseRows = rowsOrMissing(rel);
   const f = fam.data as Row;
   const allRows = (mem.data ?? []) as Row[];
   const toMember = (r: Row): Member => ({ id: r.id, name: r.name, role: r.role, relation: r.relation, color: r.color, userId: opt(r.user_id), status: r.status, ...(r.left_at ? { left: true } : {}) });
@@ -571,7 +579,7 @@ async function readFamily(sb: SupabaseClient, familyId: string, userId: string, 
   const members: Member[] = memberRows.map(toMember);
   const pendingMembers = allRows.filter((r) => r.status === 'pending').map(toMember);
   const plan = (sub.data ?? {}) as Row;
-  const planStatus = { ownUntil: ts(plan.own_until), sponsorOrg: opt(plan.sponsor_org), sponsorUntil: ts(plan.sponsor_until) };
+  const planStatus = { ownUntil: ts(plan.own_until), sponsorOrg: opt(plan.sponsor_org), sponsorOrgId: opt(plan.sponsor_org_id), sponsorUntil: ts(plan.sponsor_until) };
   await reads.race(clock);
   // family_plan_status returns these only while they're after the server's now(); checked again with the same clock.
   const future = (v?: string) => !!v && new Date(v).getTime() > serverNowMs();
@@ -614,6 +622,7 @@ async function readFamily(sb: SupabaseClient, familyId: string, userId: string, 
     cameHome: f.came_home && typeof f.came_home === 'object' ? f.came_home : undefined,
     ...(collections as unknown as Pick<FamilyState, CollKey>),
     insights: insRows.map(insightFrom),
+    chatReleases: releaseRows.map(chatReleaseFrom),
     labs: labRows.map((l) => ({ id: l.id, name: l.name, kitKinds: l.kit_kinds ?? [] })),
     labKits: kitRows.map((k) => ({ id: k.id, memberId: k.member_id, labId: k.lab_id, kitCode: k.kit_code, status: k.status, statusAt: ts(k.status_at)!, testId: opt(k.test_id), registeredBy: opt(k.registered_by) })),
     care: await reads.race(carePromise),
@@ -648,6 +657,10 @@ function rowsOrMissing(res: { data: unknown; error: { code?: string } | null }):
 }
 
 export const insightFrom = (r: Row): FamilyInsight => ({ id: r.id, createdAt: ts(r.created_at)!, trigger: r.trigger, data: r.data });
+export const chatReleaseFrom = (r: Row): ChatRelease => ({
+  id: r.id, memberId: r.member_id, orgId: r.org_id, answer: r.answer === 'signed' ? 'signed' : 'declined', signedName: opt(r.signed_name),
+  answeredAt: ts(r.answered_at)!, endedAt: ts(r.ended_at), formVersion: Number(r.form_version) || 1, language: r.language === 'es' ? 'es' : 'en',
+});
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 // A local edit must not resend untouched, possibly stale columns from another device.

@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { ConfirmSwitch } from '@/components/admin/ConfirmSwitch';
 import { DangerConfirm } from '@/components/admin/DangerConfirm';
+import { DirectoryAdmin } from '@/components/admin/DirectoryAdmin';
 import { useAdminApi, useAdminQuery } from '@/components/admin/useAdmin';
 import { AdminLoading as Loading } from '@/components/admin/AdminLoading';
 import { Segmented } from '@/components/care/Segmented';
@@ -18,7 +19,7 @@ import { colors, radius, space, textColor } from '@/theme';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { useBusy } from '@/components/useBusy';
 
-const SECTIONS = ['overview', 'families', 'practices', 'accounts', 'settings', 'activity'] as const;
+const SECTIONS = ['overview', 'families', 'practices', 'directory', 'accounts', 'settings', 'activity'] as const;
 type Section = (typeof SECTIONS)[number];
 
 export default function AdminHome() {
@@ -34,7 +35,7 @@ export default function AdminHome() {
       <Intro icon="shield-half" color={colors.ink}>
         {t('privacyNote')}
       </Intro>
-      <Segmented options={SECTIONS} value={section} onChange={(s) => { setSection(s); setQ(''); }} labels={Object.fromEntries(SECTIONS.map((s) => [s, t(`sections.${s}`)])) as Record<Section, string>} />
+      <Segmented options={SECTIONS} value={section} onChange={(s) => { setSection(s); setQ(''); }} labels={Object.fromEntries(SECTIONS.map((s) => [s, s === 'directory' ? t('listing:admin.section') : t(`sections.${s}`)])) as Record<Section, string>} />
       {section === 'families' || section === 'practices' || section === 'accounts' ? (
         <Field value={q} onChangeText={setQ} placeholder={t(`search.${section}`)} autoCapitalize="none" />
       ) : null}
@@ -42,6 +43,7 @@ export default function AdminHome() {
       {section === 'overview' ? <Overview go={setSection} /> : null}
       {section === 'families' ? <Families q={q} /> : null}
       {section === 'practices' ? <Practices q={q} /> : null}
+      {section === 'directory' ? <DirectoryAdmin /> : null}
       {section === 'accounts' ? <Accounts q={q} /> : null}
       {section === 'settings' ? <Settings /> : null}
       {section === 'activity' ? <Activity /> : null}

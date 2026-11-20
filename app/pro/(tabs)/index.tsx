@@ -7,6 +7,7 @@ import { CaseCard } from '@/components/care/CaseCard';
 import { STATUS_COLOR } from '@/components/care/StatusPill';
 import { Card, Chips, Empty, Row, Screen, Small } from '@/components/ui';
 import type { CaseStatus } from '@/lib/signals';
+import { NeedsYouToday } from '@/components/pro/NeedsYouToday';
 import { ProErrorBanner } from '@/components/pro/ProErrorBanner';
 import { usePro } from '@/store/ProStore';
 import { useCaseload } from '@/store/useCaseload';
@@ -42,6 +43,8 @@ export default function Caseload() {
         <Small>{pro.org.name}</Small>
         <Text style={styles.greeting}>{greeting}</Text>
       </View>
+
+      <NeedsYouToday rows={rows} pro={pro} />
 
       <View style={styles.triage}>
         {(['red', 'yellow', 'green'] as const).map((s) => {

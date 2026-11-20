@@ -36,13 +36,31 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     if (!(name in deps) && name === '@/lib/id' && path === 'app/tools/professional/[orgId].tsx') return { uid: () => 'id' };
     if (!(name in deps) && name === '@/lib/messageAudience') return loadModule('src/lib/messageAudience.ts', {});
     if (!(name in deps) && name === '@/lib/newRow') return loadModule('src/lib/newRow.ts', {});
+    // The practice-licence rules are plain functions: the real ones, over the test's own careMap when it gives one.
+    if (!(name in deps) && name === '@/lib/chatRelease') {
+      const careMap = deps['@/store/careMap'] ?? {
+        serverNowMs: (now = Date.now()) => now,
+        isLinkLive: (l: { status: string; expiresAt?: string }, now = Date.now()) => l.status === 'active' && (!l.expiresAt || Date.parse(l.expiresAt) > now),
+      };
+      return loadModule('src/lib/chatRelease.ts', { '@/store/careMap': careMap, '@/types': loadModule('src/types.ts', {}) });
+    }
+    // The release cards on Today, the chat and a practice's page have tests of their own (chat-release.test.ts).
+    if (!(name in deps) && name === '@/components/directory/ReportReview') return { ReportReview: () => null };
+    if (!(name in deps) && name === '@/components/care/ChatRelease') return { ChatReleasePrompt: () => null, ChatReleaseStatus: () => null, ChatReleaseForm: () => null, ReleaseWho: () => null, useMyRelease: () => null };
     // The location and document rules are plain functions with nothing to stand in for.
     if (!(name in deps) && name === '@/lib/locationRules') return loadModule('src/lib/locationRules.ts', {});
     if (!(name in deps) && name === '@/lib/documentRules') return loadModule('src/lib/documentRules.ts', { '../types': loadModule('src/types.ts', {}) });
+    // The family's directory pieces have tests of their own (directory-family.test.ts).
+    if (!(name in deps) && name === '@/components/directory/RateProfessionals') return { RateProfessionals: () => null, Stars: () => null };
+    if (!(name in deps) && name === '@/components/directory/StatePicker') return { StatePicker: () => null };
     if (!(name in deps) && name === '@/components/admin/AdminLoading') return { AdminLoading: 'AdminLoading' };
     if (!(name in deps) && name === '@/components/pro/ProNotLoaded') return { ProNotLoaded: 'ProNotLoaded' };
     if (!(name in deps) && name === '@/components/pro/ProDocuments') return { ProDocuments: 'ProDocuments' };
     if (!(name in deps) && name === '@/components/unsavedChanges') return { confirmLeave: async () => true, useUnsavedGuard() {} };
+    // The directory's practice-side pieces have their own tests (directory-pro.test.ts).
+    if (!(name in deps) && name === '@/components/pro/DirectoryRequests') return { DirectoryRequests: 'DirectoryRequests' };
+    if (!(name in deps) && name === '@/components/pro/ListingSection') return { ListingSection: 'ListingSection' };
+    if (!(name in deps) && name === '@/components/admin/DirectoryAdmin') return { DirectoryAdmin: 'DirectoryAdmin' };
     assert.ok(name in deps, `Missing dependency: ${name}`);
     return deps[name];
   }, exports, ...Object.values(globals));

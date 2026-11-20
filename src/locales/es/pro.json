@@ -135,7 +135,9 @@
     "draft_message": "Redactar mensaje",
     "next_steps": "Sugerir próximos pasos",
     "session_prep": "Preparar mi próxima sesión",
-    "handoff": "Nota de transferencia"
+    "handoff": "Nota de transferencia",
+    "note_dap": "Nota de progreso (DAP)",
+    "note_soap": "Nota de progreso (SOAP)"
   },
   "activityTitle": "Actividad reciente (14 días)",
   "activityNone": "No hay actividad compartida en las últimas dos semanas.",
@@ -599,5 +601,47 @@
     }
   },
   "cancelSessionConfirm": "¿Cancelar esta sesión ({{when}})? No se puede reabrir; agenda una nueva si cambian los planes.",
-  "keepSession": "Mantenerla"
+  "keepSession": "Mantenerla",
+  "leadOwnerOnly": "Solo la persona dueña de la práctica asigna quién es responsable de cada familia.",
+  "leadSolo": "Eres la única persona en tu práctica, así que eres responsable de todas las familias.",
+  "licensedLine": "Incluida en tu plan: ves todas las áreas de la familia. Los mensajes, notas, registros de ubicación, medicamentos y documentos privados de cada persona llegan con su propia autorización.",
+  "locationTitle": "Registros de ubicación",
+  "locationLeft": "salió {{time}}",
+  "chatRelease": {
+    "byRelease": "{{family}} tiene FamilyBridge a través de tu práctica, así que cada persona decide con su propia autorización si sus mensajes te llegan.",
+    "shared": "Compartido contigo: {{names}}",
+    "declined": "No compartido (sus mensajes están ocultos aquí): {{names}}",
+    "waiting": "Sin responder la autorización todavía: {{names}}",
+    "nobody": "Nadie ha firmado todavía, así que solo ves los mensajes de tu práctica."
+  },
+  "insightsWaitingRelease": "La información de Family Insights resume a toda la familia, así que te llega cuando todas las personas hayan firmado tu autorización.",
+  "today": {
+    "title_one": "Una familia te necesita hoy",
+    "title_other": "{{count}} familias te necesitan hoy",
+    "reply": "Esperando tu respuesta",
+    "session": "Sesión en las próximas 24 horas",
+    "task": "Tarea vencida",
+    "release": "Autorización sin responder",
+    "more_one": "y 1 más en tus familias abajo",
+    "more_other": "y {{count}} más en tus familias abajo",
+    "test": "Prueba de drogas que revisar",
+    "appointment": "Cita perdida"
+  },
+  "morningSummary": {
+    "title": "Resumen de la mañana",
+    "body": "Cada mañana, una notificación y un correo con cuántas de las familias de las que eres responsable te necesitan hoy, y por qué. Solo cifras: ningún nombre sale de la app.",
+    "failed": "No se pudo guardar. Inténtalo de nuevo en un momento."
+  },
+  "assistantTrial": {
+    "title": "Prueba gratis el Asistente de IA",
+    "body": "Tu prueba gratuita incluye 5 respuestas del Asistente de IA para probar con tus familias: un resumen semanal, preparar una sesión, un borrador de nota de progreso o tu propia pregunta.",
+    "left_one": "Te queda 1 respuesta gratuita en tu prueba.",
+    "left_other": "Te quedan {{count}} respuestas gratuitas en tu prueba."
+  },
+  "paidPreview": {
+    "title": "Lo que abre un plan de pago",
+    "body": "Con un plan de pago, {{family}} recibe Family Plus de tu práctica, y ves todas las áreas de la familia sin pedir cada interruptor: solicitudes de dinero, el plan y los límites, los pactos, las reuniones, las citas, las pruebas de drogas, los registros diarios y los documentos de la familia. Los mensajes, registros de ubicación, medicamentos y documentos privados de cada persona llegan con su autorización firmada. Tu Asistente de IA puede acompañarte con todo eso, y recibes el resumen de la mañana de quién te necesita.",
+    "staff": "La persona dueña de tu práctica puede elegir un plan."
+  },
+  "leadNotActive": "Esa persona no está activa en tu práctica."
 }

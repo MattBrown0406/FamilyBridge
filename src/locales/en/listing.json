@@ -1,0 +1,221 @@
+{
+  "title": "Directory listing",
+  "sectionTitle": "Directory listing",
+  "loading": "Loading…",
+  "saved": "Sent. Waiting for FamilyBridge to review your listing.",
+  "intro": "Families find professionals in \"Find a professional\": interventionists, family coaches, therapists, and drug & alcohol counselors. Each person on your team has their own listing. FamilyBridge reviews every listing before families see it.",
+  "demo": {
+    "title": "Listings are made in the live app",
+    "body": "In the live app, each professional at a paying practice writes their own listing here. FamilyBridge checks it (licenses with the state board) before families can find you, and families' requests for help arrive in Messages."
+  },
+  "paid": {
+    "title": "Listings are part of paid plans",
+    "owner": "Only practices on a paid plan are listed in \"Find a professional\". Choose a plan and everyone on your team can list themselves.",
+    "staff": "Only practices on a paid plan are listed in \"Find a professional\". Ask your practice's owner about a paid plan.",
+    "billing": "Plans and billing"
+  },
+  "line": {
+    "demo": "In the live app, list yourself in \"Find a professional\" so families can ask you for help.",
+    "failed": "Couldn't read your listing. Open it to try again.",
+    "unpaid": "Listings are part of paid plans: families can't find you now.",
+    "none": "You're not listed yet. Families can find you once you're listed and FamilyBridge has reviewed it.",
+    "pending": "Waiting for FamilyBridge to review your listing.",
+    "approved": "Your listing is live: families can find you.",
+    "rejected": "Your listing was turned down. Open it to read FamilyBridge's note.",
+    "paused": "Your listing is paused: families can't see it.",
+    "setUp": "Set up",
+    "open": "Open"
+  },
+  "status": {
+    "pending": {
+      "title": "Waiting for FamilyBridge to review",
+      "body": "FamilyBridge checks every listing, including licenses with the state board, before families see it."
+    },
+    "approved": {
+      "title": "Live",
+      "body": "Families in the states you serve can find you and ask for help. Any change goes back to FamilyBridge for review."
+    },
+    "rejected": {
+      "title": "Turned down",
+      "body": "Families can't see this listing. Change it and send it again."
+    },
+    "paused": {
+      "title": "Paused",
+      "body": "Families can't see your listing until you resume it. Resuming doesn't need a new review."
+    },
+    "note": "FamilyBridge's note: {{note}}",
+    "noNote": "FamilyBridge didn't leave a note.",
+    "hiddenUnpaid": "Hidden from families while your practice isn't on a paid plan.",
+    "pause": "Pause",
+    "resume": "Resume",
+    "edit": "Edit listing"
+  },
+  "form": {
+    "newTitle": "Your listing",
+    "editTitle": "Edit your listing",
+    "who": "Listings are for individual professionals, never treatment programs.",
+    "roles": "What you do",
+    "rolesHint": "Most interventionists are also family coaches: choose both if that's you.",
+    "credentials": "Credentials",
+    "credentialsPlaceholder": "e.g. CIP, LMFT",
+    "license": "License number",
+    "licenseRequired": "License number (required for therapists and counselors)",
+    "licensedStates": "States you're licensed in",
+    "licensedStatesRequired": "States you're licensed in (required for therapists and counselors)",
+    "licensedStatesHint": "Therapists and counselors are shown only to families in the states they're licensed in.",
+    "telehealth": "I work by video",
+    "inPerson": "I work in person",
+    "servesStates": "States you serve in person",
+    "servesStatesHint": "Families in these states see that you can meet in person.",
+    "city": "City",
+    "languages": "Languages",
+    "insurance": "I take insurance",
+    "feeNote": "Fees",
+    "feeNotePlaceholder": "e.g. Free first call; sliding scale",
+    "bio": "About you",
+    "bioPlaceholder": "How you work with families, in plain words.",
+    "bioCount": "{{count}} of {{max}} characters",
+    "noKickbacks": "I receive no payment from any treatment program for placements.",
+    "noKickbacksHint": "Required to be listed. You confirm it again each time you save.",
+    "reviewNote": "Saving sends your listing to FamilyBridge for review. Families see it once it's approved.",
+    "save": "Send for review"
+  },
+  "problems": {
+    "roles": "Choose at least one: interventionist, family coach, therapist, or counselor.",
+    "license": "Therapists and counselors need a license number.",
+    "licensedStates": "Therapists and counselors need the states they're licensed in.",
+    "where": "Choose video, or in person with at least one state.",
+    "languages": "Choose at least one language.",
+    "tooLong": "One of the fields is too long.",
+    "noKickbacks": "Check the box confirming you receive no payment from treatment programs for placements."
+  },
+  "roles": {
+    "interventionist": "Interventionist",
+    "family_coach": "Family coach",
+    "therapist": "Therapist",
+    "counselor": "Drug & alcohol counselor (LCDC/CADC)"
+  },
+  "languages": {
+    "en": "English",
+    "es": "Spanish"
+  },
+  "reviews": {
+    "title": "Reviews from families",
+    "never": "You may reply publicly, but never discuss anyone's care, or say whether someone worked with you. Thank them, or say how families can reach you.",
+    "none": "No reviews yet.",
+    "stars_one": "{{count}} star",
+    "stars_other": "{{count}} stars",
+    "byState": "{{name}}, {{state}}",
+    "hidden": "Hidden by FamilyBridge",
+    "reply": "Your public reply",
+    "replyPlaceholder": "Thank you for…",
+    "saveReply": "Save reply",
+    "replySaved": "Reply saved."
+  },
+  "requests": {
+    "title": "Requests from families",
+    "demo": "In the live app, families who find your team in \"Find a professional\" ask for help here, with their answers and a message.",
+    "aFamily": "A family",
+    "someone": "Someone",
+    "from": "From {{name}} · {{state}}",
+    "sentTo": "Sent to {{name}}",
+    "status": {
+      "sent": "Waiting for an answer",
+      "accepted": "Accepted",
+      "declined": "Declined",
+      "withdrawn": "Withdrawn by the family"
+    },
+    "stage": "Their loved one: {{stage}}",
+    "help": "Looking for: {{help}}",
+    "prefs": "Would like: {{prefs}}",
+    "yourNote": "Note to the family: {{note}}",
+    "canConnect": "The family can now connect using your practice's code {{code}}.",
+    "note": "Note to the family (optional)",
+    "notePlaceholder": "e.g. When to reach you, or what to bring to a first conversation.",
+    "accept": "Accept",
+    "decline": "Decline",
+    "declineConfirm": "Decline this request? The family will see your note, if you wrote one.",
+    "acceptExplain": "Accepting gives the family your practice's code so they can connect. They still choose to connect.",
+    "notYours": "Only {{name}} or the practice's owner can answer.",
+    "acceptedNow": "Accepted. The family can now connect using your practice's code.",
+    "declinedNow": "Declined. The family will see your answer in the app."
+  },
+  "stages": {
+    "still_using": "still using",
+    "considering": "thinking about getting help",
+    "in_treatment": "in treatment now",
+    "early_recovery": "in early recovery",
+    "long_recovery": "in long-term recovery",
+    "unsure": "not sure"
+  },
+  "help": {
+    "intervention": "an intervention",
+    "coaching": "family coaching",
+    "therapy": "therapy",
+    "counseling": "drug & alcohol counseling"
+  },
+  "prefs": {
+    "telehealth": "video",
+    "inPerson": "in person",
+    "spanish": "Spanish",
+    "insurance": "takes insurance"
+  },
+  "admin": {
+    "section": "Directory",
+    "demoTitle": "Listings are reviewed in the live app",
+    "demoBody": "In the live app, every professional's listing waits here for review: check the license with the state board, then approve or turn it down with a note. Reviews from families are moderated here too.",
+    "listingsTitle": "Listings",
+    "listingsIntro": "Waiting ones first. Check each license number with the state board before approving. Any change the professional makes comes back here.",
+    "noListings": "No listings yet",
+    "noListingsBody": "Professionals at paying practices list themselves from their Practice tab.",
+    "note": "Note to the professional",
+    "notePlaceholder": "e.g. License checked with the Texas board.",
+    "approve": "Approve",
+    "approved": "Approved: families can find them now.",
+    "turnDown": "Turn down",
+    "turnDownConfirm": "Turn down {{name}}'s listing? Families won't see it; the professional will see your note.",
+    "turnedDown": "Turned down.",
+    "reviewsTitle": "Reviews",
+    "hideRule": "Hide a review only when it shares private details or is abusive, never for being negative (FTC rules).",
+    "noReviews": "No reviews yet.",
+    "unknownPro": "A professional without a listing",
+    "reply": "Their reply: {{reply}}",
+    "hide": "Hide",
+    "hideConfirm": "Hide this review? Only for private details or abuse, never for being negative.",
+    "hiddenDone": "Hidden.",
+    "unhide": "Show again",
+    "unhidden": "Shown again.",
+    "yes": "Yes",
+    "no": "No",
+    "none": "—",
+    "field": "{{label}}: {{value}}",
+    "status": {
+      "pending": "Waiting for review",
+      "approved": "Live",
+      "rejected": "Turned down",
+      "paused": "Paused"
+    },
+    "roles": "Roles",
+    "credentials": "Credentials",
+    "license": "License number",
+    "licensedStates": "Licensed in",
+    "servesStates": "Serves in person",
+    "telehealth": "By video",
+    "inPerson": "In person",
+    "city": "City",
+    "languages": "Languages",
+    "insurance": "Takes insurance",
+    "feeNote": "Fees",
+    "bio": "About",
+    "noKickbacks": "Confirmed no payment from any treatment program for placements (required on every save; last change {{day}}).",
+    "lastNote": "Last note: {{note}}",
+    "reported_one": "Reported once",
+    "reported_other": "Reported {{count}} times"
+  },
+  "errors": {
+    "noKickbacks": "To be listed, confirm you receive no payment from any treatment program for placements.",
+    "paidOnly": "Directory listings are part of paid plans.",
+    "treatmentProgram": "Treatment programs aren't listed in the directory.",
+    "changed": "This listing changed since you opened it. Look at it again before deciding."
+  }
+}

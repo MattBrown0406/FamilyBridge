@@ -86,5 +86,6 @@
     "askedSub": "Comparte una vez, o di que ahora no. Tú decides.",
     "answered": "{{name}} compartió dónde está",
     "answeredSub": "Míralo en Registros de ubicación."
-  }
+  },
+  "practiceSees": "{{practice}} también ve tus registros, con tu autorización."
 }

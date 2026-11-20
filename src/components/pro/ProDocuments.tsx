@@ -26,7 +26,9 @@ export function ProDocuments({ row }: { row: CaseRow }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [unopened, setUnopened] = useState<{ id: string; text: string } | null>(null);
-  const docs = (f.documents ?? []).filter((d) => d.sharePro && d.audience !== 'mine').sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  // A family the practice pays for: every document the database lets through (family-shared ones, and private ones under
+  // their owner's release); otherwise only what the family chose to share.
+  const docs = (f.documents ?? []).filter((d) => row.c.link.licensed || (d.sharePro && d.audience !== 'mine')).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const releases = (f.releases ?? []).filter((r) => r.orgId === row.c.link.orgId).sort((a, b) => b.signedAt.localeCompare(a.signedAt));
   const today = dayKey();
   const name = (id: string) => f.members.find((m) => m.id === id)?.name ?? t('docs.someone');
@@ -77,7 +79,7 @@ export function ProDocuments({ row }: { row: CaseRow }) {
           {unopened?.id === d.id ? <Small style={{ color: colors.coralDeep }}>{unopened.text}</Small> : null}
         </Card>
       ))}
-      <Small>{t('pro.note')}</Small>
+      <Small>{t(row.c.link.licensed ? 'pro.noteLicensed' : 'pro.note')}</Small>
     </Section>
   );
 }

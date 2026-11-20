@@ -462,6 +462,8 @@ export interface FamilyState {
   insightsEnabled?: boolean;
   /** Newest first; written by the server (Family Insights). */
   insights?: FamilyInsight[];
+  /** Each member's answers to the release of the practice that pays for the family (undefined: not read). */
+  chatReleases?: ChatRelease[];
   coach: CoachMessage[];
   /* Together */
   stage: FamilyStage;
@@ -707,6 +709,8 @@ export interface Organization {
   whiteLabelUntil?: string;
   /** Practice plan (billed outside the app, set by an admin). */
   plan?: PracticePlan;
+  /** From a connect-code lookup only: the practice's plan is paid, so a family that connects comes under its licence. */
+  licenses?: boolean;
   planUntil?: string;
   /** How often the practice pays (null/undefined = not recorded). */
   billingPeriod?: BillingPeriod;
@@ -759,7 +763,26 @@ export interface HistoryGrant {
 export interface FamilyPlanStatus {
   ownUntil?: string;
   sponsorOrg?: string;
+  /** The practice whose paid plan includes this family (its chat and records reach it: see chatRelease.ts). */
+  sponsorOrgId?: string;
   sponsorUntil?: string;
+}
+
+/**
+ * A family member's answer to the release a practice that pays for the family asks for: their own messages, notes,
+ * outreach drafts, location check-ins, medications and private documents reach the practice while it stands. A new
+ * answer ends the one before (endedAt), so what was shared when stays on record.
+ */
+export interface ChatRelease {
+  id: string;
+  memberId: string;
+  orgId: string;
+  answer: 'signed' | 'declined';
+  signedName?: string;
+  answeredAt: string;
+  endedAt?: string;
+  formVersion: number;
+  language: 'en' | 'es';
 }
 
 export interface Staff {
@@ -770,6 +793,8 @@ export interface Staff {
   role: 'owner' | 'staff';
   status: 'active' | 'pending';
   userId?: string;
+  /** Gets the morning summary of families that need them (paying practices; on unless they turned it off). */
+  digest?: boolean;
 }
 
 /** A family's consent for one practice to see (parts of) their data. */
@@ -794,6 +819,11 @@ export interface FamilyLink {
   aiAllowed?: boolean;
   /** When this connection last began: reconnecting starts a new one, unlike createdAt. */
   connectedAt?: string;
+  /**
+   * Practice side only: the practice's paid plan covers this family, so every area counts as shared (personal items
+   * still reach it only under each person's release, which the database applies).
+   */
+  licensed?: boolean;
   connectedBy?: string;
   /**
    * Crisis rows only: an SOS session that took over this practice's ended ongoing care keeps that end here (when, who,

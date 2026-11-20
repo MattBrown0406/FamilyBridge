@@ -1,0 +1,28 @@
+# Practice features (November 20, 2026): what goes live, and in what order
+
+On the branch `feature/finder-location-vault-alerts`, for build 6.3.1 (2). Nothing below has been applied or deployed.
+
+## What's in it
+
+- **Practice licence and releases:** a family connected to a practice on a paid plan shares every family-wide area with it (locked on). Each adult signs their own release for what's theirs: chat messages, conversation notes, outreach drafts, location check-ins, medications and private documents. The practice owner assigns who is responsible for each family; a one-person practice is responsible for all.
+- **Morning summary:** each professional at a paying practice gets a daily push and email (counts only) of the families that need them. The same list is at the top of the Caseload.
+- **Progress-note drafts:** DAP and SOAP drafts from the AI Assistant, on the latest session with a recap.
+- **Trial taste:** 5 free AI Assistant answers for a practice on the free trial, and a card on each family's file showing what a paid plan opens up.
+- **Find a professional:** a directory of professionals at paying practices (interventionists, family coaches, therapists, LCDC/CADC counselors; never treatment programs), reached through a short questionnaire. Licensed professionals are shown only in their states; a loved one in treatment or early recovery is never referred to other treatment. Listing requires confirming no payment from treatment programs for placements, and you approve each one (Admin, Directory) after checking the license. Families send requests; the professional accepts (the family gets the connect code) or declines. Family helpers review professionals they've worked with for two weeks.
+
+## Order
+
+1. **The build can go to TestFlight first.** It works against today's database: the new reads and calls fail softly until steps 2 and 3 (nobody is asked to sign, the trial count shows when the first answer comes back).
+2. **Database (three migrations), with Matt's go:**
+   - `supabase/migrations/20261121000000_practice_chat_release.sql`
+   - `supabase/migrations/20261122000000_pro_value.sql` (also schedules the morning summary at 15:00 and 15:30 UTC)
+   - `supabase/migrations/20261123000000_directory.sql`
+
+   On November 20 no family was connected to a practice, so no existing family is affected. Apply these before families on 6.2/6.3 connect to a paying practice in numbers: those builds have no screen to sign a release.
+3. **Functions:**
+
+   ```bash
+   cd ~/repos/FamilyBridge-next && supabase functions deploy pro-assistant pro-digest notify --project-ref iqyjgieixvctpcfhugvn
+   ```
+
+4. **Before relying on the release and the directory:** have an attorney read the release wording (`src/locales/en/careTeam.json` and `es`, under `release`) and look over the directory's no-kickback rule and listing terms against federal and state patient-brokering laws.

@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { CareTeamCard } from '@/components/care/CareTeamCard';
+import { ChatReleasePrompt } from '@/components/care/ChatRelease';
 import { HandoffReview } from '@/components/care/HandoffReview';
 import { CoachingAfterSosOffer, ConsultOffer } from '@/components/ServiceOffers';
 import { FirstStepCard } from '@/components/FirstStepCard';
@@ -222,6 +223,9 @@ export default function Today() {
         <Small>{state.familyName}</Small>
         <Text style={styles.greeting}>{t(`greeting.${greeting}`, { name: me.name })}</Text>
       </View>
+
+      {/* Until this person answers the release of the practice that pays for the family. */}
+      <ChatReleasePrompt />
 
       {/* A family a parent started may have no one in recovery on the app yet: the count is still theirs. */}
       {counting ? (

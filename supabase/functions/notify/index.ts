@@ -51,7 +51,7 @@ const URGENT_EMAIL_GAP_MS = 10 * 60e3;
 /** How many of a day's urgent messages the run check reads. */
 const URGENT_RUN_READ = 1000;
 
-type Event = 'member_pending' | 'finance_request' | 'finance_vote' | 'pause' | 'appointment_missed' | 'win' | 'boundary_proposed' | 'care_message' | 'care_task' | 'crisis_started' | 'handoff_request' | 'handoff_accepted' | 'care_completed' | 'pro_chat' | 'ask' | 'pact_updated' | 'trust_earned' | 'moment' | 'warning_sign' | 'came_home' | 'location_request' | 'location_answer';
+type Event = 'member_pending' | 'finance_request' | 'finance_vote' | 'pause' | 'appointment_missed' | 'win' | 'boundary_proposed' | 'care_message' | 'care_task' | 'crisis_started' | 'handoff_request' | 'handoff_accepted' | 'care_completed' | 'pro_chat' | 'ask' | 'pact_updated' | 'trust_earned' | 'moment' | 'warning_sign' | 'came_home' | 'location_request' | 'location_answer' | 'directory_request' | 'directory_answer' | 'listing_pending';
 interface Member { id: string; user_id: string | null; name: string; role: string; status: string; left_at?: string | null; created_at?: string }
 
 /**
@@ -101,7 +101,7 @@ async function handle(req: Request): Promise<Response> {
   // Everything is scoped to a family the caller actually belongs to.
   // Messages, tasks and crisis sessions are announced by the database (so they fire even if the sender's
   // phone drops). App requests for these (older builds) are acknowledged but not sent twice.
-  const workspace = event === 'care_message' || event === 'care_task' || event === 'crisis_started' || event === 'handoff_request' || event === 'handoff_accepted' || event === 'care_completed' || event === 'pro_chat';
+  const workspace = event === 'care_message' || event === 'care_task' || event === 'crisis_started' || event === 'handoff_request' || event === 'handoff_accepted' || event === 'care_completed' || event === 'pro_chat' || event === 'directory_request' || event === 'directory_answer' || event === 'listing_pending';
   if (workspace && !internal) return json({ sent: 0, note: 'sent by server' });
   if (!workspace && internal) return json({ error: 'unsupported' }, 400);
   const { data: callerRows } = userId ? await admin.from('family_members').select('id, family_id, name, role, status, user_id').eq('user_id', userId) : { data: [] };
@@ -241,6 +241,50 @@ async function handle(req: Request): Promise<Response> {
     recipients = (await membersOf(familyId!)).filter(isCurrent);
     const who = `${st?.name ?? 'Your professional'} (${org?.brand_name ?? org?.name ?? ''})`;
     set([`${who} · Family chat`, row.text], [`${who} · Chat familiar`, row.text]);
+  } else if (event === 'directory_request') {
+    // A family asked a listed professional for help: that person and the practice's owner (who may answer too).
+    const row = await load('directory_requests');
+    if (!row || row.status !== 'sent') return json({ error: 'not found' }, 404);
+    const { data: team, error: teamErr } = await admin.from('org_staff').select('id, user_id, name, role').eq('org_id', row.org_id).eq('status', 'active');
+    if (teamErr) throw teamErr;
+    const to = ((team ?? []) as { id: string; user_id: string | null; name: string; role: string }[]).filter((st) => st.id === row.staff_id || st.role === 'owner');
+    recipients = asRecipients(to);
+    senderUserId = null;
+    const who = `${row.asker_name || 'A family'}${row.family_name ? ` (${row.family_name})` : ''}`;
+    set(['New request from a family', `${who} is looking for help in ${row.state}. Open FamilyBridge to answer.`],
+        ['Nueva solicitud de una familia', `${who} busca ayuda en ${row.state}. Abre FamilyBridge para responder.`]);
+    queueEmail(await emailsOf(to.map((st) => st.user_id)), {
+      en: 'Requests are under Messages in FamilyBridge. Please answer within a day or two, even to say no.',
+      es: 'Las solicitudes están en Mensajes, en FamilyBridge. Responde en uno o dos días, aunque sea para decir que no.',
+    }, `directory-request-${id}`);
+  } else if (event === 'directory_answer') {
+    // The professional answered: the family member who asked.
+    const row = await load('directory_requests');
+    if (!row || (row.status !== 'accepted' && row.status !== 'declined')) return json({ error: 'not found' }, 404);
+    familyId = row.family_id;
+    recipients = (await membersOf(familyId!)).filter((m) => isCurrent(m) && m.id === row.member_id);
+    const { data: st } = await admin.from('org_staff').select('name, user_id').eq('id', row.staff_id).maybeSingle();
+    senderUserId = st?.user_id ?? null;
+    const name = st?.name ?? 'The professional';
+    if (row.status === 'accepted') {
+      set([`${name} can help`, 'Open FamilyBridge to connect with their practice.'], [`${name} puede ayudarte`, 'Abre FamilyBridge para conectarte con su práctica.']);
+    } else {
+      set([`${name} can't take this on`, 'Open FamilyBridge to see their note and look for someone else.'], [`${name} no puede tomarlo`, 'Abre FamilyBridge para ver su nota y buscar a otra persona.']);
+    }
+  } else if (event === 'listing_pending') {
+    // A listing waits for FamilyBridge's review: the app's admins, by email (they check the license with the state board).
+    const row = await load('pro_listings');
+    if (!row || row.status !== 'pending') return json({ error: 'not found' }, 404);
+    const { data: admins, error: adminsErr } = await admin.from('app_admins').select('email');
+    if (adminsErr) throw adminsErr;
+    const { data: st } = await admin.from('org_staff').select('name').eq('id', row.staff_id).maybeSingle();
+    senderUserId = null;
+    recipients = [];
+    set(['A directory listing is waiting for review', `${st?.name ?? 'A professional'} (${(row.roles ?? []).join(', ')}${row.licensed_states?.length ? `; licensed in ${row.licensed_states.join(', ')}` : ''}).`], ['Un perfil del directorio espera revisión', `${st?.name ?? 'Un profesional'} (${(row.roles ?? []).join(', ')}).`]);
+    queueEmail(((admins ?? []) as { email: string }[]).filter((a) => !!a.email).map((a) => ({ email: a.email, lang: 'en' as Lang })), {
+      en: 'Review it in FamilyBridge: Admin, Directory. Check any license with the state board before approving.',
+      es: 'Revísalo en FamilyBridge: Admin, Directorio. Verifica cualquier licencia con la junta estatal antes de aprobar.',
+    }, `listing-pending-${id}-${row.updated_at}`);
   } else if (event === 'care_completed') {
     const { data: link } = await admin.from('family_links').select('family_id, org_id, end_note, ended_by').eq('id', id).maybeSingle();
     if (!link || link.ended_by !== 'practice') return json({ error: 'not found' }, 404);

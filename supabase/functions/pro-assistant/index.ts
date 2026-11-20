@@ -44,6 +44,9 @@ const TASKS: Record<string, string> = {
   draft_message: 'Draft a short, warm check-in message from me to this family that reflects what is happening this week.',
   next_steps: 'Suggest concrete next steps for me as their professional, including tasks I could assign and topics for our next session.',
   session_prep: 'Prepare me for our next family session: a short agenda, questions to ask each person, and anything to follow up on.',
+  // Progress-note drafts: the professional edits and files them; documentation is what they most want time back from.
+  note_dap: 'Draft a progress note in DAP format for my most recent past session with this family that has a recap (sessions_newest_first), using that recap and what the family recorded in the two weeks before it. Data: what was reported and observed, factual, with who said what. Assessment: my impressions as a draft for me to edit; mark anything inferred as inferred and never diagnose. Plan: next steps, tasks and the focus of our next session. Plain, professional, under 300 words. Begin with the line "DRAFT: review and edit before filing." If there is no past session with a recap, say so first and draft from the last two weeks instead.',
+  note_soap: 'Draft a progress note in SOAP format for my most recent past session with this family that has a recap (sessions_newest_first), using that recap and what the family recorded in the two weeks before it. Subjective: what family members reported, with who said what. Objective: recorded facts (attendance, drug tests, meetings, check-ins, tasks). Assessment: my impressions as a draft for me to edit; mark anything inferred as inferred and never diagnose. Plan: next steps, tasks and the focus of our next session. Plain, professional, under 300 words. Begin with the line "DRAFT: review and edit before filing." If there is no past session with a recap, say so first and draft from the last two weeks instead.',
   handoff: 'Write a handoff note for the next provider taking over this family\'s care (e.g. treatment → sober living/IOP). Cover: where they are in recovery, what has worked, current risks and warning signs, family dynamics and who the loved one listens to, medications and tests, boundaries in place, and 3 recommendations for the next provider. Plain, professional, under 250 words. Don\'t include anything from my private notes unless it is clinically necessary.',
 };
 
@@ -73,7 +76,7 @@ Deno.serve(async (req) => {
   if (!myOrgs.length) return json({ error: 'This family has not connected with your practice.' }, 403);
   const { data: links, error: linksErr } = await sb
     .from('family_links')
-    .select('org_id, scopes, guidance, ai_allowed, organizations(name)')
+    .select('org_id, kind, scopes, guidance, ai_allowed, organizations(name)')
     .eq('family_id', family_id)
     .eq('status', 'active')
     .in('org_id', myOrgs)
@@ -89,19 +92,51 @@ Deno.serve(async (req) => {
     .filter((o) => o.plan !== 'none' && !!o.plan_until && new Date(o.plan_until).getTime() > Date.now())
     .map((o) => o.id));
   const paidLinks = links.filter((l) => paid.has(l.org_id));
-  if (!paidLinks.length) return paidPlanRequired(language, CORS);
+  // The free trial: a practice that doesn't pay gets 5 answers in all (counted below, given back if none comes), and
+  // only for a family that allowed AI itself. Nothing of the family's is read before it's counted.
+  const trialLink = paidLinks.length ? null : links.find((l) => l.ai_allowed === true) ?? null;
+  if (!paidLinks.length && !trialLink) {
+    const { data: tried } = await sb.from('organizations').select('trial_ai_used').in('id', [...new Set(links.map((l) => l.org_id))]);
+    const left = ((tried ?? []) as { trial_ai_used: number | null }[]).some((o) => (o.trial_ai_used ?? 5) < 5);
+    return left ? json({ error: 'family_ai_off' }, 403) : paidPlanRequired(language, CORS);
+  }
   // The family decides whether a practice's AI may read what it shares (set_link_ai): the professional's consent above
   // is theirs alone. Asked before the use is counted, and nothing of the family's is read.
-  const link = paidLinks.find((l) => l.ai_allowed === true);
+  // A family the practice's plan covers (an ongoing link to a paying practice) is licensed: its AI is part of what the
+  // family agreed to with the practice, and every area is shared (each person's own items only under their release,
+  // which row-level security applies). Otherwise the family's own AI permission decides.
+  const link = trialLink ?? paidLinks.find((l) => l.kind === 'ongoing') ?? paidLinks.find((l) => l.ai_allowed === true);
   if (!link) return json({ error: 'family_ai_off' }, 403);
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return json({ error: 'The assistant is not configured yet.' }, 503);
+  // A trial answer is counted on the practice (server side only), and given back when no answer comes. Counted first:
+  // a spent trial answers "paid plan" without using up the person's daily allowance.
+  const admin = trialLink ? createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!) : null;
+  let trialLeft: number | null = null;
+  if (admin && trialLink) {
+    const { data: left, error: trialErr } = await admin.rpc('use_trial_ai', { p_org: trialLink.org_id });
+    if (trialErr) {
+      console.error('trial count failed', trialErr.message);
+      return json({ error: 'The assistant is busy. Try again in a minute.' }, 503);
+    }
+    if (typeof left !== 'number' || left < 0) return paidPlanRequired(language, CORS);
+    trialLeft = left;
+  }
+  const giveBack = async () => {
+    if (!admin || !trialLink) return;
+    const { error: e } = await admin.rpc('refund_trial_ai', { p_org: trialLink.org_id });
+    if (e) console.error('trial refund failed', e.message);
+  };
   const { data: allowed, error: usageError } = await sb.rpc('bump_pro_usage');
   // A failed count isn't the limit: say busy (still no answer), not "you've reached today's limit".
   if (usageError) {
+    await giveBack();
     console.error('usage check failed', usageError.message);
     return json({ error: 'The assistant is busy. Try again in a minute.' }, 503);
   }
-  if (allowed !== true) return json({ error: "You've reached today's assistant limit." }, 429); // fails closed
+  if (allowed !== true) {
+    await giveBack();
+    return json({ error: "You've reached today's assistant limit." }, 429); // fails closed
+  }
 
   const since = new Date(Date.now() - 21 * 864e5).toISOString();
   const sinceDay = since.slice(0, 10);
@@ -112,10 +147,12 @@ Deno.serve(async (req) => {
   // area only another practice's link shares must not reach this answer, given under `link`. So each area is read
   // (and put in the snapshot) only when this link shares it, as the database's scope_on reads its scopes.
   const scopes = (link.scopes ?? {}) as Record<string, unknown>;
-  const on = (area: string) => scopeOn(scopes[area]);
+  // Licensed: a paying practice's ongoing link (a trial practice's never is).
+  const licensed = !trialLink && link.kind === 'ongoing';
+  const on = (area: string) => licensed || scopeOn(scopes[area]);
   const notShared = Promise.resolve({ data: null, error: null, count: 0 });
   const ifShared = (area: string, read: () => PromiseLike<any>) => (on(area) ? read() : notShared);
-  const [fam, members, money, meetings, appts, meds, doses, boundaries, goals, wins, checkins, tasks, msgs, sessions, upcoming, notes] = await Promise.all([
+  const [fam, members, money, meetings, appts, meds, doses, boundaries, goals, wins, checkins, tasks, msgs, sessions, upcoming, notes, chat, convos, places, docs] = await Promise.all([
     // Only what the family shares: the relapse plan with "plan", the money rules with "money" (pro_family checks too).
     sb.rpc('pro_family', { fid: family_id }),
     q('family_members', 'id, name, role, relation').eq('status', 'active').is('left_at', null), // not pending; removed keep a row with left_at
@@ -138,17 +175,24 @@ Deno.serve(async (req) => {
     q('care_sessions', 'at, status, summary, org_id').lte('at', now).order('at', { ascending: false }).limit(20),
     q('care_sessions', 'at, status, summary, org_id').gt('at', now).order('at', { ascending: true }).limit(3),
     q('pro_notes', 'body, created_at').eq('org_id', link.org_id).order('created_at', { ascending: false }).limit(10),
+    // Licensed only: what each person who signed the practice's release wrote or recorded (the database leaves out the
+    // rest), and the family's documents (titles only).
+    licensed ? q('chat_messages', 'member_id, posted_by, sender_staff_id, org_id, kind, text, at').gte('at', since).order('at', { ascending: false }).limit(300) : notShared,
+    licensed ? q('conversation_logs', 'member_id, day, channel, their_mood, help_mentioned, summary').gte('day', sinceDay).order('day', { ascending: false }).limit(60) : notShared,
+    licensed ? q('location_checkins', 'member_id, kind, label, place, at, out_at').gte('at', since).order('at', { ascending: false }).limit(60) : notShared,
+    licensed ? q('family_documents', 'title, category, audience, uploaded_by, created_at').order('created_at', { ascending: false }).limit(50) : notShared,
   ]);
   // On the staff of two practices, another of theirs' sessions pass row-level security, whatever this family allows this
   // practice. A practice they aren't on shows here only by the history this one was granted.
   const thisPractice = (rows: unknown) => ((rows ?? []) as { org_id: string }[]).filter((x) => x.org_id === link.org_id || !myOrgs.includes(x.org_id));
   // A read that failed is not an empty one: the AI would take it as "none recorded" (no notes, no sessions, no
   // money requests), so answer an error rather than a summary built on missing data.
-  const failed = Object.entries({ fam, members, money, meetings, appts, meds, doses, boundaries, goals, wins, checkins, tasks, msgs, sessions, upcoming, notes })
+  const failed = Object.entries({ fam, members, money, meetings, appts, meds, doses, boundaries, goals, wins, checkins, tasks, msgs, sessions, upcoming, notes, chat, convos, places, docs })
     .filter(([, r]) => r.error)
     .map(([k, r]) => `${k}: ${r.error?.message}`);
   if (failed.length) {
     console.error('pro-assistant read failed', failed.join('; '));
+    await giveBack();
     return json({ error: 'The assistant is unavailable right now.' }, 502);
   }
 
@@ -163,7 +207,9 @@ Deno.serve(async (req) => {
       ...(on('plan') ? { relapse_plan: f.relapse_plan } : {}),
       ...(on('money') ? { finance_rules: f.finance_rules } : {}),
     },
-    shared_areas: link.scopes,
+    shared_areas: licensed
+      ? { included_in_our_plan: true, family_wide_areas: 'all', personal_items: 'only from family members who signed our release (chat, conversation notes, location check-ins, medications, private documents)' }
+      : link.scopes,
     our_guidance_to_their_ai_coach: link.guidance,
     // Most useful first; fitSnapshot trims these last (see KEEP).
     our_private_notes: notes.data,
@@ -179,6 +225,18 @@ Deno.serve(async (req) => {
     ...area('plan', 'goals', goals.data),
     ...area('plan', 'wins', wins.data),
     ...area('checkins', 'check_ins', checkins.data),
+    ...(licensed
+      ? {
+          // A message with no member and no staff sender is a pause notice (posted_by is its author).
+          // A practice's message keeps its org_id after its author leaves the team (sender_staff_id goes null).
+          family_chat_newest_first: ((chat.data ?? []) as unknown as { member_id: string | null; posted_by: string | null; sender_staff_id: string | null; org_id: string | null }[]).map((m) => ({
+            from: m.org_id ? (m.org_id === link.org_id ? 'us' : 'another practice') : 'family', author_member_id: m.member_id ?? m.posted_by, ...m,
+          })),
+          conversation_notes: convos.data,
+          location_checkins: places.data,
+          documents: docs.data,
+        }
+      : {}),
     our_tasks: tasks.data,
     // Who wrote each message, spelled out: a message with neither sender is from a staff member since removed from the
     // practice (a family member's messages are deleted with them), so it's ours, not the family's.
@@ -199,10 +257,14 @@ Deno.serve(async (req) => {
       system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],
       messages: [{ role: 'user', content: `Family snapshot (JSON, last 21 days):\n${fence(fitSnapshot(snapshot, 60000, doseLeftOut ? { doses_logged: doseLeftOut } : {}))}\n\nRequest: ${ask}${lang}` }],
     }, AI_REQUEST);
-    if (response.stop_reason === 'refusal') return json({ reply: language === 'es' ? 'No puedo ayudarte con esa solicitud.' : 'I can’t help with that request.' });
+    if (response.stop_reason === 'refusal') {
+      await giveBack();
+      return json({ reply: language === 'es' ? 'No puedo ayudarte con esa solicitud.' : 'I can’t help with that request.', ...(trialLeft !== null ? { trial_left: trialLeft + 1 } : {}) });
+    }
     // An answer cut off at the length limit isn't a complete one: unavailable, as on the other AI failures.
     if (response.stop_reason === 'max_tokens') {
       console.error('pro-assistant: reply cut off at max_tokens');
+      await giveBack();
       return json({ error: 'The assistant is unavailable right now.' }, 502);
     }
     const reply = response.content
@@ -210,8 +272,10 @@ Deno.serve(async (req) => {
       .map((b) => b.text)
       .join('\n')
       .trim();
-    return json({ reply });
+    if (!reply) await giveBack();
+    return json({ reply, ...(trialLeft !== null ? { trial_left: reply ? trialLeft : trialLeft + 1 } : {}) });
   } catch (error) {
+    await giveBack();
     if (error instanceof Anthropic.RateLimitError) return json({ error: 'The assistant is busy. Try again in a minute.' }, 429);
     if (error instanceof Anthropic.APIError) {
       console.error('Anthropic API error', error.status, error.message);

@@ -8,6 +8,7 @@ import { ConfirmButton } from '@/components/ConfirmButton';
 import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, MultiChips, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { addDays, dayKey, fmtDayYear, relTime } from '@/lib/dates';
 import { audiencesFor, canRemoveDocument, fileSize, RELEASE_DEFAULT_DAYS, releaseState, visibleDocuments, visibleReleases, type ReleaseState } from '@/lib/documentRules';
+import { currentRelease, licensedPractices } from '@/lib/chatRelease';
 import { documentUrl, pickDocument, removeDocumentFile, uploadDocument, type PickedDocument, removeUnsavedUpload, canOpenDocument } from '@/lib/documents';
 import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
@@ -57,6 +58,9 @@ export default function Documents() {
   const running = useRef(false);
   const picking = useRef(false);
   const hasPro = (state.care?.links ?? []).some((l) => isLinkLive(l) && l.kind !== 'crisis');
+  const paying = licensedPractices(state);
+  // Ongoing practices besides the paying ones are what "share with professionals" still decides for.
+  const connectedOngoing = (state.care?.links ?? []).filter((l) => isLinkLive(l) && l.kind !== 'crisis').length;
 
   // A file that uploaded but whose save never went through: nothing points at it, so it goes (best effort; on a server
   // without the rule that allows this it stays, unseen, until the family is deleted).
@@ -277,9 +281,9 @@ export default function Documents() {
                 <>
                   <Label>{t('docs.whoSees')}</Label>
                   <Chips options={audiences} value={d.audience} onChange={(a) => changeAudience(d, a)} labels={{ family: t('audience.family'), helpers: t('audience.helpers'), mine: t('audience.mine') }} />
-                  {hasPro && d.audience !== 'mine' ? (
+                  {hasPro && d.audience !== 'mine' && paying.length < connectedOngoing ? (
                     <Row>
-                      <Small style={{ flex: 1, color: colors.ink }}>{t('docs.sharePro')}</Small>
+                      <Small style={{ flex: 1, color: colors.ink }}>{t(paying.length ? 'docs.shareProOthers' : 'docs.sharePro')}</Small>
                       <Switch value={d.sharePro} onValueChange={(v) => changeSharePro(d, v)} accessibilityLabel={t('docs.sharePro')} />
                     </Row>
                   ) : null}
@@ -291,6 +295,12 @@ export default function Documents() {
                 <Button small kind="secondary" icon="open-outline" title={busy === `open-${d.id}` ? t('common:actions.oneMoment') : t('docs.open')} disabled={!!busy} onPress={() => openDocument(d)} />
                 {canRemoveDocument(d, me, manages) ? <ConfirmButton title={t('common:actions.delete')} message={t('docs.deleteConfirm')} icon="trash-outline" onConfirm={() => removeDocument(d)} /> : null}
               </Row>
+              {/* A practice that pays for the family sees family documents, and private ones under their owner's release. */}
+              {(() => {
+                const sees = paying.filter((p) => d.audience !== 'mine' || currentRelease(state.chatReleases, d.uploadedBy, p.orgId)?.answer === 'signed').map((p) => p.name);
+                // Only its uploader ever sees a private document here, so "you signed".
+                return sees.length ? <Small>{t(d.audience === 'mine' ? 'docs.payingSeesMineYours' : 'docs.payingSees', { practice: sees.join(', ') })}</Small> : null;
+              })()}
               {onCard?.id === d.id ? <Small style={{ color: onCard.ok ? colors.sageDeep : colors.coralDeep }}>{onCard.text}</Small> : null}
             </Card>
           );
@@ -347,9 +357,14 @@ export default function Documents() {
             <Label>{t('docs.whoSees')}</Label>
             <Chips options={audiences} value={audience} onChange={setAudience} labels={{ family: t('audience.family'), helpers: t('audience.helpers'), mine: t('audience.mine') }} />
             <Small>{t(`audienceNote.${audience}`)}</Small>
-            {hasPro && audience !== 'mine' ? (
+            {(() => {
+              // A practice that pays for the family: it sees family documents, and this person's private ones once they signed.
+              const sees = paying.filter((p) => audience !== 'mine' || (me && currentRelease(state.chatReleases, me.id, p.orgId)?.answer === 'signed')).map((p) => p.name);
+              return sees.length ? <Small>{t(audience === 'mine' ? 'docs.payingSeesMineYours' : 'docs.payingSees', { practice: sees.join(', ') })}</Small> : null;
+            })()}
+            {hasPro && audience !== 'mine' && paying.length < connectedOngoing ? (
               <Row>
-                <Body style={{ flex: 1 }}>{t('docs.sharePro')}</Body>
+                <Body style={{ flex: 1 }}>{t(paying.length ? 'docs.shareProOthers' : 'docs.sharePro')}</Body>
                 <Switch value={sharePro} onValueChange={setSharePro} accessibilityLabel={t('docs.sharePro')} />
               </Row>
             ) : null}

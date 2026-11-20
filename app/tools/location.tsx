@@ -13,6 +13,7 @@ import { withNewRow } from '@/lib/newRow';
 import { capturePlace } from '@/lib/place';
 import { serverNowMs } from '@/lib/serverClock';
 import { useNow } from '@/lib/useNow';
+import { currentRelease, licensedPractices } from '@/lib/chatRelease';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 import type { LocationCheckin, LocationRequest } from '@/types';
@@ -27,6 +28,8 @@ const openMap = (p: { lat: number; lng: number }, label: string) => Linking.open
 export default function LocationCheckins() {
   const { t } = useTranslation('location');
   const { state, me, member, mode, save } = useFamily();
+  // Paying practices this person's own release covers: they see this person's check-ins too.
+  const releasedPractice = licensedPractices(state).filter((p) => me && currentRelease(state.chatReleases, me.id, p.orgId)?.answer === 'signed').map((p) => p.name).join(', ') || null;
   // Requests lapse, and check-ins close, by the server's clock: a phone whose own clock is off must not show a live
   // request as lapsed.
   const nowMs = serverNowMs(useNow());
@@ -168,6 +171,8 @@ export default function LocationCheckins() {
     <Screen>
       <Stack.Screen options={{ title: t('title') }} />
       <Intro icon="location" color={colors.bridge}>{t('intro')}</Intro>
+      {/* Honest about who else sees a check-in: the practice that pays for the family, under this person's release. */}
+      {releasedPractice ? <Small>{t('practiceSees', { practice: releasedPractice })}</Small> : null}
       {problem ? <Card tint={colors.coralSoft}><Body>{problem}</Body></Card> : null}
 
       {waiting.length ? (

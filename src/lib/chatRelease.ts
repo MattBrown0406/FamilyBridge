@@ -1,0 +1,90 @@
+import { isLinkLive, serverNowMs } from '@/store/careMap';
+import { SCOPES, type ChatRelease, type FamilyLink, type FamilyState, type Member, type Organization, type Scopes } from '@/types';
+
+/**
+ * A practice that pays for a family (its plan includes the family's Family Plus) sees the family's records without the
+ * Privacy switches: the family-wide areas while it pays, and each person's own writing (chat messages, conversation
+ * notes, outreach drafts), location check-ins, medications and private documents under that person's own release.
+ * The database decides (pro_can_view, pro_member_released); these mirror it for what the app says and shows.
+ */
+
+/** The release's wording version: a change to the form in locales/<lang>/careTeam.json (release.form) bumps it. */
+export const RELEASE_FORM_VERSION = 1;
+
+/** Every area off: what a connection to a paying practice is saved with (the switches decide only if its plan lapses). */
+export const NOTHING_SHARED = Object.fromEntries(SCOPES.map((s) => [s, false])) as Scopes;
+
+/** Every area on: what a practice that pays for the family sees (personal items still by release). */
+export const ALL_SCOPES = Object.fromEntries(SCOPES.map((s) => [s, true])) as Scopes;
+
+/** The practice's plan is paid and current (organizations.plan / plan_until, as org_plan_active reads them). */
+export const orgPaid = (org: Pick<Organization, 'plan' | 'planUntil'> | undefined, now = Date.now()) =>
+  !!org && !!org.plan && org.plan !== 'none' && !!org.planUntil && new Date(org.planUntil).getTime() > serverNowMs(now);
+
+/** Practice side: a live, ongoing link to a practice that pays is licensed, and every area counts as shared. */
+export function licensedLink(link: FamilyLink, paid: boolean, now = Date.now()): FamilyLink {
+  return paid && (link.kind ?? 'ongoing') === 'ongoing' && isLinkLive(link, now) ? { ...link, licensed: true, aiAllowed: true, scopes: ALL_SCOPES } : link;
+}
+
+/** A practice that pays for this family, as the family sees it. */
+export interface LicensedPractice {
+  orgId: string;
+  name: string;
+  link: FamilyLink;
+}
+
+/**
+ * Family side: every practice the family is connected to (ongoing, live) whose plan is paid and current, as the server
+ * counts them (pro_licensed). Usually one; a family can be with two paying practices at once.
+ */
+export function licensedPractices(state: Pick<FamilyState, 'care'> | undefined, now = Date.now()): LicensedPractice[] {
+  const care = state?.care;
+  if (!care) return [];
+  return care.links
+    .filter((l) => (l.kind ?? 'ongoing') === 'ongoing' && isLinkLive(l, now))
+    .map((link) => ({ link, org: care.orgs.find((o) => o.id === link.orgId) }))
+    .filter((x) => orgPaid(x.org, now))
+    .map(({ link, org }) => ({ orgId: link.orgId, name: org!.brandName || org!.name, link }));
+}
+
+/** The paying practice with this id (or the first one), if any. */
+export const licensedPractice = (state: Pick<FamilyState, 'care'> | undefined, orgId?: string, now = Date.now()): LicensedPractice | null =>
+  licensedPractices(state, now).find((p) => !orgId || p.orgId === orgId) ?? null;
+
+/** A member's standing answer to a practice's release (undefined: not answered). */
+export const currentRelease = (releases: ChatRelease[] | undefined, memberId: string, orgId: string): ChatRelease | undefined =>
+  (releases ?? [])
+    .filter((r) => r.memberId === memberId && r.orgId === orgId && !r.endedAt)
+    .sort((a, b) => b.answeredAt.localeCompare(a.answeredAt))[0];
+
+/** Whether what a member wrote at `at` reaches the practice: their release stood then. */
+export const releasedAt = (releases: ChatRelease[] | undefined, memberId: string | undefined, orgId: string, at: string) =>
+  !!memberId &&
+  (releases ?? []).some((r) => r.memberId === memberId && r.orgId === orgId && r.answer === 'signed' && Date.parse(r.answeredAt) <= Date.parse(at) && (!r.endedAt || Date.parse(at) < Date.parse(r.endedAt)));
+
+/**
+ * Who has a say: active members with an account (an entry with no app can't sign, and nothing of theirs is written).
+ * The demo has no accounts at all: there everyone in it counts.
+ */
+export function releaseSigners(members: Member[]) {
+  const accounts = members.some((m) => !!m.userId);
+  return members.filter((m) => (m.status ?? 'active') === 'active' && !m.left && (!!m.userId || !accounts));
+}
+
+/** Everyone with a say has signed this practice's release (Family Insights, which sum up everyone, reach it then). */
+export function everyoneReleased(members: Member[], releases: ChatRelease[] | undefined, orgId: string) {
+  const { declined, waiting } = releaseStatus(members, releases, orgId);
+  return declined.length === 0 && waiting.length === 0;
+}
+
+/** The family split by their standing answers to this practice. */
+export function releaseStatus(members: Member[], releases: ChatRelease[] | undefined, orgId: string) {
+  const shared: Member[] = [];
+  const declined: Member[] = [];
+  const waiting: Member[] = [];
+  for (const m of releaseSigners(members)) {
+    const r = currentRelease(releases, m.id, orgId);
+    (r?.answer === 'signed' ? shared : r ? declined : waiting).push(m);
+  }
+  return { shared, declined, waiting };
+}

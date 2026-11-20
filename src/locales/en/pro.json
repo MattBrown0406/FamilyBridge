@@ -135,7 +135,9 @@
     "draft_message": "Draft a check-in",
     "next_steps": "Suggest next steps",
     "session_prep": "Prep my next session",
-    "handoff": "Handoff note"
+    "handoff": "Handoff note",
+    "note_dap": "Progress note (DAP)",
+    "note_soap": "Progress note (SOAP)"
   },
   "activityTitle": "Recent activity (14 days)",
   "activityNone": "No shared activity in the last two weeks.",
@@ -599,5 +601,47 @@
     }
   },
   "cancelSessionConfirm": "Cancel this session ({{when}})? It can't be reopened; book a new one if plans change.",
-  "keepSession": "Keep it"
+  "keepSession": "Keep it",
+  "leadOwnerOnly": "Only the practice owner assigns who is responsible for a family.",
+  "leadSolo": "You're the only person at your practice, so you're responsible for every family.",
+  "licensedLine": "Included in your plan: you see every family-wide area. Each person's own messages, notes, location check-ins, medications and private documents come under their own release.",
+  "locationTitle": "Location check-ins",
+  "locationLeft": "left {{time}}",
+  "chatRelease": {
+    "byRelease": "{{family}} gets FamilyBridge through your practice, so each person decides with their own release whether their messages reach you.",
+    "shared": "Shared with you: {{names}}",
+    "declined": "Not shared (their messages are hidden here): {{names}}",
+    "waiting": "Haven't answered the release yet: {{names}}",
+    "nobody": "No one has signed yet, so you see only your practice's own messages."
+  },
+  "insightsWaitingRelease": "Family Insights sum up everyone in the family, so they reach you once everyone has signed your release.",
+  "today": {
+    "title_one": "1 family needs you today",
+    "title_other": "{{count}} families need you today",
+    "reply": "Waiting for your reply",
+    "session": "Session in the next 24 hours",
+    "task": "Overdue task",
+    "release": "Release not answered yet",
+    "more_one": "and 1 more in your families below",
+    "more_other": "and {{count}} more in your families below",
+    "test": "Drug test to look at",
+    "appointment": "Missed appointment"
+  },
+  "morningSummary": {
+    "title": "Morning summary",
+    "body": "Each morning, a notification and an email saying how many of the families you are responsible for need you today, and why. Only counts: no names leave the app.",
+    "failed": "Couldn't save that. Try again in a moment."
+  },
+  "assistantTrial": {
+    "title": "Try the AI Assistant free",
+    "body": "Your free trial includes 5 AI Assistant answers to try with your families: a weekly summary, session prep, a progress-note draft, or your own question.",
+    "left_one": "1 free answer left in your trial.",
+    "left_other": "{{count}} free answers left in your trial."
+  },
+  "paidPreview": {
+    "title": "What a paid plan opens up",
+    "body": "With a paid plan, {{family}} gets Family Plus from your practice, and you see every family-wide area without asking for each switch: money requests, the plan and boundaries, pacts, meetings, appointments, drug tests, daily check-ins and family documents. Each person's own messages, location check-ins, medications and private documents come with their signed release. Your AI Assistant can then coach from all of it, and you get the morning summary of who needs you.",
+    "staff": "Your practice owner can choose a plan."
+  },
+  "leadNotActive": "That person isn't active at your practice."
 }

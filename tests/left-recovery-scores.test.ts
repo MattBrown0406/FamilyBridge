@@ -50,6 +50,7 @@ function overviewTiles(row: any) {
     '@/lib/messageAudience': { replyAudience: () => ({ auto: 'everyone', options: [] }) },
     '@/lib/accessLog': { viewLogAction: () => null }, '@/lib/shownFile': { fileShown: () => undefined }, '@/lib/serverClock': { serverNowMs: () => Date.now() },
     '@/components/care/signalText': { signalText: () => '' }, '@/theme': { colors: {}, radius: {}, space: () => 0 }, '@/types': { SCOPES: [] },
+    '@/lib/chatRelease': { everyoneReleased: () => true, orgPaid: () => true },
   });
   const { default: FamilyFile } = loadModule(SRC, deps);
   const all = (n: any): any[] => (!n || typeof n !== 'object' ? [] : Array.isArray(n) ? n.flatMap(all) : [n, ...all(n.props?.children)]);

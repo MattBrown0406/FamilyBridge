@@ -28,5 +28,7 @@
     "nameChanged": "Couldn't post the pause: your name was just changed. Try again in a moment."
   },
   "visibleTo": "Visible to {{names}}, who can also reply here.",
-  "professional": "Professional"
+  "professional": "Professional",
+  "visibleToLicensed": "{{practice}} provides your FamilyBridge: its team reads messages from those who signed its release ({{names}}) and can reply here.",
+  "visibleToNobody": "{{practice}} provides your FamilyBridge. No one has signed its release yet, so its team sees only its own messages here."
 }

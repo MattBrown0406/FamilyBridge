@@ -7,7 +7,7 @@ import type { FamilyStage } from '@/types';
 export type ToolGroup = 'accountability' | 'samePage' | 'wellbeing' | 'safety';
 export const TOOL_GROUPS: readonly ToolGroup[] = ['accountability', 'samePage', 'wellbeing', 'safety'];
 
-export type ToolKey = 'finances' | 'meetings' | 'appointments' | 'medications' | 'boundaries' | 'goals' | 'relapse' | 'meeting' | 'checkin' | 'wins' | 'care' | 'crisis' | 'family' | 'professionals' | 'liveCoach' | 'insights' | 'tests' | 'aftercare' | 'letters' | 'rehearse' | 'alignment' | 'pact' | 'ask' | 'program' | 'treatment' | 'trust' | 'support' | 'rightNow' | 'outreach' | 'radar' | 'naloxone' | 'finder' | 'location' | 'documents';
+export type ToolKey = 'finances' | 'meetings' | 'appointments' | 'medications' | 'boundaries' | 'goals' | 'relapse' | 'meeting' | 'checkin' | 'wins' | 'care' | 'crisis' | 'family' | 'professionals' | 'liveCoach' | 'insights' | 'tests' | 'aftercare' | 'letters' | 'rehearse' | 'alignment' | 'pact' | 'ask' | 'program' | 'treatment' | 'trust' | 'support' | 'rightNow' | 'outreach' | 'radar' | 'naloxone' | 'finder' | 'location' | 'documents' | 'directory';
 
 /** Title/blurb display text lives in the `tools` namespace under `items.<key>.{title,blurb}`. */
 export interface ToolDef {
@@ -61,6 +61,7 @@ export const TOOLS: ToolDef[] = [
   { key: 'checkin', icon: 'heart', color: colors.coral, href: '/tools/check-in', group: 'wellbeing' },
   { key: 'wins', icon: 'trophy', color: colors.sunrise, href: '/tools/wins', group: 'wellbeing', stages: LATER },
   { key: 'professionals', icon: 'briefcase', color: colors.bridgeDeep, href: '/tools/professionals', group: 'samePage' },
+  { key: 'directory', icon: 'compass', color: colors.bridge, href: '/tools/find-professional', group: 'samePage', helpersOnly: true },
   { key: 'rightNow', icon: 'flash', color: colors.coral, href: '/tools/right-now', group: 'safety', helpersOnly: true },
   { key: 'naloxone', icon: 'medkit', color: colors.sage, href: '/tools/naloxone', group: 'safety' },
   { key: 'treatment', icon: 'medkit', color: colors.sage, href: '/tools/treatment-plan', group: 'safety', helpersOnly: true, stages: ['active', 'recovery'] },

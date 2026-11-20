@@ -5,6 +5,8 @@ import { useHeaderHeight } from '@react-navigation/elements';
 import { useTranslation } from 'react-i18next';
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Avatar, Body, Button, Chips, Field, Row, Sheet, Small } from '@/components/ui';
+import { ChatReleasePrompt } from '@/components/care/ChatRelease';
+import { licensedPractices, releaseStatus } from '@/lib/chatRelease';
 import { withNewRow } from '@/lib/newRow';
 import { dayKey, fmtDay, fmtTime } from '@/lib/dates';
 import { CrisisNotice } from '@/components/safety/CrisisNotice';
@@ -64,8 +66,10 @@ export default function Chat() {
   const newestFirst = [...shown].reverse();
   const care = state.care;
   // Practices the family shares its chat with can read and post here — everyone should know.
+  // A practice that pays for the family reads by each person's release (said by name below), not by the switch.
+  const licensed = licensedPractices(state);
   const watchers = (care?.links ?? [])
-    .filter((l) => isLinkLive(l) && l.scopes.chat)
+    .filter((l) => isLinkLive(l) && l.scopes.chat && !licensed.some((p) => p.orgId === l.orgId))
     .map((l) => care?.orgs.find((o) => o.id === l.orgId))
     .filter(Boolean)
     .map((o) => o!.brandName || o!.name);
@@ -189,7 +193,14 @@ export default function Chat() {
         <Small style={{ flex: 1, color: colors.bridgeDeep }}>
           {t('filterBanner')}
           {watchers.length ? ` ${t('visibleTo', { names: watchers.join(', ') })}` : ''}
+          {licensed.map((p) => {
+            const shared = releaseStatus(state.members, state.chatReleases, p.orgId).shared.map((m) => m.name);
+            return ` ${shared.length ? t('visibleToLicensed', { practice: p.name, names: shared.join(', ') }) : t('visibleToNobody', { practice: p.name })}`;
+          })}
         </Small>
+      </View>
+      <View style={{ paddingHorizontal: space(4), paddingTop: licensed.length ? space(2) : 0 }}>
+        <ChatReleasePrompt />
       </View>
       <FlatList
         ref={list}

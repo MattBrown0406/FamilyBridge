@@ -9,14 +9,14 @@ import { Body, Button, Card, Chips, H2, Label, Row, Small } from '@/components/u
 import { buildBrief } from '@/lib/brief';
 import { uid } from '@/lib/id';
 import { serverNowMs } from '@/lib/serverClock';
-import { askProAssistant, FAMILY_AI_OFF, type AssistantTask } from '@/lib/proAssistant';
+import { askProAssistant, FAMILY_AI_OFF, trialAnswersLeft, type AssistantTask } from '@/lib/proAssistant';
 import { useFamily } from '@/store/FamilyStore';
 import { usePro } from '@/store/ProStore';
 import { useCaseload } from '@/store/useCaseload';
 import { colors, radius, space } from '@/theme';
 import { ProNotLoaded } from '@/components/pro/ProNotLoaded';
 
-const TASKS: AssistantTask[] = ['summary', 'draft_message', 'next_steps', 'session_prep', 'handoff'];
+const TASKS: AssistantTask[] = ['summary', 'draft_message', 'next_steps', 'session_prep', 'handoff', 'note_dap', 'note_soap'];
 
 export default function Assistant() {
   const ai = useAiConsent();
@@ -34,6 +34,21 @@ export default function Assistant() {
   const live = mode === 'pro';
   // The AI Assistant is included with paid practice plans (the demo shows it).
   const paid = !live || (!!pro?.org.plan && pro.org.plan !== 'none' && !!pro.org.planUntil && new Date(pro.org.planUntil).getTime() > serverNowMs());
+  // Not paying: a few answers to try it with (the server counts; null until its first answer says how many are left).
+  const [trialLeft, setTrialLeft] = useState<number | null>(null);
+  const canAsk = paid || trialLeft !== 0;
+  // What's left of the trial, read once (a server without the count reads as unknown: the first answer says).
+  const trialOrg = live && !paid ? pro?.org.id : undefined;
+  useEffect(() => {
+    if (!trialOrg || !trialAnswersLeft) return;
+    let on = true;
+    void trialAnswersLeft(trialOrg).then((left) => {
+      if (on && left !== null) setTrialLeft(left);
+    });
+    return () => {
+      on = false;
+    };
+  }, [trialOrg]);
   // The caseload can load after this tab mounts: pick the first family once there is one. A family no longer in the
   // caseload (disconnected, or an old link) isn't kept chosen either: the first one is.
   useEffect(() => {
@@ -51,7 +66,7 @@ export default function Assistant() {
     update((s) => ({ ...s, assistant: [...s.assistant, { id: uid(), from, text: body, at: new Date().toISOString(), familyId, orgId: s.org.id }] }));
 
   const run = async (task: AssistantTask | null, question?: string) => {
-    if (!row || busy || !paid || familyAiOff) return;
+    if (!row || busy || !canAsk || familyAiOff) return;
     if (live && !(await ai.request())) {
       // Consent declined: the question goes back in the box.
       if (question) setText((now) => (now.trim() ? now : question));
@@ -68,7 +83,7 @@ export default function Assistant() {
     // The family's access log shows this too: the assistant reads what they share, as opening their file does.
     logView(familyId, 'used_assistant');
     try {
-      push('ai', await askProAssistant(familyId, task, question));
+      push('ai', await askProAssistant(familyId, task, question, setTrialLeft));
     } catch (e) {
       if ((e as { code?: unknown } | null)?.code === FAMILY_AI_OFF) {
         // They turned it off since the last read: say so, not an error, and read the link so the screen follows.
@@ -107,7 +122,17 @@ export default function Assistant() {
       <ScrollView ref={scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Label>{t('pickFamily')}</Label>
         <Chips options={rows.map((r) => r.c.link.familyId)} value={familyId} onChange={setFamilyId} labels={Object.fromEntries(rows.map((r) => [r.c.link.familyId, r.c.family.familyName.replace(/^The /, '')]))} />
-        {!paid ? (
+        {!paid && canAsk ? (
+          <Card tint={colors.sunriseSoft} style={{ gap: space(2) }}>
+            <Row>
+              <Ionicons name="sparkles" size={18} color={colors.sunrise} />
+              <Body style={{ flex: 1, fontWeight: '800' }}>{t('assistantTrial.title')}</Body>
+            </Row>
+            <Small style={{ color: colors.ink }}>{trialLeft === null ? t('assistantTrial.body') : t('assistantTrial.left', { count: trialLeft })}</Small>
+            {me?.role === 'owner' ? <Button small kind="secondary" icon="card" title={t('billing.open')} onPress={() => router.push('/pro/billing')} /> : null}
+          </Card>
+        ) : null}
+        {!canAsk ? (
           <Card tint={colors.sunriseSoft} style={{ gap: space(2) }}>
             <Row>
               <Ionicons name="star" size={18} color={colors.sunrise} />
@@ -133,7 +158,7 @@ export default function Assistant() {
         </Card>
         <Row style={{ flexWrap: 'wrap', gap: 8 }}>
           {TASKS.map((k) => (
-            <Button key={k} small kind="secondary" title={t(`aiTasks.${k}`)} disabled={!row || busy || !paid || familyAiOff} onPress={() => run(k)} />
+            <Button key={k} small kind="secondary" title={t(`aiTasks.${k}`)} disabled={!row || busy || !canAsk || familyAiOff} onPress={() => run(k)} />
           ))}
         </Row>
 
@@ -161,7 +186,7 @@ export default function Assistant() {
       </ScrollView>
       <View style={styles.composer}>
         <TextInput value={text} onChangeText={setText} placeholder={t('askPlaceholder')} placeholderTextColor="#9AA5B1" style={styles.input} multiline />
-        <Pressable accessibilityRole="button" accessibilityLabel={t('common:actions.send')} disabled={!text.trim() || busy || !row || !paid || familyAiOff} onPress={() => { const q = text.trim(); setText(''); run(null, q); }} style={[styles.send, (!text.trim() || busy) && { opacity: 0.4 }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('common:actions.send')} disabled={!text.trim() || busy || !row || !canAsk || familyAiOff} onPress={() => { const q = text.trim(); setText(''); run(null, q); }} style={[styles.send, (!text.trim() || busy) && { opacity: 0.4 }]}>
           <Ionicons name="arrow-up" size={20} color="#fff" />
         </Pressable>
       </View>

@@ -28,7 +28,10 @@
     "name": "Name",
     "namePlaceholder": "e.g. Discharge plan from Pathways",
     "kind": "What is it?",
-    "saving": "Uploading…"
+    "saving": "Uploading…",
+    "payingSees": "{{practice}} also sees this: it provides your FamilyBridge.",
+    "payingSeesMineYours": "{{practice}} also sees this, under the release you signed.",
+    "shareProOthers": "Also share with our other connected professionals"
   },
   "category": {
     "treatment": "Treatment",
@@ -117,6 +120,7 @@
     "title": "Documents and releases shared with you",
     "none": "Nothing shared yet. A family member can share a document with you, or sign a release naming your practice, from Documents.",
     "release": "Release signed by {{name}}",
-    "note": "You see only what the family chose to share with your practice. A release shows what its signer allows; follow your own consent requirements before sharing anything."
+    "note": "You see only what the family chose to share with your practice. A release shows what its signer allows; follow your own consent requirements before sharing anything.",
+    "noteLicensed": "Your plan covers this family: you see every document shared within the family, and each person's private ones under their own release. Follow your own consent requirements before sharing anything."
   }
 }

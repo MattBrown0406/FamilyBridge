@@ -86,5 +86,6 @@
     "askedSub": "Share once, or say not now. It’s your choice.",
     "answered": "{{name}} shared where they are",
     "answeredSub": "See it in Location Check-ins."
-  }
+  },
+  "practiceSees": "{{practice}} also sees your check-ins, under your release."
 }

@@ -8,7 +8,10 @@ import { orgName } from '@/lib/orgName';
 import { useTranslation } from 'react-i18next';
 import { Switch, View } from 'react-native';
 import { Segmented } from '@/components/care/Segmented';
+import { ChatReleaseStatus } from '@/components/care/ChatRelease';
 import { ScopeToggles } from '@/components/care/ScopeToggles';
+import { RateProfessionals } from '@/components/directory/RateProfessionals';
+import { licensedPractice } from '@/lib/chatRelease';
 import { TaskList } from '@/components/care/TaskList';
 import { Thread } from '@/components/care/Thread';
 import { Avatar, Body, Button, Card, H2, Intro, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
@@ -33,7 +36,7 @@ const CRISIS_TABS: readonly Tab[] = ['messages', 'privacy'];
 export default function ProfessionalDetail() {
   const { t } = useTranslation('careTeam');
   const { orgId, tab: initialTab } = useLocalSearchParams<{ orgId: string; tab?: string }>();
-  const { member, me } = useFamily();
+  const { member, me, state } = useFamily();
   const urgentIds = useRef(new Map<string, string>());
   const { care, canDecide, sendMessage, sendUrgent, toggleTask, canToggleTask, setScopes, setLinkAi, disconnect } = useCare();
   const [chosenTab, setTab] = useState<Tab>(initialTab === 'tasks' ? 'tasks' : 'messages');
@@ -61,6 +64,8 @@ export default function ProfessionalDetail() {
   const tab = link?.kind === 'crisis' && !CRISIS_TABS.includes(chosenTab) ? 'messages' : chosenTab;
   const org = care.orgs.find((o) => o.id === orgId);
   const shownName = orgName(org);
+  // This practice pays for the family (its plan includes our Family Plus): sharing is locked on, personal items by release.
+  const licensed = !!licensedPractice(state, orgId);
   const staffName = (id?: string) => care.staff.find((s) => s.id === id)?.name ?? shownName;
   const messages = care.messages.filter((m) => m.orgId === orgId);
   const tasks = care.tasks.filter((x) => x.orgId === orgId);
@@ -105,6 +110,8 @@ export default function ProfessionalDetail() {
       <Screen>
         <Stack.Screen options={{ title: t('title') }} />
         <Intro icon="unlink">{t('notConnected')}</Intro>
+        {/* Care that ended can still be reviewed (the server decides who may). */}
+        {orgId ? <RateProfessionals orgId={orgId} /> : null}
         <Button title={t('common:actions.back')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/tools/professionals'))} />
       </Screen>
     );
@@ -202,11 +209,30 @@ export default function ProfessionalDetail() {
               ) : null}
             </Card>
           ))}
+          {/* Reviews of the people who worked with this family (the server decides who may review, and when). */}
+          <RateProfessionals orgId={orgId} />
+        </View>
+      ) : null}
+
+      {tab === 'privacy' && licensed ? (
+        <View style={{ gap: space(4) }}>
+          {/* The practice pays for this family: the areas are locked on and each person's own things go by their release. */}
+          <Card style={{ gap: space(2) }}>
+            <Row style={{ alignItems: 'flex-start' }}>
+              <Ionicons name="lock-closed" size={18} color={colors.bridge} style={{ marginTop: 2 }} />
+              <View style={{ flex: 1, gap: 4 }}>
+                <Body style={{ fontWeight: '700' }}>{t('release.lockedTitle', { practice: shownName })}</Body>
+                <Small>{t('release.lockedBody', { practice: shownName })}</Small>
+              </View>
+            </Row>
+          </Card>
+          <ChatReleaseStatus orgId={orgId} />
         </View>
       ) : null}
 
       {tab === 'privacy' ? (
         <View style={{ gap: space(4) }}>
+          {licensed ? null : (<>
           <Card style={{ gap: space(3) }}>
             <H2>{t('whatTheySee', { name: shownName })}</H2>
             {!canDecide ? <Small>{t('onlyParentsChange')}</Small> : null}
@@ -226,6 +252,7 @@ export default function ProfessionalDetail() {
               <Switch accessibilityLabel={t('aiPermission.title')} value={savingAi ?? !!link.aiAllowed} disabled={!canDecide || expired || savingAi !== null} onValueChange={changeAi} />
             </Row>
           </Card>
+          </>)}
 
           <Card tint={colors.plumSoft} style={{ gap: space(2) }}>
             <Row>

@@ -466,5 +466,8 @@ verify_jwt = false
 [functions.pattern-shifts]
 verify_jwt = false
 
+[functions.pro-digest]
+verify_jwt = false
+
 [functions.purge-documents]
 verify_jwt = false

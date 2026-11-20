@@ -3,6 +3,7 @@ import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, Text, TextInput, View } from 'react-native';
 import { Avatar, Button, Intro, Row, Small } from '@/components/ui';
+import { releaseStatus } from '@/lib/chatRelease';
 import { dayKey, fmtDay, fmtTime } from '@/lib/dates';
 import { uid } from '@/lib/id';
 import { LIMITS, limitTyped, overLimit } from '@/lib/limits';
@@ -72,9 +73,20 @@ export function ProChat({ row, draft, replying, onReplying }: { row: CaseRow; dr
     }
   };
 
+  // A family the practice pays for shares by each person's release: say whose messages arrive and whose don't.
+  const who = row.c.link.licensed ? releaseStatus(f.members, f.chatReleases, row.c.link.orgId) : null;
+  const names = (ms: { name: string }[]) => ms.map((m) => m.name).join(', ');
   return (
     <View style={{ gap: space(3) }}>
       <Small>{t('chat.intro', { family: f.familyName })}</Small>
+      {who ? (
+        <View style={{ gap: 2 }}>
+          <Small>{t('chatRelease.byRelease', { family: f.familyName })}</Small>
+          {who.shared.length ? <Small style={{ color: colors.ink }}>{t('chatRelease.shared', { names: names(who.shared) })}</Small> : <Small>{t('chatRelease.nobody')}</Small>}
+          {who.declined.length ? <Small>{t('chatRelease.declined', { names: names(who.declined) })}</Small> : null}
+          {who.waiting.length ? <Small>{t('chatRelease.waiting', { names: names(who.waiting) })}</Small> : null}
+        </View>
+      ) : null}
       {messages.length === 0 ? <Small>{t('chat.empty')}</Small> : null}
       {messages.map((m, i) => {
         const prev = messages[i - 1];

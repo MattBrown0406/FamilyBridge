@@ -28,5 +28,7 @@
     "nameChanged": "No se pudo publicar la pausa: tu nombre acaba de cambiar. Inténtalo de nuevo en un momento."
   },
   "visibleTo": "Visible para {{names}}, que también puede responder aquí.",
-  "professional": "Profesional"
+  "professional": "Profesional",
+  "visibleToLicensed": "{{practice}} te ofrece FamilyBridge: su equipo lee los mensajes de quienes firmaron su autorización ({{names}}) y puede responder aquí.",
+  "visibleToNobody": "{{practice}} te ofrece FamilyBridge. Nadie ha firmado su autorización todavía, así que su equipo solo ve aquí sus propios mensajes."
 }

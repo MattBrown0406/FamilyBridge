@@ -31,6 +31,27 @@ const KNOWN: [RegExp, string][] = [
   [/you can only post in your own family/i, 'common:errors.notInFamily'],
   // "you can only post as yourself" stays here: the server sends it both when a member posts as someone else and when a
   // professional who is no longer active on the team posts, and the message doesn't say which.
+  // The directory and releases (supabase/migrations/20261121000000, 20261123000000): before the general "you can only".
+  [/three requests are waiting already/i, 'directory:errors.tooMany'],
+  [/you already asked this professional/i, 'directory:errors.alreadyAsked'],
+  [/not available for your state/i, 'directory:errors.notInState'],
+  [/you can review a professional who has worked/i, 'directory:errors.notEligible'],
+  [/a rating is 1 to 5 stars/i, 'directory:errors.rating'],
+  [/does not offer help for your family at this stage/i, 'directory:errors.notForStage'],
+  [/answered recently; try someone else/i, 'directory:errors.declinedRecently'],
+  [/a lot of requests for one day/i, 'directory:errors.daily'],
+  [/only family helpers can ask for help here/i, 'directory:errors.helpersOnly'],
+  [/treatment programs are not listed/i, 'listing:errors.treatmentProgram'],
+  [/listing changed since you opened it/i, 'listing:errors.changed'],
+  [/you can only ask for your own family/i, 'common:errors.notInFamily'],
+  [/listing requires confirming no payment/i, 'listing:errors.noKickbacks'],
+  [/directory listings are part of paid plans/i, 'listing:errors.paidOnly'],
+  [/already answered or withdrawn|nothing to withdraw/i, 'common:errors.alreadyHandled'],
+  [/not your request to answer|not your review to answer/i, 'common:errors.notYours'],
+  [/only the practice owner assigns/i, 'pro:leadOwnerOnly'],
+  [/that person is not active at your practice/i, 'pro:leadNotActive'],
+  [/your family is not connected with this practice/i, 'careTeam:release.notConnected'],
+  [/type your name to sign/i, 'careTeam:release.nameNeeded'],
   [/only the person|only that person|you can only|as yourself/i, 'common:errors.notYours'],
   [/no pending request|not pending/i, 'common:errors.alreadyHandled'],
   // pushDiff: an update that changed no row (another phone removed it, or this phone is no longer in the family).

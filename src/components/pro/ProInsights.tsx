@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { Body, Card, H2, Intro, Label, Pill, Row, Section, Small } from '@/components/ui';
 import { INSIGHT_SCOPES } from '@/lib/accessLog';
+import { everyoneReleased } from '@/lib/chatRelease';
 import { dayKey, fmtDay, relTime } from '@/lib/dates';
 import { serverNowMs } from '@/lib/serverClock';
 import type { CaseRow } from '@/store/useCaseload';
@@ -24,6 +25,8 @@ export function ProInsights({ row }: { row: CaseRow }) {
   const memberName = (id?: string | null) => f.members.find((m) => m.id === id)?.name ?? '';
   // Insights are built from all of these, so a practice reads them only when the family shares every one.
   const insightsShared = INSIGHT_SCOPES.every((k) => row.c.link.scopes[k]);
+  // A family the practice pays for: Insights sum up everyone, so they arrive once everyone has signed its release.
+  const waitingRelease = !!row.c.link.licensed && !everyoneReleased(f.members, f.chatReleases, row.c.link.orgId);
   // The family turned Insights off: the server stops giving them to the practice, and a copy on screen isn't shown.
   const insightsOff = f.insightsEnabled === false;
 
@@ -31,6 +34,8 @@ export function ProInsights({ row }: { row: CaseRow }) {
     <View style={{ gap: space(4) }}>
       {!insightsShared ? (
         <Intro icon="lock-closed">{tp('insightsNotShared')}</Intro>
+      ) : waitingRelease ? (
+        <Intro icon="lock-closed">{tp('insightsWaitingRelease')}</Intro>
       ) : insightsOff ? (
         <Intro icon="power">{tp('insightsTurnedOff')}</Intro>
       ) : !d ? (
