@@ -298,7 +298,7 @@ grant execute on function public.directory_reviews(uuid) to authenticated;
 -- long_recovery, unsure. p_help: intervention, coaching, therapy, counseling. A loved one in treatment or early recovery
 -- is never referred to other treatment: only coaching and therapy for the family remain. Order: most of the help asked
 -- for first, then a shuffle that changes daily (nobody, the app's founder included, is ranked first for owning a listing).
-create or replace function public.directory_search(p_state text, p_stage text, p_help text[], p_telehealth boolean, p_in_person boolean, p_spanish boolean, p_insurance boolean)
+create or replace function public.directory_matches(p_state text, p_stage text, p_help text[], p_telehealth boolean, p_in_person boolean, p_spanish boolean, p_insurance boolean)
 returns table (staff_id uuid, name text, title text, org_name text, roles text[], credentials text, license_number text,
                licensed_states text[], serves_states text[], telehealth boolean, in_person boolean, city text, languages text[],
                insurance boolean, fee_note text, bio text, rating numeric, reviews int)
@@ -337,6 +337,39 @@ language sql stable security definer set search_path = public as $$
    order by h.fit desc, md5(h.id::text || current_date::text)
    limit 50
 $$;
+revoke all on function public.directory_matches(text, text, text[], boolean, boolean, boolean, boolean) from public, anon, authenticated;
+
+-- Each time a professional is shown to a family in its search results: one count per person searching per day (so
+-- searching again doesn't inflate it). Only the monthly totals leave the server (pro_monthly_items).
+create table if not exists public.listing_views (
+  staff_id uuid not null references public.org_staff(id) on delete cascade,
+  org_id uuid not null references public.organizations(id) on delete cascade,
+  viewer uuid not null references auth.users(id) on delete cascade,
+  day date not null default current_date,
+  primary key (staff_id, viewer, day)
+);
+create index if not exists listing_views_org_day on public.listing_views (org_id, day);
+alter table public.listing_views enable row level security;
+revoke all on public.listing_views from anon, authenticated;
+grant all on public.listing_views to service_role;
+
+-- The search families call: the matches, and a view counted for each professional shown.
+create or replace function public.directory_search(p_state text, p_stage text, p_help text[], p_telehealth boolean, p_in_person boolean, p_spanish boolean, p_insurance boolean)
+returns table (staff_id uuid, name text, title text, org_name text, roles text[], credentials text, license_number text,
+               licensed_states text[], serves_states text[], telehealth boolean, in_person boolean, city text, languages text[],
+               insurance boolean, fee_note text, bio text, rating numeric, reviews int)
+language plpgsql volatile security definer set search_path = public as $$
+#variable_conflict use_column
+begin
+  return query select * from directory_matches(p_state, p_stage, p_help, p_telehealth, p_in_person, p_spanish, p_insurance);
+  if auth.uid() is not null then
+    insert into listing_views (staff_id, org_id, viewer, day)
+    select m.staff_id, s.org_id, auth.uid(), current_date
+      from directory_matches(p_state, p_stage, p_help, p_telehealth, p_in_person, p_spanish, p_insurance) m
+      join org_staff s on s.id = m.staff_id
+    on conflict do nothing;
+  end if;
+end $$;
 revoke all on function public.directory_search(text, text, text[], boolean, boolean, boolean, boolean) from public, anon;
 grant execute on function public.directory_search(text, text, text[], boolean, boolean, boolean, boolean) to authenticated;
 
@@ -465,3 +498,36 @@ begin
 end $$;
 revoke all on function public.answer_directory_request(uuid, boolean, text) from public, anon;
 grant execute on function public.answer_directory_request(uuid, boolean, text) to authenticated;
+
+/* ---------- The monthly email ---------- */
+-- The monthly email to each practice (pro-monthly, 1st of the month): per professional with a listing, how many times
+-- they were shown to families, how many families asked them for help, and how many they accepted. Server only.
+create table if not exists public.pro_monthly_sent (
+  org_id uuid not null references public.organizations(id) on delete cascade,
+  month date not null,
+  sent_at timestamptz not null default now(),
+  primary key (org_id, month)
+);
+alter table public.pro_monthly_sent enable row level security;
+revoke all on public.pro_monthly_sent from anon, authenticated;
+grant all on public.pro_monthly_sent to service_role;
+
+create or replace function public.pro_monthly_items(p_from date, p_to date)
+returns table (org_id uuid, org_name text, staff_id uuid, staff_name text, views int, families int, accepted int)
+language sql stable security definer set search_path = public as $$
+  select l.org_id, coalesce(nullif(trim(o.brand_name), ''), o.name), l.staff_id, s.name,
+         (select count(*) from listing_views v where v.staff_id = l.staff_id and v.day >= p_from and v.day < p_to)::int,
+         (select count(distinct r.family_id) from directory_requests r where r.staff_id = l.staff_id and r.created_at >= p_from and r.created_at < p_to)::int,
+         (select count(distinct r.family_id) from directory_requests r where r.staff_id = l.staff_id and r.created_at >= p_from and r.created_at < p_to and r.status = 'accepted')::int
+    from pro_listings l join organizations o on o.id = l.org_id join org_staff s on s.id = l.staff_id
+$$;
+revoke all on function public.pro_monthly_items(date, date) from public, anon, authenticated;
+grant execute on function public.pro_monthly_items(date, date) to service_role;
+
+do $$
+begin
+  if to_regclass('cron.job') is null then return; end if;
+  if exists (select 1 from cron.job where jobname = 'pro-monthly') then perform cron.unschedule('pro-monthly'); end if;
+  -- The 1st of each month, 16:00 UTC (8 or 9 AM Pacific), for the month before; a second run picks up anyone missed.
+  perform cron.schedule('pro-monthly', '0,30 16 1 * *', $cron$ select public.call_edge('pro-monthly', '{}'::jsonb) $cron$);
+end $$;

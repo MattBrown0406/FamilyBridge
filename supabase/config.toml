@@ -469,5 +469,8 @@ verify_jwt = false
 [functions.pro-digest]
 verify_jwt = false
 
+[functions.pro-monthly]
+verify_jwt = false
+
 [functions.purge-documents]
 verify_jwt = false

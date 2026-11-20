@@ -99,3 +99,17 @@ test('the new wording is in both languages with the same placeholders', () => {
     for (const kk of Object.keys(en[k])) assert.equal(vars(es[k][kk]), vars(en[k][kk]), `${k}.${kk}`);
   }
 });
+
+test('the monthly directory email: last month, to the owner, totals only, once per practice per month', () => {
+  const src = readFileSync('supabase/functions/pro-monthly/index.ts', 'utf8');
+  assert.match(src, /x-internal-secret/);
+  assert.match(src, /pro_monthly_sent'\)\.upsert\(\{ org_id: orgId, month \}, \{ onConflict: 'org_id,month', ignoreDuplicates: true \}\)/);
+  assert.match(src, /\.eq\('role', 'owner'\)\.eq\('status', 'active'\)/);
+  assert.match(src, /if \(!sent\) \{\s*const \{ error \} = await admin\.from\('pro_monthly_sent'\)\.delete\(\)/);
+  assert.doesNotMatch(src, /family_name|familyName|asker/);
+  const sql = readFileSync('supabase/migrations/20261123000000_directory.sql', 'utf8');
+  // A view is counted on the server, once per person searching per day.
+  assert.match(sql, /primary key \(staff_id, viewer, day\)/);
+  assert.match(sql, /insert into listing_views \(staff_id, org_id, viewer, day\)/);
+  assert.match(readFileSync('supabase/config.toml', 'utf8'), /\[functions\.pro-monthly\]\nverify_jwt = false/);
+});

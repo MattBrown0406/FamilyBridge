@@ -8,7 +8,7 @@ On the branch `feature/finder-location-vault-alerts`, for build 6.3.1 (2). Nothi
 - **Morning summary:** each professional at a paying practice gets a daily push and email (counts only) of the families that need them. The same list is at the top of the Caseload.
 - **Progress-note drafts:** DAP and SOAP drafts from the AI Assistant, on the latest session with a recap.
 - **Trial taste:** 5 free AI Assistant answers for a practice on the free trial, and a card on each family's file showing what a paid plan opens up.
-- **Find a professional:** a directory of professionals at paying practices (interventionists, family coaches, therapists, LCDC/CADC counselors; never treatment programs), reached through a short questionnaire. Licensed professionals are shown only in their states; a loved one in treatment or early recovery is never referred to other treatment. Listing requires confirming no payment from treatment programs for placements, and you approve each one (Admin, Directory) after checking the license. Families send requests; the professional accepts (the family gets the connect code) or declines. Family helpers review professionals they've worked with for two weeks.
+- **Find a professional:** a directory of professionals at paying practices (interventionists, family coaches, therapists, LCDC/CADC counselors; never treatment programs), reached through a short questionnaire. Licensed professionals are shown only in their states; a loved one in treatment or early recovery is never referred to other treatment. Listing requires confirming no payment from treatment programs for placements, and you approve each one (Admin, Directory) after checking the license. Families send requests; the professional accepts (the family gets the connect code) or declines. Family helpers review professionals they've worked with for two weeks. On the 1st of each month, each practice's owner gets an email: how many times its professionals were viewed in the directory (once per family per day) and how many families asked for help (and how many were accepted).
 
 ## Order
 
@@ -22,7 +22,7 @@ On the branch `feature/finder-location-vault-alerts`, for build 6.3.1 (2). Nothi
 3. **Functions:**
 
    ```bash
-   cd ~/repos/FamilyBridge-next && supabase functions deploy pro-assistant pro-digest notify --project-ref iqyjgieixvctpcfhugvn
+   cd ~/repos/FamilyBridge-next && supabase functions deploy pro-assistant pro-digest pro-monthly notify --project-ref iqyjgieixvctpcfhugvn
    ```
 
 4. **Before relying on the release and the directory:** have an attorney read the release wording (`src/locales/en/careTeam.json` and `es`, under `release`) and look over the directory's no-kickback rule and listing terms against federal and state patient-brokering laws.
