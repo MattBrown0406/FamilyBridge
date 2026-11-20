@@ -25,7 +25,7 @@ export default function Assistant() {
   const { t } = useTranslation('pro');
   const params = useLocalSearchParams<{ family?: string; task?: AssistantTask }>();
   const { mode } = useFamily();
-  const { pro, me, update, refresh } = usePro();
+  const { pro, me, update, refresh, logView } = usePro();
   const { rows } = useCaseload();
   const [familyId, setFamilyId] = useState<string>(params.family ?? rows[0]?.c.link.familyId ?? '');
   const [text, setText] = useState('');
@@ -65,6 +65,8 @@ export default function Assistant() {
       return;
     }
     setBusy(true);
+    // The family's access log shows this too: the assistant reads what they share, as opening their file does.
+    logView(familyId, 'used_assistant');
     try {
       push('ai', await askProAssistant(familyId, task, question));
     } catch (e) {

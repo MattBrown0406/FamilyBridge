@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Linking, Platform, View } from 'react-native';
 import { Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { AA_MEETING_GUIDE, FELLOWSHIPS, type Fellowship, type FellowshipKey, type SearchKey } from '@/data/fellowships';
-import { dayKey, fmtTime } from '@/lib/dates';
+import { dayKey, fmtTime, fmtWhen } from '@/lib/dates';
 import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { mapsSearchUrl, mapsUrl } from '@/lib/locationRules';
@@ -177,7 +177,10 @@ export default function MeetingFinder() {
   const earlier = (results?.meetings ?? []).filter(isEarlier);
 
   const meetingCard = (m: FoundMeeting) => {
-    const when = m.startsAt ? fmtTime(m.startsAt) : m.time ? clockText(m.time) : t('result.noTime');
+    // An online meeting's start is an exact moment, often in another time zone: on the person's own day it shows as a
+    // time, on another day (tomorrow already, for an evening list) with the day as well.
+    const startsToday = !!m.startsAt && dayKey(new Date(m.startsAt)) === dayKey();
+    const when = m.startsAt ? (startsToday ? fmtTime(m.startsAt) : fmtWhen(m.startsAt)) : m.time ? clockText(m.time) : t('result.noTime');
     const whereText = [m.place, m.address].filter(Boolean).join(' · ');
     const hasPoint = m.lat !== undefined && m.lng !== undefined;
     return (
@@ -206,8 +209,9 @@ export default function MeetingFinder() {
               onPress={() => open(hasPoint ? mapsUrl({ lat: m.lat!, lng: m.lng! }, m.place || m.name, Platform.OS === 'ios') : mapsSearchUrl(m.address, Platform.OS === 'ios'))} />
           ) : null}
           {openable(m.url) ? <Button small kind="secondary" icon="videocam" title={t('result.join')} onPress={() => open(m.url!)} /> : null}
-          {/* Logged as today's: offered only for a meeting that is today's (one with no day is online, starting soon). */}
-          {m.day == null || m.day === today ? (
+          {/* Logged as today's: offered only for a meeting that meets today here (an online one by its start, whatever
+              day it is where it is held). */}
+          {(m.startsAt ? startsToday : m.day == null || m.day === today) ? (
             <Button small kind={logged[wentKey(m)] === 'saved' ? 'success' : 'ghost'} icon={logged[wentKey(m)] === 'saved' ? 'checkmark' : 'add'} disabled={!!logged[wentKey(m)]}
               title={logged[wentKey(m)] === 'saved' ? t('result.logged') : t('result.went')} onPress={() => went(m)} />
           ) : null}

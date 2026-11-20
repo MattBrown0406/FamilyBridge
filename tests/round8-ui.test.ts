@@ -709,7 +709,7 @@ test('round 24: the waiting-for-approval screens scroll, so Sign out and Delete 
   const deps = (extra: any = {}) => ({
     'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: tag('Fragment') },
     '@expo/vector-icons': { Ionicons: tag('Ionicons') }, '@/components/AccountSection': { AccountSection: tag('AccountSection') },
-    react: { useEffect: () => {}, useState: (v: any) => [v, () => {}] }, 'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
+    react: { useEffect: () => {}, useRef: (v: any) => ({ current: v }), useState: (v: any) => [v, () => {}] }, 'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
     'react-native': { ScrollView: tag('ScrollView'), View: tag('View') }, 'react-native-safe-area-context': { SafeAreaView: tag('SafeAreaView') },
     '@/components/ConfirmButton': { ConfirmButton: tag('ConfirmButton') }, '@/lib/pendingRequest': { rememberPendingRequest: async () => {}, forgetPendingRequest: async () => {} }, '@/lib/supabase': { supabase: null },
     '@/components/ui': ui, '@/store/FamilyStore': { useFamily: () => ({ pendingFamilyName: 'Lee', refresh: async () => {}, poll: async () => {}, signOut: () => {} }) },
@@ -855,7 +855,7 @@ test('round 25: late Insights reads, the re-read after a note, letter feedback a
   const letters = readFileSync('app/tools/letters.tsx', 'utf8');
   const feedback = fnBody(letters, 'const feedback = async', 'const useSuggestion');
   assert.ok(feedback.indexOf('const fid = state.familyId') < feedback.indexOf('await readDocument'));
-  assert.match(feedback, /update\(\s*forFamily\(fid, \(s\) => \{/);
+  assert.match(feedback, /saveFamily\(\s*forFamily\(fid, \(s\) => \{/);
   // Dropped for another family: the editor isn't reopened with it either.
   assert.match(feedback, /let kept = false;/);
   const receipt = readFileSync('src/components/ReceiptAttach.tsx', 'utf8');

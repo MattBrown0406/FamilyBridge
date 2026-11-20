@@ -11,6 +11,7 @@ import { PlusUpsell, usePlus } from '@/components/PlusUpsell';
 import { Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, Progress, Row, Screen, Small } from '@/components/ui';
 import i18n from '@/i18n';
 import { looksLikeCrisis } from '@/lib/coach';
+import { CrisisNotice } from '@/components/safety/CrisisNotice';
 import { clip } from '@/lib/limits';
 import { playMp3, speakWithDevice, stopVoice } from '@/lib/practiceVoice';
 import { AGES, demoDebrief, demoReply, fetchVoice, GENDERS, getDebrief, guessAge, guessGender, loadPractice, MAX_TURNS, sendLine, startPractice, TEMPERAMENTS, type Age, type Gender, type PracticeDebrief, type PracticeLine, type Temperament } from '@/lib/rehearse';
@@ -55,6 +56,13 @@ export default function Rehearse() {
   // `crisis`: something they typed sounded like an emergency (show help, but practice can go on).
   // `ended`: the practice paused itself for safety.
   const [crisis, setCrisis] = useState(false);
+  // The same help on the set-up step, when what they want to practise sounds like an emergency.
+  const [topicCrisisSeen, setTopicCrisisSeen] = useState(false);
+  const topicCrisis = looksLikeCrisis(topic);
+  // A dismissed card comes back for a new worrying topic once the old words are gone.
+  useEffect(() => {
+    if (!topicCrisis) setTopicCrisisSeen(false);
+  }, [topicCrisis]);
   const [ended, setEnded] = useState(false);
   const [debrief, setDebrief] = useState<PracticeDebrief | null>(null);
   const [listening, setListening] = useState(false);
@@ -165,7 +173,8 @@ export default function Rehearse() {
     setUpsell(false);
     setLines([]);
     setDebrief(null);
-    setCrisis(false);
+    // What they want to practise can itself be the emergency ("he told me he wants to kill himself").
+    setCrisis(looksLikeCrisis(topic));
     setEnded(false);
     setTurnsLeft(MAX_TURNS);
     AsyncStorage.setItem(prefsKey, JSON.stringify({ gender, age, temperament, speak })).catch(() => {});
@@ -288,6 +297,7 @@ export default function Rehearse() {
         <Stack.Screen options={{ title: t('title') }} />
         <Intro icon="chatbubbles">{t('intro', { name: lovedName })}</Intro>
         {demo ? <Intro icon="information-circle">{t('demo')}</Intro> : null}
+        {!topicCrisisSeen && topicCrisis ? <CrisisNotice onDismiss={() => setTopicCrisisSeen(true)} /> : null}
         <Field label={t('topic.label')} placeholder={t('topic.placeholder', { name: lovedName })} value={topic} onChangeText={setTopic} multiline maxLength={600} />
         <View style={{ gap: space(2) }}>
           <Label>{t('about.label', { name: lovedName })}</Label>

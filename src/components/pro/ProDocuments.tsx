@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Linking, View } from 'react-native';
+import { View } from 'react-native';
+import { openWhenReady } from '@/lib/openLater';
 import { Body, Button, Card, H2, Pill, Row, Section, Small } from '@/components/ui';
 import { dayKey, fmtDayYear, relTime } from '@/lib/dates';
 import { fileSize, releaseState, type ReleaseState } from '@/lib/documentRules';
-import { documentUrl } from '@/lib/documents';
+import { documentUrl, canOpenDocument } from '@/lib/documents';
 import { useFamily } from '@/store/FamilyStore';
 import type { CaseRow } from '@/store/useCaseload';
 import { colors, space } from '@/theme';
@@ -33,11 +34,12 @@ export function ProDocuments({ row }: { row: CaseRow }) {
   const open = async (d: FamilyDocument) => {
     setProblem(null);
     setUnopened(null);
+    if (!canOpenDocument(d.path, demo)) return setUnopened({ id: d.id, text: t('errors.demoOpen') });
     setBusy(d.id);
-    const url = await documentUrl(d.path, { demo, familyId: row.c.link.familyId }).catch(() => null);
+    // Opened from the tap itself: on the web a window opened after the wait for the link would be blocked.
+    const opened = await openWhenReady(documentUrl(d.path, { demo, familyId: row.c.link.familyId }));
     setBusy(null);
-    if (!url) return setUnopened({ id: d.id, text: t(demo ? 'errors.demoOpen' : 'errors.open') });
-    Linking.openURL(url).catch(() => setUnopened({ id: d.id, text: t('errors.open') }));
+    if (!opened) setUnopened({ id: d.id, text: t(demo ? 'errors.demoOpen' : 'errors.open') });
   };
 
   return (

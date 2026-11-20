@@ -207,7 +207,7 @@ Deno.serve(async (req) => {
     : undefined;
   let row;
   try {
-    row = await generate(admin, body.familyId, 'manual', body.language === 'es' ? 'es' : 'en', charge);
+    row = await generate(admin, body.familyId, 'manual', body.language === 'es' ? 'es' : 'en', charge, u.user.id);
   } catch (error) {
     if (error instanceof Anthropic.RateLimitError) return json({ error: 'The AI is busy. Try again in a moment.' }, 429);
     if (error instanceof Error && error.message === 'not enough') return json({ error: 'not_enough' }, 422);
@@ -232,7 +232,8 @@ async function hasEnoughData(admin: SupabaseClient, fid: string): Promise<boolea
   return chat + convos >= 2 || checks > 0;
 }
 
-async function generate(admin: SupabaseClient, fid: string, trigger: 'manual' | 'daily', lang: 'en' | 'es', onStored?: () => Promise<void>) {
+// `reader`: the helper who asked for this read and has it on screen; the heads-up goes to the others.
+async function generate(admin: SupabaseClient, fid: string, trigger: 'manual' | 'daily', lang: 'en' | 'es', onStored?: () => Promise<void>, reader?: string) {
   // The read is stamped with when it started gathering, not when the AI finished (a minute or more later): anything
   // saved meanwhile wasn't read, so families_needing_insights (which compares against this stamp) still sees it as new.
   const startedAt = new Date().toISOString();
@@ -357,7 +358,7 @@ async function generate(admin: SupabaseClient, fid: string, trigger: 'manual' | 
     const first = data.messengers[0] ? members.find((m) => m.id === data.messengers[0].memberId)?.name : undefined;
     const name = loved?.name?.trim() || 'your loved one';
     const nameEs = loved?.name?.trim() || 'tu ser querido';
-    await push(admin, members.filter((m) => m.role !== 'recovery' && m.user_id).map((m) => m.user_id), row.id, {
+    await push(admin, members.filter((m) => m.role !== 'recovery' && m.user_id && m.user_id !== reader).map((m) => m.user_id), row.id, {
       en: data.safety
         ? { title: 'Family Insights: safety check', body: 'Something in recent messages may need attention now. Open FamilyBridge.' }
         : { title: data.window.state === 'open' ? `A window may be open with ${name}` : `A window may be opening with ${name}`, body: `${first ? `${first} may be the best person to reach out. ` : ''}Open Family Insights for what to say.` },

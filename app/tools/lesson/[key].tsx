@@ -73,7 +73,9 @@ export default function Lesson() {
     setAdding(true);
     setAddFailed(null);
     const text = f('together');
-    void save((s) => (s.agenda.some((a) => !a.done && a.text === text) ? s : { ...s, agenda: [...s.agenda, { id: uid(), text, addedBy: me.id, done: false, source: 'lesson' }] })).then((refused) => {
+    // The family program is for helpers: its questions ("who is the best messenger…") stay off the agenda the person
+    // in recovery sees, and out of a meeting topic they would see afterwards.
+    void save((s) => (s.agenda.some((a) => !a.done && a.text === text) ? s : { ...s, agenda: [...s.agenda, { id: uid(), text, addedBy: me.id, done: false, source: 'lesson', helpersOnly: true }] })).then((refused) => {
       inFlight.current = false;
       setAdding(false);
       if (refused) return setAddFailed(friendlyError(refused));

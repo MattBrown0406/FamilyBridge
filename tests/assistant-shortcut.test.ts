@@ -28,7 +28,7 @@ function mount() {
     '@/lib/brief': { buildBrief: () => '' }, '@/lib/id': { uid: () => Math.random().toString() }, '@/lib/serverClock': { serverNowMs: (n = Date.now()) => n },
     '@/lib/proAssistant': { FAMILY_AI_OFF: 'family_ai_off', askProAssistant: async (fam: string, task: string) => { runs.push(`${fam}:${task}`); return 'ok'; } },
     '@/store/FamilyStore': { useFamily: () => ({ mode: 'pro' }) },
-    '@/components/pro/ProNotLoaded': { ProNotLoaded: 'ProNotLoaded' }, '@/store/ProStore': { usePro: () => ({ pro, me: { role: 'owner' }, update: () => {}, refresh: async () => {} }) },
+    '@/components/pro/ProNotLoaded': { ProNotLoaded: 'ProNotLoaded' }, '@/store/ProStore': { usePro: () => ({ pro, me: { role: 'owner' }, logView: () => {}, update: () => {}, refresh: async () => {} }) },
     '@/store/useCaseload': { useCaseload: () => ({ rows }) },
     '@/theme': { colors: {}, radius: {}, space: () => 0 },
   });

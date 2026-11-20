@@ -26,7 +26,7 @@ function mount(opts: { coach?: Row[]; ask?: () => Promise<string> } = {}) {
     '@expo/vector-icons': { Ionicons: 'Ionicons' },
     '@/components/AiConsent': { useAiConsent: () => ({ request: async () => true }) },
     '@/components/PlusUpsell': { FreeLeft: 'FreeLeft', PlusUpsell: 'PlusUpsell', usePlus: () => true },
-    '@/lib/freeAi': { useFreeAi: () => ({ usedUp: false, left: 5, refresh: async () => 5 }) },
+    '@/lib/freeAi': { useFreeAi: () => ({ checkUsedUp: async () => false, usedUp: false, left: 5, refresh: async () => 5 }) },
     '@/store/careMap': { isLinkLive: () => false },
     'expo-router': { router: { setParams: () => {}, push: () => {} }, useLocalSearchParams: () => ({}) },
     react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' },

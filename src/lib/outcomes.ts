@@ -1,7 +1,7 @@
 import { parseDay } from '@/lib/dates';
 import { daysInRecovery } from '@/lib/recoveryDays';
 import { serverNowMs } from '@/lib/serverClock';
-import { median, medianReplyHours } from '@/lib/signals';
+import { median, replyWaits } from '@/lib/signals';
 import type { CareMessage, CareSession, CareTask, ProCase } from '@/types';
 
 /**
@@ -69,7 +69,13 @@ export function outcomesReport(
   const attended = sessions.filter((s) => s.status === 'attended').length;
   const missed = sessions.filter((s) => s.status === 'missed').length;
   const tasks = input.tasks.filter((t) => ids.has(t.familyId));
-  const replies = [...ids].map((id) => medianReplyHours(msgs.filter((m) => m.familyId === id))).filter((x): x is number => x !== null);
+  // Reply time pairs each family message with the practice's answer across the whole thread, and counts it in the
+  // month the family wrote: a question on the 28th answered on the 3rd is that month's wait. One still unanswered
+  // counts as waiting until now (or the month's end, for a month that is over).
+  const until = Math.min(Date.now(), new Date(`${end}T23:59:59`).getTime());
+  const replies = [...ids]
+    .map((id) => median(replyWaits(input.messages.filter((m) => m.familyId === id), until).filter((w) => inMonth(w.askedAt, month)).map((w) => w.hours)))
+    .filter((x): x is number => x !== null);
 
   let engaged = 0;
   let checkIns = 0;

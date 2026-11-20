@@ -2,12 +2,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { Stack } from 'expo-router';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Linking, Share, Switch, View } from 'react-native';
+import { ActivityIndicator, Platform, Share, Switch, View } from 'react-native';
+import { openWhenReady, shareText } from '@/lib/openLater';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, MultiChips, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { addDays, dayKey, fmtDayYear, relTime } from '@/lib/dates';
 import { audiencesFor, canRemoveDocument, fileSize, RELEASE_DEFAULT_DAYS, releaseState, visibleDocuments, visibleReleases, type ReleaseState } from '@/lib/documentRules';
-import { documentUrl, pickDocument, removeDocumentFile, uploadDocument, type PickedDocument } from '@/lib/documents';
+import { documentUrl, pickDocument, removeDocumentFile, uploadDocument, type PickedDocument, removeUnsavedUpload, canOpenDocument } from '@/lib/documents';
 import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { withNewRow } from '@/lib/newRow';
@@ -36,8 +37,9 @@ export default function Documents() {
   const releases = visibleReleases(state, me);
   const today = dayKey();
   const [problem, setProblem] = useState<string | null>(null);
-  // A document that wouldn't open says so in its own card: the top of the screen may be scrolled out of sight.
-  const [unopened, setUnopened] = useState<{ id: string; text: string } | null>(null);
+  // A document or release that wouldn't open, delete or share says so in its own card: the top of the screen may be
+  // scrolled out of sight.
+  const [onCard, setOnCard] = useState<{ id: string; text: string; ok?: boolean } | null>(null);
 
   /* ----- adding a document ----- */
   const audiences = audiencesFor(me);
@@ -56,6 +58,14 @@ export default function Documents() {
   const picking = useRef(false);
   const hasPro = (state.care?.links ?? []).some((l) => isLinkLive(l) && l.kind !== 'crisis');
 
+  // A file that uploaded but whose save never went through: nothing points at it, so it goes (best effort; on a server
+  // without the rule that allows this it stays, unseen, until the family is deleted).
+  const dropUnsaved = () => {
+    const slot = pending.current;
+    pending.current = null;
+    if (slot && !demo && state.familyId) void removeUnsavedUpload(slot.id, slot.path, state.familyId).catch(() => {});
+  };
+
   const closeAdd = () => {
     if (busy) return;
     setAdding(false);
@@ -63,7 +73,7 @@ export default function Documents() {
     setTitle('');
     setSheetProblem(null);
     setSharePro(false);
-    pending.current = null;
+    dropUnsaved();
   };
 
   const choose = async (source: (typeof SOURCES)[number]) => {
@@ -77,7 +87,7 @@ export default function Documents() {
       if (!picked) return;
       setSheetProblem(null);
       setFile(picked);
-      pending.current = null;
+      dropUnsaved();
       if (!title.trim()) setTitle(picked.name.replace(/\.[a-z0-9]+$/i, '').replace(/[-_]+/g, ' ').slice(0, 120));
     } catch (e) {
       const code = e instanceof Error ? e.message : '';
@@ -106,6 +116,7 @@ export default function Documents() {
       const refused = await save((s) => ({ ...s, documents: withNewRow(s.documents, row, { first: true, keep: ['createdAt'] }) }));
       setBusy(null);
       if (refused) return setSheetProblem(friendlyError(refused));
+      // Saved: the file has its row now, and closing must not remove it.
       pending.current = null;
       closeAdd();
       setAdding(false);
@@ -119,25 +130,34 @@ export default function Documents() {
 
   const openDocument = async (d: FamilyDocument) => {
     setProblem(null);
-    setUnopened(null);
+    setOnCard(null);
+    // Nothing to open (a sample document in the demo): say so, without a window that opens and closes again.
+    if (!canOpenDocument(d.path, demo)) return setOnCard({ id: d.id, text: t('errors.demoOpen') });
     setBusy(`open-${d.id}`);
-    const url = await documentUrl(d.path, { demo, familyId: state.familyId }).catch(() => null);
+    // Opened from the tap itself: on the web a window opened after the wait for the link would be blocked.
+    const opened = await openWhenReady(documentUrl(d.path, { demo, familyId: state.familyId }));
     setBusy(null);
-    const failed = () => setUnopened({ id: d.id, text: t(demo ? 'errors.demoOpen' : 'errors.open') });
-    if (!url) return failed();
-    Linking.openURL(url).catch(failed);
+    if (!opened) setOnCard({ id: d.id, text: t(demo ? 'errors.demoOpen' : 'errors.open') });
   };
 
   const removeDocument = async (d: FamilyDocument) => {
     setProblem(null);
+    setOnCard(null);
     try {
       // The file first: the storage rule lets it go only while its row is still there to say who may remove it.
       if (!demo && state.familyId) await removeDocumentFile(d.path, state.familyId);
       const refused = await save((s) => ({ ...s, documents: s.documents.filter((x) => x.id !== d.id) }));
-      if (refused) setProblem(friendlyError(refused));
+      if (refused) setOnCard({ id: d.id, text: friendlyError(refused) });
     } catch (e) {
-      setProblem(friendlyError(e instanceof Error ? e.message : null, 'documents:errors.remove'));
+      setOnCard({ id: d.id, text: friendlyError(e instanceof Error ? e.message : null, 'documents:errors.remove') });
     }
+  };
+
+  const shareRelease = async (r: InfoRelease) => {
+    setOnCard(null);
+    const how = await shareText(releaseText(r), (message) => Share.share({ message }));
+    if (how === 'copied') setOnCard({ id: r.id, text: t('release.copied'), ok: true });
+    else if (how === 'failed' && Platform.OS === 'web') setOnCard({ id: r.id, text: t('common:errors.copyFailed') });
   };
 
   const changeAudience = (d: FamilyDocument, next: DocAudience) =>
@@ -271,7 +291,7 @@ export default function Documents() {
                 <Button small kind="secondary" icon="open-outline" title={busy === `open-${d.id}` ? t('common:actions.oneMoment') : t('docs.open')} disabled={!!busy} onPress={() => openDocument(d)} />
                 {canRemoveDocument(d, me, manages) ? <ConfirmButton title={t('common:actions.delete')} message={t('docs.deleteConfirm')} icon="trash-outline" onConfirm={() => removeDocument(d)} /> : null}
               </Row>
-              {unopened?.id === d.id ? <Small style={{ color: colors.coralDeep }}>{unopened.text}</Small> : null}
+              {onCard?.id === d.id ? <Small style={{ color: onCard.ok ? colors.sageDeep : colors.coralDeep }}>{onCard.text}</Small> : null}
             </Card>
           );
         }) : <Empty icon="folder-open-outline" title={t('docs.emptyTitle')} body={t('docs.emptyBody')} />}
@@ -298,9 +318,10 @@ export default function Documents() {
               <Small style={{ color: colors.ink }}>{t('release.about2', { info: infoText(r.info) })}</Small>
               <Small>{t(st === 'revoked' ? 'release.revokedOn' : st === 'expired' ? 'release.endedOn' : 'release.endsOn', { date: fmtDayYear(st === 'revoked' && r.revokedAt ? dayKey(new Date(r.revokedAt)) : r.expiresOn) })}</Small>
               <Row style={{ flexWrap: 'wrap', gap: 8 }}>
-                <Button small kind="secondary" icon="share-outline" title={t('release.share')} onPress={() => Share.share({ message: releaseText(r) }).catch(() => {})} />
+                <Button small kind="secondary" icon="share-outline" title={t('release.share')} onPress={() => shareRelease(r)} />
                 {r.signerId === me.id && st === 'active' ? <ConfirmButton title={t('release.revoke')} message={t('release.revokeConfirm')} confirmTitle={t('release.revoke')} icon="close-circle-outline" onConfirm={() => revoke(r)} /> : null}
               </Row>
+              {onCard?.id === r.id ? <Small style={{ color: onCard.ok ? colors.sageDeep : colors.coralDeep }}>{onCard.text}</Small> : null}
             </Card>
           );
         })}

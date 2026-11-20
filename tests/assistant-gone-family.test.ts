@@ -28,7 +28,7 @@ function mount(assistant?: any[], onUpdate: (fn: any) => void = () => {}) {
     '@/lib/brief': { buildBrief: () => '' }, '@/lib/id': { uid: () => Math.random().toString() }, '@/lib/serverClock': { serverNowMs: (n = Date.now()) => n },
     '@/lib/proAssistant': { askProAssistant: async (fam: string, task: string) => { runs.push(`${fam}:${task}`); return 'ok'; } },
     '@/store/FamilyStore': { useFamily: () => ({ mode: 'pro' }) },
-    '@/store/ProStore': { usePro: () => ({ pro, me: { role: 'owner' }, update: onUpdate }) },
+    '@/store/ProStore': { usePro: () => ({ pro, me: { role: 'owner' }, logView: () => {}, update: onUpdate }) },
     '@/store/useCaseload': { useCaseload: () => ({ rows }) },
     '@/theme': { colors: {}, radius: {}, space: () => 0 }, '@/components/pro/ProNotLoaded': { ProNotLoaded: 'ProNotLoaded' },
   });

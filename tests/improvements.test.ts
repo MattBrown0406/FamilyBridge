@@ -109,7 +109,8 @@ test('QR code: the connect link encodes to a square grid of dark runs', async ()
   assert.deepEqual(q.rows[0][0], [0, 7]);
 });
 
-const signals = { median: realMedian, medianReplyHours: (t: { at: string; senderStaffId?: string }[]) => (t.length >= 2 ? 2 : null) };
+import { replyWaits as realReplyWaits } from '../src/lib/signals';
+const signals = { median: realMedian, replyWaits: realReplyWaits, medianReplyHours: (t: { at: string; senderStaffId?: string }[]) => (t.length >= 2 ? 2 : null) };
 const outcomeDayKeys = loadModule('src/lib/dayKeys.ts', {});
 const outcomeDates = { ...outcomeDayKeys, daysBetween: (a: Date, b: Date) => Math.round((outcomeDayKeys.parseDay(outcomeDayKeys.dayKey(b)).getTime() - outcomeDayKeys.parseDay(outcomeDayKeys.dayKey(a)).getTime()) / 864e5) };
 const outcomes = loadModule('src/lib/outcomes.ts', {

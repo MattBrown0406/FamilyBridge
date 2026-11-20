@@ -39,6 +39,7 @@ export default function LocationCheckins() {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [onCard, setOnCard] = useState<{ id: string; text: string } | null>(null);
   // One id across tries: a save can land and lose its answer, and trying again must not add a second row.
   const newCheckin = useRef<string | null>(null);
   const newRequest = useRef<string | null>(null);
@@ -143,8 +144,9 @@ export default function LocationCheckins() {
     })));
   };
 
-  const cancel = (r: LocationRequest) => save((s) => ({ ...s, locationRequests: s.locationRequests.filter((x) => x.id !== r.id) })).then((refused) => { if (refused) setProblem(friendlyError(refused)); });
-  const remove = (c: LocationCheckin) => save((s) => ({ ...s, locationCheckins: s.locationCheckins.filter((x) => x.id !== c.id) })).then((refused) => { if (refused) setProblem(friendlyError(refused)); });
+  // Said on the card itself: far down the history, the top of the screen is out of sight.
+  const cancel = (r: LocationRequest) => { setOnCard(null); return save((s) => ({ ...s, locationRequests: s.locationRequests.filter((x) => x.id !== r.id) })).then((refused) => { if (refused) setOnCard({ id: r.id, text: friendlyError(refused) }); }); };
+  const remove = (c: LocationCheckin) => { setOnCard(null); return save((s) => ({ ...s, locationCheckins: s.locationCheckins.filter((x) => x.id !== c.id) })).then((refused) => { if (refused) setOnCard({ id: c.id, text: friendlyError(refused) }); }); };
 
   // A rough point (Precise Location off) is said to be rough: it can be miles from where the person is.
   // The pin and the name stay on one line together (a long name wraps beside its pin, not under it); Map sits below.
@@ -256,6 +258,7 @@ export default function LocationCheckins() {
               {r.note ? <Small style={{ color: colors.ink }}>“{r.note}”</Small> : null}
               {st === 'shared' ? placeLine(r.place, r.lat, r.lng, nameOf(r.targetId), r.accuracyM) : null}
               {sent && st === 'pending' ? <ConfirmButton title={t('history.cancel')} message={t('history.cancelConfirm')} icon="close" onConfirm={() => cancel(r)} /> : null}
+              {onCard?.id === r.id ? <Small style={{ color: colors.coralDeep }}>{onCard.text}</Small> : null}
             </Card>
           );
         })}
@@ -277,6 +280,7 @@ export default function LocationCheckins() {
               </Small>
               {placeLine(c.place, c.lat, c.lng, c.label || p?.name || '', c.accuracyM)}
               {c.memberId === me.id ? <ConfirmButton title={t('common:actions.delete')} message={t('history.deleteConfirm')} icon="trash-outline" onConfirm={() => remove(c)} /> : null}
+              {onCard?.id === c.id ? <Small style={{ color: colors.coralDeep }}>{onCard.text}</Small> : null}
             </Card>
           );
         })}

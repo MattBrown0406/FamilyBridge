@@ -50,7 +50,7 @@ const common = {
   'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
   '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }), '@/i18n': { language: 'en' },
   '@/components/AiConsent': { useAiConsent: () => ({ request: async () => true }) }, '@/components/PlusUpsell': { PlusUpsell: 'PU', usePlus: () => true },
-  '@/lib/coach': { looksLikeCrisis: () => false }, '@/theme': { colors: {}, radius: {}, space: () => 0 },
+  '@/lib/coach': { looksLikeCrisis: () => false }, '@/components/safety/CrisisNotice': { CrisisNotice: 'CrisisNotice' }, '@/theme': { colors: {}, radius: {}, space: () => 0 },
   '@react-native-async-storage/async-storage': { getItem: async () => 'yes', setItem: async () => {} },
 };
 

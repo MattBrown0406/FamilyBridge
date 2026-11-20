@@ -119,7 +119,7 @@ function assistant(o: { aiAllowed: boolean; mode?: string; ask?: () => Promise<s
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }), '@/lib/brief': { buildBrief: () => '' }, '@/lib/id': { uid: () => Math.random().toString() }, '@/lib/serverClock': { serverNowMs: () => Date.now() },
     '@/lib/proAssistant': { FAMILY_AI_OFF: 'family_ai_off', askProAssistant: async () => { asked++; return o.ask ? o.ask() : 'ok'; } },
     '@/store/FamilyStore': { useFamily: () => ({ mode: o.mode ?? 'pro' }) },
-    '@/store/ProStore': { usePro: () => ({ pro, me: { role: 'owner' }, update: (fn: any) => { Object.assign(pro, fn(pro)); }, refresh: async () => { refreshed++; } }) },
+    '@/store/ProStore': { usePro: () => ({ pro, me: { role: 'owner' }, logView: () => {}, update: (fn: any) => { Object.assign(pro, fn(pro)); }, refresh: async () => { refreshed++; } }) },
     '@/store/useCaseload': { useCaseload: () => ({ rows }) }, '@/theme': { colors: {}, radius: {}, space: () => 0 },
   });
   const view = () => m.render(() => Assistant());

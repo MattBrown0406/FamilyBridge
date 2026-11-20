@@ -217,6 +217,27 @@ export function median(xs: number[]): number | null {
 }
 
 /** Median hours between a family message and the practice's next reply (accountability for professionals). */
+/**
+ * Each wait for the practice's reply in a thread: when the family wrote (the first message of a run) and how many hours
+ * until the practice answered. With `until` (ms), a message still unanswered counts as waiting until then.
+ */
+export function replyWaits(thread: CareMessage[], until?: number): { askedAt: string; hours: number }[] {
+  const sorted = [...thread].sort((a, b) => a.at.localeCompare(b.at));
+  const waits: { askedAt: string; hours: number }[] = [];
+  let pending: string | null = null;
+  for (const m of sorted) {
+    if (!m.senderStaffId && pending === null) pending = m.at;
+    if (m.senderStaffId && pending !== null) {
+      waits.push({ askedAt: pending, hours: (new Date(m.at).getTime() - new Date(pending).getTime()) / 3600e3 });
+      pending = null;
+    }
+  }
+  if (pending !== null && until !== undefined && until > new Date(pending).getTime()) {
+    waits.push({ askedAt: pending, hours: (until - new Date(pending).getTime()) / 3600e3 });
+  }
+  return waits;
+}
+
 export function medianReplyHours(thread: CareMessage[]): number | null {
   const sorted = [...thread].sort((a, b) => a.at.localeCompare(b.at));
   const gaps: number[] = [];

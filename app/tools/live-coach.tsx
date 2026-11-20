@@ -72,6 +72,10 @@ export default function LiveCoach() {
   const lastCueWords = useRef(0);
   const lastCueAt = useRef(0);
   const inFlight = useRef(false);
+  const requestNo = useRef(0);
+  const debriefing = useRef(false);
+  // One per conversation: an answer that lands after the person started another belongs to the old one, and is dropped.
+  const talkNo = useRef(0);
   const startedAt = useRef(0);
   // The family the session ran in: its debrief is saved there only (not after a move to another family).
   const sessionFamily = useRef(state.familyId);
@@ -95,26 +99,40 @@ export default function LiveCoach() {
   const request = useCallback(
     async (kind: 'cue' | 'help' | 'debrief') => {
       const text = fullText();
-      if (!text || (kind === 'cue' && inFlight.current)) return;
+      // One summary at a time: a double tap on "Yes" or "Try again" would ask (and count) twice.
+      if (!text || (kind === 'cue' && inFlight.current) || (kind === 'debrief' && debriefing.current)) return false;
+      if (kind === 'debrief') debriefing.current = true;
+      // The latest request owns the "working" state: a cue still on its way when the summary is asked for must not
+      // switch the summary's spinner off when it lands.
+      const mine = ++requestNo.current;
+      const talk = talkNo.current;
       inFlight.current = true;
       setBusy(kind);
       setError(null);
       try {
-        const r = await askLive(kind, text, setting, talkingToName);
+        const r = await askLive(kind, text, setting, talkingToName, state.familyId);
+        if (talkNo.current !== talk) return false;
         if (kind === 'debrief') setDebrief(r);
-        else setCue(r);
+        else if (requestNo.current === mine) setCue(r);
         lastCueWords.current = wordCount(text);
+        return true;
       } catch (e) {
+        if (requestNo.current !== mine || talkNo.current !== talk) return false;
         const code = e instanceof LiveError ? e.code : 'generic';
         setError(code === 'plus_required' && e instanceof Error ? e.message : t(`errors.${code}`));
+        return false;
       } finally {
         // After a failure too, so a server problem isn't retried on every word (and doesn't use up the daily limit).
-        lastCueAt.current = Date.now();
-        inFlight.current = false;
-        setBusy(null);
+        // Not for an earlier conversation's request: it must not hold back the new one's first cue.
+        if (talkNo.current === talk) lastCueAt.current = Date.now();
+        if (kind === 'debrief' && talkNo.current === talk) debriefing.current = false;
+        if (requestNo.current === mine) {
+          inFlight.current = false;
+          setBusy(null);
+        }
       }
     },
-    [setting, talkingToName, t],
+    [setting, talkingToName, t, state.familyId],
   );
 
   const onText = useCallback(() => {
@@ -166,6 +184,8 @@ export default function LiveCoach() {
   };
 
   const reset = () => {
+    // A new conversation: a cue or summary still on its way from the last one is dropped when it lands.
+    newTalk();
     sampleTimers.current.forEach(clearTimeout);
     sampleTimers.current = [];
     committed.current = '';
@@ -250,12 +270,35 @@ export default function LiveCoach() {
   const wantSummary = async () => {
     setPhase('done');
     if (sample) setDebrief({ state: 'calm', cue: t('sampleDebrief') });
-    else if (live && fullText()) await request('debrief');
+    // A summary that didn't come (no signal as the call ended) can be asked for again: the words are kept until it
+    // does, or until the person starts over or leaves.
+    else if (live && fullText()) {
+      const talk = talkNo.current;
+      const got = await request('debrief');
+      // Started another conversation meanwhile: its words are not this one's to clear.
+      if (!got || talkNo.current !== talk) return;
+    }
     // The conversation text isn't needed once the summary exists.
     clearWords();
   };
 
+  const retrySummary = async () => {
+    const talk = talkNo.current;
+    if ((await request('debrief')) && talkNo.current === talk) clearWords();
+  };
+
+  // Starting over: whatever is still on its way belongs to the conversation before.
+  const newTalk = () => {
+    talkNo.current++;
+    requestNo.current++;
+    debriefing.current = false;
+    inFlight.current = false;
+    setBusy(null);
+    setError(null);
+  };
+
   const noSummary = () => {
+    newTalk();
     clearWords();
     setDebrief(null);
     setPhase('setup');
@@ -464,12 +507,13 @@ export default function LiveCoach() {
           ) : (
             <Small>{error ?? t('noDebrief')}</Small>
           )}
+          {!debrief && busy !== 'debrief' && error && transcript ? <Button kind="secondary" icon="refresh" title={t('common:actions.tryAgain')} onPress={retrySummary} /> : null}
           {debrief && !sample ? (
             <Button kind={saved ? 'success' : 'secondary'} icon={saved ? 'checkmark' : 'bookmark'} title={saved ? t('savedDone') : t('saveToCoach')} disabled={saved} onPress={saveToCoach} />
           ) : null}
           {canLog && debrief && !sample ? <Button kind={logged ? 'success' : 'secondary'} icon={logged ? 'checkmark' : 'sparkles'} title={logged ? t('loggedDone') : t('logToInsights')} disabled={logged} onPress={logToInsights} /> : null}
           <Small>{t('privacySummary')}</Small>
-          <Button icon="refresh" title={t('again')} onPress={() => { setDebrief(null); setPhase('setup'); }} />
+          <Button icon="refresh" title={t('again')} onPress={() => { newTalk(); clearWords(); setDebrief(null); setPhase('setup'); }} />
           <Button kind="ghost" title={t('common:actions.done')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
         </View>
       ) : null}

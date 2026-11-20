@@ -15,6 +15,8 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
   new Function('require', 'exports', ...Object.keys(globals), code)((name: string) => {
     // The edge functions' shared body reader (no imports of its own) is the real one unless a test passes its own.
     if (!(name in deps) && /(^|\/)_shared\/body\.ts$/.test(name)) return sharedBody();
+    // The medication note's wording and rules are plain functions with no imports: the real ones.
+    if (!(name in deps) && /(^|\/)_shared\/mat\.ts$/.test(name)) return loadModule('supabase/functions/_shared/mat.ts', {});
     // square.ts's admin email goes through the real sender, with the test's own Deno and fetch.
     if (!(name in deps) && name === './email.ts' && path.endsWith('_shared/square.ts')) return loadModule('supabase/functions/_shared/email.ts', {}, globals);
     // useCare keeps a purchase's mark on the device; a test that cares passes its own storage.

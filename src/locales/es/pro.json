@@ -282,6 +282,8 @@
   "signOut": "Cerrar sesión",
   "staffWaitingTitle": "Esperando aprobación",
   "staffWaitingBody": "Pediste unirte a {{practice}}. La persona titular de la consulta debe aprobarte antes de que puedas ver a cualquier familia.",
+  "staffCancelConfirm": "¿Cancelar tu solicitud para unirte a {{practice}}? Puedes pedirlo de nuevo con un código de equipo, o crear tu propia consulta.",
+  "staffCancelNotYet": "Tu solicitud sigue en espera. La actualización que permite cancelarla aún no llegó al servidor: pide a la persona titular que la quite, o inténtalo más tarde.",
   "checkAgain": "Volver a verificar",
   "welcome": {
     "demoLabel": "Explora la demostración",

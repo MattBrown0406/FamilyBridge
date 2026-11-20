@@ -158,7 +158,7 @@ export default function Coach() {
     if (looksLikeCrisis(body)) setCrisis(true);
     try {
       // Allowance not read yet (a quick first question): read it before the consent sheet or the network call.
-      const usedUp = free.usedUp || (!plus && mode === 'synced' && free.left === null && (await free.refresh()) === 0);
+      const usedUp = await free.checkUsedUp();
       if (usedUp) {
         // Safety first: crisis help is never behind the upgrade. The crisis card is already showing, and an emergency
         // in words the check doesn't know still finds it at the top of this screen, which no AI answer will reach.
@@ -193,7 +193,7 @@ export default function Coach() {
       reveal.current = follow ? msg.id : null;
     };
     try {
-      const reply = await askCoach([...state.coach, mine], context, attached.map(({ media_type, data }) => ({ media_type, data })));
+      const reply = await askCoach([...state.coach, mine], context, attached.map(({ media_type, data }) => ({ media_type, data })), fid);
       answer({ from: 'coach', text: reply });
     } catch (e) {
       if (e instanceof CoachError && e.code === 'plus_required') {

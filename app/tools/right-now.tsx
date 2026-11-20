@@ -66,7 +66,7 @@ export default function RightNow() {
         <Stack.Screen options={{ title: t('rightNow.title') }} />
         <Intro icon="heart" color={colors.coral}>{t('rightNow.forYou')}</Intro>
         <EmergencyButtons lines={['call911', 'call988']} />
-        <Button icon="heart-circle" title={t('rightNow.reachOut')} onPress={() => router.push('/tools/support')} />
+        <Button icon="heart-circle" title={t('rightNow.reachOut')} onPress={() => router.push('/chat')} />
         <Button kind="secondary" icon="medkit" title={t('rightNow.crisisTools')} onPress={() => router.push('/tools/crisis')} />
       </Screen>
     );

@@ -115,7 +115,8 @@
     "viewed_letters": "{{name}} read the letters you shared",
     "viewed_documents": "{{name}} looked at the documents and releases you shared",
     "viewed_insights_letters": "{{name}} viewed your Family Insights and read the letters you shared",
-    "viewed_journey": "{{name}} viewed your journey"
+    "viewed_journey": "{{name}} viewed your journey",
+    "used_assistant": "{{name}} used the AI Assistant on what you share"
   },
   "disconnect": "Disconnect",
   "disconnectConfirm": "Disconnect {{name}}? They'll immediately lose access to everything, including messages. You can reconnect later with their code.",

@@ -5,6 +5,7 @@ import Anthropic from 'npm:@anthropic-ai/sdk@0.137.0';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { freeLimitReached, plusRequired, refundFreeAi, useFreeAi } from '../_shared/plus.ts';
 import { readJson, tooLarge } from '../_shared/body.ts';
+import { hasMatNote, withMatNote, withoutMatNote } from '../_shared/mat.ts';
 /** Three screenshots at the 5,000,000-character limit, plus the conversation: generous, but bounded. */
 const MAX_BODY = 20_000_000;
 
@@ -52,6 +53,7 @@ interface Incoming {
   messages: { role: 'user' | 'assistant'; content: string }[];
   context?: string;
   language?: 'en' | 'es';
+  familyId?: string;
   /** Screenshots of texts/emails attached to the latest question (base64 JPEG/PNG). */
   images?: { media_type: 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif'; data: string }[];
 }
@@ -84,10 +86,16 @@ Deno.serve(async (req) => {
   // on a coach turn: it starts at the first question in it and ends on the latest one. Back-to-back turns from the
   // same side (e.g. two questions after a failed answer) are joined, so user and coach always alternate.
   const turns: { role: 'user' | 'assistant'; content: string }[] = [];
+  // Whether the Coach's latest answer carried the medication note: the conversation was about MAT a moment ago, which
+  // can't be told from the answer once the note is off it.
+  let carried = false;
   for (const m of body.messages ?? []) {
     if ((m.role !== 'user' && m.role !== 'assistant') || typeof m.content !== 'string' || !m.content.trim()) continue;
+    if (m.role === 'assistant') carried = hasMatNote(m.content);
     const last = turns[turns.length - 1];
-    const content = cut(m.content, 4000);
+    // An earlier answer goes back as the AI wrote it, without the medication note the server put in front of it.
+    const content = cut(m.role === 'assistant' ? withoutMatNote(m.content) : m.content, 4000);
+    if (!content) continue;
     if (last?.role === m.role) last.content = `${last.content}\n\n${content}`;
     else turns.push({ role: m.role, content });
   }
@@ -97,6 +105,9 @@ Deno.serve(async (req) => {
   // A joined turn keeps its latest 4k (the newest question).
   const history = recent.map((m) => ({ role: m.role, content: cutEnd(m.content, 4000) }));
   if (!history.length) return json({ error: 'Conversation must start with a user message' }, 400);
+  // The question as asked, before the family's details are added to it (those aren't what decides the medication note).
+  const question = history[history.length - 1].content;
+  const justBefore = history.slice(-3, -1).map((m) => m.content);
   // A screenshot over the AI's 5 MB per image is refused, never dropped (the AI would answer as if none was attached),
   // before any use is counted. Measured on the base64 itself, so it stays under the cap however it is counted.
   if ((Array.isArray(body.images) ? body.images : []).some((im) => typeof im?.data === 'string' && im.data.length > MAX_IMAGE_B64)) {
@@ -107,7 +118,10 @@ Deno.serve(async (req) => {
   // Only this person's own families, and only links that are still live (a 24-hour SOS link's guidance ends with it;
   // RLS alone would also return every family of a practice this person works at).
   const { data: mine, error: mineErr } = await supabase.from('family_members').select('family_id').eq('user_id', userData.user.id).eq('status', 'active');
-  const familyIds = (mine ?? []).map((m: { family_id: string }) => m.family_id);
+  // Only the family open on the screen, when the app says which (one of this person's own): someone in two families
+  // gets the guidance of the one they are asking about, not the other's.
+  const ownFamilies = (mine ?? []).map((m: { family_id: string }) => m.family_id);
+  const familyIds = typeof body.familyId === 'string' && ownFamilies.includes(body.familyId) ? [body.familyId] : ownFamilies;
   const { data: links, error: linksErr } = familyIds.length && !mineErr
     ? await supabase
         .from('family_links')
@@ -212,7 +226,8 @@ Deno.serve(async (req) => {
       if (freePeriod) await refundFreeAi('coach', userData.user.id, freePeriod);
       return json({ error: 'The coach is unavailable right now.' }, 502);
     }
-    return json({ reply });
+    // Anything about medication-assisted treatment starts with the note that this doesn't replace medical advice.
+    return json({ reply: withMatNote(reply, question, body.language, justBefore, carried) });
   } catch (error) {
     if (freePeriod) await refundFreeAi('coach', userData.user.id, freePeriod);
     if (error instanceof Anthropic.RateLimitError) return json({ error: 'The coach is busy. Try again in a minute.' }, 429);

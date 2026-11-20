@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState, useRef, type Dispatch, type 
 import { useTabDrafts, type Draft } from '@/lib/tabDrafts';
 import { useUnsavedGuard } from '@/components/unsavedChanges';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, AppState, Pressable, Text, TextInput, View } from 'react-native';
 import { SCOPE_ICON } from '@/components/care/ScopeToggles';
 import { Segmented } from '@/components/care/Segmented';
 import { StatusPill } from '@/components/care/StatusPill';
@@ -88,9 +88,27 @@ export default function FamilyFile() {
   // Documents shared with the practice, or a release that names it: opening that tab is logged for the family too.
   const sharedDocuments = !!row && ((row.c.family.documents ?? []).some((d) => d.sharePro && d.audience !== 'mine') || (row.c.family.releases ?? []).some((r) => r.orgId === row.c.link.orgId));
   const viewed = row ? viewLogAction(tab, row.c.link.scopes, row.c.family.insightsEnabled, (row.c.family.letters ?? []).some((l) => l.sharePro), sharedDocuments) : null;
+  // Again while it stays on screen (the chat keeps reading new messages) and when the app comes back to it: the server
+  // keeps one entry per half hour, so a file left open for days still shows each time it was read. Only while it is on
+  // screen: with another screen pushed on top (the AI Assistant), nothing of the family is being read here.
+  const loggedFamily = row?.c.link.familyId;
+  const [onScreen, setOnScreen] = useState(true);
+  useFocusEffect(useCallback(() => {
+    setOnScreen(true);
+    return () => setOnScreen(false);
+  }, []));
   useEffect(() => {
-    if (row && viewed) logView(row.c.link.familyId, viewed);
-  }, [row?.c.link.familyId, viewed]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!onScreen || !loggedFamily || !viewed) return;
+    const familyId = loggedFamily;
+    logView(familyId, viewed);
+    // Just over the server's half hour, so a quicker second request isn't skipped as "within 30 minutes".
+    const again = setInterval(() => logView(familyId, viewed), 31 * 60e3);
+    const back = AppState.addEventListener('change', (s) => { if (s === 'active') logView(familyId, viewed); });
+    return () => {
+      clearInterval(again);
+      back.remove();
+    };
+  }, [onScreen, loggedFamily, viewed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The caseload's read is still running, or the first one failed (offline): say that, not "isn't connected".
   if (!row && (loading || (!pro && error))) {
@@ -517,10 +535,22 @@ function Sessions({ familyId, sessions, draftFor, open }: { familyId: string; se
   const now = Date.now();
   const inPast = when.getTime() <= now;
   const setSession = (sid: string, patch: Partial<CareSession>) => update((s) => ({ ...s, sessions: s.sessions.map((x) => (x.id === sid ? { ...x, ...patch } : x)) }));
-  const schedule = () => {
-    if (inPast) return;
-    update((s) => ({ ...s, sessions: [...s.sessions, { id: uid(), familyId, orgId: s.org.id, staffId: s.meId, at: when.toISOString(), kind: 'family_session', status: 'upcoming' }] }));
-    setWhen(defaultSessionTime());
+  // One booking per tap: a second tap before the save lands (or on the form's reset time) would book another session
+  // the family then sees, and a session can only be cancelled, never removed.
+  const scheduling = useRef(false);
+  const bookedAt = (at: string) => sessions.some((x) => x.at === at && x.status !== 'cancelled');
+  const schedule = async () => {
+    if (inPast || scheduling.current) return;
+    const at = when.toISOString();
+    if (bookedAt(at)) return;
+    scheduling.current = true;
+    try {
+      await update((s) => ({ ...s, sessions: [...s.sessions, { id: uid(), familyId, orgId: s.org.id, staffId: s.meId, at, kind: 'family_session', status: 'upcoming' }] }));
+      // The time stays as booked (its button now off while that session stands, the session in the list below):
+      // another booking is a time picked on purpose, not a default the form went back to.
+    } finally {
+      scheduling.current = false;
+    }
   };
   return (
     <View style={{ gap: space(3) }}>
@@ -528,7 +558,7 @@ function Sessions({ familyId, sessions, draftFor, open }: { familyId: string; se
         <Label>{t('scheduleTitle')}</Label>
         <DateTimeField value={when} onChange={setWhen} minimumDate={new Date()} label={t('scheduleTitle')} />
         {inPast ? <Small style={{ color: colors.coralDeep }}>{t('sessionInPast')}</Small> : null}
-        <Button small icon="calendar" title={t('scheduleAt', { when: fmtWhen(when.toISOString()) })} disabled={inPast} onPress={schedule} />
+        <Button small icon="calendar" title={t('scheduleAt', { when: fmtWhen(when.toISOString()) })} disabled={inPast || bookedAt(when.toISOString())} onPress={schedule} />
       </Card>
       {[...sessions].reverse().map((s) => {
         const past = new Date(s.at).getTime() < now;

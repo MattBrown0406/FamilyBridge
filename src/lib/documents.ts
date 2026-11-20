@@ -81,6 +81,11 @@ const LOCAL_URI = /^(file|content|blob|data):/;
  * in the demo, where nothing is uploaded: a synced row's path is set by a family member, and an outside address
  * there must never be opened as their document. Anything else opens nothing.
  */
+/** Whether a document can be opened at all here (in the demo only a file on this device can): known before the tap. */
+export function canOpenDocument(path: string, demo: boolean): boolean {
+  return !demo || LOCAL_URI.test(path);
+}
+
 export async function documentUrl(path: string, opts: { demo: boolean; familyId?: string }): Promise<string | null> {
   if (opts.demo) return LOCAL_URI.test(path) ? path : null;
   if (!supabase || !isDocumentPath(path, opts.familyId)) return null;
@@ -97,4 +102,15 @@ export async function removeDocumentFile(path: string, familyId: string): Promis
   if (!isDocumentPath(path, familyId)) return;
   const { error } = await supabase.storage.from('documents').remove([path]);
   if (error) throw error;
+}
+
+/**
+ * Removes an uploaded file whose document was never saved, after checking with the server that no document points at
+ * it: a save can land and lose its answer, and then the file is in use. If that can't be told (offline), it stays.
+ */
+export async function removeUnsavedUpload(id: string, path: string, familyId: string): Promise<void> {
+  if (!supabase || !isDocumentPath(path, familyId)) return;
+  const { data, error } = await supabase.from('family_documents').select('id').eq('id', id).maybeSingle();
+  if (error || data) return;
+  await supabase.storage.from('documents').remove([path]);
 }

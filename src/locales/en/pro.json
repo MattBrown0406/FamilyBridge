@@ -282,6 +282,8 @@
   "signOut": "Sign out",
   "staffWaitingTitle": "Waiting for approval",
   "staffWaitingBody": "You asked to join {{practice}}. The practice owner needs to approve you before you can see any families.",
+  "staffCancelConfirm": "Cancel your request to join {{practice}}? You can ask again with a staff code, or start your own practice.",
+  "staffCancelNotYet": "Your request is still waiting. The update that lets you cancel it hasn't reached the server yet: ask the practice owner to remove it, or try again later.",
   "checkAgain": "Check again",
   "welcome": {
     "demoLabel": "Explore the demo",

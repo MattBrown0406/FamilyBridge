@@ -689,5 +689,5 @@ test('photos: a library photo is asked for in a format every screen can open, wh
     assert.match(readFileSync(file, 'utf8'), /preferredAssetRepresentationMode: ImagePicker\.UIImagePickerPreferredAssetRepresentationMode\.Compatible/, file);
   }
   // The finder's "I went" logs today's date: it is offered only for a meeting that is today's.
-  assert.match(readFileSync('app/tools/meeting-finder.tsx', 'utf8'), /\{m\.day == null \|\| m\.day === today \? \(/);
+  assert.match(readFileSync('app/tools/meeting-finder.tsx', 'utf8'), /\(m\.startsAt \? startsToday : m\.day == null \|\| m\.day === today\) \? \(/);
 });

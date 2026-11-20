@@ -1,6 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { callNumber } from '@/components/callNumber';
 import { ConsultOffer } from '@/components/ServiceOffers';
+import { CrisisNotice } from '@/components/safety/CrisisNotice';
+import { looksLikeCrisis } from '@/lib/coach';
 import { Stack, router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -66,6 +68,8 @@ export default function Insights() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [logOpen, setLogOpen] = useState(false);
+  // A conversation note that sounds like an emergency: help is offered as it is saved.
+  const [logCrisis, setLogCrisis] = useState(false);
   const [channel, setChannel] = useState<ConversationLog['channel']>('in_person');
   const [mood, setMood] = useState<LovedOneMood>('calm');
   const [help, setHelp] = useState(false);
@@ -117,7 +121,7 @@ export default function Insights() {
     const fid = state.familyId;
     setErr('');
     // Read the free allowance first if it isn't known yet, so a family with none left goes straight to the upgrade.
-    if (live && (free.usedUp || (!plus && free.left === null && (await free.refresh()) === 0))) {
+    if (live && (await free.checkUsedUp())) {
       router.push('/tools/subscription');
       return;
     }
@@ -145,6 +149,7 @@ export default function Insights() {
   const saveLog = () => {
     const x: ConversationLog = { id: uid(), memberId: me.id, day: dayKey(), channel, theirMood: mood, helpMentioned: help, summary: summary.trim(), source: 'manual' };
     update((s) => ({ ...s, conversations: [x, ...(s.conversations ?? [])] }));
+    setLogCrisis(looksLikeCrisis(x.summary));
     setLogOpen(false);
     // A mention of help can mean a window is opening: with Plus, re-read the family's situation right away. (A free
     // family's one read a month stays theirs to start.)
@@ -354,6 +359,7 @@ export default function Insights() {
       )}
       {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
 
+      {logCrisis ? <CrisisNotice onDismiss={() => setLogCrisis(false)} /> : null}
       <Section title={t('logs.title')} action={<Button small kind="ghost" icon="add" title={t('logs.add')} onPress={() => setLogOpen(true)} />}>
         <Small>{t('logs.why', { name: lovedName })}</Small>
         {convos.slice(0, 6).map((c) => {

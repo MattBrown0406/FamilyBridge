@@ -22,7 +22,7 @@ export function mountFile(o: { link?: any; family?: any; update?: (fn: any) => a
     'expo-router': { Stack: { Screen: 'S' }, router: { push: (r: any) => pushed.push(r) }, useFocusEffect: () => {}, useLocalSearchParams: () => ({ id: 'f1', ...o.params }) },
     react: m.react, 'react/jsx-runtime': { jsx: m.jsx, jsxs: m.jsx, Fragment: 'F' },
     'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
-    'react-native': { ActivityIndicator: 'AI', Pressable: 'Pressable', Text: 'Text', TextInput: 'TextInput', View: 'View' },
+    'react-native': { ActivityIndicator: 'AI', AppState: { addEventListener: () => ({ remove() {} }) }, Pressable: 'Pressable', Text: 'Text', TextInput: 'TextInput', View: 'View' },
     '@/components/care/ScopeToggles': { SCOPE_ICON: {} }, '@/components/care/Segmented': { Segmented: 'Segmented' }, '@/components/care/StatusPill': { StatusPill: 'StatusPill' },
     '@/components/care/TaskList': { TaskList: 'TaskList' }, '@/components/pro/InviteToPractice': { InviteToPractice: 'InviteToPractice' }, '@/components/pro/ProChat': { ProChat: 'ProChat' },
     '@/components/pro/ProInsights': { ProInsights: 'ProInsights' }, '@/components/pro/ProJourney': { ProJourney: 'ProJourney' }, '@/components/pro/ProTests': { ProTests: 'ProTests' },
@@ -39,7 +39,7 @@ export function mountFile(o: { link?: any; family?: any; update?: (fn: any) => a
     '@/components/pro/TogetherSummary': { TogetherSummary: 'TogetherSummary' }, '@/store/useCaseload': { useCaseload: () => ({ rows: [row] }) },
     '@/theme': { colors: {}, radius: {}, space: () => 0 }, '@/types': { SCOPES: Object.keys(ALL_ON) },
     '@/components/care/signalText': { signalText: () => '' },
-  });
+  }, { setInterval: () => 0, clearInterval: () => {} });
   const view = () => m.render(() => FamilyFile());
   const all = () => nodes(view());
   return {

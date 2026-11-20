@@ -145,7 +145,7 @@ export default function Letters() {
       if (stillOpen && editingNow.current && overLimit(editingNow.current.body, LIMITS.letterBody)) return tooLong(asked.id);
       let opened: InterventionLetter | null = null;
       let kept = false;
-      update(
+      const refused = await saveFamily(
         forFamily(fid, (s) => {
           const r = withFeedback(s.letters ?? [], editingNow.current, asked, fb, at, wasStored);
           kept = r.letters.some((x) => x.id === asked.id);
@@ -153,6 +153,11 @@ export default function Letters() {
           return { ...s, letters: r.letters };
         }),
       );
+      // The letter (with its feedback) wasn't stored: "Saved" would let them leave without it.
+      if (refused) {
+        if (editingNow.current?.id === asked.id) setErr({ id: asked.id, text: friendlyError(refused) });
+        return;
+      }
       // Deleted meanwhile (another device), or another family is open now: nothing to show it on.
       if (stillOpen && kept) {
         setEditing((cur) => (cur && cur.id === asked.id ? (opened ?? { ...cur, feedback: fb, updatedAt: at }) : cur));

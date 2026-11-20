@@ -1,17 +1,42 @@
 import { Ionicons } from '@expo/vector-icons';
 import { AccountSection } from '@/components/AccountSection';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Body, Button, H1 } from '@/components/ui';
+import { Body, Button, H1, Small } from '@/components/ui';
+import { ConfirmButton } from '@/components/ConfirmButton';
+import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 
 export default function ProPending() {
   const { t } = useTranslation('pro');
-  const { pendingFamilyName, refresh, poll, signOut } = useFamily();
+  const { pendingFamilyName, refresh, poll, signOut, mode } = useFamily();
+  const modeNow = useRef(mode);
+  modeNow.current = mode;
   const [checking, setChecking] = useState(false);
+  const [cancelNote, setCancelNote] = useState<string | null>(null);
+  // Withdraws the request (a wrong staff code, or an owner who never answers) instead of leaving deleting the account
+  // as the only way out. An older server only withdraws family requests: then it says the request is still there.
+  const cancel = async () => {
+    setCancelNote(null);
+    try {
+      const out = await supabase?.rpc('cancel_pending_request');
+      if (!out || out.error) return setCancelNote(t('approval:cancelFailed'));
+      if (!out.data) {
+        // Nothing withdrawn: approved meanwhile (the read below opens the practice), or an older server.
+        await refresh().catch(() => {});
+        if (modeNow.current === 'proPending') setCancelNote(t('staffCancelNotYet'));
+        return;
+      }
+    } catch {
+      return setCancelNote(t('approval:cancelFailed'));
+    }
+    await refresh().catch(() => {
+      /* the store shows the offline screen */
+    });
+  };
   // Check quietly every 15 seconds; poll() joins a check still running instead of replacing it (see app/pending.tsx).
   useEffect(() => {
     const id = setInterval(() => void poll(), 15000);
@@ -40,6 +65,8 @@ export default function ProPending() {
             }
           }}
         />
+        <ConfirmButton icon="close-circle-outline" title={t('approval:cancelRequest')} message={t('staffCancelConfirm', { practice: pendingFamilyName ?? '' })} confirmTitle={t('approval:cancelRequest')} dismissTitle={t('approval:keepWaiting')} onConfirm={cancel} />
+        {cancelNote ? <Small style={{ color: colors.coralDeep }}>{cancelNote}</Small> : null}
         <AccountSection />
         <Button title={t('signOut')} kind="ghost" onPress={signOut} />
       </ScrollView>
