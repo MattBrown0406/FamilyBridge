@@ -46,6 +46,9 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     }
     // The release cards on Today, the chat and a practice's page have tests of their own (chat-release.test.ts).
     if (!(name in deps) && name === '@/components/directory/ReportReview') return { ReportReview: () => null };
+    // Intake and reports' parts have tests of their own (intake.test.ts, reports.test.ts).
+    if (!(name in deps) && name === '@/components/intake/IntakeParts') return { ProIntake: () => null, IntakeSetupSection: () => null, IntakeCard: () => null, IntakePrompt: () => null };
+    if (!(name in deps) && name === '@/components/reports/ReportParts') return { ProReports: () => null, AuthorizationCards: () => null, AuthorizationPrompt: () => null };
     if (!(name in deps) && name === '@/components/care/ChatRelease') return { ChatReleasePrompt: () => null, ChatReleaseStatus: () => null, ChatReleaseForm: () => null, ReleaseWho: () => null, useMyRelease: () => null };
     // The location and document rules are plain functions with nothing to stand in for.
     if (!(name in deps) && name === '@/lib/locationRules') return loadModule('src/lib/locationRules.ts', {});

@@ -26,6 +26,10 @@ export function viewLogAction(tab: string, scopes: Scopes, insightsEnabled?: boo
       // insightsReleased: false on a family a practice pays for until everyone has signed its release (they sum up everyone).
       if (insightsReleased && insightsReadable(scopes, insightsEnabled)) return sharedLetters ? 'viewed_insights_letters' : 'viewed_insights';
       return sharedLetters ? 'viewed_letters' : null;
+    case 'reports':
+      // The practice's own list of authorizations and reports: nothing of the family's is read (making a report is
+      // logged as 'made_report' by the server).
+      return null;
     case 'documents':
       // Only what the family shared with the practice is there: with nothing shared, nothing was opened.
       return sharedDocuments ? 'viewed_documents' : null;

@@ -116,7 +116,9 @@
     "notes": "Notas",
     "sessions": "Sesiones",
     "journey": "Camino",
-    "documents": "Documentos"
+    "documents": "Documentos",
+    "intake": "Admisión",
+    "reports": "Informes"
   },
   "attentionTitle": "Esta semana de un vistazo",
   "metrics": {

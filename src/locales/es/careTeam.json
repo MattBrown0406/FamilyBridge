@@ -116,7 +116,9 @@
     "viewed_documents": "{{name}} vio los documentos y autorizaciones que compartiste",
     "viewed_insights_letters": "{{name}} vio tus Family Insights y leyó las cartas que compartiste",
     "viewed_journey": "{{name}} vio tu camino",
-    "used_assistant": "{{name}} usó el Asistente de IA con lo que compartes"
+    "used_assistant": "{{name}} usó el Asistente de IA con lo que compartes",
+    "made_report": "{{name}} hizo un informe de progreso",
+    "viewed_intake": "{{name}} leyó tu admisión"
   },
   "disconnect": "Desconectar",
   "disconnectConfirm": "¿Desconectar a {{name}}? Perderán de inmediato el acceso a todo, incluidos los mensajes. Puedes volver a conectarte más adelante con su código.",

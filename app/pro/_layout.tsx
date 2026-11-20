@@ -24,6 +24,7 @@ export default function ProLayout() {
       <Stack.Screen name="billing" />
       <Stack.Screen name="report" />
       <Stack.Screen name="listing" />
+      <Stack.Screen name="intake" />
     </Stack>
   );
 }

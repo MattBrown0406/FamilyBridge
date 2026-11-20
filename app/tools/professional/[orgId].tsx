@@ -9,6 +9,8 @@ import { useTranslation } from 'react-i18next';
 import { Switch, View } from 'react-native';
 import { Segmented } from '@/components/care/Segmented';
 import { ChatReleaseStatus } from '@/components/care/ChatRelease';
+import { IntakeCard } from '@/components/intake/IntakeParts';
+import { AuthorizationCards } from '@/components/reports/ReportParts';
 import { ScopeToggles } from '@/components/care/ScopeToggles';
 import { RateProfessionals } from '@/components/directory/RateProfessionals';
 import { licensedPractice } from '@/lib/chatRelease';
@@ -150,6 +152,10 @@ export default function ProfessionalDetail() {
           {!expired ? <Small style={{ color: colors.ink }}>{t(me.role === 'recovery' ? 'crisisFamilySees' : 'crisisPrivate')}</Small> : null}
         </Card>
       ) : null}
+
+      {/* This helper's intake for the practice, and (for the person in recovery) report authorizations it asked for. */}
+      <IntakeCard orgId={orgId} />
+      <AuthorizationCards orgId={orgId} />
 
       <Segmented options={link.kind === 'crisis' ? CRISIS_TABS : TABS} value={tab} onChange={setTab} labels={{ messages: t('tabs.messages'), tasks: t('tabs.tasks'), sessions: t('tabs.sessions'), privacy: t('tabs.privacy') }} badges={{ tasks: myOpen }} />
 

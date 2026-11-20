@@ -51,7 +51,7 @@ const URGENT_EMAIL_GAP_MS = 10 * 60e3;
 /** How many of a day's urgent messages the run check reads. */
 const URGENT_RUN_READ = 1000;
 
-type Event = 'member_pending' | 'finance_request' | 'finance_vote' | 'pause' | 'appointment_missed' | 'win' | 'boundary_proposed' | 'care_message' | 'care_task' | 'crisis_started' | 'handoff_request' | 'handoff_accepted' | 'care_completed' | 'pro_chat' | 'ask' | 'pact_updated' | 'trust_earned' | 'moment' | 'warning_sign' | 'came_home' | 'location_request' | 'location_answer' | 'directory_request' | 'directory_answer' | 'listing_pending';
+type Event = 'member_pending' | 'finance_request' | 'finance_vote' | 'pause' | 'appointment_missed' | 'win' | 'boundary_proposed' | 'care_message' | 'care_task' | 'crisis_started' | 'handoff_request' | 'handoff_accepted' | 'care_completed' | 'pro_chat' | 'ask' | 'pact_updated' | 'trust_earned' | 'moment' | 'warning_sign' | 'came_home' | 'location_request' | 'location_answer' | 'directory_request' | 'directory_answer' | 'listing_pending' | 'report_authorization';
 interface Member { id: string; user_id: string | null; name: string; role: string; status: string; left_at?: string | null; created_at?: string }
 
 /**
@@ -101,7 +101,7 @@ async function handle(req: Request): Promise<Response> {
   // Everything is scoped to a family the caller actually belongs to.
   // Messages, tasks and crisis sessions are announced by the database (so they fire even if the sender's
   // phone drops). App requests for these (older builds) are acknowledged but not sent twice.
-  const workspace = event === 'care_message' || event === 'care_task' || event === 'crisis_started' || event === 'handoff_request' || event === 'handoff_accepted' || event === 'care_completed' || event === 'pro_chat' || event === 'directory_request' || event === 'directory_answer' || event === 'listing_pending';
+  const workspace = event === 'care_message' || event === 'care_task' || event === 'crisis_started' || event === 'handoff_request' || event === 'handoff_accepted' || event === 'care_completed' || event === 'pro_chat' || event === 'directory_request' || event === 'directory_answer' || event === 'listing_pending' || event === 'report_authorization';
   if (workspace && !internal) return json({ sent: 0, note: 'sent by server' });
   if (!workspace && internal) return json({ error: 'unsupported' }, 400);
   const { data: callerRows } = userId ? await admin.from('family_members').select('id, family_id, name, role, status, user_id').eq('user_id', userId) : { data: [] };
@@ -271,6 +271,17 @@ async function handle(req: Request): Promise<Response> {
     } else {
       set([`${name} can't take this on`, 'Open FamilyBridge to see their note and look for someone else.'], [`${name} no puede tomarlo`, 'Abre FamilyBridge para ver su nota y buscar a otra persona.']);
     }
+  } else if (event === 'report_authorization') {
+    // A practice asks the person in recovery to authorize a progress report: only them. Who it's for stays in the app.
+    const row = await load('report_authorizations');
+    if (!row || row.status !== 'requested') return json({ error: 'not found' }, 404);
+    familyId = row.family_id;
+    recipients = (await membersOf(familyId!)).filter((m) => isCurrent(m) && m.id === row.member_id);
+    const { data: org } = await admin.from('organizations').select('name, brand_name').eq('id', row.org_id).single();
+    const practice = org?.brand_name?.trim() || org?.name || 'Your care team';
+    senderUserId = null;
+    set([`${practice} asks for your OK`, 'They would like to share a progress report. Open FamilyBridge to read what and with whom, then decide.'],
+        [`${practice} te pide tu autorización`, 'Quieren compartir un informe de progreso. Abre FamilyBridge para ver qué y con quién, y decide.']);
   } else if (event === 'listing_pending') {
     // A listing waits for FamilyBridge's review: the app's admins, by email (they check the license with the state board).
     const row = await load('pro_listings');

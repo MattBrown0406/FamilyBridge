@@ -26,6 +26,8 @@ import { moneyEventAt } from '@/lib/financeRules';
 import { uid } from '@/lib/id';
 import { viewLogAction } from '@/lib/accessLog';
 import { everyoneReleased, orgPaid } from '@/lib/chatRelease';
+import { ProIntake } from '@/components/intake/IntakeParts';
+import { ProReports } from '@/components/reports/ReportParts';
 import { apptName } from '@/lib/labels';
 import { restoreDraft } from '@/lib/refusedDraft';
 import { answeringMembers, apptAttendance, boundaryAlignment, familyMembers, medAdherence, meetingsThisWeek, pct } from '@/lib/scores';
@@ -41,14 +43,15 @@ import { colors, radius, space } from '@/theme';
 import { SCOPES, type CareSession, type ChatMessage, type Scope } from '@/types';
 import { signalText } from '@/components/care/signalText';
 
-const TABS = ['overview', 'chat', 'insights', 'journey', 'tests', 'plan', 'documents', 'tasks', 'messages', 'notes', 'sessions'] as const;
+const TABS = ['overview', 'chat', 'insights', 'journey', 'tests', 'plan', 'documents', 'intake', 'reports', 'tasks', 'messages', 'notes', 'sessions'] as const;
 type Tab = (typeof TABS)[number];
 const isTab = (x: unknown): x is Tab => typeof x === 'string' && (TABS as readonly string[]).includes(x);
 /**
  * A 24-hour SOS link is a conversation: no tasks or sessions, which the family's side has no screen for, and no
  * documents, which a family shares only with a practice it works with.
  */
-const CRISIS_TABS: readonly Tab[] = TABS.filter((x) => x !== 'tasks' && x !== 'sessions' && x !== 'documents');
+// The SOS crisis line works a 24-hour session: no tasks, sessions, documents, intake or reports.
+const CRISIS_TABS: readonly Tab[] = TABS.filter((x) => x !== 'tasks' && x !== 'sessions' && x !== 'documents' && x !== 'intake' && x !== 'reports');
 const DUE = ['none', 'today', 'tomorrow', 'in3', 'week'] as const;
 const DUE_OFFSET: Record<(typeof DUE)[number], number | null> = { none: null, today: 0, tomorrow: 1, in3: 3, week: 7 };
 /** Suggested default: tomorrow at 7 PM. */
@@ -186,6 +189,8 @@ export default function FamilyFile() {
       {tab === 'tests' ? <ProTests row={row} /> : null}
       {tab === 'plan' ? <Plan row={row} guidanceDraft={draft(`guidance:${id}`)} /> : null}
       {tab === 'documents' ? <ProDocuments row={row} /> : null}
+      {tab === 'intake' ? <ProIntake row={row} /> : null}
+      {tab === 'reports' ? <ProReports row={row} /> : null}
       {tab === 'tasks' ? <Tasks row={row} draft={draft(`task:${id}`)} who={taskWho} due={taskDue} /> : null}
       {tab === 'messages' ? (
         <View style={{ gap: space(3) }}>

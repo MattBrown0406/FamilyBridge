@@ -21,6 +21,7 @@ import { supabase } from '@/lib/supabase';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { removeStaffErrorKey } from '@/lib/removeErrors';
 import { orgPaid } from '@/lib/chatRelease';
+import { IntakeSetupSection } from '@/components/intake/IntakeParts';
 
 function CodeCard({ label, code, body, share, children }: { label: string; code: string; body: string; share: string; children?: ReactNode }) {
   const { t } = useTranslation('pro');
@@ -247,6 +248,8 @@ export default function Practice() {
       <ListingSection />
 
       {isAdmin ? <AdminEntry /> : null}
+
+      <IntakeSetupSection />
 
       {mode === 'pro' && paidPlan && me ? <MorningSummary on={me.digest !== false} staffId={me.id} refresh={refresh} /> : null}
 
