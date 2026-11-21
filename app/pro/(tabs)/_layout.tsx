@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next';
 import type { IconName } from '@/components/ui';
 import { useBrand } from '@/components/BrandProvider';
 import { useCaseload } from '@/store/useCaseload';
+import { View } from 'react-native';
+import { WebSignOut } from '@/components/WebSignOut';
 import { colors } from '@/theme';
 
 const icon = (off: IconName, on: IconName) => ({
@@ -20,6 +22,8 @@ export default function ProTabs() {
         headerStyle: { backgroundColor: colors.bg },
         headerShadowVisible: false,
         headerTitleStyle: { fontWeight: '800', color: colors.ink, fontSize: 18 },
+        // The web app's Sign out in the top bar (nothing on the phone app, where it stays on the Practice tab).
+        headerRight: () => <View style={{ marginRight: 14 }}><WebSignOut /></View>,
         tabBarActiveTintColor: colors.bridgeDeep,
         tabBarInactiveTintColor: colors.muted,
         tabBarStyle: { backgroundColor: colors.card, borderTopColor: colors.line },

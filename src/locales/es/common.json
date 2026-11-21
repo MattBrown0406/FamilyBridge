@@ -51,7 +51,8 @@
   "header": {
     "sos": "SOS",
     "getHelp": "Busca ayuda ahora",
-    "viewingAs": "Viendo como {{name}}. Cambiar de familiar"
+    "viewingAs": "Viendo como {{name}}. Cambiar de familiar",
+    "signOut": "Cerrar sesión"
   },
   "tabs": {
     "today": "Hoy",
