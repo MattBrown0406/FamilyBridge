@@ -70,7 +70,7 @@ Deno.serve(async (req) => {
 
   const got = await readJson(req, MAX_BODY);
   if (!got.ok && got.tooLarge) return tooLarge(CORS);
-  const body = ((got.ok ? got.value : null) ?? {}) as { kind?: string; transcript?: string; setting?: string; talkingTo?: string; language?: string; familyId?: string };
+  const body = ((got.ok ? got.value : null) ?? {}) as { kind?: string; transcript?: string; setting?: string; talkingTo?: string; language?: string; familyId?: string; plan?: string };
   const { data: plus, error: plusErr } = await sb.rpc('user_has_plus');
   // A failed check isn't "no Plus": busy (still nothing sent), never the upgrade screen for someone who has it.
   if (plusErr) {
@@ -117,6 +117,8 @@ Deno.serve(async (req) => {
     `Request: ${kind}`,
     `Setting: ${setting}. ${who}`,
     guidance ? `The family's professional's guidance (stay consistent with it):\n${fence('guidance', guidance)}` : '',
+    // "Plan a talk": what this family member wanted from the conversation, in their own words.
+    typeof body.plan === 'string' && body.plan.trim() ? `What this family member planned for this talk:\n${fence('plan', cut(body.plan.trim(), 600))}` : '',
     lang,
     `Most recent conversation (unlabeled speakers):\n${fence('transcript', transcript)}`,
   ].filter(Boolean).join('\n\n');

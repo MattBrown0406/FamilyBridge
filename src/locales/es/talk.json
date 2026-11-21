@@ -1,0 +1,66 @@
+{
+  "entryPlanTitle": "Planea una conversación",
+  "entryPlanSub": "Sabe qué decir antes de empezar",
+  "entryDebriefTitle": "¿Cómo te fue?",
+  "entryDebriefSub": "Cuéntale al coach de una conversación",
+  "plan": {
+    "title": "Planea una conversación",
+    "intro": "Unas respuestas rápidas, y el AI Coach te da un plan corto: cómo empezar, qué te pueden responder, cómo contestar y cómo terminar con cariño. Usa el pacto de tu familia.",
+    "who": "¿Con quién vas a hablar?",
+    "topic": "¿De qué se trata?",
+    "topicPlaceholder": "p. ej., Volvió a pedir dinero para la renta",
+    "goal": "¿Qué quieres lograr con esta conversación?",
+    "goals": {
+      "boundary": "Mantener un límite",
+      "money": "Decir que no al dinero",
+      "help": "Invitarle a buscar ayuda",
+      "worry": "Compartir una preocupación",
+      "reconnect": "Solo reconectar",
+      "other": "Otra cosa"
+    },
+    "worry": "¿Qué te preocupa que diga o haga? (opcional)",
+    "worryPlaceholder": "p. ej., Va a decir que nunca le ayudamos",
+    "make": "Hacer mi plan",
+    "kept": "Tu plan se guarda en este teléfono por dos días, para que el Coaching en vivo y \"¿Cómo te fue?\" lo puedan usar.",
+    "after": "Luego, cuando sea el momento: empieza el Coaching en vivo desde la pestaña AI Coach, y tendrá en cuenta tu objetivo."
+  },
+  "debrief": {
+    "title": "¿Cómo te fue?",
+    "intro": "Cuéntale al coach qué pasó, con tus propias palabras. Dilo en voz alta o escríbelo. Recibirás algo que funcionó, algo para intentar distinto y qué decir después. También se guarda para Family Insights.",
+    "who": "¿Con quién hablaste?",
+    "how": "¿Cómo hablaron?",
+    "mood": "¿Cómo se veía {{name}}?",
+    "moodOther": "¿Cómo se veía?",
+    "help": "{{name}} mencionó buscar ayuda",
+    "helpOther": "Mencionó buscar ayuda",
+    "story": "¿Qué pasó?",
+    "storyPlaceholder": "Lo que dijo, lo que dijiste, cómo terminó",
+    "speak": "Decirlo en voz alta",
+    "stopSpeaking": "Terminé de hablar",
+    "listening": "Escuchando… tu teléfono lo convierte en texto. No se graba nada.",
+    "micUnavailable": "Aquí no se puede hablar. Escríbelo.",
+    "usedPlan": "Se incluirá tu plan para esta conversación.",
+    "save": "Guardar y recibir coaching",
+    "saveOnly": "Guardar sin coaching",
+    "saved": "Guardado para Family Insights.",
+    "helpersOnly": "{{name}} nunca ve estas notas."
+  },
+  "request": {
+    "plan": "Ayúdame a planear una conversación con {{who}}. Se trata de: {{topic}}. Lo que quiero lograr: {{goal}}.{{worry}} Dame un plan corto: una frase para empezar, las dos o tres cosas que es más probable que me responda y cómo contestar cada una, qué no hacer, y cómo terminar con cariño si se pone tensa. Que sea coherente con el pacto de nuestra familia.",
+    "planWorry": " Me preocupa que diga o haga: {{worry}}.",
+    "debrief": "Acabo de hablar con {{who}} ({{how}}). Se veía {{mood}}.{{help}} Esto es lo que pasó: {{story}}{{plan}} ¿Qué hice bien, qué es algo que puedo intentar distinto la próxima vez (con las palabras para decirlo), y qué debo decir o hacer ahora?",
+    "debriefHelp": " Mencionó buscar ayuda.",
+    "debriefPlan": " Mi plan al empezar era: {{plan}}.",
+    "how": {
+      "in_person": "en persona",
+      "phone": "por teléfono",
+      "text": "por mensaje",
+      "other": "de otra forma"
+    }
+  },
+  "live": {
+    "usingPlan": "Usando tu plan: {{goal}}",
+    "dropPlan": "No usarlo",
+    "usePlan": "Usarlo"
+  }
+}

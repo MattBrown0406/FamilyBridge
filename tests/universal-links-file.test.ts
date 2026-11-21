@@ -23,6 +23,9 @@ test('Vercel serves it as JSON', () => {
   assert.deepEqual(rule.headers, [{ key: 'Content-Type', value: 'application/json' }]);
 });
 
-test('the capability stays off until it is switched on deliberately (it needs an Apple change and an interactive build)', () => {
-  assert.equal(expo.ios.associatedDomains, undefined);
+// Switched on deliberately November 20 (Matt: links should come from familybridgeapp.com and open the app). The site
+// serves its own association file (FamilyBridgeApp PR #22). The first build with it needs the Associated Domains
+// capability on the App ID and a provisioning profile that includes it (an interactive EAS build, or both set first).
+test('the app claims familybridgeapp.com links (only that domain)', () => {
+  assert.deepEqual(expo.ios.associatedDomains, ['applinks:familybridgeapp.com']);
 });

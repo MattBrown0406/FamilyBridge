@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { CrisisNotice } from '@/components/safety/CrisisNotice';
+import { patternsForCoach } from '@/components/insights/FamilyPatternsCard';
 import { Body, Button, Card, H2, Label, Pill, Row, Small } from '@/components/ui';
 import * as ImagePicker from 'expo-image-picker';
 import { pickWebImages, WEB_IMAGE_TYPES, webBase64 } from '@/lib/webImagePick';
@@ -44,7 +45,7 @@ export default function Coach() {
   const headerHeight = useHeaderHeight();
   const { t } = useTranslation('coach');
   const { state, me, mode, update } = useFamily();
-  const params = useLocalSearchParams<{ reword?: string; ask?: string }>();
+  const params = useLocalSearchParams<{ reword?: string; ask?: string; send?: string }>();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [shots, setShots] = useState<(CoachImage & { uri: string })[]>([]);
@@ -103,10 +104,14 @@ export default function Coach() {
     }
   }, [params.reword]);
   // A question started from another screen (e.g. "What's happening right now?"), ready to send or edit.
+  // "Plan a talk" and "How did it go?" send theirs straight away (send=1): the person already wrote it on that screen.
   useEffect(() => {
     if (params.ask) {
-      setText(clip(params.ask, 1500));
-      router.setParams({ ask: undefined });
+      const q = clip(params.ask, 1500);
+      const now = params.send === '1';
+      router.setParams({ ask: undefined, send: undefined });
+      if (now) void send(q);
+      else setText(q);
     }
   }, [params.ask]);
 
@@ -128,6 +133,8 @@ export default function Coach() {
           return `Latest Family Insights: ${d.headline} Readiness window: ${d.window.state}. ${mine ? `Coaching for me: ${mine.working} Suggested next line: "${mine.nextLine}"` : ''}`;
         })()
       : null,
+    // Patterns across the family (asked around a "no", shared signs, help brought up, calmer kinds of talk): helpers only.
+    me.role !== 'recovery' ? patternsForCoach(state) : null,
     // Stay consistent with what the family agreed on (their pact), so the Coach never advises against it.
     `Where we are: ${state.stage === 'recovery' ? 'early recovery' : state.stage === 'treatment' ? 'in treatment' : 'still using, not in treatment'}.`,
     state.pacts[0]
@@ -259,6 +266,12 @@ export default function Coach() {
             </Pressable>
           ) : null}
         </View>
+        {me.role !== 'recovery' ? (
+          <Row style={{ gap: 8 }}>
+            <Button small kind="secondary" icon="map" title={t('talk:entryPlanTitle')} onPress={() => router.push('/tools/talk-plan')} style={{ flex: 1 }} />
+            <Button small kind="secondary" icon="chatbubble-ellipses" title={t('talk:entryDebriefTitle')} onPress={() => router.push('/tools/talk-debrief')} style={{ flex: 1 }} />
+          </Row>
+        ) : null}
         {!plus && free.usedUp ? <PlusUpsell feature="coach" usedUp={free.hadFree} /> : null}
         {!plus && mode === 'synced' ? <FreeLeft kind="coach" left={free.left} /> : null}
         {state.coach.length === 0 ? (

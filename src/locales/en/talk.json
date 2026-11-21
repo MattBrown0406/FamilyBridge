@@ -1,0 +1,66 @@
+{
+  "entryPlanTitle": "Plan a talk",
+  "entryPlanSub": "Know what to say before it starts",
+  "entryDebriefTitle": "How did it go?",
+  "entryDebriefSub": "Tell the coach about a talk",
+  "plan": {
+    "title": "Plan a talk",
+    "intro": "A few quick answers, then the AI Coach gives you a short plan: how to open, what they may say back, how to answer, and how to end it kindly. It uses your family's pact.",
+    "who": "Who are you going to talk with?",
+    "topic": "What's it about?",
+    "topicPlaceholder": "e.g. He asked for rent money again",
+    "goal": "What do you want from this talk?",
+    "goals": {
+      "boundary": "Hold a boundary",
+      "money": "Say no to money",
+      "help": "Invite them to get help",
+      "worry": "Share a worry",
+      "reconnect": "Just reconnect",
+      "other": "Something else"
+    },
+    "worry": "What are you worried they'll say or do? (optional)",
+    "worryPlaceholder": "e.g. He'll say we never helped him",
+    "make": "Make my plan",
+    "kept": "Your plan is kept on this phone for two days, so Live Coaching and \"How did it go?\" can use it.",
+    "after": "Then, when it's time: start Live Coaching from the AI Coach tab, and it will keep your goal in mind."
+  },
+  "debrief": {
+    "title": "How did it go?",
+    "intro": "Tell the coach what happened, in your own words. Say it out loud or type it. You'll get one thing that worked, one thing to try instead, and what to say next. It's also saved for Family Insights.",
+    "who": "Who did you talk with?",
+    "how": "How did you talk?",
+    "mood": "How did {{name}} seem?",
+    "moodOther": "How did they seem?",
+    "help": "{{name}} brought up getting help",
+    "helpOther": "They brought up getting help",
+    "story": "What happened?",
+    "storyPlaceholder": "What they said, what you said, how it ended",
+    "speak": "Say it out loud",
+    "stopSpeaking": "Done talking",
+    "listening": "Listening… your phone turns it into text. Nothing is recorded.",
+    "micUnavailable": "Speaking isn't available here. Type it instead.",
+    "usedPlan": "Your plan for this talk will be included.",
+    "save": "Save and get coaching",
+    "saveOnly": "Save without coaching",
+    "saved": "Saved for Family Insights.",
+    "helpersOnly": "{{name}} never sees these notes."
+  },
+  "request": {
+    "plan": "Help me plan a talk with {{who}}. It's about: {{topic}}. What I want from it: {{goal}}.{{worry}} Give me a short plan: one sentence to open with, the two or three things they're most likely to say back and how I can answer each, what not to do, and how to end it kindly if it heats up. Keep it consistent with our family pact.",
+    "planWorry": " I'm worried they'll say or do: {{worry}}.",
+    "debrief": "I just talked with {{who}} ({{how}}). They seemed {{mood}}.{{help}} Here's what happened: {{story}}{{plan}} What did I do well, what's one thing to try instead next time (with the words to use), and what should I say or do next?",
+    "debriefHelp": " They brought up getting help.",
+    "debriefPlan": " My plan going in was: {{plan}}.",
+    "how": {
+      "in_person": "in person",
+      "phone": "on the phone",
+      "text": "by text",
+      "other": "another way"
+    }
+  },
+  "live": {
+    "usingPlan": "Using your plan: {{goal}}",
+    "dropPlan": "Don't use it",
+    "usePlan": "Use it"
+  }
+}

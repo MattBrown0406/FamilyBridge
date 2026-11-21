@@ -17,6 +17,7 @@ import { familyMembers } from '@/lib/scores';
 import i18n from '@/i18n';
 import { dayKey } from '@/lib/dates';
 import { canSpeakCues, deliverCue, stopCue, withoutSpoken, type Delivered } from '@/lib/earCue';
+import { goalText, planForLive, readTalkPlan, type TalkPlan } from '@/lib/talk';
 import { forFamily } from '@/lib/familyGuard';
 import { uid } from '@/lib/id';
 import { memberRelation } from '@/lib/labels';
@@ -59,6 +60,9 @@ export default function LiveCoach() {
   const [consent, setConsent] = useState(false);
   const [consentLoaded, setConsentLoaded] = useState(false);
   const [speakCues, setSpeakCues] = useState(false);
+  // A plan made in "Plan a talk" for this person in the last two days: the cues keep its goal in mind (unless dropped).
+  const [plan, setPlan] = useState<TalkPlan | null>(null);
+  const [planOff, setPlanOff] = useState(false);
   const [delivery, setDelivery] = useState<Delivered['how'] | null>(null);
   // The last cue spoken into the earbuds, so the microphone hearing it isn't taken for the conversation.
   const lastSpoken = useRef<{ text: string; at: number } | null>(null);
@@ -115,6 +119,15 @@ export default function LiveCoach() {
     });
   }, []);
 
+  useEffect(() => {
+    let on = true;
+    void readTalkPlan(state.familyId ?? 'demo', talkingTo).then((p) => on && setPlan(p));
+    return () => {
+      on = false;
+    };
+  }, [state.familyId, talkingTo]);
+  const planText = plan && !planOff ? planForLive(t, plan) : undefined;
+
   const talkingToMember = talkingTo === 'other' ? undefined : people.find((p) => p.id === talkingTo);
   const talkingToName = talkingTo === 'other' ? t('someoneElse') : talkingToMember ? memberRelation(talkingToMember, t) : '';
   const fullText = () => `${committed.current} ${interim.current}`.trim();
@@ -134,7 +147,7 @@ export default function LiveCoach() {
       setBusy(kind);
       setError(null);
       try {
-        const r = await askLive(kind, text, setting, talkingToName, state.familyId);
+        const r = await askLive(kind, text, setting, talkingToName, state.familyId, planText);
         if (talkNo.current !== talk) return false;
         if (kind === 'debrief') setDebrief(r);
         else if (requestNo.current === mine) showCue(r, kind === 'help');
@@ -156,7 +169,7 @@ export default function LiveCoach() {
         }
       }
     },
-    [setting, talkingToName, t, state.familyId, showCue],
+    [setting, talkingToName, t, state.familyId, showCue, planText],
   );
 
   const onText = useCallback(() => {
@@ -405,6 +418,13 @@ export default function LiveCoach() {
               onChange={setTalkingTo}
               labels={{ ...Object.fromEntries(people.map((p) => [p.id, p.name])), other: t('someoneElse') }}
             />
+            {plan ? (
+              <Row style={{ gap: space(2), flexWrap: 'wrap' }}>
+                <Ionicons name="map" size={16} color={planOff ? colors.muted : colors.plum} />
+                <Small style={{ flex: 1, color: planOff ? colors.muted : colors.ink, textDecorationLine: planOff ? 'line-through' : 'none' }}>{t('talk:live.usingPlan', { goal: goalText(t, plan) })}</Small>
+                <Button small kind="ghost" title={planOff ? t('talk:live.usePlan') : t('talk:live.dropPlan')} onPress={() => setPlanOff(!planOff)} />
+              </Row>
+            ) : null}
             {canSpeakCues ? (
               <Row style={{ justifyContent: 'space-between', gap: space(2) }}>
                 <View style={{ flex: 1, gap: 2 }}>

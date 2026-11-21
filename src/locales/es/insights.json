@@ -102,5 +102,43 @@
     "note": "Usa IA (Claude de Anthropic). Todos en la familia pueden ver que el chat se lee para dar orientación, y puedes desactivarlo cuando quieras.",
     "turnOn": "Activar Family Insights",
     "turnOff": "Desactivar Family Insights"
+  },
+  "patterns": {
+    "title": "Patrones en tu familia",
+    "why": "Contado a partir de lo que tu familia registra aquí. Sin IA, y nada de {{name}}.",
+    "whyOther": "Contado a partir de lo que tu familia registra aquí. Sin IA.",
+    "none": "Todavía no se nota nada. Los patrones aparecen a medida que tu familia registra peticiones, señales de alerta y cómo fueron las conversaciones (\"¿Cómo te fue?\" en el AI Coach).",
+    "what": {
+      "money": "dinero",
+      "housing": "un lugar donde quedarse",
+      "ride": "transporte",
+      "bills": "ayuda con una cuenta",
+      "legal": "ayuda legal"
+    },
+    "hoursAfter_one": "una hora",
+    "hoursAfter_other": "{{count}} horas",
+    "daysAfter_one": "un día",
+    "daysAfter_other": "{{count}} días",
+    "askedAround": "Le pidieron {{what}} a {{second}} {{after}} después de que {{first}} dijera que no.",
+    "askedAroundTimes_one": "",
+    "askedAroundTimes_other": " Ya pasó {{count}} veces este mes.",
+    "askedAroundTip": "Pónganse de acuerdo en una sola respuesta de familia, y que quien reciba la petición la dé. Así, un no de una de ustedes es un no de todas.",
+    "sharedSign_other": "{{count}} de ustedes notaron \"{{sign}}\" esta semana.",
+    "sharedSignTip": "Cuando varias personas ven lo mismo, vale la pena una reunión de familia antes de hablarlo con {{name}}.",
+    "sharedSignTipOther": "Cuando varias personas ven lo mismo, vale la pena una reunión de familia.",
+    "helpMentioned_one": "{{name}} mencionó buscar ayuda en una conversación, el {{day}}.",
+    "helpMentioned_other": "{{name}} mencionó buscar ayuda {{count}} veces en las últimas dos semanas, la más reciente el {{day}}.",
+    "helpMentionedTip": "Eso puede ser una oportunidad. Pregunta qué tipo de ayuda consideraría, y ten listo el plan de tratamiento.",
+    "channel": {
+      "in_person": "en persona",
+      "phone": "por teléfono",
+      "text": "por mensaje",
+      "other": "de otra forma",
+      "weekend": "los fines de semana",
+      "weekday": "entre semana"
+    },
+    "calmerBy": "Las conversaciones {{best}} fueron tranquilas {{bestCalm}} de {{bestOf}} veces. {{worstCap}}, {{worstCalm}} de {{worstOf}}.",
+    "calmerByTip": "Cuando puedas, elige el tipo de conversación que suele ir mejor.",
+    "someone": "Alguien"
   }
 }

@@ -20,6 +20,7 @@ import { supabase } from '@/lib/supabase';
 import { useAiConsent } from '@/components/AiConsent';
 import { FreeLeft, PlusUpsell, usePlus } from '@/components/PlusUpsell';
 import { ShiftsCard } from '@/components/shifts/ShiftsCard';
+import { FamilyPatternsCard } from '@/components/insights/FamilyPatternsCard';
 import { useFreeAi } from '@/lib/freeAi';
 import { recoveryMember } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
@@ -175,6 +176,7 @@ export default function Insights() {
       </Intro>
       {/* What changed lately: plain arithmetic on what the family logs, so it is here for every family, Plus or not. */}
       <ShiftsCard />
+      <FamilyPatternsCard />
       {live && !plus ? (free.usedUp ? <PlusUpsell feature="insights" usedUp={free.hadFree} /> : <FreeLeft kind="insights" left={free.left} />) : null}
 
       {d?.safety ? (

@@ -49,6 +49,8 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     // Screens that only ask whether anyone is listed (Our Professionals): unknown, as offline.
     if (!(name in deps) && name === '@/lib/directory' && /professionals\.tsx$/.test(path)) return { directoryHasListings: async () => null };
     if (!(name in deps) && name === '@/components/plan/PlanNotices') return { PracticePlanNotices: () => null, FamilyPlanEnded: () => null };
+    // Patterns across the family (November 20): screens that show or pass them on get none unless a test gives some.
+    if (!(name in deps) && name === '@/components/insights/FamilyPatternsCard') return { FamilyPatternsCard: () => null, patternsForCoach: () => null, patternHelperIds: () => [] };
     // Intake and reports' parts have tests of their own (intake.test.ts, reports.test.ts).
     if (!(name in deps) && name === '@/components/intake/IntakeParts') return { ProIntake: () => null, IntakeSetupSection: () => null, IntakeCard: () => null, IntakePrompt: () => null };
     if (!(name in deps) && name === '@/components/reports/ReportParts') return { ProReports: () => null, AuthorizationCards: () => null, AuthorizationPrompt: () => null };
