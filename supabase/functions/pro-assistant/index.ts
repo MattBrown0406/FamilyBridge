@@ -1,5 +1,6 @@
-// AI assistant for professionals. Reads a family's data with the professional's own login,
-// so row-level security limits it to exactly what the family agreed to share.
+// AI assistant for professionals. Reads a family's data with the professional's own login, so row-level security
+// limits it to what the practice may see: on a family its paid plan covers, every family-wide area plus each person's
+// own items under their signed release; otherwise exactly what the family agreed to share.
 import Anthropic from 'npm:@anthropic-ai/sdk@0.137.0';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { paidPlanRequired } from '../_shared/plus.ts';
@@ -16,6 +17,8 @@ const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
 // The platform ends a request at 150 s. The model call (with its retry, if any) gives up well before that, so a failure is
 // answered (and a free use given back) instead of the worker being stopped mid-call: 120 s, no retry.
 const AI_REQUEST = { timeout: 120_000, maxRetries: 0 };
+/** A practice whose plan lapsed has 3 days to renew (org_plan_active): it still counts as paid. */
+const PLAN_GRACE_MS = 3 * 864e5;
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -24,7 +27,13 @@ const CORS = {
 
 const SYSTEM = `You are the FamilyBridge assistant for addiction and family-recovery professionals: interventionists, therapists, family recovery coaches, treatment centers and sober living operators.
 
-You receive a structured snapshot of one family (only the areas that family chose to share) and a request from the professional. Help them understand the family quickly and coach well.
+You receive a structured snapshot of one family and a request from the professional. Help them understand the family quickly and coach well.
+
+What the snapshot holds (shared_areas says which case applies):
+- A family our practice provides FamilyBridge for on our paid plan (shared_areas.included_in_our_plan is true): every family-wide area is included, and this assistant comes with our plan. Each family member's own items (their family chat messages, conversation notes, location check-ins, medications, private documents) appear only from members who signed our release, and their writing only from while it stood. A member's items being absent means they haven't signed or took it back, not that nothing happened: say so rather than reading it as none. Documents are titles only.
+- Any other family: only the areas that family chose to share with us (shared_areas lists them), without the family chat, conversation notes, location check-ins or documents. An area left out is not shared, not empty.
+- family_chat_newest_first is the family's own chat, which everyone at our practice can read and reply in; messages_with_us is the family's thread with our practice.
+- Progress reports for a court, probation, an employer, an insurer or a referring program are made in the app's Progress reports only under an authorization the person in recovery signs, naming the recipient, what may be shared and until when. If asked to write for such a recipient, remind the professional of that and keep to what it covers.
 
 - Be concise and clinical-adjacent but warm. Use short sections and bullets. Lead with what matters most.
 - Ground every observation in the data provided. Name dates and numbers. Never invent facts; if data is missing or not shared, say so.
@@ -89,7 +98,7 @@ Deno.serve(async (req) => {
   const { data: orgs, error: orgsErr } = await sb.from('organizations').select('id, plan, plan_until').in('id', [...new Set(links.map((l) => l.org_id))]);
   if (orgsErr) return busy('organizations', orgsErr);
   const paid = new Set(((orgs ?? []) as { id: string; plan: string | null; plan_until: string | null }[])
-    .filter((o) => o.plan !== 'none' && !!o.plan_until && new Date(o.plan_until).getTime() > Date.now())
+    .filter((o) => o.plan !== 'none' && !!o.plan_until && new Date(o.plan_until).getTime() + PLAN_GRACE_MS > Date.now())
     .map((o) => o.id));
   const paidLinks = links.filter((l) => paid.has(l.org_id));
   // The free trial: a practice that doesn't pay gets 5 answers in all (counted below, given back if none comes), and
@@ -152,7 +161,7 @@ Deno.serve(async (req) => {
   const on = (area: string) => licensed || scopeOn(scopes[area]);
   const notShared = Promise.resolve({ data: null, error: null, count: 0 });
   const ifShared = (area: string, read: () => PromiseLike<any>) => (on(area) ? read() : notShared);
-  const [fam, members, money, meetings, appts, meds, doses, boundaries, goals, wins, checkins, tasks, msgs, sessions, upcoming, notes, chat, convos, places, docs] = await Promise.all([
+  const [fam, members, money, meetings, appts, meds, doses, boundaries, goals, wins, checkins, tests, tasks, msgs, sessions, upcoming, notes, chat, convos, places, docs] = await Promise.all([
     // Only what the family shares: the relapse plan with "plan", the money rules with "money" (pro_family checks too).
     sb.rpc('pro_family', { fid: family_id }),
     q('family_members', 'id, name, role, relation').eq('status', 'active').is('left_at', null), // not pending; removed keep a row with left_at
@@ -168,6 +177,7 @@ Deno.serve(async (req) => {
     ifShared('plan', () => q('goals', 'title, owner_id, steps, due_day').order('due_day', { ascending: false, nullsFirst: true })),
     ifShared('plan', () => q('wins', 'member_id, text, at').gte('at', since)),
     ifShared('checkins', () => q('check_ins', 'member_id, day, mood, stress, craving, self_care').gte('day', sinceDay)),
+    ifShared('tests', () => q('drug_tests', 'member_id, day, kind, source, result, substances').gte('day', sinceDay).order('day', { ascending: false })),
     q('care_tasks', 'title, assigned_member_id, due_day, done_at, created_at').eq('org_id', link.org_id).order('created_at', { ascending: false }),
     q('care_messages', 'sender_member_id, sender_staff_id, text, at').eq('org_id', link.org_id).gte('at', since),
     // The latest past sessions matter most, and the next few upcoming (e.g. for "prepare me for the next session"),
@@ -187,7 +197,7 @@ Deno.serve(async (req) => {
   const thisPractice = (rows: unknown) => ((rows ?? []) as { org_id: string }[]).filter((x) => x.org_id === link.org_id || !myOrgs.includes(x.org_id));
   // A read that failed is not an empty one: the AI would take it as "none recorded" (no notes, no sessions, no
   // money requests), so answer an error rather than a summary built on missing data.
-  const failed = Object.entries({ fam, members, money, meetings, appts, meds, doses, boundaries, goals, wins, checkins, tasks, msgs, sessions, upcoming, notes, chat, convos, places, docs })
+  const failed = Object.entries({ fam, members, money, meetings, appts, meds, doses, boundaries, goals, wins, checkins, tests, tasks, msgs, sessions, upcoming, notes, chat, convos, places, docs })
     .filter(([, r]) => r.error)
     .map(([k, r]) => `${k}: ${r.error?.message}`);
   if (failed.length) {
@@ -225,6 +235,7 @@ Deno.serve(async (req) => {
     ...area('plan', 'goals', goals.data),
     ...area('plan', 'wins', wins.data),
     ...area('checkins', 'check_ins', checkins.data),
+    ...area('tests', 'drug_tests', tests.data),
     ...(licensed
       ? {
           // A message with no member and no staff sender is a pause notice (posted_by is its author).

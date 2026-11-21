@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { directoryHasListings } from '@/lib/directory';
 import { hasCareJourney, isLinkLive } from '@/store/careMap';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -21,6 +22,15 @@ import type { Organization, Scopes } from '@/types';
 export default function Professionals() {
   const { t } = useTranslation('careTeam');
   const { care, canDecide, previewOrg, connect, defaultScopes } = useCare();
+  // The directory's entry shows once someone is listed (unknown, e.g. offline or the demo: shown, and the screen says).
+  const [listed, setListed] = useState<boolean | null>(null);
+  useEffect(() => {
+    let on = true;
+    void directoryHasListings().then((x) => on && setListed(x)).catch(() => {});
+    return () => {
+      on = false;
+    };
+  }, []);
   // The code saved from a link or at sign-up is for the real account, not the demo.
   const { mode, me } = useFamily();
   const synced = mode === 'synced';
@@ -121,7 +131,7 @@ export default function Professionals() {
     <Screen>
       <Stack.Screen options={{ title: t('title') }} />
       {/* The directory of professionals is for the family's helpers (its questions are about a loved one). */}
-      {me?.role === 'recovery' ? null : (
+      {me?.role === 'recovery' || listed === false ? null : (
         <Card tint={colors.bridgeSoft} style={{ gap: space(2) }}>
           <Row style={{ alignItems: 'flex-start' }}>
             <Ionicons name="compass" size={20} color={colors.bridge} style={{ marginTop: 1 }} />

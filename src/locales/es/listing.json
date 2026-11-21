@@ -33,7 +33,7 @@
     },
     "approved": {
       "title": "Publicado",
-      "body": "Las familias de los estados donde trabajas pueden encontrarte y pedirte ayuda. Cualquier cambio vuelve a revisión de FamilyBridge."
+      "body": "Las familias de los estados donde trabajas pueden encontrarte y pedirte ayuda. Los cambios que hagas se publican enseguida; FamilyBridge recibe un aviso."
     },
     "rejected": {
       "title": "Rechazado",
@@ -78,7 +78,9 @@
     "noKickbacks": "No recibo ningún pago de programas de tratamiento por referir a personas.",
     "noKickbacksHint": "Es obligatorio para aparecer. Lo confirmas de nuevo cada vez que guardas.",
     "reviewNote": "Al guardar, tu perfil se envía a FamilyBridge para revisión. Las familias lo ven cuando se aprueba.",
-    "save": "Enviar a revisión"
+    "save": "Enviar a revisión",
+    "reviewNoteLive": "Tu perfil está aprobado: los cambios se publican en cuanto guardas, y FamilyBridge recibe un aviso.",
+    "saveLive": "Guardar cambios"
   },
   "problems": {
     "roles": "Elige al menos una opción: intervencionista, coach familiar, terapeuta o consejera.",
@@ -165,7 +167,7 @@
     "demoTitle": "Los perfiles se revisan en la app real",
     "demoBody": "En la app real, el perfil de cada profesional espera aquí su revisión: verifica la licencia con la junta estatal y luego apruébalo o recházalo con una nota. Las reseñas de las familias también se moderan aquí.",
     "listingsTitle": "Perfiles",
-    "listingsIntro": "Primero los que esperan. Verifica cada número de licencia con la junta estatal antes de aprobar. Cualquier cambio que haga la profesional vuelve aquí.",
+    "listingsIntro": "Primero los que esperan. Verifica cada número de licencia con la junta estatal antes de aprobar. Una vez aprobado, los cambios de la profesional se publican enseguida y te llega un correo; puedes rechazar un perfil aquí cuando quieras.",
     "noListings": "Todavía no hay perfiles",
     "noListingsBody": "Las profesionales de consultas con plan de pago crean su perfil desde su pestaña Consulta.",
     "note": "Nota para la profesional",
@@ -216,6 +218,7 @@
     "noKickbacks": "Para aparecer, confirma que no recibes ningún pago de programas de tratamiento por referir personas.",
     "paidOnly": "Los perfiles del directorio son parte de los planes de pago.",
     "treatmentProgram": "Los programas de tratamiento no aparecen en el directorio.",
-    "changed": "Este perfil cambió desde que lo abriste. Revísalo de nuevo antes de decidir."
+    "changed": "Este perfil cambió desde que lo abriste. Revísalo de nuevo antes de decidir.",
+    "full": "Tu práctica llegó al límite de familias de su plan. Mejora tu plan para aceptar más familias; mientras tanto, las nuevas referencias están en pausa."
   }
 }

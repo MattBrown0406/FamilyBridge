@@ -46,6 +46,9 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     }
     // The release cards on Today, the chat and a practice's page have tests of their own (chat-release.test.ts).
     if (!(name in deps) && name === '@/components/directory/ReportReview') return { ReportReview: () => null };
+    // Screens that only ask whether anyone is listed (Our Professionals): unknown, as offline.
+    if (!(name in deps) && name === '@/lib/directory' && /professionals\.tsx$/.test(path)) return { directoryHasListings: async () => null };
+    if (!(name in deps) && name === '@/components/plan/PlanNotices') return { PracticePlanNotices: () => null, FamilyPlanEnded: () => null };
     // Intake and reports' parts have tests of their own (intake.test.ts, reports.test.ts).
     if (!(name in deps) && name === '@/components/intake/IntakeParts') return { ProIntake: () => null, IntakeSetupSection: () => null, IntakeCard: () => null, IntakePrompt: () => null };
     if (!(name in deps) && name === '@/components/reports/ReportParts') return { ProReports: () => null, AuthorizationCards: () => null, AuthorizationPrompt: () => null };

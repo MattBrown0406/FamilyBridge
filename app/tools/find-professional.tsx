@@ -438,7 +438,7 @@ export default function FindProfessional() {
                 <Small style={{ color: colors.ink }}>{r.reply}</Small>
               </View>
             ) : null}
-            <ReportReview id={r.id} />
+            <ReportReview id={r.id} canBlock />
           </Card>
         ))}
       </Sheet>

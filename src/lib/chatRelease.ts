@@ -17,9 +17,24 @@ export const NOTHING_SHARED = Object.fromEntries(SCOPES.map((s) => [s, false])) 
 /** Every area on: what a practice that pays for the family sees (personal items still by release). */
 export const ALL_SCOPES = Object.fromEntries(SCOPES.map((s) => [s, true])) as Scopes;
 
-/** The practice's plan is paid and current (organizations.plan / plan_until, as org_plan_active reads them). */
+/** A practice whose plan lapses has 3 days to renew before it stops counting as paid (org_plan_active). */
+export const PLAN_GRACE_MS = 3 * 864e5;
+
+/** The practice's plan is paid and current, or within its 3 days to renew (as org_plan_active reads them). */
 export const orgPaid = (org: Pick<Organization, 'plan' | 'planUntil'> | undefined, now = Date.now()) =>
-  !!org && !!org.plan && org.plan !== 'none' && !!org.planUntil && new Date(org.planUntil).getTime() > serverNowMs(now);
+  !!org && !!org.plan && org.plan !== 'none' && !!org.planUntil && new Date(org.planUntil).getTime() + PLAN_GRACE_MS > serverNowMs(now);
+
+/** The plan ended but the 3 days to renew haven't: when they run out (ms), or null. */
+export function planGraceEnds(org: Pick<Organization, 'plan' | 'planUntil'> | undefined, now = Date.now()): number | null {
+  if (!org?.plan || org.plan === 'none' || !org.planUntil) return null;
+  const end = new Date(org.planUntil).getTime();
+  const t = serverNowMs(now);
+  return end <= t && t < end + PLAN_GRACE_MS ? end + PLAN_GRACE_MS : null;
+}
+
+/** The plan ended more than 3 days ago (the practice paid once and didn't renew). */
+export const planEnded = (org: Pick<Organization, 'plan' | 'planUntil'> | undefined, now = Date.now()) =>
+  !!org?.plan && org.plan !== 'none' && !!org.planUntil && new Date(org.planUntil).getTime() + PLAN_GRACE_MS <= serverNowMs(now);
 
 /** Practice side: a live, ongoing link to a practice that pays is licensed, and every area counts as shared. */
 export function licensedLink(link: FamilyLink, paid: boolean, now = Date.now()): FamilyLink {

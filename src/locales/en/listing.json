@@ -33,7 +33,7 @@
     },
     "approved": {
       "title": "Live",
-      "body": "Families in the states you serve can find you and ask for help. Any change goes back to FamilyBridge for review."
+      "body": "Families in the states you serve can find you and ask for help. Changes you make go live right away; FamilyBridge is told."
     },
     "rejected": {
       "title": "Turned down",
@@ -78,7 +78,9 @@
     "noKickbacks": "I receive no payment from any treatment program for placements.",
     "noKickbacksHint": "Required to be listed. You confirm it again each time you save.",
     "reviewNote": "Saving sends your listing to FamilyBridge for review. Families see it once it's approved.",
-    "save": "Send for review"
+    "save": "Send for review",
+    "reviewNoteLive": "Your listing is approved: changes go live as soon as you save, and FamilyBridge is told.",
+    "saveLive": "Save changes"
   },
   "problems": {
     "roles": "Choose at least one: interventionist, family coach, therapist, or counselor.",
@@ -165,7 +167,7 @@
     "demoTitle": "Listings are reviewed in the live app",
     "demoBody": "In the live app, every professional's listing waits here for review: check the license with the state board, then approve or turn it down with a note. Reviews from families are moderated here too.",
     "listingsTitle": "Listings",
-    "listingsIntro": "Waiting ones first. Check each license number with the state board before approving. Any change the professional makes comes back here.",
+    "listingsIntro": "Waiting ones first. Check each license number with the state board before approving. Once approved, a professional's changes go live right away and you're emailed; you can turn a listing down here anytime.",
     "noListings": "No listings yet",
     "noListingsBody": "Professionals at paying practices list themselves from their Practice tab.",
     "note": "Note to the professional",
@@ -216,6 +218,7 @@
     "noKickbacks": "To be listed, confirm you receive no payment from any treatment program for placements.",
     "paidOnly": "Directory listings are part of paid plans.",
     "treatmentProgram": "Treatment programs aren't listed in the directory.",
-    "changed": "This listing changed since you opened it. Look at it again before deciding."
+    "changed": "This listing changed since you opened it. Look at it again before deciding.",
+    "full": "Your practice is at its plan's family limit. Upgrade your plan to accept more families; until then, new referrals are paused."
   }
 }

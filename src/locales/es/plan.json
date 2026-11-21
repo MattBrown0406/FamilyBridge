@@ -12,5 +12,24 @@
   "agendaItems_other": "{{count}} temas en la agenda",
   "ourPlan": "Nuestro plan",
   "lastMeeting": "Última reunión familiar",
-  "scheduleNext": "Programa la próxima"
+  "scheduleNext": "Programa la próxima",
+  "ownerDecides": "La persona dueña de la práctica puede resolverlo en Consulta, Plan y facturación.",
+  "lapsed": {
+    "title": "Tu plan terminó",
+    "body": "Tu plan terminó el {{ended}}. Renuévalo antes del {{by}} para que todo siga funcionando. Después, a tus familias se les pedirá buscar a otra profesional o suscribirse ellas mismas a Family Plus.",
+    "renew": "Renovar mi plan"
+  },
+  "full": {
+    "title_one": "Tu plan está completo (1 familia)",
+    "title_other": "Tu plan está completo ({{count}} familias)",
+    "body": "Ahora no puedes aceptar familias nuevas, así que las nuevas referencias del directorio están en pausa. Mejora tu plan para aceptar más familias, o las referencias vuelven cuando se libere un lugar.",
+    "upgrade": "Mejorar mi plan",
+    "keepPaused": "Mantener en pausa"
+  },
+  "ended": {
+    "title": "El plan de {{practice}} terminó",
+    "body": "Su plan, que incluía tu Family Plus, terminó. Para seguir, busca a otra profesional, o consigue Family Plus para toda tu familia por $19 al mes.",
+    "find": "Buscar un profesional",
+    "subscribe": "Conseguir Family Plus"
+  }
 }

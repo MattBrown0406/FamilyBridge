@@ -51,7 +51,7 @@ const URGENT_EMAIL_GAP_MS = 10 * 60e3;
 /** How many of a day's urgent messages the run check reads. */
 const URGENT_RUN_READ = 1000;
 
-type Event = 'member_pending' | 'finance_request' | 'finance_vote' | 'pause' | 'appointment_missed' | 'win' | 'boundary_proposed' | 'care_message' | 'care_task' | 'crisis_started' | 'handoff_request' | 'handoff_accepted' | 'care_completed' | 'pro_chat' | 'ask' | 'pact_updated' | 'trust_earned' | 'moment' | 'warning_sign' | 'came_home' | 'location_request' | 'location_answer' | 'directory_request' | 'directory_answer' | 'listing_pending' | 'report_authorization';
+type Event = 'member_pending' | 'finance_request' | 'finance_vote' | 'pause' | 'appointment_missed' | 'win' | 'boundary_proposed' | 'care_message' | 'care_task' | 'crisis_started' | 'handoff_request' | 'handoff_accepted' | 'care_completed' | 'pro_chat' | 'ask' | 'pact_updated' | 'trust_earned' | 'moment' | 'warning_sign' | 'came_home' | 'location_request' | 'location_answer' | 'directory_request' | 'directory_answer' | 'listing_pending' | 'report_authorization' | 'listing_changed' | 'practice_full';
 interface Member { id: string; user_id: string | null; name: string; role: string; status: string; left_at?: string | null; created_at?: string }
 
 /**
@@ -101,7 +101,7 @@ async function handle(req: Request): Promise<Response> {
   // Everything is scoped to a family the caller actually belongs to.
   // Messages, tasks and crisis sessions are announced by the database (so they fire even if the sender's
   // phone drops). App requests for these (older builds) are acknowledged but not sent twice.
-  const workspace = event === 'care_message' || event === 'care_task' || event === 'crisis_started' || event === 'handoff_request' || event === 'handoff_accepted' || event === 'care_completed' || event === 'pro_chat' || event === 'directory_request' || event === 'directory_answer' || event === 'listing_pending' || event === 'report_authorization';
+  const workspace = event === 'care_message' || event === 'care_task' || event === 'crisis_started' || event === 'handoff_request' || event === 'handoff_accepted' || event === 'care_completed' || event === 'pro_chat' || event === 'directory_request' || event === 'directory_answer' || event === 'listing_pending' || event === 'report_authorization' || event === 'listing_changed' || event === 'practice_full';
   if (workspace && !internal) return json({ sent: 0, note: 'sent by server' });
   if (!workspace && internal) return json({ error: 'unsupported' }, 400);
   const { data: callerRows } = userId ? await admin.from('family_members').select('id, family_id, name, role, status, user_id').eq('user_id', userId) : { data: [] };
@@ -282,6 +282,35 @@ async function handle(req: Request): Promise<Response> {
     senderUserId = null;
     set([`${practice} asks for your OK`, 'They would like to share a progress report. Open FamilyBridge to read what and with whom, then decide.'],
         [`${practice} te pide tu autorización`, 'Quieren compartir un informe de progreso. Abre FamilyBridge para ver qué y con quién, y decide.']);
+  } else if (event === 'listing_changed') {
+    // An approved listing changed (no new approval needed): the app's admins hear, by email, to look it over.
+    const row = await load('pro_listings');
+    if (!row) return json({ error: 'not found' }, 404);
+    const { data: admins, error: adminsErr } = await admin.from('app_admins').select('email');
+    if (adminsErr) throw adminsErr;
+    const { data: st } = await admin.from('org_staff').select('name').eq('id', row.staff_id).maybeSingle();
+    senderUserId = null;
+    recipients = [];
+    set(['A directory listing changed', `${st?.name ?? 'A professional'} updated their listing (${(row.roles ?? []).join(', ')}${row.licensed_states?.length ? `; licensed in ${row.licensed_states.join(', ')}` : ''}). It stays live.`],
+        ['Un perfil del directorio cambió', `${st?.name ?? 'Un profesional'} actualizó su perfil. Sigue visible.`]);
+    queueEmail(((admins ?? []) as { email: string }[]).filter((a) => !!a.email).map((a) => ({ email: a.email, lang: 'en' as Lang })), {
+      en: 'See it in FamilyBridge: Admin, Directory. You can turn it down there if something is wrong.',
+      es: 'Míralo en FamilyBridge: Admin, Directorio. Puedes rechazarlo ahí si algo no está bien.',
+    }, `listing-changed-${id}-${row.updated_at}`);
+  } else if (event === 'practice_full') {
+    // The practice reached its plan's family limit: its owners hear that referrals are paused until a slot opens or it
+    // upgrades.
+    const { data: owners, error: ownersErr } = await admin.from('org_staff').select('id, user_id, name').eq('org_id', id).eq('role', 'owner').eq('status', 'active');
+    if (ownersErr) throw ownersErr;
+    const to = (owners ?? []) as { id: string; user_id: string | null; name: string }[];
+    recipients = asRecipients(to);
+    senderUserId = null;
+    set(['Your practice is full', 'You are at your plan\'s family limit, so new directory referrals are paused. Upgrade your plan to accept more families, or referrals start again when a spot opens.'],
+        ['Tu práctica está completa', 'Llegaste al límite de familias de tu plan, así que las nuevas referencias del directorio están en pausa. Mejora tu plan para aceptar más familias, o las referencias vuelven cuando se libere un lugar.']);
+    queueEmail(await emailsOf(to.map((st) => st.user_id)), {
+      en: 'Plans are under Practice, Plan and billing, in FamilyBridge.',
+      es: 'Los planes están en Consulta, Plan y facturación, en FamilyBridge.',
+    }, `practice-full-${id}-${new Date().toISOString().slice(0, 10)}`);
   } else if (event === 'listing_pending') {
     // A listing waits for FamilyBridge's review: the app's admins, by email (they check the license with the state board).
     const row = await load('pro_listings');

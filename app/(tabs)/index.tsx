@@ -3,6 +3,7 @@ import { CareTeamCard } from '@/components/care/CareTeamCard';
 import { ChatReleasePrompt } from '@/components/care/ChatRelease';
 import { IntakePrompt } from '@/components/intake/IntakeParts';
 import { AuthorizationPrompt } from '@/components/reports/ReportParts';
+import { FamilyPlanEnded } from '@/components/plan/PlanNotices';
 import { HandoffReview } from '@/components/care/HandoffReview';
 import { CoachingAfterSosOffer, ConsultOffer } from '@/components/ServiceOffers';
 import { FirstStepCard } from '@/components/FirstStepCard';
@@ -230,6 +231,7 @@ export default function Today() {
       <ChatReleasePrompt />
       <IntakePrompt />
       <AuthorizationPrompt />
+      <FamilyPlanEnded state={state} />
 
       {/* A family a parent started may have no one in recovery on the app yet: the count is still theirs. */}
       {counting ? (

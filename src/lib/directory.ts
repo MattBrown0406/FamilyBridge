@@ -302,3 +302,17 @@ export async function allReviews(): Promise<(DirectoryReview & { hidden: boolean
     reports: Number(r.reports) || 0,
   }));
 }
+
+/** Whether anyone is listed yet (the entry to the directory shows only then). Unknown (null) on a failed read. */
+export async function directoryHasListings(): Promise<boolean | null> {
+  if (!supabase) return null;
+  const { data, error } = await supabase.rpc('directory_has_listings');
+  return error ? null : data === true;
+}
+
+/** Block whoever wrote this review: their reviews no longer show to you (you never learn who it was). */
+export async function blockReviewAuthor(reviewId: string): Promise<void> {
+  if (!supabase) throw notReady();
+  const { error } = await supabase.rpc('block_review_author', { p_review: reviewId });
+  if (error) throw fail(error.message);
+}

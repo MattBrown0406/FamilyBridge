@@ -123,6 +123,7 @@ export default function ListingScreen() {
   const listing = mine?.listing ?? null;
   const reviews = mine?.reviews ?? [];
   const showForm = paid && !!mine && (editing || !listing);
+  const approvedOnce = listing?.status === 'approved' || listing?.status === 'paused';
   const problems = showProblems ? listingProblems({ ...draft, servesStates: draft.inPerson ? draft.servesStates : [] }) : [];
   const regulated = needsLicense(draft.roles);
   const serverNow = new Date(serverNowMs());
@@ -227,9 +228,10 @@ export default function ListingScreen() {
               ))}
             </View>
           ) : null}
-          <Small>{t('form.reviewNote')}</Small>
+          {/* Approved once: changes go live right away (FamilyBridge is told). Otherwise they wait for review. */}
+          <Small>{t(approvedOnce ? 'form.reviewNoteLive' : 'form.reviewNote')}</Small>
           <Row style={{ flexWrap: 'wrap', gap: 8 }}>
-            <Button icon="paper-plane" title={busy ? t('common:actions.oneMoment') : t('form.save')} disabled={busy} onPress={save} />
+            <Button icon="paper-plane" title={busy ? t('common:actions.oneMoment') : t(approvedOnce ? 'form.saveLive' : 'form.save')} disabled={busy} onPress={save} />
             {listing ? <Button kind="ghost" title={t('common:actions.cancel')} disabled={busy} onPress={() => setEditing(false)} /> : null}
           </Row>
         </Section>

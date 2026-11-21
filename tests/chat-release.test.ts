@@ -9,12 +9,18 @@ import { loadModule } from './helpers/module';
 const careMap = { serverNowMs: (n = Date.now()) => n, isLinkLive: (l: any, now = Date.now()) => l.status === 'active' && (!l.expiresAt || Date.parse(l.expiresAt) > now) };
 const lib = loadModule('src/lib/chatRelease.ts', { '@/store/careMap': careMap, '@/types': loadModule('src/types.ts', {}) });
 const later = new Date(Date.now() + 864e5).toISOString();
-const earlier = new Date(Date.now() - 864e5).toISOString();
+const earlier = new Date(Date.now() - 4 * 864e5).toISOString(); // past the 3 days to renew
+const lapsedYesterday = new Date(Date.now() - 864e5).toISOString();
 
 test('a paid, current plan counts; none, lapsed or missing does not', () => {
   assert.equal(lib.orgPaid({ plan: 'solo', planUntil: later }), true);
   assert.equal(lib.orgPaid({ plan: 'none', planUntil: later }), false);
   assert.equal(lib.orgPaid({ plan: 'practice', planUntil: earlier }), false);
+  // Lapsed yesterday: still within its 3 days to renew.
+  assert.equal(lib.orgPaid({ plan: 'practice', planUntil: lapsedYesterday }), true);
+  assert.ok(lib.planGraceEnds({ plan: 'practice', planUntil: lapsedYesterday }) > Date.now());
+  assert.equal(lib.planEnded({ plan: 'practice', planUntil: earlier }), true);
+  assert.equal(lib.planEnded({ plan: 'none', planUntil: earlier }), false);
   assert.equal(lib.orgPaid(undefined), false);
 });
 

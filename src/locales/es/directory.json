@@ -231,5 +231,10 @@
     "button": "Reportar esta reseña",
     "done": "Reportada. Gracias: FamilyBridge la revisará.",
     "failed": "No se pudo reportar. Inténtalo de nuevo."
+  },
+  "block": {
+    "button": "Bloquear a esta persona",
+    "done": "Bloqueada. Ya no verás sus reseñas.",
+    "failed": "No se pudo bloquear. Inténtalo de nuevo."
   }
 }

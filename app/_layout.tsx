@@ -17,6 +17,7 @@ import { ProProvider } from '@/store/ProStore';
 import { AiConsentProvider } from '@/components/AiConsent';
 import { BrandProvider } from '@/components/BrandProvider';
 import { DemoSiteBridge } from '@/components/DemoSiteBridge';
+import { NotificationTaps } from '@/components/NotificationTaps';
 import { familyScreenLayout } from '@/components/FamilyScreenLayout';
 import { colors } from '@/theme';
 
@@ -195,6 +196,8 @@ export default function RootLayout() {
         </BrandProvider>
         </AiConsentProvider>
         <Gate />
+        {/* A tapped notification opens what it's about, once the account is loaded and the gate has settled. */}
+        <NotificationTaps />
         <DemoSiteBridge />
         </ProProvider>
       </FamilyProvider>

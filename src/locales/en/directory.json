@@ -231,5 +231,10 @@
     "button": "Report this review",
     "done": "Reported. Thank you: FamilyBridge will look at it.",
     "failed": "Couldn't report it. Try again."
+  },
+  "block": {
+    "button": "Block this reviewer",
+    "done": "Blocked. You won't see their reviews.",
+    "failed": "Couldn't block. Try again."
   }
 }

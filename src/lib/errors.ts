@@ -46,6 +46,7 @@ const KNOWN: [RegExp, string][] = [
   [/you can only ask for your own family/i, 'common:errors.notInFamily'],
   [/listing requires confirming no payment/i, 'listing:errors.noKickbacks'],
   [/directory listings are part of paid plans/i, 'listing:errors.paidOnly'],
+  [/at its plan's family limit; upgrade/i, 'listing:errors.full'],
   [/already answered or withdrawn|nothing to withdraw/i, 'common:errors.alreadyHandled'],
   [/not your request to answer|not your review to answer/i, 'common:errors.notYours'],
   [/only the practice owner assigns/i, 'pro:leadOwnerOnly'],
