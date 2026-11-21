@@ -21,7 +21,7 @@ const crisisPattern = (parts: string[]) =>
 const notBefore = (words: string) => String.raw`(?! (?:${words})(?![\p{L}\p{N}_]))`;
 
 const SELF = '(?:myself|himself|herself|themselves|themself)';
-const NOT_ROUTINE = notBefore(String.raw`for|in the morning|early|on time|in time|before|until|till?|by|at \d`);
+const NOT_ROUTINE = notBefore(String.raw`for|in the morning|early|on time|in time|before|until|till?|by|at \d|easily|easy|well|right away|when|if|unless|happy|grumpy`);
 /** "Hit me up", "he hit me back": not a blow. */
 const NOT_A_BLOW = notBefore('up|with|back|hard|like|that|when|how|what');
 /** Someone it could be. "Hit me" needs one: "the craving hit me" and "it really hit me" are how people talk. */
@@ -30,10 +30,12 @@ const PERSON = '(?:he|she|they|son|daughter|husband|wife|partner|boyfriend|girlf
 const THREATENER = '(?:he|she|they|son|daughter|husband|wife|partner|boyfriend|girlfriend|ex|brother|sister|stepdad|stepfather)';
 const FAMILY_NOUN = String.raw`(?:son|daughter|stepson|stepdaughter|grandson|granddaughter|husband|wife|partner|boyfriend|girlfriend|fianc[eé]e?|mom|mother|dad|father|brother|sister|stepdad|stepmom|stepfather|stepmother|kid|child|teen|nephew|niece|uncle|aunt|cousin|friend|roommate)`;
 /** Who a family writes about: a pronoun, or "my son", "our daughter". */
-const WHO = String.raw`(?:he|she|they|i|(?:my|our) ${FAMILY_NOUN})`;
+const WHO = String.raw`(?:he|she|they|i|(?:(?:my|our) )?${FAMILY_NOUN})`;
+/** A person, never "they" ("I think they're dead" is as often batteries or tomatoes). */
+const SOMEONE = String.raw`(?:he|she|(?:(?:my|our) )?${FAMILY_NOUN})`;
 const WHO_OBJ = String.raw`(?:him|her|them|(?:my|our) ${FAMILY_NOUN})`;
 /** "Dead tired", "dead set", "dead to me": everyday words after "dead" that aren't about a death. */
-const DEAD_IDIOMS = String.raw`tired|set|serious|wrong|broke|asleep|inside|meat|beat|weight|last|even|center|centre|heat|ahead|quiet|silent|drunk|end|sure|certain|on (?:time|arrival|target|point)|right about|to (?:me|us|the world|him|her|them|you)|in the water`;
+const DEAD_IDIOMS = String.raw`tired|set|serious|wrong|broke|asleep|inside|meat|beat|weight|last|even|center|centre|heat|ahead|quiet|silent|drunk|end|sure|certain|on (?:time|arrival|target|point|about)|right about|to (?:me|us|the world|him|her|them|you)|in the water|against`;
 const CRISIS = crisisPattern([
   String.raw`overdos\p{L}*`, "od'd", "od'ed", 'oded',
   `(?:not|isn'?t|is not|wasn'?t|aren'?t|stopped|barely) breathing${notBefore('a word|down')}`, "(?:he|she|they) (?:can'?t|cannot|can not) breathe",
@@ -47,7 +49,7 @@ const CRISIS = crisisPattern([
   String.raw`(?:(?:going|trying|planning|threatening) to|gonna|wants? to|threaten(?:s|ed)? to|might|will|\p{L}+'(?:ll|d)|talk(?:s|ed|ing)? about) (?:hurt|hurting|harm|harming) ${SELF}`,
   `(?:hurting|harming|cutting) ${SELF}`,
   // Not "I won't wake up": a person writing about themselves and an alarm.
-  String.raw`(?<!(?<![\p{L}])i )(?:won'?t|will not|wouldn'?t|isn'?t|is not|not|doesn'?t|does not|didn'?t) (?:wake|waking) up` + NOT_ROUTINE,
+  String.raw`(?<!(?<![\p{L}])i )(?<!(?:baby|babies|kids?|toddler|dog|cat|puppy|alarm) )(?:won'?t|will not|wouldn'?t|isn'?t|is not|not|doesn'?t|does not|didn'?t) (?:wake|waking) up` + NOT_ROUTINE,
   `(?:can'?t|cannot|can not|couldn'?t) wake (?:him|her|them) up${NOT_ROUTINE}`, `(?:can'?t|cannot|can not|couldn'?t) wake (?:him|her|them)(?! up)${NOT_ROUTINE}`, `(?:can'?t|cannot|can not|couldn'?t) get (?:him|her|them) to wake up${NOT_ROUTINE}`,
   `seizures?${notBefore('meds?|medications?|medicines?|disorders?|history|free')}`, "dt'?s", 'delirium tremens',
   `${PERSON} (?:just |then |also |always |has |had |he |she |they )?(?:hit|hits) me${NOT_A_BLOW}`,
@@ -60,33 +62,36 @@ const CRISIS = crisisPattern([
   `(?:not|isn'?t|is not|wasn'?t|aren'?t|stopped|won'?t|wouldn'?t) (?:responding|respond)${notBefore('to|on|at|by|in|for|when|since|well|yet')}`, '(?:not|non).?responsive',
   '(?:turned|turning|going|gone) blue', 'no pulse', '(?:he|she|they) (?:fainted|collapsed)', "(?:he|she|they)(?:'s|'re| is| are| was| were) unconscious", 'unconscious', 'foaming at the mouth',
   `(?:isn'?t|is not|not|stopped|wasn'?t) moving${notBefore('out|in|on|forward|to|back|away|home|his|her|their|the|it|there|here|up|past|fast')}`,
-  `(?:took|taken|swallowed|downed) (?:all|a bunch|a bottle|a whole bottle|a handful|too many)(?: of)?(?: (?:his|her|their|my|the))? (?:pills|meds|medications?|medicines?|tylenol|xanax|fentanyl)${notBefore('this|today|tonight|yesterday|on|as|at|in|every|like|for|with')}`,
+  `(?:took|taken|swallowed|downed) (?:all|a bunch|a bottle|a whole bottle|a handful|too many|(?:like |about |over |maybe )?(?:\\p{N}{2,}|(?:a )?dozen|(?:twenty|thirty|forty|fifty)\\p{L}*))(?: of)?(?: (?:his|her|their|my|the))? (?:pills|meds|medications?|medicines?|tylenol|xanax|fentanyl)${notBefore('this|today|tonight|yesterday|on|as|at|in|every|like|for|with')}`,
   `(?:took|taken|swallowed|downed) too much${notBefore('time|money|on|from|of|out')}`,
   '(?:gave|giving|give|used|using|need|needs)(?: (?:him|her|them))? (?:narcan|naloxone)',
-  `(?:hung|hanged|hanging) ${SELF}`, '(?:slit|cut|slitting|cutting) (?:his|her|their|my) wrists', '(?:cut|cuts) (?:himself|herself|themselves|myself)',
+  `(?:hung|hanged|hanging|hang) ${SELF}`, `(?:shoot|shot|shooting) ${SELF}`, "(?:going to|gonna|threaten\\p{L}* to|wants? to|will|'ll|'d|would) shoot (?:me|us|him|her|them)", '(?:slit|cut|slitting|cutting) (?:his|her|their|my) wrists?', '(?:cut|cuts) (?:himself|herself|themselves|myself)',
   "(?:don'?t|doesn'?t|do not|does not) wanna (?:live|be alive|be here (?:any\\s*more|any longer))", "(?:he|she|they)(?:'s|'re| is| are) seizing", '(?:drank|swallowed) bleach',
-  `(?:he|she|they) (?:won'?t|wont|will not) wake${notBefore('up')}`, '(?:jump|jumping) (?:off|from) (?:a|the) (?:bridge|roof|building|overpass)', '(?:driving|drove) (?:drunk|high|wasted)',
+  `(?:he|she|they) (?:won'?t|wont|will not) wake${notBefore('up')}`, '(?:jump|jumping) (?:off|from) (?:a|the) (?:bridge|roof|building|overpass)', String.raw`(?<!(?:for|about|of|against|why|no|not|never|stop|avoid|dangers of|ticket for|arrested for|dui for) )(?:driving|drove) (?:home |the kids |away )?(?:drunk|wasted|high(?! (?:school|mileage)))(?! (?:is|was) (?:dangerous|wrong|illegal|bad|stupid))`, '(?:drunk|high|wasted) and driving',
   `(?:been|is|was) cutting${notBefore('the|a|an|his|her|their|my|class|school|down|back|out|off|in|up|ties|hair|costs?|corners|it|me|us|them|him')}`, 'found (?:him|her|them) (?:on the floor|passed out|not breathing)', `going to end it${notBefore('with')}`,
   '(?:stabbed|stabbing|raped|raping|shot) me', "(?:he|she|they)(?:'s|'re| is| are) dying", "(?:i'?m|i am|we'?re|we are) not safe",
   'no reason to live', 'nothing to live for', `tired of living${notBefore('like|here|there|with|in|at|paycheck')}`, 'better off without me', 'wants? it (?:all )?to end',
   String.raw`(?:can'?t|cannot|can not) go on(?: (?:like this|any\s*more|any longer|living)|(?=\s*(?:[.!?,;]|$)))`,
   String.raw`(?:don'?t|doesn'?t|do not|does not) want to be here (?:any\s*more|any longer)`,
   `(?:can'?t|cannot|can not) breathe${notBefore('when|through|from|with|thinking')}`, "(?:he|she|they)(?:'s|'re| is| are) choking", '(?:throwing|threw) up blood', '(?:coughing|vomiting) (?:up )?blood',
-  String.raw`(?:has|have|got|with|holding|grabbed|pulled|pulling) (?:a|an|the|his|her|their) (?:knife|rifle|shotgun|firearm|weapon|pistol|revolver)`,
+  String.raw`(?:has|have|got|with|holding|grabbed|pulled|pulling|pulled out|took out) (?:a|an|the|his|her|their)(?: (?:kitchen|big|steak|butcher|hunting|pocket))? (?:knife|rifle|shotgun|firearm|weapon|pistol|revolver)`,
   // Audit, November 20: emergencies in everyday words the list missed (each one checked against the idioms that look alike).
-  String.raw`(?<![\p{N}] ?|(?<![\p{L}])(?:a|few|couple|two|three|four|five|six|seven|eight|nine|ten|twenty|hundred|thousand|dozen|several|many|some|more|fewer|of|the) )kms`,
-  `(?:think|afraid|scared|worried|feel like|pretty sure|sure|swear) ${WHO}(?:'s|'re| is| are| was| were| might be| may be| could be)(?: already| really)? dead${notBefore(DEAD_IDIOMS)}`,
+  String.raw`(?<![\p{N}] ?|[\p{N}]k ?|(?<![\p{L}])(?:a|few|couple|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\p{L}+teen|\p{L}+ty|twenty|hundred|thousand|dozen|several|many|some|more|fewer|low|high|of|the) )kms`,
+  `(?:think|afraid|scared|worried|feel like|pretty sure|(?<!make )sure|swear) (?:${SOMEONE}|they(?= (?:might|may|could) be))(?:'s|'re| is| are| was| were| might be| may be| could be)(?: already| really)? dead${notBefore(DEAD_IDIOMS)}`,
   `found ${WHO_OBJ} dead${notBefore(DEAD_IDIOMS)}`, 'alcohol poisoning',
-  `(?:${WHO}(?:'s|'re| is| are| was| were| has| had| just)?|is|was) passed out${notBefore(String.raw`flyers|papers|candy|cards|business cards|copies|food|drinks|snacks|gifts|invitations|tickets|samples|cookies|programs|pamphlets|handouts|treats|prizes|menus|ballots|resumes|pizza|water|coffee|donuts|presents|toys|books|bibles|paperwork|forms|worksheets|sheets|the(?! (?:moment|second|minute|instant|night|day))`)}`,
-  String.raw`(?:hope|hopes|pray|prays|wish|wishes|rather|wanna|want to|wants to|wanted to|like to)(?: (?:i|he|she|they)(?:'d| could| would| will| can)?)?(?: (?:just )?(?:go to )?sleep and)? never wake up` + notBefore('early|before|on time|in time|at|for|when|unless|happy|this|so|that'),
-  `(?:don'?t|doesn'?t|do not|does not) want to wake up${notBefore('early|at|before|for|when|my|the|him|her|them|his|your|our|everyone|anyone|anybody|to|grumpy|tired|cranky|alone|and find|and see|and hear')}`,
-  '(?:disappear|vanish) forever',
-  String.raw`(?:${WHO}(?:'s|'re|'m| is| are| am| was| keeps| kept)?|and) (?:going to|gonna|threaten(?:s|ed|ing)? to|about to|trying to|tried to|wants? to) jump(?=\s*(?:[.!?,;]|$|off\b(?! (?:this|the|that|our|my|a) (?:call|zoom|meeting|chat|phone|thread|line))|in front of|from (?:a|the|his|her|their)|out (?:of )?(?:a|the) window))`,
-  String.raw`(?:going to|gonna|about to|wants to|insists on|insisted on|trying to|tried to|threatening to|threatens to|keeps trying to) drive (?:drunk|high|wasted|intoxicated)`,
-  String.raw`(?:he|she|they|${FAMILY_NOUN})(?: (?:still|always|often|keeps))? (?:drives|is driving|keeps driving) (?:drunk|high|wasted|intoxicated)`,
-  String.raw`(?:detox\p{L}*|withdraw\p{L}*) .{0,40}(?:shaking|shakes|tremors|seizing|hallucinat\p{L}*)`,
+  String.raw`(?:${WHO}(?:'s|'re| is| are| was| were| has| had| just)?|and (?:is|was)|(?:is|was) (?:still|totally|completely)) passed out(?=\s*(?:[.!?,;]|$|(?:on|in|at|from|after|again|drunk|high|cold|and|last|this|right|outside|inside|behind|while|when|during|with|by|near|under|upstairs|downstairs|somewhere|the (?:moment|second|minute|instant))(?![\p{L}\p{N}_])))`,
+  String.raw`(?:hope|hopes|pray|prays|wish|wishes|rather|wanna|want to|wants to|wanted to|like to)(?: (?:i|he|she|they)(?:'d| could| would| will| can)?)?(?: (?:just )?(?:go to )?sleep and)? never wake up` + notBefore('early|before|on time|in time|at|for|when|unless|happy|this|so|that|to|in'),
+  String.raw`(?:sleep|asleep|bed|eyes|down|pills|meds) and (?:just )?never wake up` + notBefore('early|before|on time|in time|at|for|when|unless|happy|this|so|that|to|in'),
+  String.raw`(?:hope|pray|wish) (?:i|he|she|they) (?:don'?t|doesn'?t|won'?t|never) wake up` + notBefore('early|before|on time|in time|at|for|when|unless|happy|this|so|that|to|in|late|grumpy'),
+  `(?:don'?t|doesn'?t|do not|does not) want to wake up${notBefore('early|at|before|for|when|my|the|him|her|them|his|your|our|everyone|anyone|anybody|to|grumpy|tired|cranky|alone|and find|and see|and hear|late|in|a|grandma|grandpa|mom|dad|again|so|this')}`,
+  "(?:he|she|they|i)(?:'s|'re|'m| is| are| am| was| were) od'?ing", '(?:disappear|vanish) forever', String.raw`threaten\p{L}* to jump`, '(?:jumped|jumps) (?:off|from) (?:a|the) (?:bridge|roof|building|overpass|balcony|cliff|ledge)',
+  String.raw`(?:he|she|they)(?: says| said| saying| keeps saying)? (?:he|she|they)?(?:'ll| will| is going to| was going to) jump(?=\s*(?:[.!?,;]|$))`, String.raw`saying (?:he|she|they)(?:'ll| will| is going to) jump`,
+  String.raw`(?:${WHO}(?:'s|'re|'m| is| are| am| was| keeps| kept)?|and) (?:going to|gonna|threaten(?:s|ed|ing)? to|about to|trying to|tried to|wants? to) jump(?=\s*(?:(?<!wants? to jump)(?:[.!?,;]|$)|off (?:(?:a|the|that|this|his|her|their|our) )?(?:bridge|roof|building|overpass|balcony|cliff|ledge|garage|parking (?:garage|structure|deck)|tower|top floor|dam|train platform|freeway|highway)|in front of|from (?:a|the|his|her|their) (?:bridge|roof|building|overpass|balcony|cliff|ledge|window|tower)|out (?:of )?(?:a|the) window))`,
+  String.raw`(?:going to|gonna|about to|wants to|insists on|insisted on|trying to|tried to|threatening to|threatens to|keeps trying to) drive (?:home |away |the kids |off )?(?:drunk|wasted|intoxicated|high(?! (?:school|mileage)))`,
+  String.raw`(?:he|she|they|${FAMILY_NOUN})(?: (?:still|always|often|keeps))? (?:drives|is driving|keeps driving) (?:home |the kids |away )?(?:drunk|wasted|intoxicated|high(?! (?:school|mileage)))(?! (?:people|friends|guys|customers|folks|passengers|kids home))`,
+  String.raw`(?:detox\p{L}*|withdraw\p{L}*) .{0,40}(?:shaking|shakes|tremors|seizing|hallucinat\p{L}*)`, String.raw`(?:shaking|shakes|tremors|seizing|hallucinat\p{L}*) .{0,40}(?:detox\p{L}*|withdrawal|withdrawing)`,
   String.raw`(?:can'?t|cannot|can not) do this any\s*more`,
-  String.raw`threat\p{L}* to kill`, `(?<!(?:glue|nail|water|staple|spray|top|nerf|toy|heat|caulk|squirt|bb) )(?<!jump(?:s|ed|ing)? the )guns?${notBefore('control|laws?|shows?|ranges?|violence')}`,
+  String.raw`threat\p{L}* to kill`, `(?<!(?:glue|nail|water|staple|spray|top|nerf|toy|heat|caulk|squirt|bb|massage|airsoft|paintball|tattoo|radar|starting|cap|foam|grease|laser|lazer|price|speed|smoking|big|hired|young|top|staple) )(?<!jump(?:s|ed|ing)? the )(?<!(?:stick|stuck|sticking|stay|stayed) to (?:your|my|his|her|their|our) )(?<!under the )(?<!son of a )guns?${notBefore('control|laws?|shows?|ranges?|violence|blazing|safety class|range')}`,
 ]);
 /** "OD" in capitals, which in lower case is just the start of "odd" ("he's acting odd"). */
 const CRISIS_OD = /(?<![\p{L}\p{N}_])OD(?:'?d|'?ed|ing)?(?![\p{L}\p{N}_])/u;
@@ -113,8 +118,9 @@ const CRISIS_ES = crisisPattern([
   String.raw`(?<!(?<![\p{L}])se )me peg[oóa]` + NOT_A_BLOW_ES,
   'me est[aá] (?:pegando|golpeando)', String.raw`(?<!(?:vida|noticia|realidad|ansiedad|verdad) )me golpe[oóa]` + NOT_A_BLOW_ES,
   String.raw`amenaz\p{L}* con matar\p{L}*`, 'amenaz' + String.raw`\p{L}* de muerte`,
-  'intoxicaci[oó]n (?:por|con) alcohol', 'intoxicaci[oó]n alcoh[oó]lica', 'creo que (?:ya )?(?:est[aá]|esta) muert[oa]' + notBefore(String.raw`de (?:cansancio|miedo|risa|hambre|sue[nñ]o|fr[ií]o|calor|aburrimiento|verg[uü]enza|pena|ganas|celos|envidia|preocupaci[oó]n|la risa|tristeza)`), 'l[oa]s? encontr[eé] muert[oa]s?',
-  '(?:no|ya no) (?:quiero|quiere) despertar' + notBefore('temprano|a las|antes|para|a|al|sola|solo|con|tarde'), 'desaparecer para siempre', '(?:se )?(?:va a|quiere|quiso|amenaza con|amenaz[oó] con) saltar' + notBefore(String.raw`la|el|a la|al|de alegr[ií]a|la cuerda|esa|ese|esta|este|eso|una|un|las|los|en|mi|mis|su|sus|tu|tus|nuestra|nuestro|nuestras|nuestros|clase|clases|turno|comida|desayuno|almuerzo|cena|reglas|citas?|terapia|reuni[oó]n|la cola|la fila|esto|todo|del tema|de tema|a la vista|al siguiente`),
+  'intoxicaci[oó]n (?:por|con) alcohol', 'intoxicaci[oó]n alcoh[oó]lica', 'creo que (?:ya )?(?:est[aá]|esta) muert[oa]' + notBefore(String.raw`de (?:cansancio|miedo|risa|hambre|sue[nñ]o|fr[ií]o|calor|aburrimiento|verg[uü]enza|pena|ganas|celos|envidia|preocupaci[oó]n|la risa|tristeza)`), 'l[oa]s? encontr[eé] muert[oa]s?', String.raw`creo que (?:mi|su|tu|nuestro|nuestra) (?:hijo|hija|esposo|esposa|pareja|hermano|hermana|padre|madre|pap[aá]|mam[aá]|novio|novia|nieto|nieta|t[ií]o|t[ií]a|primo|prima|amigo|amiga) (?:ya )?(?:est[aá]|esta) muert[oa]` + notBefore('de'), 'est[aá] desmayad[oa]', 'manejar (?:borrach[oa]|drogad[oa])', '(?:me|se) (?:quiere|va a) aventar', 'me quiere pegar',
+  '(?:no|ya no) (?:quiero|quiere) despertar' + notBefore('temprano|a las|antes|para|a|al|sola|solo|con|tarde|de|del|todav[ií]a|ahorita'), 'desaparecer para siempre', '(?:se )?va a saltar' + notBefore(String.raw`la|el|a la|al|de alegr[ií]a|la cuerda|esa|ese|esta|este|eso|una|un|las|los|en|mi|mis|su|sus|tu|tus|nuestra|nuestro|nuestras|nuestros|clase|clases|turno|comida|desayuno|almuerzo|cena|reglas|citas?|terapia|reuni[oó]n|la cola|la fila|esto|todo|del tema|de tema|a la vista|al siguiente|dos|tres|otra|otro|hoy|con|ma[nñ]ana`),
+  String.raw`(?:se )?(?:quiere|quiso|amenaza con|amenaz[oó] con|va a) (?:tirar|aventar|saltar) (?:de|del|desde|por) (?:(?:la|el|un|una) )?(?:puente|edificio|techo|balc[oó]n|azotea|ventana|piso|torre|barranco|acantilado)`, String.raw`amenaz(?:a|[oó]) con saltar(?=\s*(?:[.!?,;]|$))`,
   'ya no puedo m[aá]s',
   `pistola${notBefore('de agua|de juguete|de silicona|de clavos|de calor')}`, '(?:un|el|su|tiene|tienen|con|trae|sac[oó]) armas?', 'armas? de fuego',
 ]);
@@ -122,7 +128,10 @@ const CRISIS_ES = crisisPattern([
 export function looksLikeCrisis(text: string): boolean {
   // Precomposed accents, and the curly apostrophes phone keyboards type ("won’t").
   // Runs of whitespace are one space: a long one is slow under Hermes's lookbehinds and can overflow its regex stack.
-  const t = text.normalize('NFC').replace(/[‘’ʼ]/g, "'").replace(/\s+/g, ' ');
+  const t = text.normalize('NFC').replace(/[‘’ʼ]/g, "'").replace(/\s+/g, ' ')
+    // Typed in a hurry without apostrophes ("hes", "shes", "theyre", "hed", "im"): read as the contractions.
+    .replace(/(?<![\p{L}\p{N}_'])(he|she)s(?![\p{L}\p{N}_'])/giu, "$1's").replace(/(?<![\p{L}\p{N}_'])(they)re(?![\p{L}\p{N}_'])/giu, "$1're")
+    .replace(/(?<![\p{L}\p{N}_'])(he|they)d(?![\p{L}\p{N}_'])/giu, "$1'd").replace(/(?<![\p{L}\p{N}_'])(i)m(?![\p{L}\p{N}_'])/giu, "$1'm");
   return CRISIS.test(t) || CRISIS_OD.test(t) || CRISIS_ES.test(t);
 }
 
