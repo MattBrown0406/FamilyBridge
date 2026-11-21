@@ -4,8 +4,11 @@
  */
 const env = (v: string | undefined, fallback: string) => (v && /^https:\/\//.test(v) ? v.replace(/\/+$/, '') : fallback);
 
-/** Where the FamilyBridge web app is served (it handles /join/<code> and /connect/<code>): the Vercel production domain. */
-export const APP_WEB_URL = env(process.env.EXPO_PUBLIC_APP_URL, 'https://familybridge-app.vercel.app');
+/**
+ * Where the FamilyBridge web app is served (it handles /join/<code> and /connect/<code>): app.familybridgeapp.com
+ * (November 20; the Vercel address familybridge-app.vercel.app still serves the same app).
+ */
+export const APP_WEB_URL = env(process.env.EXPO_PUBLIC_APP_URL, 'https://app.familybridgeapp.com');
 
 /** The App Store listing. */
 export const APP_STORE_URL = env(process.env.EXPO_PUBLIC_APP_STORE_URL, 'https://apps.apple.com/app/id6757375159');

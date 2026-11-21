@@ -165,7 +165,7 @@ test('admin staff.remove: under admin_set_staff\'s last_owner guard, the hand-on
 test('admin account.resetPassword: the app\'s reset screen for someone with the app, the web one otherwise, and the override wins', async () => {
   const h = setup([], null, { PASSWORD_RESET_REDIRECT_URL: undefined });
   assert.equal((await h.run({ action: 'account.resetPassword', id: 'u9' })).status, 200);
-  assert.deepEqual(h.resets, [{ email: 'u9@example.com', redirectTo: 'https://familybridge-app.vercel.app/reset-password' }]);
+  assert.deepEqual(h.resets, [{ email: 'u9@example.com', redirectTo: 'https://app.familybridgeapp.com/reset-password' }]);
   h.tables.push_tokens = [{ user_id: 'u9', token: 't' }];
   await h.run({ action: 'account.resetPassword', id: 'u9' });
   assert.equal(h.resets[1].redirectTo, 'familybridge://reset-password');
