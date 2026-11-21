@@ -14,6 +14,7 @@ function mount() {
   const react = {
     useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = typeof init === 'function' ? init() : init; return [slots[k], (v: any) => (slots[k] = typeof v === 'function' ? v(slots[k]) : v)]; },
     useRef: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = { current: init }; return slots[k]; },
+    useEffect: () => {},
   };
   const el = (type: any, props: any, key?: any) => ({ type, props, key });
   const me = { id: 'dana', name: 'Dana', role: 'parent' };
@@ -26,7 +27,7 @@ function mount() {
     'react-native': { Platform: { OS: 'web' }, Pressable: 'Pressable', Share: {}, StyleSheet: { create: (x: any) => x }, Switch: 'Switch', Text: 'Text', View: 'View' },
     '@/components/AiConsent': { useAiConsent: () => ({}) }, '@/components/PlusUpsell': { FreeLeft: 'FL', PlusUpsell: 'PU', usePlus: () => true },
     '@/lib/coach': { looksLikeCrisis: () => false }, '@/components/safety/CrisisNotice': { CrisisNotice: 'CrisisNotice' },
-    '@/lib/freeAi': { useFreeAi: () => ({ left: null }) }, '@/components/together/useTogether': { useTogether: () => ({ lovedName: 'Jo', helper: true }) },
+    '@/lib/freeAi': { useFreeAi: () => ({ checkUsedUp: async () => false, left: null }) }, '@/components/together/useTogether': { useTogether: () => ({ lovedName: 'Jo', helper: true }) },
     '@/lib/dates': { dayKey: () => '2026-11-02', relTime: () => '' }, '@/lib/id': { uid: () => 'o1' }, '@/lib/limits': { clip: (x: string) => x },
     '@/lib/safety': { contactLoad: () => ({ busy: false }), contactsSince: () => [], onDuty: () => undefined, textTips: () => [] },
     '@/store/FamilyStore': { useFamily: () => ({ state, me, member: () => me, update: (fn: any) => { state = fn(state); }, save: async (fn: any) => { state = fn(state); return null; }, mode: 'synced' }) },

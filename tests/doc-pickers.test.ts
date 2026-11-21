@@ -12,7 +12,7 @@ function docAi(os: 'web' | 'ios', picked: { photos?: Row[]; files?: Row[]; asked
   return loadModule('src/lib/docAi.ts', {
     'expo-document-picker': { getDocumentAsync: async (o: Row) => (picked.asked?.push(o), { canceled: false, assets: picked.files ?? [] }) },
     'expo-file-system/legacy': { readAsStringAsync: async () => 'QUJD', EncodingType: { Base64: 'base64' } },
-    'expo-image-picker': {
+    'expo-image-picker': { UIImagePickerPreferredAssetRepresentationMode: { Compatible: 'compatible' },
       // On the web the image picker never settles when a non-image is chosen: it must not be used there.
       launchImageLibraryAsync: async () => (os === 'web' ? new Promise(() => {}) : { canceled: false, assets: picked.photos ?? [] }),
       launchCameraAsync: async () => ({ canceled: false, assets: picked.photos ?? [] }),

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState, useRef, type Dispatch, type 
 import { useTabDrafts, type Draft } from '@/lib/tabDrafts';
 import { useUnsavedGuard } from '@/components/unsavedChanges';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, AppState, Pressable, Text, TextInput, View } from 'react-native';
 import { SCOPE_ICON } from '@/components/care/ScopeToggles';
 import { Segmented } from '@/components/care/Segmented';
 import { StatusPill } from '@/components/care/StatusPill';
@@ -12,6 +12,7 @@ import { TaskList } from '@/components/care/TaskList';
 import { InviteToPractice } from '@/components/pro/InviteToPractice';
 import { replyAudience, type ReplyAudience } from '@/lib/messageAudience';
 import { ProChat } from '@/components/pro/ProChat';
+import { ProDocuments } from '@/components/pro/ProDocuments';
 import { ProInsights } from '@/components/pro/ProInsights';
 import { ProJourney } from '@/components/pro/ProJourney';
 import { ProTests } from '@/components/pro/ProTests';
@@ -24,6 +25,9 @@ import { serverNowMs } from '@/lib/serverClock';
 import { moneyEventAt } from '@/lib/financeRules';
 import { uid } from '@/lib/id';
 import { viewLogAction } from '@/lib/accessLog';
+import { everyoneReleased, orgPaid } from '@/lib/chatRelease';
+import { ProIntake } from '@/components/intake/IntakeParts';
+import { ProReports } from '@/components/reports/ReportParts';
 import { apptName } from '@/lib/labels';
 import { restoreDraft } from '@/lib/refusedDraft';
 import { answeringMembers, apptAttendance, boundaryAlignment, familyMembers, medAdherence, meetingsThisWeek, pct } from '@/lib/scores';
@@ -39,11 +43,15 @@ import { colors, radius, space } from '@/theme';
 import { SCOPES, type CareSession, type ChatMessage, type Scope } from '@/types';
 import { signalText } from '@/components/care/signalText';
 
-const TABS = ['overview', 'chat', 'insights', 'journey', 'tests', 'plan', 'tasks', 'messages', 'notes', 'sessions'] as const;
+const TABS = ['overview', 'chat', 'insights', 'journey', 'tests', 'plan', 'documents', 'intake', 'reports', 'tasks', 'messages', 'notes', 'sessions'] as const;
 type Tab = (typeof TABS)[number];
 const isTab = (x: unknown): x is Tab => typeof x === 'string' && (TABS as readonly string[]).includes(x);
-/** A 24-hour SOS link is a conversation: no tasks or sessions, which the family's side has no screen for. */
-const CRISIS_TABS: readonly Tab[] = TABS.filter((x) => x !== 'tasks' && x !== 'sessions');
+/**
+ * A 24-hour SOS link is a conversation: no tasks or sessions, which the family's side has no screen for, and no
+ * documents, which a family shares only with a practice it works with.
+ */
+// The SOS crisis line works a 24-hour session: no tasks, sessions, documents, intake or reports.
+const CRISIS_TABS: readonly Tab[] = TABS.filter((x) => x !== 'tasks' && x !== 'sessions' && x !== 'documents' && x !== 'intake' && x !== 'reports');
 const DUE = ['none', 'today', 'tomorrow', 'in3', 'week'] as const;
 const DUE_OFFSET: Record<(typeof DUE)[number], number | null> = { none: null, today: 0, tomorrow: 1, in3: 3, week: 7 };
 /** Suggested default: tomorrow at 7 PM. */
@@ -81,10 +89,32 @@ export default function FamilyFile() {
   useFocusEffect(useCallback(() => (id ? fileShown(id) : undefined), [id]));
 
   // Logged only when something of the family's opened: a tab behind a lock card isn't "read your family chat".
-  const viewed = row ? viewLogAction(tab, row.c.link.scopes, row.c.family.insightsEnabled, (row.c.family.letters ?? []).some((l) => l.sharePro)) : null;
+  // Documents shared with the practice, or a release that names it: opening that tab is logged for the family too.
+  // A family the practice pays for: every document that reached it counts.
+  const sharedDocuments = !!row && ((row.c.family.documents ?? []).some((d) => row.c.link.licensed || (d.sharePro && d.audience !== 'mine')) || (row.c.family.releases ?? []).some((r) => r.orgId === row.c.link.orgId));
+  const insightsReleased = !row?.c.link.licensed || everyoneReleased(row.c.family.members, row.c.family.chatReleases, row.c.link.orgId);
+  const viewed = row ? viewLogAction(tab, row.c.link.scopes, row.c.family.insightsEnabled, (row.c.family.letters ?? []).some((l) => l.sharePro), sharedDocuments, insightsReleased) : null;
+  // Again while it stays on screen (the chat keeps reading new messages) and when the app comes back to it: the server
+  // keeps one entry per half hour, so a file left open for days still shows each time it was read. Only while it is on
+  // screen: with another screen pushed on top (the AI Assistant), nothing of the family is being read here.
+  const loggedFamily = row?.c.link.familyId;
+  const [onScreen, setOnScreen] = useState(true);
+  useFocusEffect(useCallback(() => {
+    setOnScreen(true);
+    return () => setOnScreen(false);
+  }, []));
   useEffect(() => {
-    if (row && viewed) logView(row.c.link.familyId, viewed);
-  }, [row?.c.link.familyId, viewed]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!onScreen || !loggedFamily || !viewed) return;
+    const familyId = loggedFamily;
+    logView(familyId, viewed);
+    // Just over the server's half hour, so a quicker second request isn't skipped as "within 30 minutes".
+    const again = setInterval(() => logView(familyId, viewed), 31 * 60e3);
+    const back = AppState.addEventListener('change', (s) => { if (s === 'active') logView(familyId, viewed); });
+    return () => {
+      clearInterval(again);
+      back.remove();
+    };
+  }, [onScreen, loggedFamily, viewed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The caseload's read is still running, or the first one failed (offline): say that, not "isn't connected".
   if (!row && (loading || (!pro && error))) {
@@ -158,6 +188,9 @@ export default function FamilyFile() {
       {tab === 'journey' ? <ProJourney row={row} /> : null}
       {tab === 'tests' ? <ProTests row={row} /> : null}
       {tab === 'plan' ? <Plan row={row} guidanceDraft={draft(`guidance:${id}`)} /> : null}
+      {tab === 'documents' ? <ProDocuments row={row} /> : null}
+      {tab === 'intake' ? <ProIntake row={row} /> : null}
+      {tab === 'reports' ? <ProReports row={row} /> : null}
       {tab === 'tasks' ? <Tasks row={row} draft={draft(`task:${id}`)} who={taskWho} due={taskDue} /> : null}
       {tab === 'messages' ? (
         <View style={{ gap: space(3) }}>
@@ -241,8 +274,26 @@ function Overview({ row: r }: { row: CaseRow }) {
 
   const checkInNotes = [...f.checkIns].filter((c) => c.note).sort((a, b) => b.day.localeCompare(a.day)).slice(0, 5);
 
+  // Shared with the practice only under each person's release (the database decides which rows arrive): newest first.
+  const checkins = [...(f.locationCheckins ?? [])].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 8);
   return (
     <View style={{ gap: space(4) }}>
+      {r.c.link.licensed ? <Small>{t('licensedLine')}</Small> : null}
+      {/* Not paying: what a plan would open up for this family (the trial's taste of it). */}
+      {mode === 'pro' && pro && !orgPaid(pro.org) && (r.c.link.kind ?? 'ongoing') === 'ongoing' ? (
+        <Card tint={colors.sunriseSoft} style={{ gap: space(2) }}>
+          <Row>
+            <Ionicons name="star" size={18} color={colors.sunrise} />
+            <Body style={{ flex: 1, fontWeight: '800' }}>{t('paidPreview.title')}</Body>
+          </Row>
+          <Small style={{ color: colors.ink }}>{t('paidPreview.body', { family: f.familyName })}</Small>
+          {pro.staff.find((x) => x.id === pro.meId)?.role === 'owner' ? (
+            <Button small icon="card" title={t('billing.open')} onPress={() => router.push('/pro/billing')} />
+          ) : (
+            <Small>{t('paidPreview.staff')}</Small>
+          )}
+        </Card>
+      ) : null}
       <Card style={{ gap: space(2.5) }}>
         <H2 style={{ fontSize: 15 }}>{t('attentionTitle')}</H2>
         {r.signals.length === 0 ? <Small>{t(Object.values(r.c.link.scopes).some(Boolean) ? 'onTrackLine' : 'nothingSharedLine')}</Small> : null}
@@ -297,7 +348,7 @@ function Overview({ row: r }: { row: CaseRow }) {
           <Small style={{ color: colors.ink }}>{t('familyAiOffBody')}</Small>
         ) : (
           <Row style={{ flexWrap: 'wrap', gap: 8 }}>
-            {(['summary', 'draft_message', 'next_steps', 'session_prep', 'handoff'] as const).map((task) => (
+            {(['summary', 'draft_message', 'next_steps', 'session_prep', 'handoff', 'note_dap', 'note_soap'] as const).map((task) => (
               <Button key={task} small kind="secondary" title={t(`aiTasks.${task}`)} onPress={() => router.push({ pathname: '/pro/assistant', params: { family: r.c.link.familyId, task } })} />
             ))}
           </Row>
@@ -318,6 +369,23 @@ function Overview({ row: r }: { row: CaseRow }) {
           </Row>
         ))}
       </Section>
+
+      {checkins.length ? (
+        <Section title={t('locationTitle')}>
+          {checkins.map((c) => (
+            <Row key={c.id} style={{ alignItems: 'flex-start' }}>
+              <Ionicons name="location" size={15} color={colors.bridge} style={{ marginTop: 2 }} />
+              <View style={{ flex: 1 }}>
+                <Small style={{ color: colors.ink }}>{[memberName(c.memberId), c.label, c.place].filter(Boolean).join(' · ')}</Small>
+                <Small style={{ fontSize: 11 }}>
+                  {fmtWhen(c.at)}
+                  {c.outAt ? ` · ${t('locationLeft', { time: fmtWhen(c.outAt) })}` : ''}
+                </Small>
+              </View>
+            </Row>
+          ))}
+        </Section>
+      ) : null}
     </View>
   );
 }
@@ -330,6 +398,7 @@ function Plan({ row: r, guidanceDraft }: { row: CaseRow; guidanceDraft: Draft })
   const people = answeringMembers(f);
   const memberName = (mid?: string) => f.members.find((m) => m.id === mid)?.name ?? '';
   const staff = pro!.staff.filter((x) => x.status === 'active');
+  const owner = pro!.staff.find((x) => x.id === pro!.meId)?.role === 'owner';
   const setLink = (patch: Partial<typeof r.c.link>) =>
     update((s) => ({ ...s, cases: s.cases.map((c) => (c.link.id === r.c.link.id ? { ...c, link: { ...c.link, ...patch } } : c)) }));
   return (
@@ -338,7 +407,17 @@ function Plan({ row: r, guidanceDraft }: { row: CaseRow; guidanceDraft: Draft })
 
       <Card style={{ gap: space(2) }}>
         <Label>{t('leadTitle')}</Label>
-        <Chips options={staff.map((x) => x.id)} value={r.c.link.leadStaffId ?? ''} onChange={(v) => setLink({ leadStaffId: v })} labels={Object.fromEntries(staff.map((x) => [x.id, x.name]))} />
+        {/* Only the owner assigns who is responsible (the server holds to it); a one-person practice is responsible for all. */}
+        {staff.length <= 1 ? (
+          <Small>{t('leadSolo')}</Small>
+        ) : owner ? (
+          <Chips options={staff.map((x) => x.id)} value={r.c.link.leadStaffId ?? ''} onChange={(v) => setLink({ leadStaffId: v })} labels={Object.fromEntries(staff.map((x) => [x.id, x.name]))} />
+        ) : (
+          <>
+            <Body>{staffName(r.c.link.leadStaffId) || t('unassigned')}</Body>
+            <Small>{t('leadOwnerOnly')}</Small>
+          </>
+        )}
       </Card>
 
       {!r.c.link.scopes.plan ? (
@@ -507,13 +586,27 @@ function Sessions({ familyId, sessions, draftFor, open }: { familyId: string; se
   const [recapFor, setRecapFor] = open;
   const [recap, setRecap] = draftFor(recapFor ?? '');
   const [recapNotSaved, setRecapNotSaved] = useState(false);
+  // Sessions come oldest first; the newest past one with a recap is what a progress note is drafted from.
+  const latestRecapped = [...sessions].reverse().find((x) => !!x.summary && new Date(x.at).getTime() < Date.now())?.id;
   const now = Date.now();
   const inPast = when.getTime() <= now;
   const setSession = (sid: string, patch: Partial<CareSession>) => update((s) => ({ ...s, sessions: s.sessions.map((x) => (x.id === sid ? { ...x, ...patch } : x)) }));
-  const schedule = () => {
-    if (inPast) return;
-    update((s) => ({ ...s, sessions: [...s.sessions, { id: uid(), familyId, orgId: s.org.id, staffId: s.meId, at: when.toISOString(), kind: 'family_session', status: 'upcoming' }] }));
-    setWhen(defaultSessionTime());
+  // One booking per tap: a second tap before the save lands (or on the form's reset time) would book another session
+  // the family then sees, and a session can only be cancelled, never removed.
+  const scheduling = useRef(false);
+  const bookedAt = (at: string) => sessions.some((x) => x.at === at && x.status !== 'cancelled');
+  const schedule = async () => {
+    if (inPast || scheduling.current) return;
+    const at = when.toISOString();
+    if (bookedAt(at)) return;
+    scheduling.current = true;
+    try {
+      await update((s) => ({ ...s, sessions: [...s.sessions, { id: uid(), familyId, orgId: s.org.id, staffId: s.meId, at, kind: 'family_session', status: 'upcoming' }] }));
+      // The time stays as booked (its button now off while that session stands, the session in the list below):
+      // another booking is a time picked on purpose, not a default the form went back to.
+    } finally {
+      scheduling.current = false;
+    }
   };
   return (
     <View style={{ gap: space(3) }}>
@@ -521,7 +614,7 @@ function Sessions({ familyId, sessions, draftFor, open }: { familyId: string; se
         <Label>{t('scheduleTitle')}</Label>
         <DateTimeField value={when} onChange={setWhen} minimumDate={new Date()} label={t('scheduleTitle')} />
         {inPast ? <Small style={{ color: colors.coralDeep }}>{t('sessionInPast')}</Small> : null}
-        <Button small icon="calendar" title={t('scheduleAt', { when: fmtWhen(when.toISOString()) })} disabled={inPast} onPress={schedule} />
+        <Button small icon="calendar" title={t('scheduleAt', { when: fmtWhen(when.toISOString()) })} disabled={inPast || bookedAt(when.toISOString())} onPress={schedule} />
       </Card>
       {[...sessions].reverse().map((s) => {
         const past = new Date(s.at).getTime() < now;
@@ -533,6 +626,14 @@ function Sessions({ familyId, sessions, draftFor, open }: { familyId: string; se
             </Row>
             <Small>{staffName(s.staffId) || t('common:formerStaff')}</Small>
             {s.summary ? <Body style={{ color: colors.muted }}>{s.summary}</Body> : null}
+            {/* The latest session with a recap: a progress-note draft from it (the AI Assistant writes from the latest one). */}
+            {s.id === latestRecapped ? (
+              <Row style={{ flexWrap: 'wrap', gap: 8 }}>
+                {(['note_dap', 'note_soap'] as const).map((task) => (
+                  <Button key={task} small kind="secondary" icon="document-text-outline" title={t(`aiTasks.${task}`)} onPress={() => router.push({ pathname: '/pro/assistant', params: { family: familyId, task } })} />
+                ))}
+              </Row>
+            ) : null}
             {s.status === 'upcoming' && past ? (
               <Row style={{ flexWrap: 'wrap', gap: 8 }}>
                 <Button small kind="success" title={t('markAttended')} onPress={() => { setSession(s.id, { status: 'attended' }); setRecapFor(s.id); setRecapNotSaved(false); }} />

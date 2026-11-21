@@ -1,0 +1,219 @@
+{
+  "title": "Find a Meeting",
+  "intro": "Search meetings right here where a fellowship shares its list. Where it doesn’t, one tap opens that fellowship’s own finder.",
+  "audience": {
+    "recovery": "For someone in recovery",
+    "family": "For family"
+  },
+  "groups": {
+    "aa": {
+      "name": "Alcoholics Anonymous (AA)",
+      "short": "AA",
+      "blurb": "For anyone who wants to stop drinking."
+    },
+    "na": {
+      "name": "Narcotics Anonymous (NA)",
+      "short": "NA",
+      "blurb": "For anyone who wants to stop using drugs."
+    },
+    "smart": {
+      "name": "SMART Recovery",
+      "short": "SMART",
+      "blurb": "Science-based, self-directed recovery meetings. Search on their site."
+    },
+    "dharma": {
+      "name": "Recovery Dharma",
+      "short": "Recovery Dharma",
+      "blurb": "Recovery through Buddhist practice and meditation."
+    },
+    "refuge": {
+      "name": "Refuge Recovery",
+      "short": "Refuge Recovery",
+      "blurb": "A Buddhist-inspired path to recovery."
+    },
+    "celebrate": {
+      "name": "Celebrate Recovery",
+      "short": "Celebrate Recovery",
+      "blurb": "A Christ-centered 12-step program, usually hosted by churches."
+    },
+    "cma": {
+      "name": "Crystal Meth Anonymous (CMA)",
+      "short": "CMA",
+      "blurb": "For anyone who wants to stop using crystal meth."
+    },
+    "ca": {
+      "name": "Cocaine Anonymous (CA)",
+      "short": "CA",
+      "blurb": "For anyone who wants to stop using cocaine and other mind-altering substances."
+    },
+    "ma": {
+      "name": "Marijuana Anonymous (MA)",
+      "short": "MA",
+      "blurb": "For anyone who wants to stop using marijuana."
+    },
+    "ha": {
+      "name": "Heroin Anonymous (HA)",
+      "short": "HA",
+      "blurb": "For anyone who wants to stop using heroin."
+    },
+    "lifering": {
+      "name": "LifeRing Secular Recovery",
+      "short": "LifeRing",
+      "blurb": "Peer support without a higher power or steps."
+    },
+    "wfs": {
+      "name": "Women for Sobriety",
+      "short": "Women for Sobriety",
+      "blurb": "Recovery support by and for women."
+    },
+    "alanon": {
+      "name": "Al-Anon Family Groups",
+      "short": "Al-Anon",
+      "blurb": "For families and friends of someone with a drinking problem."
+    },
+    "alateen": {
+      "name": "Alateen",
+      "short": "Alateen",
+      "blurb": "Al-Anon for teenagers affected by someone else’s drinking."
+    },
+    "naranon": {
+      "name": "Nar-Anon Family Groups",
+      "short": "Nar-Anon",
+      "blurb": "For families and friends of someone struggling with drugs."
+    },
+    "pal": {
+      "name": "Parents of Addicted Loved Ones (PAL)",
+      "short": "PAL",
+      "blurb": "For parents of an adult child with addiction. In person and online."
+    },
+    "fa": {
+      "name": "Families Anonymous",
+      "short": "Families Anonymous",
+      "blurb": "A 12-step fellowship for families of someone using drugs or alcohol."
+    },
+    "smartFamily": {
+      "name": "SMART Recovery Family & Friends",
+      "short": "SMART Family & Friends",
+      "blurb": "Science-based support for families, built on CRAFT."
+    },
+    "aca": {
+      "name": "Adult Children of Alcoholics (ACA)",
+      "short": "ACA",
+      "blurb": "For adults who grew up in an alcoholic or dysfunctional home."
+    },
+    "coda": {
+      "name": "Co-Dependents Anonymous (CoDA)",
+      "short": "CoDA",
+      "blurb": "For people working toward healthy relationships."
+    }
+  },
+  "search": {
+    "title": "Search in the app",
+    "near": "Near a place",
+    "online": "Online, starting soon",
+    "day": "Day",
+    "within": "Within",
+    "miles_one": "{{count}} mile",
+    "miles_other": "{{count}} miles",
+    "onlineAa": "Online AA meetings starting in the next three hours, from the Online Intergroup of AA.",
+    "onlineDay": "Online meetings starting in the next 24 hours, shown in your own time.",
+    "searching": "Searching {{name}} meetings…"
+  },
+  "where": {
+    "mine": "Use my location",
+    "finding": "Finding where you are…",
+    "privacy": "Used once for this search and rounded to about half a mile before it leaves your phone. Nothing is saved.",
+    "typed": "Or type a city or ZIP code",
+    "placeholder": "e.g. Denver, CO or 80202",
+    "go": "Search",
+    "near": "you"
+  },
+  "errors": {
+    "slowDown": "That’s a lot of searches. Give it a minute and try again.",
+    "unreachable": "That meeting list didn’t answer just now. Try again in a moment, or use the fellowship’s own finder.",
+    "locationDenied": "FamilyBridge isn’t allowed to use your location. Turn it on in Settings, or type a city or ZIP code instead.",
+    "locationUnavailable": "Your phone couldn’t tell where you are just now. Type a city or ZIP code instead.",
+    "typedOnWeb": "Searching by city isn’t available in a browser. Use your location, or open the app on your phone.",
+    "placeNotFound": "Couldn’t find that place. Try a city and state, or a ZIP code."
+  },
+  "result": {
+    "noTime": "Time not listed",
+    "miles": "about {{miles}} mi",
+    "hybrid": "In person + online",
+    "online": "Online",
+    "phone": "Call in: {{phone}}",
+    "directions": "Directions",
+    "join": "Join online",
+    "went": "I went",
+    "logged": "Logged"
+  },
+  "tags": {
+    "O": "Open to all",
+    "C": "Closed (members only)",
+    "W": "Women",
+    "M": "Men",
+    "BE": "Newcomers",
+    "S": "Spanish",
+    "X": "Wheelchair access",
+    "ONL": "Online option",
+    "LGBTQ": "LGBTQ+",
+    "Y": "Young people"
+  },
+  "links": {
+    "find": "Find a meeting",
+    "online": "Online meetings",
+    "official": "Open the {{name}} finder",
+    "onlineFor": "{{name}} online meetings",
+    "moreTitle": "More groups",
+    "moreIntro": "These fellowships keep their meeting lists on their own sites. Each button opens the fellowship’s own finder.",
+    "familyTitle": "Groups for families",
+    "familyIntro": "Family fellowships keep their meeting lists on their own sites, so these open each one’s own finder. You are not the only family going through this."
+  },
+  "uncovered": {
+    "title": "AA’s list for this area isn’t open to other apps",
+    "body": "AA meetings are listed by each local AA office, and the office for this area doesn’t share its list outside AA’s own app. AA’s free Meeting Guide app has every meeting near you.",
+    "app": "Get AA’s Meeting Guide app",
+    "site": "Find A.A. near you",
+    "online": "AA online, starting soon"
+  },
+  "found": {
+    "near_one": "{{count}} meeting near {{place}} · {{day}}.",
+    "near_other": "{{count}} meetings near {{place}} · {{day}}.",
+    "online_one": "{{count}} online meeting starting soon.",
+    "online_other": "{{count}} online meetings starting soon.",
+    "moreNear": "These are the nearest; choose a smaller distance to narrow it down.",
+    "moreOnline": "There are more than fit here.",
+    "source": "From the {{areas}} meeting list.",
+    "confirm": "Meetings change. Check with the group before you go.",
+    "neighbor": "From a neighboring area’s list:",
+    "earlier": "Earlier today"
+  },
+  "none": {
+    "title": "No meetings found",
+    "near": "Nothing on this day within this distance. Try another day or a wider search, or check the fellowship’s own finder.",
+    "online": "Nothing starting soon. The fellowship’s own finder has the full schedule."
+  },
+  "demo": {
+    "note": "Demo: sample meetings. Sign in to search real ones.",
+    "noteSite": "Demo: sample meetings. The app searches real ones.",
+    "names": [
+      "Sunrise Serenity Group",
+      "Lunchtime Big Book",
+      "Women’s Step Study",
+      "Friday Night Speaker Meeting"
+    ],
+    "places": [
+      "Community Center",
+      "St. Mark’s Hall",
+      "Library, Room B",
+      "Alano Club"
+    ],
+    "addresses": [
+      "120 Main St",
+      "45 Oak Ave",
+      "300 Elm St",
+      "18 River Rd"
+    ]
+  },
+  "disclaimer": "FamilyBridge isn’t affiliated with any fellowship. Meeting details come from each fellowship’s own published list."
+}

@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Image, Platform, Share, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Platform, Share, Switch, Text, View } from 'react-native';
 import { AccountSection } from '@/components/AccountSection';
 import { AdminEntry } from '@/components/admin/AdminEntry';
 import { useBrand } from '@/components/BrandProvider';
@@ -10,6 +10,7 @@ import { LanguagePicker } from '@/components/LanguagePicker';
 import { BrandingCard } from '@/components/pro/BrandingCard';
 import { ConnectFamilies } from '@/components/pro/ConnectFamilies';
 import { PlanCard } from '@/components/pro/PlanCard';
+import { ListingSection } from '@/components/pro/ListingSection';
 import { Avatar, Body, Button, Card, H2, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { useFamily } from '@/store/FamilyStore';
 import { ProErrorBanner } from '@/components/pro/ProErrorBanner';
@@ -19,6 +20,8 @@ import { colors, radius, space } from '@/theme';
 import { supabase } from '@/lib/supabase';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { removeStaffErrorKey } from '@/lib/removeErrors';
+import { orgPaid } from '@/lib/chatRelease';
+import { IntakeSetupSection } from '@/components/intake/IntakeParts';
 
 function CodeCard({ label, code, body, share, children }: { label: string; code: string; body: string; share: string; children?: ReactNode }) {
   const { t } = useTranslation('pro');
@@ -56,6 +59,7 @@ export default function Practice() {
   const { t } = useTranslation('pro');
   const { mode, signOut, leaveDemo, isAdmin } = useFamily();
   const { pro, me, approveStaff, resetDemo, refresh } = usePro();
+  const paidPlan = orgPaid(pro?.org);
   const { rows } = useCaseload();
   const brand = useBrand();
   const [err, setErr] = useState<string | null>(null);
@@ -150,8 +154,8 @@ export default function Practice() {
 
       {pro.org.connectCode ? (
         <>
-          <CodeCard key={pro.org.connectCode} label={t('connectCodeLabel')} code={pro.org.connectCode} body={t('connectCodeBody')} share={t('connectShare', { name: pro.org.brandName?.trim() || pro.org.name, code: pro.org.connectCode })} />
-          <ConnectFamilies code={pro.org.connectCode} practice={brand?.name ?? pro.org.brandName ?? pro.org.name} />
+          <CodeCard key={pro.org.connectCode} label={t('connectCodeLabel')} code={pro.org.connectCode} body={t(paidPlan ? 'connectCodeBodyPaid' : 'connectCodeBody')} share={t(paidPlan ? 'connectSharePaid' : 'connectShare', { name: pro.org.brandName?.trim() || pro.org.name, code: pro.org.connectCode })} />
+          <ConnectFamilies code={pro.org.connectCode} practice={brand?.name ?? pro.org.brandName ?? pro.org.name} paid={paidPlan} />
         </>
       ) : null}
       {/* Keyed on the code: a new code starts with Share again, not the old code's "Copied". */}
@@ -240,7 +244,14 @@ export default function Practice() {
         })}
       </Section>
 
+      {/* This person's own listing in "Find a professional" (each professional has their own). */}
+      <ListingSection />
+
       {isAdmin ? <AdminEntry /> : null}
+
+      <IntakeSetupSection />
+
+      {mode === 'pro' && paidPlan && me ? <MorningSummary on={me.digest !== false} staffId={me.id} refresh={refresh} /> : null}
 
       <Section title={t('languageTitle')}>
         <LanguagePicker />
@@ -252,11 +263,42 @@ export default function Practice() {
       {mode === 'proDemo' ? (
         <>
           <Button kind="ghost" icon="refresh" title={t('resetDemo')} onPress={resetDemo} />
-          <Button kind="ghost" icon="log-out-outline" title={t('leaveDemo')} onPress={leaveDemo} />
+          {process.env.EXPO_PUBLIC_DEMO_SITE === '1' ? null : <Button kind="ghost" icon="log-out-outline" title={t('leaveDemo')} onPress={leaveDemo} />}
         </>
       ) : (
         <Button kind="ghost" icon="log-out-outline" title={t('signOut')} onPress={signOut} />
       )}
     </Screen>
+  );
+}
+
+/** The morning summary (pro-digest): this professional's own choice, saved on their own staff row. */
+function MorningSummary({ on, staffId, refresh }: { on: boolean; staffId: string; refresh: () => Promise<unknown> }) {
+  const { t } = useTranslation('pro');
+  const [saving, setSaving] = useState<boolean | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const change = async (v: boolean) => {
+    if (!supabase || saving !== null) return;
+    setSaving(v);
+    setErr(null);
+    try {
+      // A refused update can come back with no error and no row: that's not saved either.
+      const { data, error } = await supabase.from('org_staff').update({ digest: v }).eq('id', staffId).select('id');
+      if (error || !data?.length) setErr(t('morningSummary.failed'));
+      await refresh();
+    } catch {
+      setErr(t('morningSummary.failed'));
+    } finally {
+      setSaving(null);
+    }
+  };
+  return (
+    <Section title={t('morningSummary.title')}>
+      <Row style={{ alignItems: 'flex-start' }}>
+        <Small style={{ flex: 1, color: colors.ink }}>{t('morningSummary.body')}</Small>
+        <Switch accessibilityLabel={t('morningSummary.title')} value={saving ?? on} disabled={saving !== null} onValueChange={change} />
+      </Row>
+      {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
+    </Section>
   );
 }

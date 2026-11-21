@@ -28,6 +28,10 @@ function mount(path: string, given: Record<string, any>, globals: Record<string,
     'react-i18next': { useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'en' } }) },
     '@/theme': { colors: names(), radius: names(), space: (n: number) => n * 4, textColor: (c: string) => c },
     'react-native': new Proxy({ Platform: { OS: 'ios' }, StyleSheet: { create: (x: any) => x, absoluteFill: {} }, Linking: { openURL() {} } } as any, { get: (o, k) => (k in o ? o[k] : String(k)) }),
+    '@/lib/locationRules': loadModule('src/lib/locationRules.ts', {}),
+    '@/lib/serverClock': { serverNowMs: (ms: number = Date.now()) => ms },
+    '@/components/useBusy': { useOncePerRender: () => (fn: any) => fn, useBusy: () => ({ busy: false, isBusy: () => false, guard: (fn: any) => fn() }) },
+    '@/lib/shifts': { familyShifts: () => ({ shifts: [], trajectory: 'unknown', enough: false }), shiftsToRaise: () => [] },
     ...given,
   };
   const deps = new Proxy(base, { has: () => true, get: (o, k) => (k in o ? o[k as string] : names()) });
@@ -41,7 +45,7 @@ const textOf = (tree: any): string => JSON.stringify(all(tree).map((n) => [n.pro
 
 const family = (over: any = {}) => ({
   familyId: 'f1', familyName: 'Lee', members: [{ id: 'dana', name: 'Dana', role: 'parent', userId: 'u1' }, { id: 'jordan', name: 'Jordan', role: 'recovery', userId: 'u2' }],
-  agenda: [], wins: [], familyMeetings: [], asks: [], boundaries: [], outreach: [], outreachRotation: {}, conversations: [], observations: [], riskDates: [], naloxoneKits: [], training: [], moments: [],
+  agenda: [], wins: [], familyMeetings: [], asks: [], boundaries: [], locationSharing: [], locationRequests: [], locationCheckins: [], documents: [], releases: [], outreach: [], outreachRotation: {}, conversations: [], observations: [], riskDates: [], naloxoneKits: [], training: [], moments: [],
   relapsePlan: { warningSigns: [], steps: [], whatWeWillNotDo: [] }, financeRequests: [], financeRules: { monthlyCap: 600, noCash: true, requireReceipt: true, approvalsNeeded: 2 }, drugTests: [], labKits: [], labs: [], letters: [], ...over,
 });
 
@@ -438,7 +442,7 @@ function outreach(navigator: any, os = 'web', rotation: any = {}, share: any = a
     'expo-router': { Stack: { Screen: 'S' }, router: {}, useLocalSearchParams: () => ({}) },
     'react-native': new Proxy({ Platform: { OS: os }, StyleSheet: { create: (x: any) => x }, Share: { share, dismissedAction: 'dismissedAction' } } as any, { get: (o, k) => (k in o ? o[k] : String(k)) }),
     '@/components/AiConsent': { useAiConsent: () => ({ request: async () => true }) }, '@/components/PlusUpsell': { FreeLeft: 'FL', PlusUpsell: 'PU', usePlus: () => true },
-    '@/lib/freeAi': { useFreeAi: () => ({ left: null, usedUp: false, refresh: async () => 1, markUsedUp() {} }) },
+    '@/lib/freeAi': { useFreeAi: () => ({ checkUsedUp: async () => false, left: null, usedUp: false, refresh: async () => 1, markUsedUp() {} }) },
     '@/components/together/useTogether': { useTogether: () => usable },
     '@/lib/dates': { dayKey: () => 'd', relTime: () => '' }, '@/lib/limits': { clip: (s: string) => s }, '@/lib/id': { uid: () => 'o' },
     '@/lib/outreach': { demoSuggestion: () => ({}), suggestTexts: async () => { throw new Error('unavailable'); } },
@@ -671,6 +675,7 @@ test('dialing: letters are keypad digits, an extension is cut, and words around 
 function subscription(over: { buy?: () => Promise<any>; restore?: () => Promise<any> }) {
   const state = family({ plan: {} });
   const h = mount('app/tools/subscription.tsx', {
+    '@/lib/chatRelease': { licensedPractice: () => null },
     'expo-router': { Stack: { Screen: 'S' }, router: {}, useLocalSearchParams: () => ({}) },
     '@expo/vector-icons': { Ionicons: 'I' },
     '@/lib/dates': { dayKey: () => 'd', fmtDay: () => '' }, '@/lib/legal': { PRIVACY_URL: 'p', TERMS_URL: 't' },

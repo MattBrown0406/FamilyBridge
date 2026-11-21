@@ -12,5 +12,25 @@
   "agendaItems_other": "{{count}} agenda items",
   "ourPlan": "Our plan",
   "lastMeeting": "Last family meeting",
-  "scheduleNext": "Schedule the next one"
+  "scheduleNext": "Schedule the next one",
+  "ownerDecides": "The practice owner can take care of this under Practice, Plan and billing.",
+  "lapsed": {
+    "title": "Your plan has ended",
+    "body": "Your plan ended on {{ended}}. Renew by {{by}} to keep everything working. After that, your families will be asked to find a new professional or subscribe to Family Plus themselves.",
+    "renew": "Renew my plan"
+  },
+  "full": {
+    "title_one": "Your plan is full (1 family)",
+    "title_other": "Your plan is full ({{count}} families)",
+    "body": "You can't accept new families right now, so new directory referrals are paused. Upgrade to accept more families, or referrals start again when a spot opens.",
+    "upgrade": "Upgrade my plan",
+    "keepPaused": "Keep referrals paused"
+  },
+  "ended": {
+    "title": "{{practice}}'s plan has ended",
+    "body": "Their plan, which included your Family Plus, has ended. To keep going, find a new professional, or get Family Plus for your whole family for $19.99 a month.",
+    "find": "Find a professional",
+    "subscribe": "Get Family Plus",
+    "bodyOwnPlus": "Your family's own Family Plus continues. You can find a new professional who fits your family anytime."
+  }
 }

@@ -12,6 +12,7 @@ import { buy, getPackages, purchasesAvailable, restore, isPaymentPending } from 
 import { serverNowMs } from '@/lib/serverClock';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
+import { licensedPractice } from '@/lib/chatRelease';
 
 const BENEFITS = ['coach', 'program', 'sos', 'family', 'support'] as const;
 /** What sent someone here, said first: a tool's own button lands on this page. */
@@ -30,7 +31,12 @@ export default function Subscription() {
   // Synced: the server's dates decide (premium is read from them, and goes stale once a sponsorship ends between
   // reads). The demo has no dates, so its premium flag stands for its own subscription.
   const ownActive = future(state.plan?.ownUntil) || (mode !== 'synced' && !!state.premium && !sponsored);
-  const sponsorEndsSoon = sponsored && new Date(state.plan!.sponsorUntil!).getTime() - serverNowMs() < 15 * 864e5;
+  // Ending only when it really is: a practice still connected and on a paid plan renews it (its date is always about a
+  // month out), so "ends soon, subscribe" would show every month to families whose Family Plus is covered.
+  // In its 3 days to renew the practice's plan has lapsed: that's when the family most needs to hear it may end.
+  const sponsorOrg = state.care?.orgs.find((o) => o.id === state.plan?.sponsorOrgId);
+  const sponsorRenews = !!licensedPractice(state, state.plan?.sponsorOrgId) && future(sponsorOrg?.planUntil);
+  const sponsorEndsSoon = sponsored && new Date(state.plan!.sponsorUntil!).getTime() - serverNowMs() < 15 * 864e5 && !sponsorRenews;
   // null while loading; loadFailed when the store couldn't be reached (a Retry, not "coming soon").
   const [pkgs, setPkgs] = useState<PurchasesPackage[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -158,7 +164,7 @@ export default function Subscription() {
 
       {!ownActive && (!sponsored || sponsorEndsSoon) ? (
         mode === 'demo' ? (
-          <Intro icon="information-circle">{t('demo')}</Intro>
+          <Intro icon="information-circle">{t(process.env.EXPO_PUBLIC_DEMO_SITE === '1' ? 'demoSite' : 'demo')}</Intro>
         ) : !storeReady ? (
           <View style={{ gap: space(2) }}>
             <Intro icon="information-circle">{Platform.OS === 'web' ? t('webOnly') : t('comingSoon')}</Intro>

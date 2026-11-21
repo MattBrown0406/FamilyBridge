@@ -19,8 +19,8 @@
   "toName": "To {{name}}",
   "from": "From {{name}}",
   "bodyPlaceholder": "Dear …",
-  "words_one": "{{count}} word · about {{minutes}} min to read aloud",
-  "words_other": "{{count}} words · about {{minutes}} min to read aloud",
+  "words_one": "{{count}} word · about {{minutes}} min to read aloud · keep it to one page",
+  "words_other": "{{count}} words · about {{minutes}} min to read aloud · keep it to one page",
   "getFeedback": "Get AI feedback",
   "reading": "Reading your letter…",
   "save": "Save",
@@ -34,30 +34,18 @@
     "ready": "Ready"
   },
   "guide": {
-    "toggle": "How to write it (6 parts)",
-    "love": {
-      "title": "Open with love",
-      "body": "Say plainly that you love them and why you're here."
+    "toggle": "How to write it (3 paragraphs)",
+    "whyHere": {
+      "title": "Paragraph 1 — Why You Are Here",
+      "body": "Open by expressing your love and stating that you are here because of that love. Name specific qualities you value in them — kindness, humor, loyalty, creativity, compassion — even if those feel distant right now. You may include a brief memory that reflects who they are at their best. The goal is to make clear this meeting is rooted in care, not punishment or shame."
     },
-    "memories": {
-      "title": "A good memory",
-      "body": "One or two specific moments that remind them who they are to you."
+    "howAffected": {
+      "title": "Paragraph 2 — How This Has Affected You",
+      "body": "Begin with: “Your substance use has affected me in the following ways.” Then describe two or three specific moments using “I” statements — “When you ___, I felt ___.” Focus on how you felt, not on diagnosing or listing behaviors. Keep the tone grounded in love."
     },
-    "impact": {
-      "title": "What you've seen",
-      "body": "Specific moments when the addiction hurt, told with “I felt…”, not “You always…”."
-    },
-    "noBlame": {
-      "title": "No labels or blame",
-      "body": "Leave out words like addict or drunk, sarcasm, and old arguments."
-    },
-    "ask": {
-      "title": "The ask",
-      "body": "A clear, loving request: “Will you accept the help that's ready for you today?”"
-    },
-    "bottomLine": {
-      "title": "Your bottom line",
-      "body": "Only if your family agreed on one: what you will do differently if they say no. About your actions, not a threat."
+    "requestBoundary": {
+      "title": "Paragraph 3 — The Request and the Boundary",
+      "body": "Make a clear, direct request: “I want you to choose to go to treatment today.” Describe what you hope your relationship can become if they accept help. State clearly what will change if they don't — only boundaries you are genuinely prepared to follow through on. Close by reaffirming your love and asking them directly whether they are willing to accept help."
     }
   },
   "fb": {

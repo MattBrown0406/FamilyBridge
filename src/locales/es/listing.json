@@ -1,0 +1,224 @@
+{
+  "title": "Perfil en el directorio",
+  "sectionTitle": "Perfil en el directorio",
+  "loading": "Cargando…",
+  "saved": "Enviado. Esperando la revisión de FamilyBridge.",
+  "intro": "Las familias encuentran profesionales en \"Buscar un profesional\": intervencionistas, coaches familiares, terapeutas y consejeras en alcohol y drogas. Cada persona de tu equipo tiene su propio perfil. FamilyBridge revisa cada perfil antes de que las familias lo vean.",
+  "demo": {
+    "title": "Los perfiles se crean en la app real",
+    "body": "En la app real, cada profesional de una consulta con plan de pago escribe aquí su propio perfil. FamilyBridge lo revisa (las licencias, con la junta estatal) antes de que las familias puedan encontrarte, y las solicitudes de ayuda de las familias llegan a Mensajes."
+  },
+  "paid": {
+    "title": "Los perfiles son parte de los planes de pago",
+    "owner": "Solo las consultas con un plan de pago aparecen en \"Buscar un profesional\". Elige un plan y todas las personas de tu equipo podrán crear su perfil.",
+    "staff": "Solo las consultas con un plan de pago aparecen en \"Buscar un profesional\". Pregúntale a la dueña de tu consulta por un plan de pago.",
+    "billing": "Planes y facturación"
+  },
+  "line": {
+    "demo": "En la app real, crea tu perfil en \"Buscar un profesional\" para que las familias puedan pedirte ayuda.",
+    "failed": "No se pudo leer tu perfil. Ábrelo para intentarlo de nuevo.",
+    "unpaid": "Los perfiles son parte de los planes de pago: ahora las familias no pueden encontrarte.",
+    "none": "Todavía no tienes perfil. Las familias podrán encontrarte cuando lo crees y FamilyBridge lo revise.",
+    "pending": "Esperando la revisión de FamilyBridge.",
+    "approved": "Tu perfil está publicado: las familias pueden encontrarte.",
+    "rejected": "Tu perfil fue rechazado. Ábrelo para leer la nota de FamilyBridge.",
+    "paused": "Tu perfil está en pausa: las familias no lo ven.",
+    "setUp": "Crear",
+    "open": "Abrir"
+  },
+  "status": {
+    "pending": {
+      "title": "Esperando la revisión de FamilyBridge",
+      "body": "FamilyBridge revisa cada perfil, incluidas las licencias con la junta estatal, antes de que las familias lo vean."
+    },
+    "approved": {
+      "title": "Publicado",
+      "body": "Las familias de los estados donde trabajas pueden encontrarte y pedirte ayuda. Los cambios que hagas se publican enseguida; FamilyBridge recibe un aviso."
+    },
+    "rejected": {
+      "title": "Rechazado",
+      "body": "Las familias no ven este perfil. Cámbialo y envíalo de nuevo."
+    },
+    "paused": {
+      "title": "En pausa",
+      "body": "Las familias no ven tu perfil hasta que lo reanudes. Reanudarlo no necesita una nueva revisión."
+    },
+    "note": "Nota de FamilyBridge: {{note}}",
+    "noNote": "FamilyBridge no dejó una nota.",
+    "hiddenUnpaid": "Oculto para las familias mientras tu consulta no tenga un plan de pago.",
+    "pause": "Pausar",
+    "resume": "Reanudar",
+    "edit": "Editar perfil"
+  },
+  "form": {
+    "newTitle": "Tu perfil",
+    "editTitle": "Edita tu perfil",
+    "who": "Los perfiles son de profesionales individuales, nunca de programas de tratamiento.",
+    "roles": "Lo que haces",
+    "rolesHint": "La mayoría de las intervencionistas también son coaches familiares: elige las dos opciones si es tu caso.",
+    "credentials": "Credenciales",
+    "credentialsPlaceholder": "p. ej. CCMI, CIP, LMFT (no se exige credencial a intervencionistas ni coaches)",
+    "license": "Número de licencia",
+    "licenseRequired": "Número de licencia (obligatorio para terapeutas y consejeras)",
+    "licensedStates": "Estados donde tienes licencia",
+    "licensedStatesRequired": "Estados donde tienes licencia (obligatorio para terapeutas y consejeras)",
+    "licensedStatesHint": "Las terapeutas y consejeras solo aparecen para las familias de los estados donde tienen licencia.",
+    "telehealth": "Trabajo por video",
+    "inPerson": "Trabajo en persona",
+    "servesStates": "Estados donde trabajas en persona",
+    "servesStatesHint": "Las familias de estos estados ven que puedes reunirte en persona.",
+    "city": "Ciudad",
+    "languages": "Idiomas",
+    "insurance": "Acepto seguro médico",
+    "feeNote": "Tarifas",
+    "feeNotePlaceholder": "p. ej. Primera llamada gratis; tarifa según ingresos",
+    "bio": "Sobre ti",
+    "bioPlaceholder": "Cómo trabajas con las familias, en palabras sencillas.",
+    "bioCount": "{{count}} de {{max}} caracteres",
+    "noKickbacks": "No recibo ningún pago de programas de tratamiento por referir a personas.",
+    "noKickbacksHint": "Es obligatorio para aparecer. Lo confirmas de nuevo cada vez que guardas.",
+    "reviewNote": "Al guardar, tu perfil se envía a FamilyBridge para revisión. Las familias lo ven cuando se aprueba.",
+    "save": "Enviar a revisión",
+    "reviewNoteLive": "Tu perfil está aprobado: los cambios se publican en cuanto guardas, y FamilyBridge recibe un aviso.",
+    "saveLive": "Guardar cambios"
+  },
+  "problems": {
+    "roles": "Elige al menos una opción: intervencionista, coach familiar, terapeuta o consejera.",
+    "license": "Las terapeutas y consejeras necesitan un número de licencia.",
+    "licensedStates": "Las terapeutas y consejeras necesitan los estados donde tienen licencia.",
+    "where": "Elige video, o en persona con al menos un estado.",
+    "languages": "Elige al menos un idioma.",
+    "tooLong": "Uno de los campos es demasiado largo.",
+    "noKickbacks": "Marca la casilla para confirmar que no recibes pagos de programas de tratamiento por referir a personas."
+  },
+  "roles": {
+    "interventionist": "Intervencionista",
+    "family_coach": "Coach familiar",
+    "therapist": "Terapeuta",
+    "counselor": "Consejera en alcohol y drogas (LCDC/CADC)"
+  },
+  "languages": {
+    "en": "Inglés",
+    "es": "Español"
+  },
+  "reviews": {
+    "title": "Reseñas de las familias",
+    "never": "Puedes responder en público, pero nunca hables de la atención de nadie ni digas si alguien trabajó contigo. Da las gracias o explica cómo pueden contactarte las familias.",
+    "none": "Todavía no hay reseñas.",
+    "stars_one": "{{count}} estrella",
+    "stars_other": "{{count}} estrellas",
+    "byState": "{{name}}, {{state}}",
+    "hidden": "Oculta por FamilyBridge",
+    "reply": "Tu respuesta pública",
+    "replyPlaceholder": "Gracias por…",
+    "saveReply": "Guardar respuesta",
+    "replySaved": "Respuesta guardada."
+  },
+  "requests": {
+    "title": "Solicitudes de familias",
+    "demo": "En la app real, las familias que encuentran a tu equipo en \"Buscar un profesional\" piden ayuda aquí, con sus respuestas y un mensaje.",
+    "aFamily": "Una familia",
+    "someone": "Alguien",
+    "from": "De {{name}} · {{state}}",
+    "sentTo": "Enviada a {{name}}",
+    "status": {
+      "sent": "Esperando respuesta",
+      "accepted": "Aceptada",
+      "declined": "Rechazada",
+      "withdrawn": "Retirada por la familia"
+    },
+    "stage": "Su ser querido: {{stage}}",
+    "help": "Busca: {{help}}",
+    "prefs": "Prefiere: {{prefs}}",
+    "yourNote": "Nota para la familia: {{note}}",
+    "canConnect": "La familia ya puede conectarse con el código de tu consulta {{code}}.",
+    "note": "Nota para la familia (opcional)",
+    "notePlaceholder": "Por ejemplo: cuándo te conviene hablar, o qué tener a mano para una primera conversación.",
+    "accept": "Aceptar",
+    "decline": "Rechazar",
+    "declineConfirm": "¿Rechazar esta solicitud? La familia verá tu nota, si escribiste una.",
+    "acceptExplain": "Al aceptar, la familia recibe el código de tu consulta para conectarse. La familia decide si se conecta.",
+    "notYours": "Solo {{name}} o la dueña de la consulta pueden responder.",
+    "acceptedNow": "Aceptada. La familia ya puede conectarse con el código de tu consulta.",
+    "declinedNow": "Rechazada. La familia verá tu respuesta en la app."
+  },
+  "stages": {
+    "still_using": "sigue consumiendo",
+    "considering": "está pensando en pedir ayuda",
+    "in_treatment": "está en tratamiento",
+    "early_recovery": "está en recuperación temprana",
+    "long_recovery": "lleva tiempo en recuperación",
+    "unsure": "no está claro"
+  },
+  "help": {
+    "intervention": "una intervención",
+    "coaching": "coaching familiar",
+    "therapy": "terapia",
+    "counseling": "consejería en alcohol y drogas"
+  },
+  "prefs": {
+    "telehealth": "por video",
+    "inPerson": "en persona",
+    "spanish": "en español",
+    "insurance": "que acepte seguro médico"
+  },
+  "admin": {
+    "section": "Directorio",
+    "demoTitle": "Los perfiles se revisan en la app real",
+    "demoBody": "En la app real, el perfil de cada profesional espera aquí su revisión: verifica la licencia con la junta estatal y luego apruébalo o recházalo con una nota. Las reseñas de las familias también se moderan aquí.",
+    "listingsTitle": "Perfiles",
+    "listingsIntro": "Primero los que esperan. Verifica cada número de licencia con la junta estatal antes de aprobar. Una vez aprobado, los cambios de la profesional se publican enseguida y te llega un correo; puedes rechazar un perfil aquí cuando quieras.",
+    "noListings": "Todavía no hay perfiles",
+    "noListingsBody": "Las profesionales de consultas con plan de pago crean su perfil desde su pestaña Consulta.",
+    "note": "Nota para la profesional",
+    "notePlaceholder": "p. ej. Licencia verificada con la junta de Texas.",
+    "approve": "Aprobar",
+    "approved": "Aprobado: las familias ya pueden encontrarla.",
+    "turnDown": "Rechazar",
+    "turnDownConfirm": "¿Rechazar el perfil de {{name}}? Las familias no lo verán; la profesional verá tu nota.",
+    "turnedDown": "Rechazado.",
+    "reviewsTitle": "Reseñas",
+    "hideRule": "Oculta una reseña solo si comparte datos privados o es abusiva, nunca por ser negativa (normas de la FTC).",
+    "noReviews": "Todavía no hay reseñas.",
+    "unknownPro": "Una profesional sin perfil",
+    "reply": "Su respuesta: {{reply}}",
+    "hide": "Ocultar",
+    "hideConfirm": "¿Ocultar esta reseña? Solo por datos privados o abuso, nunca por ser negativa.",
+    "hiddenDone": "Oculta.",
+    "unhide": "Mostrar de nuevo",
+    "unhidden": "Se muestra de nuevo.",
+    "yes": "Sí",
+    "no": "No",
+    "none": "—",
+    "field": "{{label}}: {{value}}",
+    "status": {
+      "pending": "Esperando revisión",
+      "approved": "Publicado",
+      "rejected": "Rechazado",
+      "paused": "En pausa"
+    },
+    "roles": "Funciones",
+    "credentials": "Credenciales",
+    "license": "Número de licencia",
+    "licensedStates": "Licencia en",
+    "servesStates": "En persona en",
+    "telehealth": "Por video",
+    "inPerson": "En persona",
+    "city": "Ciudad",
+    "languages": "Idiomas",
+    "insurance": "Acepta seguro médico",
+    "feeNote": "Tarifas",
+    "bio": "Biografía",
+    "noKickbacks": "Confirmó que no recibe pagos de programas de tratamiento por referir a personas (obligatorio cada vez que guarda; último cambio: {{day}}).",
+    "lastNote": "Última nota: {{note}}",
+    "reported_one": "Reportada una vez",
+    "reported_other": "Reportada {{count}} veces"
+  },
+  "errors": {
+    "noKickbacks": "Para aparecer, confirma que no recibes ningún pago de programas de tratamiento por referir personas.",
+    "paidOnly": "Los perfiles del directorio son parte de los planes de pago.",
+    "treatmentProgram": "Los programas de tratamiento no aparecen en el directorio.",
+    "changed": "Este perfil cambió desde que lo abriste. Revísalo de nuevo antes de decidir.",
+    "full": "Tu práctica llegó al límite de familias de su plan. Mejora tu plan para aceptar más familias; mientras tanto, las nuevas referencias están en pausa."
+  }
+}

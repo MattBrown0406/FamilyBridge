@@ -16,6 +16,8 @@ import { FamilyProvider, useFamily } from '@/store/FamilyStore';
 import { ProProvider } from '@/store/ProStore';
 import { AiConsentProvider } from '@/components/AiConsent';
 import { BrandProvider } from '@/components/BrandProvider';
+import { DemoSiteBridge } from '@/components/DemoSiteBridge';
+import { NotificationTaps } from '@/components/NotificationTaps';
 import { familyScreenLayout } from '@/components/FamilyScreenLayout';
 import { colors } from '@/theme';
 
@@ -55,6 +57,9 @@ function Gate() {
     if (at === 'billing-complete') return;
     // Invite and connect links keep their code, then send the person on themselves.
     if (at === 'join' || at === 'connect') return;
+    // Crisis & Safety (911, 988, Poison Control, overdose steps) opens in every state: signed out, setting up, waiting for
+    // approval, offline, a practice account. Help in an emergency never waits for an account.
+    if (at === 'tools' && seg[1] === 'crisis') return;
     // Admins can open the portal from any signed-in state; the admin demo lives there. The store's isAdmin check can
     // still be in flight when mode settles, so any signed-in account is left on /admin: its layout runs its own
     // is_app_admin check and shows non-admins an admins-only message.
@@ -194,6 +199,9 @@ export default function RootLayout() {
         </BrandProvider>
         </AiConsentProvider>
         <Gate />
+        {/* A tapped notification opens what it's about, once the account is loaded and the gate has settled. */}
+        <NotificationTaps />
+        <DemoSiteBridge />
         </ProProvider>
       </FamilyProvider>
       </KeyboardProvider>

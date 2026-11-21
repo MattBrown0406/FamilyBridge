@@ -96,6 +96,7 @@ function mount(path: string, family: Fam) {
     'react-i18next': { useTranslation: () => ({ t: (k: string, o?: any) => (o?.returnObjects ? [] : k) }) }, 'react-native': { Pressable: 'P', View: 'V', Linking: {} },
     '@/components/ConfirmButton': { ConfirmButton: 'ConfirmButton' }, '@/components/callNumber': { callNumber() {} }, '@/components/unsavedChanges': { confirmLeave: async () => true, useUnsavedGuard() {} },
     '@/components/together/useTogether': { useTogether: () => ({ lovedName: 'Sam', helper: true, demo: false }) },
+    '@/components/useBusy': { useOncePerRender: () => (fn: any) => fn, useBusy: () => ({ busy: false, isBusy: () => false, guard: (fn: any) => fn() }) },
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }), '@/lib/dates': { fmtWhen: () => '', money: () => '', relTime: () => '' },
     '@/lib/financeRules': { neededWith: () => 1 }, '@/lib/id': { uid: () => 'new-id' }, '@/lib/limits': { clip: (s: string) => s },
     '@/lib/scores': { agreedBoundaryCount: () => 0, isApprover: () => true }, '@/lib/together': together,

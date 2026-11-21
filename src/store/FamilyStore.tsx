@@ -32,7 +32,7 @@ const localKey = (uid: string) => `familybridge:local:${uid}`;
  * (language, the tools list, live-coach consent) stay.
  */
 export function privateKeysToForget(allKeys: readonly string[], uid: string, memberId?: string, familyId?: string): string[] {
-  const own = [localKey(uid), `familybridge:proLocal:${uid}`, ...(familyId ? [`familybridge:practice:${familyId}`] : [])];
+  const own = [localKey(uid), `familybridge:proLocal:${uid}`, `familybridge:talkPlan:${uid}`, ...(familyId ? [`familybridge:practice:${familyId}`] : [])];
   const reflections = memberId ? allKeys.filter((k) => k.startsWith(`familybridge:reflect:${memberId}:`)) : [];
   return [...new Set([...own, ...reflections])];
 }
@@ -64,6 +64,26 @@ async function forgetIfDeleting(uid: string | null | undefined): Promise<boolean
   // The marker goes last, with the rest: if the removal fails it stays, for the next sign-out or start.
   await AsyncStorage.multiRemove([...privateKeysToForget(keys ?? [], uid, str(rows.memberId), str(rows.familyId)), deletingKey(uid)]);
   return true;
+}
+// A deletion still being asked about is never older than this (its request and the checks after a lost answer).
+const DELETION_SETTLED_MS = 15 * 60e3;
+/**
+ * The account was read back alive from the server (its own family or practice row): a deletion marker left by an
+ * attempt that failed long enough ago no longer applies, and must not wipe this device's private data at a later
+ * ordinary sign-out. A marker set in the last few minutes stays: that deletion may still be on its way.
+ */
+async function clearSettledDeletion(uid: string): Promise<void> {
+  const raw = await AsyncStorage.getItem(deletingKey(uid)).catch(() => null);
+  if (!raw) return;
+  let at = 0;
+  try {
+    const v = JSON.parse(raw)?.markedAt;
+    at = typeof v === 'number' ? v : 0;
+  } catch {
+    // Unreadable: treated as old.
+  }
+  if (Date.now() - at < DELETION_SETTLED_MS) return;
+  await Promise.resolve(AsyncStorage.removeItem(deletingKey(uid))).catch(() => {});
 }
 /**
  * forgetIfDeleting for every account with a deletion marker on this device: for a sign-out while no account is loaded
@@ -561,6 +581,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
             if (!staff && !membership) await confirmSession(uid, before, true);
           }
           if (stale()) return;
+          if (staff || membership) void clearSettledDeletion(uid);
           // Reached the server: an earlier load/offline error no longer applies, whichever screen this account lands on.
           // A save that failed unchecked keeps its warning until the family itself is read back.
           if (!unresolvedFailure.current) setSyncError(null);
@@ -827,8 +848,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         if (cancelled || epoch.current !== demoEpoch) return;
         if (raw) {
           const parsed = JSON.parse(raw) as FamilyState;
-          // Demos saved before drug tests / insights / white label / Together / family safety existed start fresh so the new features have sample data.
-          if (parsed?.version === 1 && Array.isArray(parsed.chat) && parsed.chat.every(Boolean) && !demoIsStale(parsed.chat.map((m) => m.at)) && Array.isArray(parsed.drugTests) && Array.isArray(parsed.pacts) && Array.isArray(parsed.naloxoneKits) && parsed.care?.handoffs?.length && parsed.chat.some((m) => m.senderStaffId)) setBoth(parsed);
+          // Demos saved before drug tests / insights / white label / Together / family safety / location check-ins / documents existed start fresh so the new features have sample data.
+          if (parsed?.version === 1 && Array.isArray(parsed.chat) && parsed.chat.every(Boolean) && !demoIsStale(parsed.chat.map((m) => m.at)) && Array.isArray(parsed.drugTests) && Array.isArray(parsed.pacts) && Array.isArray(parsed.naloxoneKits) && Array.isArray(parsed.locationCheckins) && Array.isArray(parsed.documents) && parsed.care?.handoffs?.length && parsed.chat.some((m) => m.senderStaffId)) setBoth(parsed);
         }
         if (cancelled || identity.current) return;
         go('demo');
@@ -1044,8 +1065,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       .then((raw) => {
         if (epoch.current !== started) return;
         const parsed = raw ? (JSON.parse(raw) as FamilyState) : null;
-        // A demo saved before the Together or family-safety features starts fresh (it has none of their data).
-        setBoth(parsed?.version === 1 && Array.isArray(parsed.pacts) && Array.isArray(parsed.naloxoneKits) && !demoIsStale((parsed.chat ?? []).map((m) => m.at)) ? parsed : seedFamily());
+        // A demo saved before the Together, family-safety, location or document features starts fresh (it has none of their data).
+        setBoth(parsed?.version === 1 && Array.isArray(parsed.pacts) && Array.isArray(parsed.naloxoneKits) && Array.isArray(parsed.locationCheckins) && Array.isArray(parsed.documents) && !demoIsStale((parsed.chat ?? []).map((m) => m.at)) ? parsed : seedFamily());
       })
       .catch(() => { if (epoch.current === started) setBoth(seedFamily()); })
       .finally(() => { if (epoch.current === started) go('demo'); });
@@ -1217,6 +1238,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         // Its start (date, stage, focus) was never saved. Keep it, so the read below (or, if that one can't reach the
         // server, the next one that does) saves it when the family is plainly the one that attempt just made.
         // Its warning says the start isn't saved (a lost connection), not create_family's "already in a family".
+        // Signed out while this was on its way: nothing to open (the read below would leave the app loading).
+        if (stale()) return notMade(i18n.t('auth:errors.signInFirst'));
         keepStart('Network request failed');
         go('loading');
         await loadSynced(session);
@@ -1259,6 +1282,14 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       if (!supabase || !session || epoch.current !== renderEpoch || identity.current !== session.user.id) return i18n.t('auth:errors.signInFirst');
       const stale = () => epoch.current !== renderEpoch || identity.current !== session.user.id;
       const { data: fid, error } = await supabase.rpc('join_family', { p_code: code.trim(), p_member_name: you.name.trim(), p_role: you.role, p_relation: you.relation.trim() });
+      if (error && alreadySetUp(error.message)) {
+        // This account has a family or a practice already (set up on another device while this screen stayed open):
+        // open that instead of leaving them on a form that can't go anywhere.
+        if (stale()) return i18n.t('auth:errors.signInFirst');
+        go('loading');
+        await loadSynced(session);
+        return modeRef.current === 'noFamily' ? friendlyError(error.message) : null;
+      }
       if (error) return friendlyError(error.message);
       if (stale()) return i18n.t('auth:errors.signInFirst');
       // Joined another family: not one made here, so no first step from an earlier one.
@@ -1290,7 +1321,9 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       const stale = () => epoch.current !== renderEpoch || identity.current !== session.user.id;
       const { error } = await supabase.rpc('create_org', { p_name: name.trim(), p_kind: kind, p_staff_name: you.name.trim(), p_title: you.title.trim() });
       if (error && alreadySetUp(error.message)) {
-        // Already on a team (e.g. a retry after the first attempt went through): open it.
+        // Already on a team (e.g. a retry after the first attempt went through): open it, unless they signed out
+        // while this was on its way (the read would leave the app loading).
+        if (stale()) return i18n.t('auth:errors.signInFirst');
         go('loading');
         await loadSynced(session);
         return modeRef.current === 'noFamily' ? friendlyError(error.message) : null;
@@ -1309,6 +1342,13 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       if (!supabase || !session || epoch.current !== renderEpoch || identity.current !== session.user.id) return i18n.t('auth:errors.signInFirst');
       const stale = () => epoch.current !== renderEpoch || identity.current !== session.user.id;
       const { error } = await supabase.rpc('join_org', { p_code: code.trim(), p_staff_name: you.name.trim(), p_title: you.title.trim() });
+      if (error && alreadySetUp(error.message)) {
+        // A family or a team already (set up elsewhere while this screen stayed open): open it.
+        if (stale()) return i18n.t('auth:errors.signInFirst');
+        go('loading');
+        await loadSynced(session);
+        return modeRef.current === 'noFamily' ? friendlyError(error.message) : null;
+      }
       if (error) return friendlyError(error.message);
       if (stale()) return i18n.t('auth:errors.signInFirst');
       go('loading');
@@ -1385,7 +1425,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   const markDeletion = useCallback(async () => {
     const uid = identity.current;
     if (!uid) return null;
-    await AsyncStorage.setItem(deletingKey(uid), JSON.stringify(ownRows(stateRef.current, uid))).catch(() => {});
+    await AsyncStorage.setItem(deletingKey(uid), JSON.stringify({ ...ownRows(stateRef.current, uid), markedAt: Date.now() })).catch(() => {});
     return uid;
   }, []);
   const unmarkDeletion = useCallback(async (uid: string) => {

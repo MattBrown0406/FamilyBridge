@@ -5,6 +5,8 @@ export type LiveState = 'calm' | 'tense' | 'escalating' | 'crisis';
 export interface LiveCue {
   state: LiveState;
   cue: string;
+  /** A cue's 3–6-word version, for the earbuds (from the coach; absent from older servers, the demo and help/debrief). */
+  ear?: string;
 }
 
 export class LiveError extends Error {
@@ -13,10 +15,12 @@ export class LiveError extends Error {
   }
 }
 
-export async function askLive(kind: 'cue' | 'help' | 'debrief', transcript: string, setting: 'phone' | 'in_person', talkingTo?: string): Promise<LiveCue> {
+export async function askLive(kind: 'cue' | 'help' | 'debrief', transcript: string, setting: 'phone' | 'in_person', talkingTo?: string, familyId?: string, plan?: string): Promise<LiveCue> {
   if (!supabase) throw new Error('offline');
   const { data, error } = await supabase.functions.invoke('live-coach', {
-    body: { kind, transcript, setting, talkingTo, language: i18n.language === 'es' ? 'es' : 'en' },
+    // Only the latest words go out for a cue, as the screen says; the summary at the end reads the conversation (up to
+    // its last 40,000 characters, which is what the server reads; nothing is stored).
+    body: { kind, transcript: transcript.slice(kind === 'debrief' ? -40_000 : -4000), setting, talkingTo, familyId, plan: plan || undefined, language: i18n.language === 'es' ? 'es' : 'en' },
   });
   if (error) {
     // An HTTP error carries the Response; a network failure carries the fetch error instead.

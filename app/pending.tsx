@@ -10,6 +10,7 @@ import { forgetPendingRequest, rememberPendingRequest } from '@/lib/pendingReque
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
+import { EmergencyFooter } from '@/components/safety/EmergencyFooter';
 
 export default function Pending() {
   const { t } = useTranslation('approval');
@@ -78,6 +79,7 @@ export default function Pending() {
         />
         <ConfirmButton icon="close-circle-outline" title={t('cancelRequest')} message={t('cancelConfirm', { family: pendingFamilyName ?? t('yourFamily') })} confirmTitle={t('cancelRequest')} dismissTitle={t('keepWaiting')} onConfirm={cancel} />
         {cancelErr ? <Small style={{ color: colors.coralDeep }}>{cancelErr}</Small> : null}
+        <EmergencyFooter />
         <AccountSection />
         <Button title={t('signOut')} kind="ghost" onPress={signOut} />
       </ScrollView>

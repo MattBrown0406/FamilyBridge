@@ -3,10 +3,11 @@ import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import { accessFrom, FORMER_MEMBER_ID, FORMER_STAFF_ID, handoffFrom, serverNowMs, syncServerClock, linkFrom, messageFrom, messageTo, orgFrom, sessionFrom, staffFrom, taskFrom } from '@/store/careMap';
 import type {
   FamilyCare, FamilyFocus,
-  AgendaItem, AlignmentResponse, AlignmentRound, Appointment, Ask, CareContact, ChatMessage, CheckIn, ConversationLog, DoseLog, DrugTest, FamilyInsight,
+  AgendaItem, AlignmentResponse, AlignmentRound, Appointment, Ask, CareContact, ChatMessage, ChatRelease, CheckIn, ConversationLog, DoseLog, DrugTest, FamilyInsight,
   FamilyMeetingRecord, FamilyScript, FamilyState, FinanceRequest, Goal, Boundary, InterventionLetter, MeetingLog, Medication, Member, Pact, PactSignature,
   ProgramProgress, TreatmentPlan, TrustStep, Win,
   FamilyMoment, NaloxoneKit, OutreachMessage, SafetyTraining, WarningObservation,
+  FamilyDocument, InfoRelease, LocationCheckin, LocationRequest, LocationSharing,
 } from '@/types';
 
 // Kept here (not imported from types) so sync.ts loads without runtime deps on '@/types'; matches FAMILY_FOCUSES.
@@ -256,15 +257,63 @@ const training: Spec<SafetyTraining> = {
   deleteMatch: (x) => ({ member_id: x.memberId, kind: x.kind }),
 };
 
+/* ---------- Location check-ins ---------- */
+const num = (v: unknown): number | undefined => (v === null || v === undefined || !Number.isFinite(Number(v)) ? undefined : Number(v));
+const locationSharing: Spec<LocationSharing> = {
+  table: 'location_sharing',
+  key: (x) => x.memberId,
+  toRow: (x, f) => ({ family_id: f, member_id: x.memberId }),
+  fromRow: (r) => ({ memberId: r.member_id, since: ts(r.created_at)! }),
+  // On is a row, off is no row: nothing to edit, and another phone of theirs may have saved the same choice first.
+  insertOnly: true,
+  sameRowSaved: true,
+  deleteMatch: (x) => ({ member_id: x.memberId }),
+};
+const locationRequests: Spec<LocationRequest> = {
+  table: 'location_requests',
+  key: (x) => x.id,
+  // The server sets when it was asked, when it lapses and when it was answered.
+  toRow: (x, f) => ({ id: x.id, family_id: f, requester_id: x.requesterId, target_id: x.targetId, note: x.note, status: x.status, lat: x.lat ?? null, lng: x.lng ?? null, accuracy_m: x.accuracyM ?? null, place: x.place ?? null }),
+  fromRow: (r) => ({ id: r.id, requesterId: r.requester_id, targetId: r.target_id, note: r.note ?? '', status: r.status, createdAt: ts(r.created_at)!, expiresAt: ts(r.expires_at)!, respondedAt: ts(r.responded_at), lat: num(r.lat), lng: num(r.lng), accuracyM: num(r.accuracy_m), place: opt(r.place) }),
+  // Taking a request back only while nobody has answered it: one answered meanwhile comes back instead of vanishing here.
+  deleteMatch: (x) => ({ id: x.id, status: 'pending' }),
+  deleteReadBack: () => true,
+};
+const locationCheckins: Spec<LocationCheckin> = {
+  table: 'location_checkins',
+  key: (x) => x.id,
+  // The server stamps both times with its own clock.
+  toRow: (x, f) => ({ id: x.id, family_id: f, member_id: x.memberId, kind: x.kind, meeting_log_id: x.meetingLogId ?? null, label: x.label, lat: x.lat ?? null, lng: x.lng ?? null, accuracy_m: x.accuracyM ?? null, place: x.place ?? null, out_lat: x.outLat ?? null, out_lng: x.outLng ?? null, out_place: x.outPlace ?? null }),
+  fromRow: (r) => ({ id: r.id, memberId: r.member_id, kind: r.kind, meetingLogId: opt(r.meeting_log_id), label: r.label ?? '', at: ts(r.at)!, lat: num(r.lat), lng: num(r.lng), accuracyM: num(r.accuracy_m), place: opt(r.place), outAt: ts(r.out_at), outLat: num(r.out_lat), outLng: num(r.out_lng), outPlace: opt(r.out_place) }),
+};
+
+/* ---------- Documents and releases ---------- */
+const documents: Spec<FamilyDocument> = {
+  table: 'family_documents',
+  key: (x) => x.id,
+  toRow: (x, f) => ({ id: x.id, family_id: f, uploaded_by: x.uploadedBy, title: x.title, category: x.category, path: x.path, mime: x.mime, size_bytes: x.sizeBytes, audience: x.audience, share_pro: x.sharePro }),
+  fromRow: (r) => ({ id: r.id, uploadedBy: r.uploaded_by, title: r.title, category: r.category, path: r.path, mime: r.mime, sizeBytes: Number(r.size_bytes) || 0, audience: r.audience, sharePro: !!r.share_pro, createdAt: ts(r.created_at)! }),
+  // A delete the policy refuses changes no rows and answers no error: read back, so it isn't taken for done.
+  deleteReadBack: () => true,
+};
+const releases: Spec<InfoRelease> = {
+  table: 'info_releases',
+  key: (x) => x.id,
+  // Signed once (the server stamps when); afterwards only revoked_at changes, and the server stamps that too.
+  toRow: (x, f) => ({ id: x.id, family_id: f, signer_id: x.signerId, org_id: x.orgId ?? null, provider: x.provider, recipients: x.recipients, recipient_names: x.recipientNames, info: x.info, purpose: x.purpose, expires_on: x.expiresOn, signed_name: x.signedName, revoked_at: x.revokedAt ?? null, form_version: x.formVersion }),
+  fromRow: (r) => ({ id: r.id, signerId: r.signer_id, orgId: opt(r.org_id), provider: r.provider, recipients: r.recipients ?? [], recipientNames: r.recipient_names ?? '', info: r.info ?? [], purpose: r.purpose ?? '', expiresOn: r.expires_on, signedName: r.signed_name, signedAt: ts(r.signed_at)!, revokedAt: ts(r.revoked_at), formVersion: Number(r.form_version) || 1 }),
+};
+
 const COLLECTIONS = {
   financeRequests: finance, meetings, appointments, medications, doseLogs, chat, boundaries, goals, agenda, wins, checkIns, careTeam, drugTests, letters, conversations,
   alignment, asks, pacts, signatures, scripts, treatmentPlans, trustSteps, progress, familyMeetings,
   moments, outreach, observations, naloxoneKits, training,
+  locationSharing, locationRequests, locationCheckins, documents, releases,
 } as const;
 type CollKey = keyof typeof COLLECTIONS;
 const KEYS = Object.keys(COLLECTIONS) as CollKey[];
 export const SYNCED_TABLES = [
-  'families', 'family_members', 'family_subscriptions', 'family_links', 'care_handoffs', 'care_tasks', 'care_messages', 'care_sessions', 'access_log', 'family_insights', 'lab_kits',
+  'families', 'family_members', 'family_subscriptions', 'family_links', 'care_handoffs', 'care_tasks', 'care_messages', 'care_sessions', 'access_log', 'family_insights', 'chat_releases', 'lab_kits',
   ...KEYS.map((k) => COLLECTIONS[k].table),
 ];
 
@@ -285,7 +334,9 @@ export type NotifyEvent =
   | 'trust_earned'
   | 'moment'
   | 'warning_sign'
-  | 'came_home';
+  | 'came_home'
+  | 'location_request'
+  | 'location_answer';
 
 /** The family's side of its professional relationships (links, practices, shared workspace). */
 export async function loadCare(sb: SupabaseClient, familyId: string, signal?: AbortSignal): Promise<FamilyCare> {
@@ -364,6 +415,8 @@ export interface LoadOptions {
   deadlineMs?: number;
   /** What a practice's reads share, so a caseload asks for each once (see ProReads). */
   proReads?: ProReads;
+  /** A practice reading a family its plan covers: the family's release answers are read too (otherwise there are none). */
+  licensed?: boolean;
 }
 
 /** Shared by the family reads of one practice load. */
@@ -490,7 +543,7 @@ async function readFamily(sb: SupabaseClient, familyId: string, userId: string, 
   const clock = opts.asPro ? Promise.resolve() : syncServerClock(sb);
   const readTable = (k: CollKey) => reads.required(readAll(() => sig(sb.from(COLLECTIONS[k].table).select('*').eq('family_id', familyId))));
   const shared = opts.proReads ?? {};
-  const [fam, mem, sub, ins, labs, kits, rest] = await reads.race(Promise.all([
+  const [fam, mem, sub, ins, labs, kits, rel, rest] = await reads.race(Promise.all([
     // No data and no error: pro_family refused this family, and the rest of the read has no use.
     reads.required(sig(opts.asPro ? sb.rpc('pro_family', { fid: familyId }) : sb.from('families').select('*').eq('id', familyId).single()), (r) => r.error ?? (r.data ? null : new FamilyUnavailableError())),
     reads.required(sig(sb.from('family_members').select('*').eq('family_id', familyId).order('created_at'))),
@@ -500,6 +553,11 @@ async function readFamily(sb: SupabaseClient, familyId: string, userId: string, 
     reads.required(sig(sb.from('family_insights').select('id, created_at, trigger, data').eq('family_id', familyId).order('created_at', { ascending: false }).limit(5)), unlessMissing),
     reads.required(opts.proReads ? sharedLabs(sb, opts.proReads) : sig(sb.rpc('active_labs')), unlessMissing),
     reads.required(readAll(() => sig(sb.from('lab_kits').select('*').eq('family_id', familyId)), { order: { column: 'created_at', ascending: false } }), unlessMissing),
+    // Each member's answer to the release of a practice that pays for the family (the family and that practice read them).
+    // A practice has none to read for a family it doesn't pay for: no request then (a caseload asks for little per family).
+    opts.asPro && !opts.licensed
+      ? Promise.resolve({ data: [], error: null })
+      : reads.required(readAll(() => sig(sb.from('chat_releases').select('*').eq('family_id', familyId)), { order: { column: 'answered_at' } }), unlessMissing),
     // Every row, not the first max_rows: a family with years of dose logs or check-ins must still read today's.
     opts.asPro ? proCollections(sb, familyId, shared, reads, readTable) : Promise.all(KEYS.map(readTable)),
   ]));
@@ -513,6 +571,7 @@ async function readFamily(sb: SupabaseClient, familyId: string, userId: string, 
   const insRows = rowsOrMissing(ins);
   const labRows = rowsOrMissing(labs);
   const kitRows = rowsOrMissing(kits);
+  const releaseRows = rowsOrMissing(rel);
   const f = fam.data as Row;
   const allRows = (mem.data ?? []) as Row[];
   const toMember = (r: Row): Member => ({ id: r.id, name: r.name, role: r.role, relation: r.relation, color: r.color, userId: opt(r.user_id), status: r.status, ...(r.left_at ? { left: true } : {}) });
@@ -520,7 +579,7 @@ async function readFamily(sb: SupabaseClient, familyId: string, userId: string, 
   const members: Member[] = memberRows.map(toMember);
   const pendingMembers = allRows.filter((r) => r.status === 'pending').map(toMember);
   const plan = (sub.data ?? {}) as Row;
-  const planStatus = { ownUntil: ts(plan.own_until), sponsorOrg: opt(plan.sponsor_org), sponsorUntil: ts(plan.sponsor_until) };
+  const planStatus = { ownUntil: ts(plan.own_until), sponsorOrg: opt(plan.sponsor_org), sponsorOrgId: opt(plan.sponsor_org_id), sponsorUntil: ts(plan.sponsor_until) };
   await reads.race(clock);
   // family_plan_status returns these only while they're after the server's now(); checked again with the same clock.
   const future = (v?: string) => !!v && new Date(v).getTime() > serverNowMs();
@@ -563,6 +622,7 @@ async function readFamily(sb: SupabaseClient, familyId: string, userId: string, 
     cameHome: f.came_home && typeof f.came_home === 'object' ? f.came_home : undefined,
     ...(collections as unknown as Pick<FamilyState, CollKey>),
     insights: insRows.map(insightFrom),
+    chatReleases: releaseRows.map(chatReleaseFrom),
     labs: labRows.map((l) => ({ id: l.id, name: l.name, kitKinds: l.kit_kinds ?? [] })),
     labKits: kitRows.map((k) => ({ id: k.id, memberId: k.member_id, labId: k.lab_id, kitCode: k.kit_code, status: k.status, statusAt: ts(k.status_at)!, testId: opt(k.test_id), registeredBy: opt(k.registered_by) })),
     care: await reads.race(carePromise),
@@ -597,6 +657,10 @@ function rowsOrMissing(res: { data: unknown; error: { code?: string } | null }):
 }
 
 export const insightFrom = (r: Row): FamilyInsight => ({ id: r.id, createdAt: ts(r.created_at)!, trigger: r.trigger, data: r.data });
+export const chatReleaseFrom = (r: Row): ChatRelease => ({
+  id: r.id, memberId: r.member_id, orgId: r.org_id, answer: r.answer === 'signed' ? 'signed' : 'declined', signedName: opt(r.signed_name),
+  answeredAt: ts(r.answered_at)!, endedAt: ts(r.ended_at), formVersion: Number(r.form_version) || 1, language: r.language === 'es' ? 'es' : 'en',
+});
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 // A local edit must not resend untouched, possibly stale columns from another device.
@@ -619,6 +683,8 @@ function eventsFor(k: CollKey, old: unknown, x: unknown): NotifyEvent | null {
   // Family safety: a helper told the others about a hard moment; a warning sign (the server decides if it's time to huddle).
   if (k === 'moments') return n.toldFamily && !o?.toldFamily ? 'moment' : null;
   if (k === 'observations') return !o ? 'warning_sign' : null;
+  // Location: the person asked hears about the request; the person who asked hears the answer.
+  if (k === 'locationRequests') return !o ? 'location_request' : o.status === 'pending' && n.status !== 'pending' ? 'location_answer' : null;
   return null;
 }
 
@@ -645,6 +711,7 @@ const READ_BACK = new Set([
   'families', 'family_members', 'care_tasks', 'finance_requests', 'meeting_logs', 'appointments', 'boundaries', 'goals', 'agenda_items', 'wins',
   'check_ins', 'care_contacts', 'drug_tests', 'intervention_letters', 'alignment_responses', 'family_pacts', 'pact_signatures', 'family_scripts',
   'treatment_plans', 'trust_steps', 'family_meetings', 'warning_observations', 'naloxone_kits',
+  'location_requests', 'location_checkins', 'family_documents', 'info_releases',
 ]);
 type UpdateQuery = PromiseLike<{ error: { message: string } | null }> & { select: (columns: string) => PromiseLike<{ error: { message: string } | null; data?: unknown }> };
 function changedRow(table: string, q: UpdateQuery, always = false): PromiseLike<{ error: { message: string } | null }> {

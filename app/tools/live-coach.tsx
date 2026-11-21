@@ -8,7 +8,7 @@ import { useKeepAwake } from 'expo-keep-awake';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { Body, Button, Card, Chips, H2, Intro, Label, Row, Screen, Small } from '@/components/ui';
 import { looksLikeCrisis } from '@/lib/coach';
 import { clip, LIMITS } from '@/lib/limits';
@@ -16,6 +16,9 @@ import { askLive, demoScript, LiveError, type LiveCue, type LiveState } from '@/
 import { familyMembers } from '@/lib/scores';
 import i18n from '@/i18n';
 import { dayKey } from '@/lib/dates';
+import { canSpeakCues, deliverCue, readEarbudAnswers, saveEarbudAnswer, stopCue, withoutSpoken, type Delivered, type EarbudAnswers } from '@/lib/earCue';
+import { onRouteLost } from '../../modules/audio-route';
+import { goalText, planForLive, readTalkPlan, type TalkPlan } from '@/lib/talk';
 import { forFamily } from '@/lib/familyGuard';
 import { uid } from '@/lib/id';
 import { memberRelation } from '@/lib/labels';
@@ -23,6 +26,9 @@ import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space, textColor } from '@/theme';
 
 const CONSENT_KEY = 'familybridge:liveConsent';
+/** "Speak cues in my earbuds" (this device only). */
+const EAR_KEY = 'familybridge:liveEar';
+
 const SETTINGS = ['phone', 'in_person'] as const;
 type Setting = (typeof SETTINGS)[number];
 const STATE_COLOR: Record<LiveState, string> = { calm: colors.sage, tense: colors.sunrise, escalating: colors.coral, crisis: '#B42318' };
@@ -40,7 +46,7 @@ export default function LiveCoach() {
   const ai = useAiConsent();
   const plus = usePlus();
   const { t } = useTranslation('live');
-  const { state, me, mode, update } = useFamily();
+  const { state, me, mode, update, session } = useFamily();
   const live = mode === 'synced';
   const [phase, setPhase] = useState<'setup' | 'listening' | 'ask' | 'done'>('setup');
   const [saved, setSaved] = useState(false);
@@ -53,6 +59,16 @@ export default function LiveCoach() {
   const talkingTo = pickedTalkingTo === 'other' || people.some((p) => p.id === pickedTalkingTo) ? pickedTalkingTo : defaultTalkingTo;
   const [consent, setConsent] = useState(false);
   const [consentLoaded, setConsentLoaded] = useState(false);
+  const [speakCues, setSpeakCues] = useState(false);
+  // A plan made in "Plan a talk" for this person in the last two days: the cues keep its goal in mind (unless dropped).
+  const [plan, setPlan] = useState<TalkPlan | null>(null);
+  const [planOff, setPlanOff] = useState(false);
+  const [delivery, setDelivery] = useState<Delivered | null>(null);
+  // "Are these your earbuds?" answers for Bluetooth outputs on this device (a car or speaker looks the same to iOS).
+  const answers = useRef<EarbudAnswers>({});
+  // Cues spoken into the earbuds since the recognizer's last final result: the microphone hearing them isn't taken for
+  // the conversation (cleared on each final result, which already had them removed).
+  const spokenSince = useRef<string[]>([]);
   const [cue, setCue] = useState<LiveCue | null>(null);
   const [debrief, setDebrief] = useState<LiveCue | null>(null);
   const [busy, setBusy] = useState<'cue' | 'help' | 'debrief' | null>(null);
@@ -72,6 +88,10 @@ export default function LiveCoach() {
   const lastCueWords = useRef(0);
   const lastCueAt = useRef(0);
   const inFlight = useRef(false);
+  const requestNo = useRef(0);
+  const debriefing = useRef(false);
+  // One per conversation: an answer that lands after the person started another belongs to the old one, and is dropped.
+  const talkNo = useRef(0);
   const startedAt = useRef(0);
   // The family the session ran in: its debrief is saved there only (not after a move to another family).
   const sessionFamily = useRef(state.familyId);
@@ -85,7 +105,37 @@ export default function LiveCoach() {
       .then((v) => setConsent(v === 'yes'))
       .catch(() => {})
       .finally(() => setConsentLoaded(true));
+    if (canSpeakCues) {
+      AsyncStorage.getItem(EAR_KEY).then((v) => setSpeakCues(v === 'yes')).catch(() => {});
+      void readEarbudAnswers().then((a) => { answers.current = a; });
+    }
+    // Earbuds out or disconnected mid-cue: iOS moves sound to the speaker, so speaking stops at once.
+    return onRouteLost(() => stopCue());
   }, []);
+
+  // A new cue: shown, and spoken into earbuds (or felt as a tap) when the person turned that on.
+  const speakRef = useRef(speakCues);
+  speakRef.current = speakCues;
+  const showCue = useCallback((next: LiveCue, whole = false) => {
+    setCue(next);
+    if (!listening.current) return;
+    const talk = talkNo.current;
+    const stillWanted = () => listening.current && talkNo.current === talk && mounted.current;
+    void deliverCue(next, { speak: speakRef.current, language: i18n.language === 'es' ? 'es' : 'en', whole, answers: answers.current, stillWanted }).then((d) => {
+      if (talkNo.current !== talk) return;
+      setDelivery(d);
+      if (d.spoken) spokenSince.current = [...spokenSince.current, d.spoken].slice(-20);
+    });
+  }, []);
+
+  useEffect(() => {
+    let on = true;
+    void readTalkPlan(session?.user.id ?? 'demo', state.familyId ?? 'demo', talkingTo).then((p) => on && setPlan(p));
+    return () => {
+      on = false;
+    };
+  }, [state.familyId, talkingTo, session?.user.id]);
+  const planText = plan && !planOff ? planForLive(t, plan) : undefined;
 
   const talkingToMember = talkingTo === 'other' ? undefined : people.find((p) => p.id === talkingTo);
   const talkingToName = talkingTo === 'other' ? t('someoneElse') : talkingToMember ? memberRelation(talkingToMember, t) : '';
@@ -95,26 +145,40 @@ export default function LiveCoach() {
   const request = useCallback(
     async (kind: 'cue' | 'help' | 'debrief') => {
       const text = fullText();
-      if (!text || (kind === 'cue' && inFlight.current)) return;
+      // One summary at a time: a double tap on "Yes" or "Try again" would ask (and count) twice.
+      if (!text || (kind === 'cue' && inFlight.current) || (kind === 'debrief' && debriefing.current)) return false;
+      if (kind === 'debrief') debriefing.current = true;
+      // The latest request owns the "working" state: a cue still on its way when the summary is asked for must not
+      // switch the summary's spinner off when it lands.
+      const mine = ++requestNo.current;
+      const talk = talkNo.current;
       inFlight.current = true;
       setBusy(kind);
       setError(null);
       try {
-        const r = await askLive(kind, text, setting, talkingToName);
+        const r = await askLive(kind, text, setting, talkingToName, state.familyId, planText);
+        if (talkNo.current !== talk) return false;
         if (kind === 'debrief') setDebrief(r);
-        else setCue(r);
+        else if (requestNo.current === mine) showCue(r, kind === 'help');
         lastCueWords.current = wordCount(text);
+        return true;
       } catch (e) {
+        if (requestNo.current !== mine || talkNo.current !== talk) return false;
         const code = e instanceof LiveError ? e.code : 'generic';
         setError(code === 'plus_required' && e instanceof Error ? e.message : t(`errors.${code}`));
+        return false;
       } finally {
         // After a failure too, so a server problem isn't retried on every word (and doesn't use up the daily limit).
-        lastCueAt.current = Date.now();
-        inFlight.current = false;
-        setBusy(null);
+        // Not for an earlier conversation's request: it must not hold back the new one's first cue.
+        if (talkNo.current === talk) lastCueAt.current = Date.now();
+        if (kind === 'debrief' && talkNo.current === talk) debriefing.current = false;
+        if (requestNo.current === mine) {
+          inFlight.current = false;
+          setBusy(null);
+        }
       }
     },
-    [setting, talkingToName, t],
+    [setting, talkingToName, t, state.familyId, showCue, planText],
   );
 
   const onText = useCallback(() => {
@@ -128,7 +192,9 @@ export default function LiveCoach() {
 
   // Speech recognition events (native + web).
   useSpeechRecognitionEvent('result', (e) => {
-    const best = e.results[0]?.transcript ?? '';
+    const heard = e.results[0]?.transcript ?? '';
+    const best = withoutSpoken(heard, spokenSince.current);
+    if (e.isFinal) spokenSince.current = [];
     if (e.isFinal) {
       committed.current = `${committed.current} ${best}`.trim();
       interim.current = '';
@@ -158,7 +224,7 @@ export default function LiveCoach() {
         continuous: true,
         addsPunctuation: true,
         requiresOnDeviceRecognition: Platform.OS !== 'web' && ExpoSpeechRecognitionModule.supportsOnDeviceRecognition(),
-        iosCategory: { category: 'playAndRecord', categoryOptions: ['defaultToSpeaker', 'allowBluetooth'], mode: 'measurement' },
+        iosCategory: { category: 'playAndRecord', categoryOptions: ['defaultToSpeaker', 'allowBluetoothA2DP'], mode: 'measurement' },
       });
     } catch {
       setError(t('errors.unavailable'));
@@ -166,6 +232,8 @@ export default function LiveCoach() {
   };
 
   const reset = () => {
+    // A new conversation: a cue or summary still on its way from the last one is dropped when it lands.
+    newTalk();
     sampleTimers.current.forEach(clearTimeout);
     sampleTimers.current = [];
     committed.current = '';
@@ -177,6 +245,8 @@ export default function LiveCoach() {
     setDebrief(null);
     setError(null);
     setLocalCrisis(false);
+    setDelivery(null);
+    spokenSince.current = [];
     crisisFrom.current = 0;
     setElapsed(0);
     startedAt.current = Date.now();
@@ -218,7 +288,7 @@ export default function LiveCoach() {
         if (!listening.current) return;
         committed.current = `${committed.current} ${step.line}`.trim();
         onText();
-        if (step.cue) setCue(step.cue);
+        if (step.cue) showCue(step.cue);
       }, 1800 * (i + 1)),
     );
   };
@@ -230,6 +300,7 @@ export default function LiveCoach() {
   // Ending: stop listening, then ask whether they want a coaching summary.
   const stop = () => {
     listening.current = false;
+    stopCue();
     clearSample();
     try {
       ExpoSpeechRecognitionModule.stop();
@@ -250,12 +321,35 @@ export default function LiveCoach() {
   const wantSummary = async () => {
     setPhase('done');
     if (sample) setDebrief({ state: 'calm', cue: t('sampleDebrief') });
-    else if (live && fullText()) await request('debrief');
+    // A summary that didn't come (no signal as the call ended) can be asked for again: the words are kept until it
+    // does, or until the person starts over or leaves.
+    else if (live && fullText()) {
+      const talk = talkNo.current;
+      const got = await request('debrief');
+      // Started another conversation meanwhile: its words are not this one's to clear.
+      if (!got || talkNo.current !== talk) return;
+    }
     // The conversation text isn't needed once the summary exists.
     clearWords();
   };
 
+  const retrySummary = async () => {
+    const talk = talkNo.current;
+    if ((await request('debrief')) && talkNo.current === talk) clearWords();
+  };
+
+  // Starting over: whatever is still on its way belongs to the conversation before.
+  const newTalk = () => {
+    talkNo.current++;
+    requestNo.current++;
+    debriefing.current = false;
+    inFlight.current = false;
+    setBusy(null);
+    setError(null);
+  };
+
   const noSummary = () => {
+    newTalk();
     clearWords();
     setDebrief(null);
     setPhase('setup');
@@ -299,6 +393,7 @@ export default function LiveCoach() {
     return () => {
       mounted.current = false;
       listening.current = false;
+      stopCue();
       sampleTimers.current.forEach(clearTimeout);
       try {
         ExpoSpeechRecognitionModule.abort();
@@ -332,6 +427,29 @@ export default function LiveCoach() {
               onChange={setTalkingTo}
               labels={{ ...Object.fromEntries(people.map((p) => [p.id, p.name])), other: t('someoneElse') }}
             />
+            {plan ? (
+              <Row style={{ gap: space(2), flexWrap: 'wrap' }}>
+                <Ionicons name="map" size={16} color={planOff ? colors.muted : colors.plum} />
+                <Small style={{ flex: 1, color: planOff ? colors.muted : colors.ink, textDecorationLine: planOff ? 'line-through' : 'none' }}>{t('talk:live.usingPlan', { goal: goalText(t, plan) })}</Small>
+                <Button small kind="ghost" title={planOff ? t('talk:live.usePlan') : t('talk:live.dropPlan')} onPress={() => setPlanOff(!planOff)} />
+              </Row>
+            ) : null}
+            {canSpeakCues ? (
+              <Row style={{ justifyContent: 'space-between', gap: space(2) }}>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Body style={{ fontWeight: '700' }}>{t('ear.label')}</Body>
+                  <Small>{t('ear.hint')}</Small>
+                </View>
+                <Switch
+                  accessibilityLabel={t('ear.label')}
+                  value={speakCues}
+                  onValueChange={(v) => {
+                    setSpeakCues(v);
+                    AsyncStorage.setItem(EAR_KEY, v ? 'yes' : 'no').catch(() => {});
+                  }}
+                />
+              </Row>
+            ) : null}
           </Card>
 
           {consentLoaded && !consent ? (
@@ -405,6 +523,20 @@ export default function LiveCoach() {
             <Text style={styles.cueText}>{shown ? shown.cue : t('waitingCue')}</Text>
             {sample && cue ? <Text style={styles.sampleTag}>{t('sampleTag')}</Text> : null}
           </View>
+          {canSpeakCues && speakCues && delivery?.how === 'ask' && delivery.output ? (
+            <Card tint={colors.sunriseSoft} style={{ gap: space(2) }}>
+              <Small style={{ color: colors.ink }}>{t('ear.askBody', { name: delivery.output.name })}</Small>
+              <Row style={{ gap: 8, flexWrap: 'wrap' }}>
+                <Button small icon="headset" title={t('ear.yesMine')} onPress={() => { const uid = delivery.output!.uid; answers.current = { ...answers.current, [uid]: true }; void saveEarbudAnswer(answers.current, uid, true); setDelivery({ how: 'shown' }); }} />
+                <Button small kind="ghost" title={t('ear.notMine')} onPress={() => { const uid = delivery.output!.uid; answers.current = { ...answers.current, [uid]: false }; void saveEarbudAnswer(answers.current, uid, false); setDelivery({ how: 'tapped' }); }} />
+              </Row>
+            </Card>
+          ) : canSpeakCues && speakCues && (delivery?.how === 'spoke' || delivery?.how === 'tapped') ? (
+            <Row style={{ gap: 6 }}>
+              <Ionicons name={delivery.how === 'tapped' ? 'phone-portrait-outline' : 'headset'} size={16} color={delivery.how === 'tapped' ? colors.coralDeep : colors.muted} />
+              <Small style={{ flex: 1, color: delivery.how === 'tapped' ? colors.coralDeep : colors.muted }}>{t(delivery.how === 'tapped' ? 'ear.noEarbuds' : 'ear.on')}</Small>
+            </Row>
+          ) : null}
 
           {localCrisis || shown?.state === 'crisis' ? (
             <Row style={{ gap: 8, flexWrap: 'wrap' }}>
@@ -415,7 +547,7 @@ export default function LiveCoach() {
             </Row>
           ) : null}
 
-          <Pressable accessibilityRole="button" onPress={() => (live && !sample ? request('help') : setCue({ state: 'tense', cue: t('sampleHelp') }))} disabled={busy === 'help'} style={({ pressed }) => [styles.helpBtn, { opacity: pressed || busy === 'help' ? 0.7 : 1 }]}>
+          <Pressable accessibilityRole="button" onPress={() => (live && !sample ? request('help') : showCue({ state: 'tense', cue: t('sampleHelp') }, true))} disabled={busy === 'help'} style={({ pressed }) => [styles.helpBtn, { opacity: pressed || busy === 'help' ? 0.7 : 1 }]}>
             {busy === 'help' ? <ActivityIndicator color={colors.plum} /> : <Ionicons name="hand-left" size={22} color={colors.plum} />}
             <Text style={styles.helpText}>{t('help')}</Text>
           </Pressable>
@@ -464,12 +596,13 @@ export default function LiveCoach() {
           ) : (
             <Small>{error ?? t('noDebrief')}</Small>
           )}
+          {!debrief && busy !== 'debrief' && error && transcript ? <Button kind="secondary" icon="refresh" title={t('common:actions.tryAgain')} onPress={retrySummary} /> : null}
           {debrief && !sample ? (
             <Button kind={saved ? 'success' : 'secondary'} icon={saved ? 'checkmark' : 'bookmark'} title={saved ? t('savedDone') : t('saveToCoach')} disabled={saved} onPress={saveToCoach} />
           ) : null}
           {canLog && debrief && !sample ? <Button kind={logged ? 'success' : 'secondary'} icon={logged ? 'checkmark' : 'sparkles'} title={logged ? t('loggedDone') : t('logToInsights')} disabled={logged} onPress={logToInsights} /> : null}
           <Small>{t('privacySummary')}</Small>
-          <Button icon="refresh" title={t('again')} onPress={() => { setDebrief(null); setPhase('setup'); }} />
+          <Button icon="refresh" title={t('again')} onPress={() => { newTalk(); clearWords(); setDebrief(null); setPhase('setup'); }} />
           <Button kind="ghost" title={t('common:actions.done')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
         </View>
       ) : null}

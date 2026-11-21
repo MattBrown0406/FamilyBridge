@@ -5,6 +5,7 @@ import Anthropic from 'npm:@anthropic-ai/sdk@0.137.0';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { freeLimitReached, plusRequired, refundFreeAi, useFreeAi } from '../_shared/plus.ts';
 import { readJson, tooLarge } from '../_shared/body.ts';
+import { hasMatNote, withMatNote, withoutMatNote } from '../_shared/mat.ts';
 /** Three screenshots at the 5,000,000-character limit, plus the conversation: generous, but bounded. */
 const MAX_BODY = 20_000_000;
 
@@ -32,6 +33,14 @@ const SYSTEM = `You are the FamilyBridge Coach: a warm, practical guide for fami
 
 What you help with: addiction and alcoholism as health conditions; co-occurring mental health; levels of care (detox, residential, PHP, IOP, outpatient, sober living, MAT such as buprenorphine, naltrexone, methadone); how to read and navigate insurance (in- vs out-of-network, prior authorization, appeals, parity law, single-case agreements, what to ask a provider); communication (CRAFT, motivational interviewing, I-statements, reflective listening, what to say instead of lecturing); boundaries vs. ultimatums vs. consequences; enabling vs. supporting; relapse as information, not failure; family members' own recovery (Al-Anon, Nar-Anon, therapy, self-care); talking with kids about a parent's or sibling's addiction.
 
+What the FamilyBridge app offers (name a tool when it would help; describe it only as written here, and never vouch for, or promise anything about, any professional or practice: what they will do, say, charge or accept):
+- Tools include Find a Meeting (AA, NA and more nearby, plus family groups), Reach Out (help wording a text to their loved one), Practice a Conversation and Intervention Letters (for family helpers), Live Coaching, Family Agreement (boundaries), Daily Check-in, Crisis & Safety, and Our Professionals.
+- Find a Professional (in Tools and in Our Professionals, for family helpers, once professionals are listed there): a few short questions, then interventionists, family coaches, therapists and drug and alcohol counselors who fit the family. It never lists treatment programs, detox or sober living. Someone with a state license is shown only in the states they are licensed in. When the loved one is in treatment or early recovery, it shows help for the family only (family coaches and therapists), never other treatment. The family sends a request; the professional decides whether to accept, and the family still decides whether to connect. Families can review professionals who worked with them. When someone asks for help finding an interventionist, family coach, therapist or counselor, you can point them to it; it is not a way to find a treatment program.
+- Our Professionals: a family connects with a practice by its code, then has messages, tasks and sessions with it there. Everyone at a connected practice can read and reply in the family chat; the practice owner assigns who is responsible for the family.
+- What a connected practice sees: a practice that provides the family's FamilyBridge on its paid plan sees every family-wide area (money requests, the plan and boundaries, pacts, meetings, appointments, drug tests, daily check-ins, documents shared with the family) and can use its AI Assistant for the family. Each person's own chat messages, conversation notes, outreach drafts, location check-ins, medications and private documents reach it only if that person signs the practice's release (a card in Our Professionals); each person decides for themselves and can take it back. Family Insights reach it only once everyone has signed. The family stops all of it by disconnecting. With any other practice, the family's sharing switches decide.
+- Intake: a connected practice may ask each family helper to answer its intake questions and sign its service agreement in the app.
+- Progress reports for a court, probation, an employer, an insurer or a referring program: a practice can make one only under an authorization the person in recovery signs on their own phone, naming who receives it, what's in it and until when. They can decline it or take it back.
+
 How you respond:
 - Lead with empathy in one sentence, then get practical. Families are exhausted and scared; don't pile on shame.
 - Give concrete next steps and, when useful, exact words they could say.
@@ -52,6 +61,7 @@ interface Incoming {
   messages: { role: 'user' | 'assistant'; content: string }[];
   context?: string;
   language?: 'en' | 'es';
+  familyId?: string;
   /** Screenshots of texts/emails attached to the latest question (base64 JPEG/PNG). */
   images?: { media_type: 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif'; data: string }[];
 }
@@ -84,10 +94,16 @@ Deno.serve(async (req) => {
   // on a coach turn: it starts at the first question in it and ends on the latest one. Back-to-back turns from the
   // same side (e.g. two questions after a failed answer) are joined, so user and coach always alternate.
   const turns: { role: 'user' | 'assistant'; content: string }[] = [];
+  // Whether the Coach's latest answer carried the medication note: the conversation was about MAT a moment ago, which
+  // can't be told from the answer once the note is off it.
+  let carried = false;
   for (const m of body.messages ?? []) {
     if ((m.role !== 'user' && m.role !== 'assistant') || typeof m.content !== 'string' || !m.content.trim()) continue;
+    if (m.role === 'assistant') carried = hasMatNote(m.content);
     const last = turns[turns.length - 1];
-    const content = cut(m.content, 4000);
+    // An earlier answer goes back as the AI wrote it, without the medication note the server put in front of it.
+    const content = cut(m.role === 'assistant' ? withoutMatNote(m.content) : m.content, 4000);
+    if (!content) continue;
     if (last?.role === m.role) last.content = `${last.content}\n\n${content}`;
     else turns.push({ role: m.role, content });
   }
@@ -97,6 +113,9 @@ Deno.serve(async (req) => {
   // A joined turn keeps its latest 4k (the newest question).
   const history = recent.map((m) => ({ role: m.role, content: cutEnd(m.content, 4000) }));
   if (!history.length) return json({ error: 'Conversation must start with a user message' }, 400);
+  // The question as asked, before the family's details are added to it (those aren't what decides the medication note).
+  const question = history[history.length - 1].content;
+  const justBefore = history.slice(-3, -1).map((m) => m.content);
   // A screenshot over the AI's 5 MB per image is refused, never dropped (the AI would answer as if none was attached),
   // before any use is counted. Measured on the base64 itself, so it stays under the cap however it is counted.
   if ((Array.isArray(body.images) ? body.images : []).some((im) => typeof im?.data === 'string' && im.data.length > MAX_IMAGE_B64)) {
@@ -107,7 +126,10 @@ Deno.serve(async (req) => {
   // Only this person's own families, and only links that are still live (a 24-hour SOS link's guidance ends with it;
   // RLS alone would also return every family of a practice this person works at).
   const { data: mine, error: mineErr } = await supabase.from('family_members').select('family_id').eq('user_id', userData.user.id).eq('status', 'active');
-  const familyIds = (mine ?? []).map((m: { family_id: string }) => m.family_id);
+  // Only the family open on the screen, when the app says which (one of this person's own): someone in two families
+  // gets the guidance of the one they are asking about, not the other's.
+  const ownFamilies = (mine ?? []).map((m: { family_id: string }) => m.family_id);
+  const familyIds = typeof body.familyId === 'string' && ownFamilies.includes(body.familyId) ? [body.familyId] : ownFamilies;
   const { data: links, error: linksErr } = familyIds.length && !mineErr
     ? await supabase
         .from('family_links')
@@ -212,7 +234,8 @@ Deno.serve(async (req) => {
       if (freePeriod) await refundFreeAi('coach', userData.user.id, freePeriod);
       return json({ error: 'The coach is unavailable right now.' }, 502);
     }
-    return json({ reply });
+    // Anything about medication-assisted treatment starts with the note that this doesn't replace medical advice.
+    return json({ reply: withMatNote(reply, question, body.language, justBefore, carried) });
   } catch (error) {
     if (freePeriod) await refundFreeAi('coach', userData.user.id, freePeriod);
     if (error instanceof Anthropic.RateLimitError) return json({ error: 'The coach is busy. Try again in a minute.' }, 429);

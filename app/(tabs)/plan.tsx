@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { canManageFamily } from '@/lib/scores';
 import { router, type Href } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -18,8 +19,10 @@ import { colors, space } from '@/theme';
 export default function Plan() {
   const { t } = useTranslation('together');
   const { t: tp } = useTranslation('program');
-  const { state, me, member } = useFamily();
+  const { state, me, member, mode } = useFamily();
   const { lovedName, helper, current, previous, demo } = useTogether();
+  // As in StagePicker: helpers, and in a recovery-only family its approver (matches guard_family_update).
+  const canSetStage = me.role === 'recovery' ? canManageFamily(me, state.members, mode === 'demo') : helper;
   const [stageOpen, setStageOpen] = useState(false);
   const pact = currentPact(state);
   const unsigned = pact ? signers(state, demo).filter((m) => !hasSignedLatest(state, m.id)) : [];
@@ -38,12 +41,12 @@ export default function Plan() {
     <Screen>
       <Intro icon="people" color={colors.plum}>{t('hub.intro')}</Intro>
 
-      <Pressable accessibilityRole="button" disabled={!helper} onPress={() => setStageOpen(true)}>
+      <Pressable accessibilityRole="button" disabled={!canSetStage} onPress={() => setStageOpen(true)}>
         <Row style={{ justifyContent: 'space-between' }}>
           <Small>
             {t('stage.label')}: <Text style={{ fontWeight: '800', color: colors.ink }}>{t(`stage.${state.stage}.name`)}</Text>
           </Small>
-          {helper ? <Small style={{ color: colors.plumDeep, fontWeight: '700' }}>{t('common:actions.edit')}</Small> : null}
+          {canSetStage ? <Small style={{ color: colors.plumDeep, fontWeight: '700' }}>{t('common:actions.edit')}</Small> : null}
         </Row>
       </Pressable>
 

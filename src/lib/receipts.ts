@@ -11,7 +11,8 @@ const RECEIPT_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
  * earlier, in Settings) throws Error('camera-denied'), so the screen can say so instead of looking like a cancel.
  */
 export async function pickReceipt(source: 'camera' | 'library'): Promise<string | null> {
-  const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.6, allowsEditing: false };
+  // Compatible: a photo kept in Apple's HEIC format is handed over as a JPEG, which is what it is then stored and sent as.
+  const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.6, allowsEditing: false, preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible };
   if (source === 'camera') {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     if (!perm.granted) throw new Error('camera-denied');

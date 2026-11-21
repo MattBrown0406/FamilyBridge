@@ -77,7 +77,7 @@
   "resetPassword": "Send password reset",
   "resetSent": "Password reset email sent to {{email}}.",
   "deleteAccount": "Delete account",
-  "deleteAccountBody": "Deletes the sign-in permanently. Their name stays on family/practice records (marked as no account). This can't be undone.",
+  "deleteAccountBody": "Permanently deletes this person's account and personal information: their check-ins, medications, tests, letters, requests and messages. If they're the only account in their family, or the last person on their practice's team, the whole family or practice is deleted too. This can't be undone.",
   "typeToConfirm": "Type {{value}} to confirm",
   "settings": {
     "crisisPlus": "24-hour crisis session requires Plus",
@@ -229,7 +229,8 @@
     "lastSeat": "This is the practice's last active member. To remove them, delete the practice (or their account) instead.",
     "lastOwner": "This is the practice's only active owner. Make someone else an owner first.",
     "lastAccount": "This is the family's last account. Remove the family instead, or add another account first.",
-    "crisisLineTaken": "Another practice is already the crisis line. Turn it off there first."
+    "crisisLineTaken": "Another practice is already the crisis line. Turn it off there first.",
+    "crisisLineDelete": "This is the SOS crisis line. Make another practice the crisis line first, then delete this one."
   },
   "checkFailed": "Couldn’t check admin access"
 }

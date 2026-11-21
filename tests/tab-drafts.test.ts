@@ -43,7 +43,7 @@ function firstStepCard(key: string, canManage: boolean) {
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
     '@/components/PlusUpsell': { usePlus: () => true },
     '@/lib/firstStep': { firstStep: () => ({ key, icon: 'i', href: '/' }) },
-    '@/lib/freeAi': { useFreeAi: () => ({ left: 0 }) },
+    '@/lib/freeAi': { useFreeAi: () => ({ checkUsedUp: async () => false, left: 0 }) },
     '@/lib/scores': { canManageFamily: () => canManage },
     '@/lib/pendingConnect': { clearFreshFamily: async () => {}, clearPendingConnect: async () => {}, readFreshFamily: async () => null, readPendingConnect: async () => null },
     '@/store/FamilyStore': { useFamily: () => ({ state: { familyId: 'f', members: [], focus: 'money', stage: 'active' }, update: () => {}, mode: 'synced', me: { id: 'm' } }) },

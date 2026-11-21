@@ -30,7 +30,8 @@ export function useUnsavedGuard(dirty: boolean) {
   useEffect(() => {
     if (dirty && Platform.OS === 'web' && typeof location !== 'undefined') here.current = location.href;
   }, [dirty]);
-  usePreventRemove(dirty, ({ data }) => {
+  // The website's demo is steered by the tour beside it, and nothing typed there is anyone's real work: it doesn't ask.
+  usePreventRemove(dirty && process.env.EXPO_PUBLIC_DEMO_SITE !== '1', ({ data }) => {
     void confirmLeave().then((leave) => {
       if (leave) navigation.dispatch(data.action);
       else if (Platform.OS === 'web' && here.current && location.href !== here.current) history.forward();

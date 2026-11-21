@@ -1,0 +1,124 @@
+{
+  "title": "Qué ha cambiado últimamente",
+  "trajectory": {
+    "improving": {
+      "title": "Las cosas van en buena dirección",
+      "pill": "Mejorando",
+      "body": "Hay más cosas que van mejor que peor, comparado con las semanas anteriores."
+    },
+    "steady": {
+      "title": "Todo se mantiene",
+      "pill": "Estable",
+      "body": "Las últimas dos semanas se parecen mucho a las cuatro anteriores."
+    },
+    "softening": {
+      "title": "Algunas cosas han cambiado",
+      "pill": "Algunos cambios",
+      "body": "Los cambios pequeños se suman. Es más fácil hablarlos ahora que después."
+    },
+    "slipping": {
+      "title": "Varias cosas han cambiado",
+      "pill": "Varios cambios",
+      "body": "Buen momento para hablar en familia con calma, y para asegurarse de que su plan esté listo."
+    },
+    "unknown": {
+      "title": "Aún no hay suficiente historial",
+      "pill": "Empezando",
+      "body": "Cuando tu familia lleve unas cuatro semanas registrando cosas, esto compara las últimas dos semanas con las anteriores."
+    }
+  },
+  "items": {
+    "meetingsDown": {
+      "title": "Menos reuniones",
+      "detail": "{{name}} fue a {{to}} en las últimas dos semanas; antes lo habitual era unas {{from}}.",
+      "prompt": "Pregunta qué se está interponiendo, no por qué dejó de ir: “¿Qué te haría más fácil ir a una esta semana?”"
+    },
+    "meetingsUp": {
+      "title": "Más reuniones",
+      "detail": "{{name}} fue a {{to}} en las últimas dos semanas; antes eran unas {{from}}.",
+      "prompt": "Dilo en voz alta. Un breve “veo cuánto te estás esforzando” llega lejos."
+    },
+    "checkInsStopped": {
+      "title": "Los registros diarios se han detenido",
+      "detail": "{{to}} en las últimas dos semanas; antes lo habitual eran unos {{from}}.",
+      "prompt": "Una invitación suave funciona mejor que un recordatorio: “Extraño saber cómo van tus días.”"
+    },
+    "moodDown": {
+      "title": "El ánimo ha bajado",
+      "detail": "El ánimo en los registros promedió {{to}} de 5; antes era {{from}}.",
+      "prompt": "Empieza con cariño, no con preguntas sobre el consumo: “Te he notado bajoneado. Aquí estoy.”"
+    },
+    "moodUp": {
+      "title": "El ánimo ha subido",
+      "detail": "El ánimo en los registros promedió {{to}} de 5; antes era {{from}}.",
+      "prompt": "Di lo que ves. Vale la pena nombrar las buenas rachas."
+    },
+    "stressUp": {
+      "title": "El estrés va en aumento",
+      "detail": "El estrés en los registros promedió {{to}} de 10; antes era {{from}}.",
+      "prompt": "Pregunta qué le quitaría un peso de encima esta semana."
+    },
+    "stressDown": {
+      "title": "El estrés ha bajado",
+      "detail": "El estrés en los registros promedió {{to}} de 10; antes era {{from}}.",
+      "prompt": "Pregunta qué le ha estado ayudando, para que la familia lo cuide."
+    },
+    "cravingUp": {
+      "title": "Las ganas de consumir son más fuertes",
+      "detail": "Las ganas de consumir promediaron {{to}} de 10; antes era {{from}}.",
+      "prompt": "Abran juntos el plan ante una recaída, y asegúrense de tener la naloxona a la mano."
+    },
+    "cravingDown": {
+      "title": "Las ganas de consumir han bajado",
+      "detail": "Las ganas de consumir promediaron {{to}} de 10; antes era {{from}}.",
+      "prompt": "Pregunta qué está funcionando. Sirve saberlo para la próxima semana difícil."
+    },
+    "dosesDown": {
+      "title": "Se están saltando medicamentos",
+      "detail": "Se tomó el {{to}} de las dosis compartidas en las últimas dos semanas; antes era el {{from}}.",
+      "prompt": "Pregunta por efectos secundarios o una receta pendiente antes de suponer nada."
+    },
+    "dosesUp": {
+      "title": "Los medicamentos van al día otra vez",
+      "detail": "Se tomó el {{to}} de las dosis compartidas en las últimas dos semanas; antes era el {{from}}.",
+      "prompt": "Con un gracias discreto basta."
+    },
+    "missedAppointments": {
+      "title": "Se están perdiendo citas",
+      "detail": "{{to}} perdidas en las últimas dos semanas; antes lo habitual eran unas {{from}}.",
+      "prompt": "Ofrece llevarlo o un recordatorio, en vez de un sermón."
+    },
+    "boundariesSlipping": {
+      "title": "Los límites no se están sosteniendo",
+      "detail": "{{to}} anotados como no sostenidos en las últimas dos semanas; antes lo habitual eran unos {{from}}.",
+      "prompt": "Llévenlo a la reunión familiar: ¿sigue siendo el límite correcto, y todos lo respaldan?"
+    },
+    "boundariesHolding": {
+      "title": "Los límites se están sosteniendo",
+      "detail": "Ninguno se anotó como no sostenido en las últimas dos semanas.",
+      "prompt": "Díganselo entre ustedes. Sostener un límite en conjunto cuesta trabajo."
+    },
+    "moneyUp": {
+      "title": "Más solicitudes de dinero",
+      "detail": "{{to}} en las últimas dos semanas; antes lo habitual eran unas {{from}}.",
+      "prompt": "Respondan con una sola voz. Revisen qué dice su pacto antes de que alguien diga que sí."
+    },
+    "familyQuiet": {
+      "title": "La familia se ha quedado callada",
+      "detail": "Alguien de la familia estuvo activo aquí {{to}} de los últimos 14 días; lo normal eran unos {{from}}.",
+      "prompt": "El agotamiento suele verse como silencio. Pregúntense cómo están, y tú también."
+    }
+  },
+  "size": {
+    "minor": "Pequeño",
+    "moderate": "Vale la pena verlo",
+    "notable": "Notable",
+    "better": "Va mejor"
+  },
+  "how": "Esto compara las últimas dos semanas con las cuatro anteriores, usando solo lo que tu familia ha registrado. No interviene ninguna IA. Solo lo ven los familiares que apoyan. La persona en recuperación no lo ve, y en su pantalla de registro diario se le dice que quienes la apoyan ven un resumen de lo que comparte.",
+  "today": {
+    "title": "Algo ha cambiado últimamente",
+    "sub_one": "Hay {{count}} cambio en las últimas dos semanas que vale la pena ver.",
+    "sub_other": "Hay {{count}} cambios en las últimas dos semanas que vale la pena ver."
+  }
+}

@@ -62,6 +62,10 @@
       "title": "Our Professionals",
       "blurb": "Your therapist, coach or program — messages, tasks, sessions"
     },
+    "directory": {
+      "title": "Find a Professional",
+      "blurb": "Interventionists, family coaches, therapists, counselors"
+    },
     "liveCoach": {
       "title": "Live Coaching",
       "blurb": "Real-time help during a call, a talk, or a text"
@@ -129,6 +133,18 @@
     "naloxone": {
       "title": "Overdose Ready",
       "blurb": "Narcan kits, practice, where to get it"
+    },
+    "finder": {
+      "title": "Find a Meeting",
+      "blurb": "AA, NA and more near you, plus family groups"
+    },
+    "location": {
+      "title": "Location Check-ins",
+      "blurb": "“I’m here”, shared once, by choice"
+    },
+    "documents": {
+      "title": "Documents",
+      "blurb": "Plans, insurance and signed releases in one place"
     }
   },
   "offers": {

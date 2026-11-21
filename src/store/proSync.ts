@@ -1,5 +1,6 @@
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import { accessFrom, grantFrom, handoffFrom, isLinkLive, syncServerClock, linkFrom, messageFrom, messageTo, noteFrom, noteTo, orgFrom, sessionFrom, sessionTo, staffFrom, taskFrom, taskTo } from '@/store/careMap';
+import { licensedLink, orgPaid } from '@/lib/chatRelease';
 import { isFamilyUnavailable, loadFamily, readAll, readAllIn, type NotifyEvent, type ProReads } from '@/store/sync';
 import type { DrugTest, FamilyState, ProState, Scopes } from '@/types';
 
@@ -121,7 +122,9 @@ export async function loadPractice(sb: SupabaseClient, m: StaffMembership, userI
     if (result.error) throw result.error;
   }
   await clock;
-  const linkList = (links.data ?? []).map(linkFrom).filter((l) => isLinkLive(l));
+  // A practice that pays sees every area of the families its plan covers (personal items by release: chatRelease.ts).
+  const paid = orgPaid(org.data ? orgFrom(org.data) : undefined);
+  const linkList = (links.data ?? []).map(linkFrom).filter((l) => isLinkLive(l)).map((l) => licensedLink(l, paid));
   // Each family loads on its own: one that can't be read right now doesn't take the whole caseload down with it.
   // While its link is still live, the copy already on screen stays (a hiccup must not close the file a professional
   // has open, or lose what they were typing); with no earlier copy, or a link that ended, it drops out. The next load
@@ -133,9 +136,9 @@ export async function loadPractice(sb: SupabaseClient, m: StaffMembership, userI
   const proReads: ProReads = {};
   const loadedCases = await mapLimited(linkList, FAMILIES_AT_ONCE, async (link) => {
     const copy = before.get(link.familyId);
-    if (picked && !picked.has(link.familyId) && copy && same(copy.link.scopes, link.scopes)) return { link, family: copy.family };
+    if (picked && !picked.has(link.familyId) && copy && same(copy.link.scopes, link.scopes) && !!copy.link.licensed === !!link.licensed) return { link, family: copy.family };
     try {
-      const family = await loadFamily(sb, link.familyId, userId, { coach: [], chatBlockedCount: 0 }, { care: false, asPro: true, proReads });
+      const family = await loadFamily(sb, link.familyId, userId, { coach: [], chatBlockedCount: 0 }, { care: false, asPro: true, proReads, licensed: !!link.licensed });
       read.push(link.familyId);
       return { link, family };
     } catch (e) {
@@ -304,7 +307,7 @@ const familyNamed = (payload: unknown): string | undefined => {
 export function subscribePractice(sb: SupabaseClient, orgId: string, onChange: (familyId?: string) => void, onStatus?: (status: string) => void): RealtimeChannel {
   let ch = sb.channel(`org:${orgId}`);
   // pro_notes too: a teammate's note on a family shows without waiting for the minute poll.
-  for (const table of ['family_links', 'care_tasks', 'care_messages', 'care_sessions', 'org_staff', 'care_history_access', 'pro_notes']) {
+  for (const table of ['family_links', 'care_tasks', 'care_messages', 'care_sessions', 'org_staff', 'care_history_access', 'pro_notes', 'chat_releases']) {
     ch = ch.on('postgres_changes', { event: '*', schema: 'public', table, filter: `org_id=eq.${orgId}` }, (payload) => onChange(familyNamed(payload)));
   }
   return ch.subscribe((status) => onStatus?.(status));

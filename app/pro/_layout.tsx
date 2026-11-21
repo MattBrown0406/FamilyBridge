@@ -23,6 +23,8 @@ export default function ProLayout() {
       <Stack.Screen name="pending" options={{ headerShown: false }} />
       <Stack.Screen name="billing" />
       <Stack.Screen name="report" />
+      <Stack.Screen name="listing" />
+      <Stack.Screen name="intake" />
     </Stack>
   );
 }

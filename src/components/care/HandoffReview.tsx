@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
 import { ScopeToggles } from '@/components/care/ScopeToggles';
+import { NOTHING_SHARED } from '@/lib/chatRelease';
 import { Body, Button, Card, H2, Label, Row, Small } from '@/components/ui';
 import { isLinkLive } from '@/store/careMap';
 import { useCare } from '@/store/useCare';
@@ -16,7 +17,16 @@ import type { CareHandoff, Scopes } from '@/types';
  */
 export function HandoffReview({ h, compact, quietRead }: { h: CareHandoff; compact?: boolean; quietRead?: boolean }) {
   const { t } = useTranslation('careTeam');
-  const { care, canDecide, decideHandoff, defaultScopes } = useCare();
+  const { care, canDecide, decideHandoff, defaultScopes, handoffOrgPaid } = useCare();
+  // The practice it goes to pays: accepting shares by its licence, so the switches below wouldn't apply.
+  const [paid, setPaid] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void handoffOrgPaid?.(h.id).then((p) => live && setPaid(p));
+    return () => {
+      live = false;
+    };
+  }, [h.id, handoffOrgPaid]);
   const invite = h.kind === 'invite';
   const from = care.links.find((l) => l.orgId === h.fromOrgId);
   // The sending practice was deleted (only its stored name is left): none of its history or notes goes along, and
@@ -37,7 +47,7 @@ export function HandoffReview({ h, compact, quietRead }: { h: CareHandoff; compa
   const decide = async (accept: boolean) => {
     setBusy(true);
     setErr(null);
-    const e = await decideHandoff(h, accept, scopes, quietRead);
+    const e = await decideHandoff(h, accept, paid ? NOTHING_SHARED : scopes, quietRead);
     setBusy(false);
     if (e) setErr(e);
   };
@@ -111,8 +121,14 @@ export function HandoffReview({ h, compact, quietRead }: { h: CareHandoff; compa
       ) : null}
       {canDecide ? (
         <>
-          <Body>{t('handoff.chooseWhat', { to: h.toOrgName })}</Body>
-          <ScopeToggles value={scopes} onChange={setScopes} />
+          {paid ? (
+            <Body>{t('release.connectLicensed', { practice: h.toOrgName })}</Body>
+          ) : (
+            <>
+              <Body>{t('handoff.chooseWhat', { to: h.toOrgName })}</Body>
+              <ScopeToggles value={scopes} onChange={setScopes} />
+            </>
+          )}
           <Row style={{ flexWrap: 'wrap', gap: 8 }}>
             <Button title={busy ? t('common:actions.oneMoment') : invite ? t('invite.accept') : t('handoff.accept')} icon="checkmark" disabled={busy} onPress={() => decide(true)} />
             <Button kind="ghost" title={t('handoff.decline')} disabled={busy} onPress={() => decide(false)} />

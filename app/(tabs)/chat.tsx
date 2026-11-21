@@ -5,6 +5,8 @@ import { useHeaderHeight } from '@react-navigation/elements';
 import { useTranslation } from 'react-i18next';
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Avatar, Body, Button, Chips, Field, Row, Sheet, Small } from '@/components/ui';
+import { ChatReleasePrompt } from '@/components/care/ChatRelease';
+import { licensedPractices, releaseStatus } from '@/lib/chatRelease';
 import { withNewRow } from '@/lib/newRow';
 import { dayKey, fmtDay, fmtTime } from '@/lib/dates';
 import { CrisisNotice } from '@/components/safety/CrisisNotice';
@@ -47,6 +49,7 @@ export default function Chat() {
   const [showing, setShowing] = useState(CHAT_PAGE);
   const list = useRef<FlatList<ChatMessage>>(null);
   const retry = useRef<{ text: string; id: string } | null>(null);
+  const pauseRetry = useRef<{ text: string; id: string } | null>(null);
   const [crisis, setCrisis] = useState(false);
   const [crisisHeld, setCrisisHeld] = useState(false);
   // Today's "Ask for a pause" opens the sheet, not just the chat.
@@ -63,8 +66,10 @@ export default function Chat() {
   const newestFirst = [...shown].reverse();
   const care = state.care;
   // Practices the family shares its chat with can read and post here — everyone should know.
+  // A practice that pays for the family reads by each person's release (said by name below), not by the switch.
+  const licensed = licensedPractices(state);
   const watchers = (care?.links ?? [])
-    .filter((l) => isLinkLive(l) && l.scopes.chat)
+    .filter((l) => isLinkLive(l) && l.scopes.chat && !licensed.some((p) => p.orgId === l.orgId))
     .map((l) => care?.orgs.find((o) => o.id === l.orgId))
     .filter(Boolean)
     .map((o) => o!.brandName || o!.name);
@@ -163,8 +168,16 @@ export default function Chat() {
     setPauseFailed(null);
     setPauseBusy(true);
     // No member on the row (memberId 'system' is saved as null): a notice, which the server records as this member's.
-    const refused = await save((s) => ({ ...s, chat: [...s.chat, { memberId: 'system', kind: 'pause', text: body, id: uid(), at: new Date().toISOString() }] }));
+    // The same id if this is a retry of the same pause: a save can land and lose its answer, and it would post (and
+    // notify the family) twice.
+    const id = pauseRetry.current?.text === body ? pauseRetry.current.id : uid();
+    pauseRetry.current = { text: body, id };
+    const refused = await save((s) => {
+      const chat = withNewRow(s.chat, { memberId: 'system', kind: 'pause', text: body, id, at: new Date().toISOString() }, { keep: ['at'] });
+      return chat === s.chat ? s : { ...s, chat };
+    });
     setPauseBusy(false);
+    if (!refused) pauseRetry.current = null;
     if (refused) {
       setPauseFailed(/starts with your own name/.test(refused) ? t('pause.nameChanged') : friendlyError(refused));
       return;
@@ -180,7 +193,14 @@ export default function Chat() {
         <Small style={{ flex: 1, color: colors.bridgeDeep }}>
           {t('filterBanner')}
           {watchers.length ? ` ${t('visibleTo', { names: watchers.join(', ') })}` : ''}
+          {licensed.map((p) => {
+            const shared = releaseStatus(state.members, state.chatReleases, p.orgId).shared.map((m) => m.name);
+            return ` ${shared.length ? t('visibleToLicensed', { practice: p.name, names: shared.join(', ') }) : t('visibleToNobody', { practice: p.name })}`;
+          })}
         </Small>
+      </View>
+      <View style={{ paddingHorizontal: space(4), paddingTop: licensed.length ? space(2) : 0 }}>
+        <ChatReleasePrompt />
       </View>
       <FlatList
         ref={list}
@@ -293,7 +313,7 @@ export default function Chat() {
         </Pressable>
       </View>
 
-      <Sheet visible={pauseOpen} onClose={() => setPauseOpen(false)} title={t('pause.title')}>
+      <Sheet visible={pauseOpen} onClose={() => { setPauseOpen(false); pauseRetry.current = null; }} title={t('pause.title')}>
         <Body>{t('pause.explainer')}</Body>
         <Field label={t('pause.topicLabel')} value={pauseTopic} onChangeText={(v) => { setPauseTopic(v); setPauseCheck(null); setPauseAudience(false); }} placeholder={t('pause.topicPlaceholder')} maxLength={300} />
         <Chips options={PAUSE_WINDOWS} value={pauseFor} onChange={setPauseFor} labels={{ '1h': t('pause.windows.1h'), tonight: t('pause.windows.tonight'), '24h': t('pause.windows.24h') }} />
@@ -315,7 +335,7 @@ export default function Chat() {
           <>
             <Small style={{ color: colors.ink }}>{t('crisisAudience')}</Small>
             {/* The crisis card is behind this sheet. */}
-            <Button small kind="secondary" icon="medkit" title={t('subscription:safety.open')} onPress={() => { setPauseOpen(false); router.push('/tools/crisis'); }} />
+            <Button small kind="secondary" icon="medkit" title={t('subscription:safety.open')} onPress={() => { setPauseOpen(false); pauseRetry.current = null; router.push('/tools/crisis'); }} />
           </>
         ) : null}
         {pauseFailed ? <Small style={{ color: colors.coralDeep }}>{pauseFailed}</Small> : null}

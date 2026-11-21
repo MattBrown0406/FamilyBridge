@@ -1,0 +1,91 @@
+{
+  "title": "Registros de ubicación",
+  "intro": "Comparte dónde estás, una vez, cuando tú lo decidas. FamilyBridge nunca rastrea a nadie en segundo plano, y a nadie se le pregunta si no lo ha activado por su cuenta.",
+  "someone": "Alguien",
+  "errors": {
+    "denied": "FamilyBridge no tiene permiso para usar tu ubicación. Puedes activarlo en los Ajustes de tu teléfono.",
+    "unavailable": "Tu teléfono no pudo saber dónde estás. Inténtalo de nuevo en un momento, en un lugar con mejor señal.",
+    "off": "Tiene desactivado compartir ubicación, así que ahora no se le puede preguntar.",
+    "waiting": "Ya tienes una solicitud esperando su respuesta.",
+    "limit": "Ya se le preguntó suficiente por hoy. Mejor una llamada o un mensaje.",
+    "answered": "Esa solicitud ya fue respondida.",
+    "expired": "Esa solicitud ya venció.",
+    "late": "Ya es tarde para registrar la salida de ese."
+  },
+  "waiting": {
+    "title": "Esperan tu respuesta",
+    "asks": "{{name}} pregunta dónde estás",
+    "onlyThey": "Solo {{name}} verá tu respuesta. Compartir siempre es tu decisión.",
+    "share": "Compartir dónde estoy",
+    "notNow": "Ahora no"
+  },
+  "here": {
+    "title": "Estoy aquí",
+    "in": "Registraste tu llegada {{when}}",
+    "out": "Registrar salida",
+    "outHint": "Al registrar la salida se anota una vez más dónde estás y cuánto tiempo te quedaste.",
+    "label": "¿Dónde estás? (opcional)",
+    "placeholder": "p. ej., el trabajo, casa de mamá, el gimnasio",
+    "button": "Registrarme aquí",
+    "whoHelper": "Los demás familiares que apoyan pueden ver tus registros. La persona en recuperación no.",
+    "whoRecovery": "Los familiares que te apoyan pueden ver tus registros. Tú decides cuándo hacer uno.",
+    "another": "Registrarme en otro lugar"
+  },
+  "ask": {
+    "title": "Preguntar dónde está alguien",
+    "who": "¿A quién?",
+    "note": "Agrega una nota (opcional)",
+    "placeholder": "p. ej., Solo quiero saber que llegaste bien",
+    "button": "Preguntarle a {{name}}",
+    "hint": "Recibe una notificación y puede compartir dónde está una vez, o decir que ahora no. La solicitud vence a las dos horas.",
+    "waiting": "Ya le preguntaste a {{name}}. Dale tiempo para responder.",
+    "limit": "A {{name}} ya se le preguntó suficiente por hoy. Mejor una llamada o un mensaje.",
+    "nobody": "Nadie lo ha activado todavía. Cada persona lo activa por su cuenta, aquí abajo. Funciona mejor cuando es algo que la familia acordó en conjunto."
+  },
+  "sharing": {
+    "title": "Tu ajuste",
+    "toggle": "Permitir que mi familia pregunte dónde estoy",
+    "on": "Activado. Los familiares que apoyan pueden preguntar; tú respondes cada vez.",
+    "off": "Desactivado. Nadie puede preguntarte.",
+    "promise": "Activarlo nunca comparte nada por sí solo. Cada vez que alguien pregunta, tú decides si compartes dónde estás en ese momento. Puedes desactivarlo cuando quieras."
+  },
+  "history": {
+    "title": "Historial",
+    "emptyTitle": "Nada todavía",
+    "emptyBody": "Aquí aparecerán los registros y solicitudes que puedes ver.",
+    "youAsked": "Le preguntaste a {{name}}",
+    "askedYou": "{{name}} te preguntó",
+    "cancel": "Retirarla",
+    "cancelConfirm": "¿Retirar esta solicitud?",
+    "meeting": "{{name}} en una reunión",
+    "checkin": "{{name}} se registró",
+    "stayed_one": "se quedó {{count}} minuto",
+    "stayed_other": "se quedó {{count}} minutos",
+    "deleteConfirm": "¿Borrar este registro? Tu familia ya no lo verá.",
+    "retention": "Los puntos exactos del mapa se guardan 90 días. Después solo quedan el nombre del lugar y la hora."
+  },
+  "state": {
+    "pending": "En espera",
+    "shared": "Compartida",
+    "declined": "No compartida",
+    "expired": "Sin respuesta"
+  },
+  "kind": {
+    "meeting": "Reunión",
+    "checkin": "Registro"
+  },
+  "place": {
+    "unnamed": "Ubicación registrada",
+    "cleared": "La ubicación ya no se guarda",
+    "map": "Mapa",
+    "approx": "Zona aproximada: {{place}}",
+    "approxUnnamed": "Solo una zona aproximada"
+  },
+  "today": {
+    "asked": "{{name}} pregunta dónde estás",
+    "askedSub": "Comparte una vez, o di que ahora no. Tú decides.",
+    "answered": "{{name}} compartió dónde está",
+    "answeredSub": "Míralo en Registros de ubicación."
+  },
+  "practiceSees": "{{practice}} también ve tus registros, con tu autorización."
+}

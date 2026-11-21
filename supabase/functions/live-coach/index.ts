@@ -47,6 +47,7 @@ STATE: <calm|tense|escalating|crisis>
 
 Cue rules by request:
 - cue: at most 22 words, readable in one glance. Either a steadying reminder ("Slow down. Reflect what you hear: 'You're really stressed about rent.'") or, if nothing notable, one short encouragement.
+  For cue only, add a last line "EAR: <3 to 6 words>": the same cue cut to what can be whispered into an earbud mid-conversation ("Slow down. Reflect back.", "Stay calm. No cash.", "Call 911 now."). No quotes.
 - help: one line they can say right now, in quotes, then one short sentence of grounding. At most 40 words total.
 - debrief: a coaching summary after the conversation ended, under 170 words, using these short labeled parts:
   How it went: one or two sentences.
@@ -69,7 +70,7 @@ Deno.serve(async (req) => {
 
   const got = await readJson(req, MAX_BODY);
   if (!got.ok && got.tooLarge) return tooLarge(CORS);
-  const body = ((got.ok ? got.value : null) ?? {}) as { kind?: string; transcript?: string; setting?: string; talkingTo?: string; language?: string };
+  const body = ((got.ok ? got.value : null) ?? {}) as { kind?: string; transcript?: string; setting?: string; talkingTo?: string; language?: string; familyId?: string; plan?: string };
   const { data: plus, error: plusErr } = await sb.rpc('user_has_plus');
   // A failed check isn't "no Plus": busy (still nothing sent), never the upgrade screen for someone who has it.
   if (plusErr) {
@@ -78,7 +79,9 @@ Deno.serve(async (req) => {
   }
   if (plus !== true) return plusRequired(body.language, CORS);
   const kind = body.kind === 'help' || body.kind === 'debrief' ? body.kind : 'cue';
-  const transcript = cutEnd(String(body.transcript ?? '').trim(), 3500);
+  // A cue reads the latest words only. The debrief reads the conversation: from its last few minutes alone, a talk that
+  // was a fight for a quarter of an hour and calm at the end would be summed up as calm.
+  const transcript = cutEnd(String(body.transcript ?? '').trim(), kind === 'debrief' ? 40_000 : 3500);
   if (!transcript) return json({ error: 'Nothing heard yet.' }, 400);
 
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return json({ error: 'Live Coaching is not configured yet.' }, 503);
@@ -86,7 +89,10 @@ Deno.serve(async (req) => {
   // they may also work at). Read before the use is counted: a failed read isn't "no guidance" (the cue would go out
   // without the practice's steering), so it answers busy and uses nothing.
   const { data: mine, error: mineErr } = await sb.from('family_members').select('family_id').eq('user_id', u.user.id).eq('status', 'active');
-  const familyIds = (mine ?? []).map((m: { family_id: string }) => m.family_id);
+  // Only the family open on the screen, when the app says which (one of this person's own): someone in two families
+  // gets the guidance of the one they are asking about, not the other's.
+  const ownFamilies = (mine ?? []).map((m: { family_id: string }) => m.family_id);
+  const familyIds = typeof body.familyId === 'string' && ownFamilies.includes(body.familyId) ? [body.familyId] : ownFamilies;
   const { data: links, error: linksErr } = familyIds.length && !mineErr
     ? await sb.from('family_links').select('guidance, expires_at').in('family_id', familyIds).eq('status', 'active').neq('guidance', '')
     : { data: [], error: null };
@@ -111,6 +117,8 @@ Deno.serve(async (req) => {
     `Request: ${kind}`,
     `Setting: ${setting}. ${who}`,
     guidance ? `The family's professional's guidance (stay consistent with it):\n${fence('guidance', guidance)}` : '',
+    // "Plan a talk": what this family member wanted from the conversation, in their own words.
+    typeof body.plan === 'string' && body.plan.trim() ? `What this family member planned for this talk:\n${fence('plan', cut(body.plan.trim(), 600))}` : '',
     lang,
     `Most recent conversation (unlabeled speakers):\n${fence('transcript', transcript)}`,
   ].filter(Boolean).join('\n\n');
@@ -149,7 +157,23 @@ Deno.serve(async (req) => {
       await noAnswer();
       return json({ error: 'Live Coaching is unavailable right now.' }, 502);
     }
-    return json({ state: (m?.[1] ?? 'tense').toLowerCase(), cue: cue.trim() });
+    // A cue may carry its earbud version on a line of its own ("EAR: Slow down. Listen.", also "**EAR**:" and the like):
+    // spoken by the app, not shown. Every such line is taken out of what's shown; the last one is the earbud words, and
+    // only a short one counts (6 words, with a little slack), otherwise the app speaks the cue's first sentence instead.
+    const earPattern = /^[\s*_`>#-]*EAR[*_`]*\s*:[*_`]*\s*(.*?)\s*$/gim;
+    const earLines = [...cue.matchAll(earPattern)];
+    let shown = cue.replace(earPattern, '').replace(/\n{2,}/g, '\n').trim();
+    let ear: string | undefined;
+    const lastEar = earLines.length ? earLines[earLines.length - 1][1].replace(/[*_`"“”]/g, '').trim() : '';
+    if (kind === 'cue' && lastEar && lastEar.split(/\s+/).length <= 8) ear = lastEar;
+    // Only an EAR line came back: it is the cue.
+    if (!shown && lastEar) shown = lastEar;
+    if (!shown) {
+      console.error('live-coach empty answer', kind, 'nothing to show');
+      await noAnswer();
+      return json({ error: 'Live Coaching is unavailable right now.' }, 502);
+    }
+    return json({ state: (m?.[1] ?? 'tense').toLowerCase(), cue: shown, ...(ear ? { ear } : {}) });
   } catch (error) {
     await noAnswer();
     // The AI provider is busy, not the person's daily limit (429, above): 503, which the app shows as a passing failure.

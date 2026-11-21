@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback } from 'react';
 import i18n from '@/i18n';
+import { RELEASE_FORM_VERSION } from '@/lib/chatRelease';
 import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { canManageFamily } from '@/lib/scores';
@@ -80,8 +81,9 @@ export function useCare() {
         (e: unknown) => ({ data: null, error: { message: e instanceof Error ? e.message : '' } }),
       );
       if (error) return { org: null, error: friendlyError(error.message) };
-      const r = (data as { id: string; name: string; kind: Organization['kind'] }[] | null)?.[0];
-      return { org: r ? { id: r.id, name: r.name, kind: r.kind } : null, error: null };
+      const r = (data as { id: string; name: string; kind: Organization['kind']; paid?: boolean }[] | null)?.[0];
+      // paid: connecting puts the family under the practice's licence (every family-wide area, by release for the rest).
+      return { org: r ? { id: r.id, name: r.name, kind: r.kind, ...(r.paid ? { licenses: true } : {}) } : null, error: null };
     },
     [synced],
   );
@@ -136,6 +138,40 @@ export function useCare() {
     [synced, refresh, update],
   );
 
+  /**
+   * This member's answer to the release of the practice that pays for the family (signed with their typed name, or
+   * declined). The server records it as theirs and ends their earlier answer; the practice reads it at once.
+   */
+  const answerChatRelease = useCallback(
+    async (orgId: string, answer: 'signed' | 'declined', signedName?: string): Promise<string | null> => {
+      const language = i18n.language?.startsWith('es') ? 'es' : 'en';
+      if (synced && supabase && state.familyId) {
+        const { error } = await supabase.rpc('answer_chat_release', {
+          p_family: state.familyId, p_org: orgId, p_answer: answer, p_name: answer === 'signed' ? (signedName ?? '').trim() : null,
+          p_version: RELEASE_FORM_VERSION, p_language: language,
+        });
+        if (error) return friendlyError(error.message);
+        await refresh();
+        return null;
+      }
+      // Not saved anywhere without the server (offline, or no family yet): say so rather than show an answer the
+      // practice never gets.
+      if (mode !== 'demo') return i18n.t('careTeam:release.needsConnection');
+      // The demo: kept on this device, the same shape the server writes.
+      const at = new Date().toISOString();
+      const me = state.currentMemberId;
+      update((s) => ({
+        ...s,
+        chatReleases: [
+          ...(s.chatReleases ?? []).map((r) => (r.memberId === me && r.orgId === orgId && !r.endedAt ? { ...r, endedAt: at } : r)),
+          { id: uid(), memberId: me, orgId, answer, signedName: answer === 'signed' ? (signedName ?? '').trim() : undefined, answeredAt: at, formVersion: RELEASE_FORM_VERSION, language },
+        ],
+      }));
+      return null;
+    },
+    [synced, mode, refresh, update, state.familyId, state.currentMemberId],
+  );
+
   const disconnect = useCallback(
     async (linkId: string): Promise<string | null> => {
       if (synced && supabase) {
@@ -155,6 +191,16 @@ export function useCare() {
    * must not give way to the offline one if the read after the decision fails (the SOS screen); the live change event
    * and the reconnect read bring the decision in then.
    */
+  /** Whether the practice a handoff or invite goes to pays (accepting then puts the family under its licence). */
+  const handoffOrgPaid = useCallback(
+    async (handoffId: string): Promise<boolean> => {
+      if (!synced || !supabase) return false;
+      const { data, error } = await supabase.rpc('handoff_org_paid', { p_handoff: handoffId }).then((r) => r, () => ({ data: null, error: true }));
+      return !error && data === true;
+    },
+    [synced],
+  );
+
   const decideHandoff = useCallback(
     async (h: CareHandoff, accept: boolean, scopes: Scopes, quietRead = false): Promise<string | null> => {
       if (synced && supabase) {
@@ -373,5 +419,5 @@ export function useCare() {
     [synced, state.familyId, update, poll, me.id],
   );
 
-  return { care, canDecide, previewOrg, connect, setScopes, setLinkAi, disconnect, decideHandoff, sendMessage, toggleTask, canToggleTask, defaultScopes: DEFAULT_SCOPES, crisisStatus, startCrisis, sendUrgent, buyExtraSession, creditPending, creditArrived, whenCreditKnown: readBought };
+  return { care, canDecide, previewOrg, connect, setScopes, setLinkAi, answerChatRelease, handoffOrgPaid, disconnect, decideHandoff, sendMessage, toggleTask, canToggleTask, defaultScopes: DEFAULT_SCOPES, crisisStatus, startCrisis, sendUrgent, buyExtraSession, creditPending, creditArrived, whenCreditKnown: readBought };
 }

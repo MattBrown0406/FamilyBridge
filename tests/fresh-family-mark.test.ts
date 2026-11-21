@@ -46,7 +46,7 @@ test('Today\'s first-step card reads the mark for the family on screen', async (
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
     '@/components/PlusUpsell': { usePlus: () => false },
     '@/lib/firstStep': { firstStep: () => ({ key: 'k', icon: 'i', href: '/' }) },
-    '@/lib/freeAi': { useFreeAi: () => ({ left: 0 }) },
+    '@/lib/freeAi': { useFreeAi: () => ({ checkUsedUp: async () => false, left: 0 }) },
     '@/lib/scores': { canManageFamily: () => true },
     '@/lib/pendingConnect': { clearFreshFamily: async () => {}, clearPendingConnect: async () => {}, readFreshFamily: async (id: any) => { asked.push(id); return null; }, readPendingConnect: async () => null },
     '@/store/FamilyStore': { useFamily: () => ({ state: { familyId: 'famB', members: [] }, update: () => {}, mode: 'synced', me: { id: 'm' } }) },

@@ -27,6 +27,10 @@ First launch shows **Create account / Sign in / Explore with a demo family**.
 | **Today** | Days in recovery + milestone, Family Unity Score, personal to-do list (votes, check-ins, doses, refills, boundary answers) |
 | **Money & Requests** | Requests → parent votes (N approvals) → receipt confirmation; monthly limit; no-cash rule flags |
 | **Meeting Tracker** | Everyone logs meetings (AA/NA/SMART/Al-Anon/Nar-Anon/CRAFT) with verification level; weekly goals per person |
+| **Find a Meeting** | Searches the lists fellowships publish openly (NA everywhere, AA where the local office shares its list, AA online, Recovery Dharma, Crystal Meth Anonymous, Refuge Recovery); a link to the fellowship's own finder for the rest (Al-Anon, Nar-Anon, PAL, SMART and more) |
+| **Location Check-ins** | "I'm here" and meeting check-in/check-out, read once on a tap; helpers can ask someone who turned asking on, who answers once or says not now. Never tracked in the background |
+| **Documents** | A private vault (PDFs and photos) with per-document audience, and releases of information signed and revoked in the app |
+| **What changed lately** | The last two weeks next to the four before (meetings, check-ins, doses, appointments, boundaries, money): plain arithmetic, shown to helpers in Family Insights, with an optional daily alert |
 | **Appointments** | Therapy, psychiatry, IOP, drug tests; post-appointment check-in (went / missed / rescheduled) |
 | **Medications** | Tap-to-take doses, 7-day adherence grid, refill alerts, owner-controlled sharing |
 | **Family Chat** | Respect filter blocks insults, profanity, threats, stigma labels; nudges shouting and "you always/never"; one-tap **Pause** |

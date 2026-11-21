@@ -7,7 +7,7 @@ import { loadModule } from './helpers/module';
 
 function texts(h: any): string[] {
   const slots: any[] = []; let at = 0;
-  const react = { useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = init; return [slots[k], (v: any) => (slots[k] = v)]; } };
+  const react = { useEffect: () => {}, useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = init; return [slots[k], (v: any) => (slots[k] = v)]; } };
   const el = (type: any, props: any) => ({ type, props });
   const { HandoffReview } = loadModule('src/components/care/HandoffReview.tsx', {
     '@expo/vector-icons': { Ionicons: 'I' }, 'expo-router': { router: {} },

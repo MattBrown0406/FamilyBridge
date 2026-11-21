@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useOncePerRender } from '@/components/useBusy';
 import { Stack } from 'expo-router';
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -72,7 +73,9 @@ export default function Naloxone() {
     setNoDate(!!k && !k.expiresOn);
     setKind(k?.kind ?? 'nasal');
   };
-  const saveKit = () => {
+  // One kit per tap: a second tap before the sheet closes would add it twice.
+  const once = useOncePerRender();
+  const saveKit = once(() => {
     if (!edit) return;
     const kit: NaloxoneKit = {
       id: edit.id || uid(),
@@ -85,7 +88,7 @@ export default function Naloxone() {
     };
     update((s) => ({ ...s, naloxoneKits: edit.id ? s.naloxoneKits.map((k) => (k.id === edit.id ? kit : k)) : [...s.naloxoneKits, kit] }));
     setEdit(null);
-  };
+  });
   const removeKit = (id: string) => update((s) => ({ ...s, naloxoneKits: s.naloxoneKits.filter((k) => k.id !== id) }));
 
   const correct = (q: string) => answers[q] === 0;

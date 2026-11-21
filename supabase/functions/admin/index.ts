@@ -2,7 +2,7 @@
 // (chat, money, meds, check-ins). Every request re-checks that the caller is an app admin, and every
 // change is written to admin_audit.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { deleteAccount, handOnOwnership, ownReceiptPaths, removeFolder, removeReceiptPaths } from '../_shared/deleteAccount.ts';
+import { deleteAccount, handOnOwnership, ownDocumentPaths, ownReceiptPaths, removeDocumentPaths, removeFolder, removeReceiptPaths } from '../_shared/deleteAccount.ts';
 import { cancelSquareSubscription, closeOpenCheckouts, OWNER_REMOVED_NOTE, paidOpenCheckout, settlePaidCheckouts, unfinishedCheckout } from '../_shared/square.ts';
 import { readJson, SMALL_BODY, tooLarge } from '../_shared/body.ts';
 
@@ -61,7 +61,7 @@ Deno.serve(async (req) => {
   const fail = (e: { message: string }) => json({ error: e.message }, 400); // callers check `if (error)` first
   // Files left behind by a deleted family (receipt photos) or practice (logo). Best effort: the delete itself has
   // already happened, so a storage failure is logged rather than reported as a failed delete.
-  const removeStored = async (bucket: 'receipts' | 'branding', folder: string) => {
+  const removeStored = async (bucket: 'receipts' | 'documents' | 'branding', folder: string) => {
     try {
       await removeFolder(db, bucket, folder);
     } catch (e) {
@@ -103,7 +103,9 @@ Deno.serve(async (req) => {
       }
 
       case 'families': {
-        let q = db.from('families').select('id, name, created_at, family_members(id, status, left_at), family_links(status, kind, expires_at, organizations(name)), family_subscriptions(active_until)').order('created_at', { ascending: false }).limit(LIST_CAP + 1);
+        // families.insights_enabled_by also points at family_members, so the join names the membership link (without it
+        // PostgREST answers 300 "more than one relationship" and the list fails). The accounts search does the same.
+        let q = db.from('families').select('id, name, created_at, family_members!family_members_family_id_fkey(id, status, left_at), family_links(status, kind, expires_at, organizations(name)), family_subscriptions(active_until)').order('created_at', { ascending: false }).limit(LIST_CAP + 1);
         if (body.q) q = q.ilike('name', `%${body.q}%`);
         const { data, error } = await q;
         if (error) return fail(error);
@@ -220,7 +222,7 @@ Deno.serve(async (req) => {
         if (truncated) console.error('admin account search stopped at the page bound', needle);
         const ids = users.map((x) => x.id);
         const [{ data: fm, error: fmError }, { data: st, error: stError }, { data: ad, error: adError }] = await Promise.all([
-          db.from('family_members').select('user_id, status, role, families(id, name)').in('user_id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000']),
+          db.from('family_members').select('user_id, status, role, families!family_members_family_id_fkey(id, name)').in('user_id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000']),
           db.from('org_staff').select('user_id, status, role, organizations(id, name)').in('user_id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000']),
           db.from('app_admins').select('user_id'),
         ]);
@@ -271,6 +273,8 @@ Deno.serve(async (req) => {
         // Their requests go with the row: their receipt photos' paths are read now and the photos removed only once the
         // row is gone (best effort, never throws), so a refusal below (last_account) leaves a member with their photos.
         const receipts = m.family_id ? await ownReceiptPaths(db, body.id, m.family_id) : [];
+        // The same for the documents they added to the vault.
+        const documents = m.family_id ? await ownDocumentPaths(db, body.id, m.family_id) : [];
         // One transaction under the family's lock, as delete_account_membership: their own words leave with them
         // (otherwise chat lines would show with no author, as system notices, and practice messages with no sender),
         // then the row. Without the lock it could deadlock with an account deletion or a rule change in the family.
@@ -280,7 +284,10 @@ Deno.serve(async (req) => {
         if (error) return fail(error);
         // Removed meanwhile by someone else: nothing was changed here, so nothing is audited.
         if (outcome === 'gone') return json({ ok: true });
-        if (outcome === 'removed') await removeReceiptPaths(db, receipts);
+        if (outcome === 'removed') {
+          await removeReceiptPaths(db, receipts);
+          await removeDocumentPaths(db, documents);
+        }
         await audit('member.remove', 'family_member', body.id, { name, family_id });
         return json({ ok: true });
       }
@@ -290,6 +297,7 @@ Deno.serve(async (req) => {
         const { error } = await db.from('families').delete().eq('id', body.id);
         if (error) return fail(error);
         await removeStored('receipts', body.id);
+        await removeStored('documents', body.id);
         await audit('family.delete', 'family', body.id, { name: f.name });
         return json({ ok: true });
       }

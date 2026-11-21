@@ -62,6 +62,10 @@
       "title": "Nuestros profesionales",
       "blurb": "Tu terapeuta, coach o programa — mensajes, tareas, sesiones"
     },
+    "directory": {
+      "title": "Buscar un profesional",
+      "blurb": "Intervencionistas, coaches familiares, terapeutas, consejeros"
+    },
     "liveCoach": {
       "title": "Coach en vivo",
       "blurb": "Ayuda en tiempo real en una llamada, charla o mensaje"
@@ -129,6 +133,18 @@
     "naloxone": {
       "title": "Listos ante una sobredosis",
       "blurb": "Kits de Narcan, práctica, dónde conseguirla"
+    },
+    "finder": {
+      "title": "Buscar una reunión",
+      "blurb": "AA, NA y más cerca de ti, y grupos para familias"
+    },
+    "location": {
+      "title": "Registros de ubicación",
+      "blurb": "“Estoy aquí”, una vez y por decisión propia"
+    },
+    "documents": {
+      "title": "Documentos",
+      "blurb": "Planes, seguro y autorizaciones firmadas en un solo lugar"
     }
   },
   "offers": {

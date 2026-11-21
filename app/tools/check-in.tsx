@@ -160,6 +160,8 @@ export default function CheckIn() {
         {crisis ? <CrisisNotice onDismiss={() => setCrisis(false)} /> : null}
         {saveErr ? <Small style={{ color: colors.coralDeep }}>{saveErr}</Small> : null}
         <Button title={saved ? t('saved') : existing ? t('update') : t('save')} disabled={saving} onPress={save} kind={saved ? 'success' : 'primary'} />
+        {/* Said plainly: the helpers' "What changed lately" is drawn from what this person shares. */}
+        {inRecovery ? <Small>{t('familySummary')}</Small> : null}
       </Card>
 
       <Section title={t('familyCheckIns')}>

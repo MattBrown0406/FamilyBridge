@@ -102,5 +102,43 @@
     "note": "It uses AI (Claude by Anthropic). Anyone in the family can see that the chat is read for coaching, and you can turn it off anytime.",
     "turnOn": "Turn on Family Insights",
     "turnOff": "Turn off Family Insights"
+  },
+  "patterns": {
+    "title": "Patterns across your family",
+    "why": "Counted from what your family logs here. No AI, and nothing from {{name}}.",
+    "whyOther": "Counted from what your family logs here. No AI.",
+    "none": "Nothing stands out yet. Patterns show up as your family logs asks, warning signs and how talks went (\"How did it go?\" in the AI Coach).",
+    "what": {
+      "money": "money",
+      "housing": "a place to stay",
+      "ride": "a ride",
+      "bills": "help with a bill",
+      "legal": "legal help"
+    },
+    "hoursAfter_one": "an hour",
+    "hoursAfter_other": "{{count}} hours",
+    "daysAfter_one": "a day",
+    "daysAfter_other": "{{count}} days",
+    "askedAround": "{{second}} was asked for {{what}} {{after}} after {{first}} said no.",
+    "askedAroundTimes_one": "",
+    "askedAroundTimes_other": " That's happened {{count}} times this month.",
+    "askedAroundTip": "Agree on one family answer, and that whoever is asked gives it. Then a no from one of you is a no from all of you.",
+    "sharedSign_other": "{{count}} of you noticed \"{{sign}}\" this week.",
+    "sharedSignTip": "When several of you see the same thing, it's worth a family huddle before anyone brings it up with {{name}}.",
+    "sharedSignTipOther": "When several of you see the same thing, it's worth a family huddle.",
+    "helpMentioned_one": "{{name}} brought up getting help in a talk, on {{day}}.",
+    "helpMentioned_other": "{{name}} brought up getting help {{count}} times in the last two weeks, most recently on {{day}}.",
+    "helpMentionedTip": "That can be an opening. Ask what kind of help they'd consider, and have the treatment plan ready.",
+    "channel": {
+      "in_person": "in person",
+      "phone": "on the phone",
+      "text": "by text",
+      "other": "another way",
+      "weekend": "on weekends",
+      "weekday": "on weekdays"
+    },
+    "calmerBy": "Talks {{best}} went calmly {{bestCalm}} of {{bestOf}} times. {{worstCap}}, {{worstCalm}} of {{worstOf}}.",
+    "calmerByTip": "When you can, pick the kind of talk that tends to go better.",
+    "someone": "Someone"
   }
 }

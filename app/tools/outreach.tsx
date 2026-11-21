@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, router } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Platform, Pressable, Share, StyleSheet, Switch, Text, View } from 'react-native';
 import { useAiConsent } from '@/components/AiConsent';
@@ -40,7 +40,20 @@ export default function Outreach() {
   const ai = useAiConsent();
   const [draft, setDraft] = useState('');
   const [theirs, setTheirs] = useState('');
-  const [crisisSeen, setCrisisSeen] = useState(false);
+  // What they wrote back can be the emergency, and so can what this person is typing ("I can't do this any more").
+  // Checked here, on the phone: the AI's own check only runs when a rewrite is asked for and goes through. Each box has
+  // its own card: dismissing one never hides the other, and a dismissed one comes back for new worrying words once
+  // the old ones are gone.
+  const draftCrisis = looksLikeCrisis(draft);
+  const theirsCrisis = looksLikeCrisis(theirs);
+  const [draftSeen, setDraftSeen] = useState(false);
+  const [theirsSeen, setTheirsSeen] = useState(false);
+  useEffect(() => {
+    if (!draftCrisis) setDraftSeen(false);
+  }, [draftCrisis]);
+  useEffect(() => {
+    if (!theirsCrisis) setTheirsSeen(false);
+  }, [theirsCrisis]);
   const [busy, setBusy] = useState<'rewrite' | 'reply' | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [upsell, setUpsell] = useState(false);
@@ -93,7 +106,7 @@ export default function Outreach() {
       return;
     }
     // Read the free allowance first if it isn't known yet, so someone with none left goes straight to the upgrade.
-    if (free.usedUp || (!plus && free.left === null && (await free.refresh()) === 0)) {
+    if (await free.checkUsedUp()) {
       setUpsell(true);
       return;
     }
@@ -210,6 +223,7 @@ export default function Outreach() {
 
       <Section title={t('outreach.composeTitle', { name: lovedName })}>
         <Card style={{ gap: space(3) }}>
+          {!draftSeen && draftCrisis ? <CrisisNotice onDismiss={() => setDraftSeen(true)} /> : null}
           <Field placeholder={t('outreach.placeholder', { name: lovedName })} value={draft} onChangeText={(v) => { setDraft(v); setSent(false); setCopied(null); }} multiline maxLength={1500} />
           {tips.length ? (
             <View style={{ gap: 6 }}>
@@ -274,8 +288,7 @@ export default function Outreach() {
 
       <Section title={t('outreach.repliedTitle', { name: lovedName })}>
         <Card style={{ gap: space(3) }}>
-          {/* What they wrote back can be the emergency. */}
-          {!crisisSeen && looksLikeCrisis(theirs) ? <CrisisNotice onDismiss={() => setCrisisSeen(true)} /> : null}
+          {!theirsSeen && theirsCrisis ? <CrisisNotice onDismiss={() => setTheirsSeen(true)} /> : null}
           <Field placeholder={t('outreach.repliedPlaceholder', { name: lovedName })} value={theirs} onChangeText={(v) => { setTheirs(v); setLogged(false); }} multiline maxLength={1500} />
           <Button kind="secondary" icon="sparkles" title={busy === 'reply' ? t('common:actions.oneMoment') : t('outreach.helpAnswer')} disabled={!theirs.trim() || !!busy} onPress={() => ask('reply')} />
           {theirs.trim() ? (

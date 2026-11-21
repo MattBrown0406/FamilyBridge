@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { directoryHasListings } from '@/lib/directory';
 import { hasCareJourney, isLinkLive } from '@/store/careMap';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -7,6 +8,7 @@ import { Pressable, View } from 'react-native';
 import { CareJourney } from '@/components/care/CareJourney';
 import { HandoffReview } from '@/components/care/HandoffReview';
 import { ScopeToggles } from '@/components/care/ScopeToggles';
+import { NOTHING_SHARED } from '@/lib/chatRelease';
 import { Body, Button, Card, Empty, Field, H2, Intro, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { fmtWhen } from '@/lib/dates';
 import { orgName } from '@/lib/orgName';
@@ -20,8 +22,18 @@ import type { Organization, Scopes } from '@/types';
 export default function Professionals() {
   const { t } = useTranslation('careTeam');
   const { care, canDecide, previewOrg, connect, defaultScopes } = useCare();
+  const { mode, me } = useFamily();
+  // The directory's entry shows once someone is listed (unknown, e.g. offline or the demo: shown, and the screen says).
+  const [listed, setListed] = useState<boolean | null>(null);
+  useEffect(() => {
+    let on = true;
+    // Only a signed-in family asks the server; the demo shows the entry (as when it's unknown).
+    if (mode === 'synced') void directoryHasListings().then((x) => on && setListed(x)).catch(() => {});
+    return () => {
+      on = false;
+    };
+  }, [mode]);
   // The code saved from a link or at sign-up is for the real account, not the demo.
-  const { mode } = useFamily();
   const synced = mode === 'synced';
   const loaded = mode !== 'loading';
   // A code from sign-up or a provider's connect link arrives here ready to look up.
@@ -75,7 +87,9 @@ export default function Professionals() {
     if (!found) return;
     setErr(null);
     setBusy(true);
-    const e = await connect(found.code, scopes, found.org);
+    // A practice that pays: the switches don't apply while it does, and if its plan lapses nothing is shared until a
+    // parent turns areas on (the family never saw switches to choose from).
+    const e = await connect(found.code, found.org.licenses ? NOTHING_SHARED : scopes, found.org);
     setBusy(false);
     if (e) setErr(e);
     else {
@@ -117,6 +131,19 @@ export default function Professionals() {
   return (
     <Screen>
       <Stack.Screen options={{ title: t('title') }} />
+      {/* The directory of professionals is for the family's helpers (its questions are about a loved one). */}
+      {me?.role === 'recovery' || listed === false ? null : (
+        <Card tint={colors.bridgeSoft} style={{ gap: space(2) }}>
+          <Row style={{ alignItems: 'flex-start' }}>
+            <Ionicons name="compass" size={20} color={colors.bridge} style={{ marginTop: 1 }} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <H2 style={{ fontSize: 16 }}>{t('directory:entry.title')}</H2>
+              <Small style={{ color: colors.ink }}>{t('directory:entry.body')}</Small>
+            </View>
+          </Row>
+          <Button icon="search" title={t('directory:entry.button')} onPress={() => router.push('/tools/find-professional')} />
+        </Card>
+      )}
       <Intro icon="briefcase" color={colors.bridge}>
         {t('intro')}
       </Intro>
@@ -174,8 +201,15 @@ export default function Professionals() {
                 <H2>{found.org.name}</H2>
                 <Small>{t(`kinds.${found.org.kind}`)}</Small>
               </View>
-              <Body>{t('connect.chooseWhat')}</Body>
-              <ScopeToggles value={scopes} onChange={setScopes} />
+              {found.org.licenses ? (
+                // A practice that pays: the switches wouldn't apply, so say what connecting shares instead.
+                <Body>{t('release.connectLicensed', { practice: found.org.name })}</Body>
+              ) : (
+                <>
+                  <Body>{t('connect.chooseWhat')}</Body>
+                  <ScopeToggles value={scopes} onChange={setScopes} />
+                </>
+              )}
               <Small>{t('connect.alwaysShared')}</Small>
               <Row style={{ flexWrap: 'wrap', gap: 8 }}>
                 <Button title={busy ? t('common:actions.oneMoment') : t('connect.confirm', { name: found.org.name })} icon="link" disabled={busy} onPress={doConnect} />

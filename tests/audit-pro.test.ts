@@ -18,6 +18,7 @@ function loadModule(path: string, mocks: Record<string, unknown>, globals: Recor
   const module = { exports: {} as any };
   new Function('require', 'module', 'exports', ...Object.keys(globals), code)((id: string) => {
     if (id === '@/lib/demoAge' && !(id in mocks)) return { demoIsStale: () => false };
+    if (id === '@/lib/chatRelease' && !(id in mocks)) return { orgPaid: () => false, licensedLink: (l: unknown) => l };
     assert.ok(id in mocks, `Unexpected dependency: ${id}`);
     return mocks[id];
   }, module, module.exports, ...Object.values(globals));

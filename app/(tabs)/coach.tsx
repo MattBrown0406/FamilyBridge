@@ -11,6 +11,8 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { CrisisNotice } from '@/components/safety/CrisisNotice';
+import { patternsForCoach } from '@/components/insights/FamilyPatternsCard';
+import { takeAutoSend, TALK_QUESTION_MAX } from '@/lib/talk';
 import { Body, Button, Card, H2, Label, Pill, Row, Small } from '@/components/ui';
 import * as ImagePicker from 'expo-image-picker';
 import { pickWebImages, WEB_IMAGE_TYPES, webBase64 } from '@/lib/webImagePick';
@@ -44,7 +46,7 @@ export default function Coach() {
   const headerHeight = useHeaderHeight();
   const { t } = useTranslation('coach');
   const { state, me, mode, update } = useFamily();
-  const params = useLocalSearchParams<{ reword?: string; ask?: string }>();
+  const params = useLocalSearchParams<{ reword?: string; ask?: string; send?: string }>();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [shots, setShots] = useState<(CoachImage & { uri: string })[]>([]);
@@ -68,7 +70,7 @@ export default function Coach() {
       }
       return;
     }
-    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: 3, quality: 0.6, base64: true }).catch(() => null);
+    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: 3, quality: 0.6, base64: true, preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible }).catch(() => null);
     if (!r || r.canceled) return;
     const picked = r.assets
       .filter((a) => a.base64)
@@ -103,12 +105,21 @@ export default function Coach() {
     }
   }, [params.reword]);
   // A question started from another screen (e.g. "What's happening right now?"), ready to send or edit.
+  // "Plan a talk", "How did it go?" and "Check my reply" send theirs straight away: the person already wrote it on that
+  // screen. The question comes from memory under the one-time token those screens make (never from the link).
   useEffect(() => {
-    if (params.ask) {
+    if (params.send) {
+      const q = takeAutoSend(params.send);
+      router.setParams({ send: undefined, ask: undefined });
+      if (!q) return;
+      // Still answering an earlier question: this one waits in the composer instead of being dropped.
+      if (!busy && !sending.current) void send(clip(q, TALK_QUESTION_MAX), 'screen');
+      else if (!composer.current.text.trim()) setText(clip(q, TALK_QUESTION_MAX));
+    } else if (params.ask) {
       setText(clip(params.ask, 1500));
       router.setParams({ ask: undefined });
     }
-  }, [params.ask]);
+  }, [params.ask, params.send]);
 
   const days = daysInRecovery(state);
   // No relation typed: the role says it (this context is in English).
@@ -137,6 +148,10 @@ export default function Coach() {
           return clip(`Our family pact — goal: ${b.goal}${b.wont.length ? ` We won't: ${b.wont.join('; ')}.` : ''}${answers ? ` Our answers: ${answers}.` : ''}`, 600);
         })()
       : null,
+    // Patterns across the family (asked around a "no", shared signs, help brought up, calmer kinds of talk): helpers only,
+    // and only when the family turned Family Insights on (that switch is what lets the family's records go to the AI).
+    // Last and capped, so the pact before it is never what the server's length cut drops.
+    me.role !== 'recovery' && state.insightsEnabled ? clip(patternsForCoach(state) ?? '', 300) || null : null,
   ]
     .filter(Boolean)
     .join(' ');
@@ -148,8 +163,10 @@ export default function Coach() {
     return msg;
   };
 
-  const send = async (q = text) => {
-    const attached = shots;
+  // 'screen': a question written on Plan a talk / How did it go? / Check my reply. It goes alone (none of the composer's
+  // screenshots) and leaves whatever the person had typed or attached in the composer as it was.
+  const send = async (q = text, from: 'composer' | 'screen' = 'composer') => {
+    const attached = from === 'screen' ? [] : shots;
     const body = q.trim() || (attached.length ? t('live:shots.defaultQuestion') : '');
     if (!body || busy || sending.current) return;
     // Guard against a double tap while the allowance read, consent sheet or network call is pending.
@@ -158,31 +175,38 @@ export default function Coach() {
     if (looksLikeCrisis(body)) setCrisis(true);
     try {
       // Allowance not read yet (a quick first question): read it before the consent sheet or the network call.
-      const usedUp = free.usedUp || (!plus && mode === 'synced' && free.left === null && (await free.refresh()) === 0);
+      const usedUp = await free.checkUsedUp();
       if (usedUp) {
         // Safety first: crisis help is never behind the upgrade. The crisis card is already showing, and an emergency
         // in words the check doesn't know still finds it at the top of this screen, which no AI answer will reach.
         if (!looksLikeCrisis(body)) router.push({ pathname: '/tools/subscription', params: { from: 'limit' } });
+        // A question sent from another screen isn't lost: it waits in the composer.
+        if (!composer.current.text.trim()) setText(q);
         return;
       }
-      if (mode === 'synced' && !(await ai.request())) return;
-      await ask(body, attached, q);
+      if (mode === 'synced' && !(await ai.request())) {
+        if (!composer.current.text.trim()) setText(q);
+        return;
+      }
+      await ask(body, attached, q, from === 'composer');
     } finally {
       sending.current = false;
     }
   };
 
-  const ask = async (body: string, attached: typeof shots, typed = body) => {
-    setText('');
-    setShots([]);
-    composer.current = { text: '', shots: [] };
+  const ask = async (body: string, attached: typeof shots, typed = body, fromComposer = true) => {
+    if (fromComposer) {
+      setText('');
+      setShots([]);
+      composer.current = { text: '', shots: [] };
+    }
     if (looksLikeCrisis(body)) setCrisis(true);
     const fid = state.familyId;
     // Only a note about the screenshots is kept in history; the images themselves aren't stored.
     const mine = push({ from: 'me', text: attached.length ? `📎 ${t('live:shots.attached', { count: attached.length })}\n${body}` : body });
     setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
     if (!coachConfigured || mode !== 'synced') {
-      push({ from: 'coach', text: mode === 'demo' ? t('demoUnavailable') : t('notConnected') }, fid);
+      push({ from: 'coach', text: mode === 'demo' ? t(process.env.EXPO_PUBLIC_DEMO_SITE === '1' ? 'demoUnavailableSite' : 'demoUnavailable') : t('notConnected') }, fid);
       return;
     }
     setBusy(true);
@@ -193,7 +217,7 @@ export default function Coach() {
       reveal.current = follow ? msg.id : null;
     };
     try {
-      const reply = await askCoach([...state.coach, mine], context, attached.map(({ media_type, data }) => ({ media_type, data })));
+      const reply = await askCoach([...state.coach, mine], context, attached.map(({ media_type, data }) => ({ media_type, data })), fid);
       answer({ from: 'coach', text: reply });
     } catch (e) {
       if (e instanceof CoachError && e.code === 'plus_required') {
@@ -259,6 +283,13 @@ export default function Coach() {
             </Pressable>
           ) : null}
         </View>
+        {me.role !== 'recovery' ? (
+          <Row style={{ gap: 8, flexWrap: 'wrap' }}>
+            <Button small kind="secondary" icon="map" title={t('talk:entryPlanTitle')} onPress={() => router.push('/tools/talk-plan')} />
+            <Button small kind="secondary" icon="chatbubble-ellipses" title={t('talk:entryDebriefTitle')} onPress={() => router.push('/tools/talk-debrief')} />
+            <Button small kind="secondary" icon="checkmark-done" title={t('talk:entryReplyTitle')} onPress={() => router.push('/tools/reply-check')} />
+          </Row>
+        ) : null}
         {!plus && free.usedUp ? <PlusUpsell feature="coach" usedUp={free.hadFree} /> : null}
         {!plus && mode === 'synced' ? <FreeLeft kind="coach" left={free.left} /> : null}
         {state.coach.length === 0 ? (

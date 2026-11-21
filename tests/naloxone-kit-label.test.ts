@@ -14,6 +14,7 @@ test('a kit row is labelled with its location, holder, type and status; Edit kit
   const members = [{ id: 'ann', name: 'Ann', role: 'parent' }];
   const kit = { id: 'k1', location: 'Kitchen drawer', holderId: 'ann', kind: 'nasal', expiresOn: '2027-01-01', createdBy: 'ann' };
   Object.assign(deps, {
+    '@/components/useBusy': { useOncePerRender: () => (fn: any) => fn, useBusy: () => ({ busy: false, isBusy: () => false, guard: (fn: any) => fn() }) },
     react: { useEffect: () => {}, useState: (v: any) => [typeof v === 'function' ? v() : v, () => {}] },
     'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' },
     'react-i18next': { useTranslation: () => ({ t: (k: string, o?: any) => (o ? `${k}(${Object.values(o).join(',')})` : k) }) },

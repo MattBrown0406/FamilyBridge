@@ -12,6 +12,7 @@ import { colors, space } from '@/theme';
 import { ProErrorBanner } from '@/components/pro/ProErrorBanner';
 import { isFormerStaff } from '@/store/careMap';
 import { ProNotLoaded } from '@/components/pro/ProNotLoaded';
+import { DirectoryRequests } from '@/components/pro/DirectoryRequests';
 
 export default function Inbox() {
   const { t } = useTranslation('pro');
@@ -29,6 +30,8 @@ export default function Inbox() {
   return (
     <Screen>
       <ProErrorBanner />
+      {/* Families who found the practice in "Find a professional" and asked for help (they aren't connected yet). */}
+      <DirectoryRequests />
       {threads.length === 0 ? <Empty icon="mail-outline" title={t('inboxEmptyTitle')} body={t('inboxEmptyBody')} /> : null}
       {threads.map(({ r, last }) => {
         const waiting = r.awaitingSince !== null;

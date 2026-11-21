@@ -115,7 +115,10 @@
     "messages": "Mensajes",
     "notes": "Notas",
     "sessions": "Sesiones",
-    "journey": "Camino"
+    "journey": "Camino",
+    "documents": "Documentos",
+    "intake": "Admisión",
+    "reports": "Informes"
   },
   "attentionTitle": "Esta semana de un vistazo",
   "metrics": {
@@ -134,7 +137,9 @@
     "draft_message": "Redactar mensaje",
     "next_steps": "Sugerir próximos pasos",
     "session_prep": "Preparar mi próxima sesión",
-    "handoff": "Nota de transferencia"
+    "handoff": "Nota de transferencia",
+    "note_dap": "Nota de progreso (DAP)",
+    "note_soap": "Nota de progreso (SOAP)"
   },
   "activityTitle": "Actividad reciente (14 días)",
   "activityNone": "No hay actividad compartida en las últimas dos semanas.",
@@ -281,6 +286,8 @@
   "signOut": "Cerrar sesión",
   "staffWaitingTitle": "Esperando aprobación",
   "staffWaitingBody": "Pediste unirte a {{practice}}. La persona titular de la consulta debe aprobarte antes de que puedas ver a cualquier familia.",
+  "staffCancelConfirm": "¿Cancelar tu solicitud para unirte a {{practice}}? Puedes pedirlo de nuevo con un código de equipo, o crear tu propia consulta.",
+  "staffCancelNotYet": "Tu solicitud sigue en espera. La actualización que permite cancelarla aún no llegó al servidor: pide a la persona titular que la quite, o inténtalo más tarde.",
   "checkAgain": "Volver a verificar",
   "welcome": {
     "demoLabel": "Explora la demostración",
@@ -538,7 +545,7 @@
   "declineConfirm": "¿Rechazar la solicitud de {{name}} para unirse a tu práctica?",
   "connectFamilies": {
     "title": "Enlace de conexión y código QR",
-    "body": "Pon el código QR en los paquetes de admisión, los papeles de alta o un cartel en la sala de espera. Al escanearlo, se abre FamilyBridge en el navegador con tu código ya puesto.",
+    "body": "Pon el código QR en los paquetes de admisión, los papeles de alta o un cartel en la sala de espera. Al escanearlo, se abre FamilyBridge en su iPhone si ya lo tiene, o una página con tu código y el enlace a la App Store.",
     "shareLink": "Compartir el enlace",
     "bulk": "Invitar a una lista de familias",
     "bulkBody": "Pega una familia por línea, con un nombre o un nombre y un correo. Recibirás un mensaje personal para cada una con tu enlace. Se envían desde tu propio correo o teléfono; FamilyBridge no envía nada.",
@@ -553,7 +560,8 @@
     "share": "Compartir",
     "subject": "Mantente en contacto con {{practice}} en FamilyBridge",
     "greeting": "Hola, {{name}}:\n\n",
-    "message": "{{greeting}}{{practice}} usa FamilyBridge para mantenerse en contacto con las familias entre sesiones. Toca este enlace para conectarte con nosotros: {{link}}\n\nO abre FamilyBridge, ve a Recursos, luego a Nuestros profesionales, e ingresa el código {{code}}. Tú eliges lo que podemos ver, y puedes cambiarlo o desconectarte cuando quieras."
+    "message": "{{greeting}}{{practice}} usa FamilyBridge para mantenerse en contacto con las familias entre sesiones. Toca este enlace para conectarte con nosotros: {{link}}\n\nO abre FamilyBridge, ve a Recursos, luego a Nuestros profesionales, e ingresa el código {{code}}. Tú eliges lo que podemos ver, y puedes cambiarlo o desconectarte cuando quieras.",
+    "messagePaid": "{{greeting}}{{practice}} ofrece FamilyBridge a las familias con las que trabajamos, con Family Plus incluido. Toca este enlace para conectarte con nosotros: {{link}}\n\nO abre FamilyBridge, ve a Recursos, luego a Nuestros profesionales, e ingresa el código {{code}}. Una vez conectada tu familia, vemos las áreas que comparte toda la familia, como el plan, las solicitudes de dinero, las citas y los registros diarios. Los mensajes de cada persona, sus registros de ubicación, sus medicamentos y sus documentos privados nos llegan solo si esa persona firma nuestra autorización. Cada persona decide por sí misma."
   },
   "report": {
     "open": "Informe mensual de resultados",
@@ -596,5 +604,49 @@
     }
   },
   "cancelSessionConfirm": "¿Cancelar esta sesión ({{when}})? No se puede reabrir; agenda una nueva si cambian los planes.",
-  "keepSession": "Mantenerla"
+  "keepSession": "Mantenerla",
+  "leadOwnerOnly": "Solo la persona dueña de la práctica asigna quién es responsable de cada familia.",
+  "leadSolo": "Eres la única persona en tu práctica, así que eres responsable de todas las familias.",
+  "licensedLine": "Incluida en tu plan: ves todas las áreas de la familia. Los mensajes, notas, registros de ubicación, medicamentos y documentos privados de cada persona llegan con su propia autorización.",
+  "locationTitle": "Registros de ubicación",
+  "locationLeft": "salió {{time}}",
+  "chatRelease": {
+    "byRelease": "{{family}} tiene FamilyBridge a través de tu práctica, así que cada persona decide con su propia autorización si sus mensajes te llegan.",
+    "shared": "Compartido contigo: {{names}}",
+    "declined": "No compartido (sus mensajes están ocultos aquí): {{names}}",
+    "waiting": "Sin responder la autorización todavía: {{names}}",
+    "nobody": "Nadie ha firmado todavía, así que solo ves los mensajes de tu práctica."
+  },
+  "insightsWaitingRelease": "La información de Family Insights resume a toda la familia, así que te llega cuando todas las personas hayan firmado tu autorización.",
+  "today": {
+    "title_one": "Una familia te necesita hoy",
+    "title_other": "{{count}} familias te necesitan hoy",
+    "reply": "Esperando tu respuesta",
+    "session": "Sesión en las próximas 24 horas",
+    "task": "Tarea vencida",
+    "release": "Autorización sin responder",
+    "more_one": "y 1 más en tus familias abajo",
+    "more_other": "y {{count}} más en tus familias abajo",
+    "test": "Prueba de drogas que revisar",
+    "appointment": "Cita perdida"
+  },
+  "morningSummary": {
+    "title": "Resumen de la mañana",
+    "body": "Cada mañana, una notificación y un correo con cuántas de las familias de las que eres responsable te necesitan hoy, y por qué. Solo cifras: ningún nombre sale de la app.",
+    "failed": "No se pudo guardar. Inténtalo de nuevo en un momento."
+  },
+  "assistantTrial": {
+    "title": "Prueba gratis el Asistente de IA",
+    "body": "Tu prueba gratuita incluye 5 respuestas del Asistente de IA para probar con tus familias: un resumen semanal, preparar una sesión, un borrador de nota de progreso o tu propia pregunta.",
+    "left_one": "Te queda 1 respuesta gratuita en tu prueba.",
+    "left_other": "Te quedan {{count}} respuestas gratuitas en tu prueba."
+  },
+  "paidPreview": {
+    "title": "Lo que abre un plan de pago",
+    "body": "Con un plan de pago, {{family}} recibe Family Plus de tu práctica, y ves todas las áreas de la familia sin pedir cada interruptor: solicitudes de dinero, el plan y los límites, los pactos, las reuniones, las citas, las pruebas de drogas, los registros diarios y los documentos de la familia. Los mensajes, registros de ubicación, medicamentos y documentos privados de cada persona llegan con su autorización firmada. Tu Asistente de IA puede acompañarte con todo eso, y recibes el resumen de la mañana de quién te necesita.",
+    "staff": "La persona dueña de tu práctica puede elegir un plan."
+  },
+  "leadNotActive": "Esa persona no está activa en tu práctica.",
+  "connectCodeBodyPaid": "Las familias lo ingresan en FamilyBridge → Nuestros profesionales. Tu plan le da Family Plus a su familia. Ves las áreas de toda la familia, como las solicitudes de dinero, el plan, las reuniones, las citas, las pruebas de drogas y los registros diarios. Los mensajes de cada persona, sus registros de ubicación, sus medicamentos y sus documentos privados te llegan solo con la autorización firmada de esa persona.",
+  "connectSharePaid": "{{name}} ofrece FamilyBridge a las familias con las que trabaja. Para conectarte, abre Recursos → Nuestros profesionales e ingresa el código {{code}}."
 }

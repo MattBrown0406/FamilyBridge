@@ -14,7 +14,7 @@
   "someoneElse": "Someone else",
   "consent": {
     "title": "Before you start",
-    "body": "Some states require everyone in a conversation to agree before it's listened to or transcribed. Only use Live Coaching when the other person knows. FamilyBridge records nothing: your device's speech service turns speech into text (in a web browser, that can be the browser's online service), only the latest words are sent for coaching, and FamilyBridge saves no audio or transcript.",
+    "body": "Some states require everyone in a conversation to agree before it's listened to or transcribed. Only use Live Coaching when the other person knows. FamilyBridge records nothing: your device's speech service turns speech into text (in a web browser, that can be the browser's online service), only the latest words are sent for coaching (and the whole conversation once, if you ask for a summary at the end), and FamilyBridge saves no audio or transcript.",
     "agree": "I understand — the other person will know"
   },
   "start": "Start listening",
@@ -39,7 +39,7 @@
   "debriefLoading": "Writing your coaching summary…",
   "noDebrief": "No summary — nothing was heard.",
   "again": "Start another",
-  "privacy": "FamilyBridge records and saves nothing. Your device's speech service turns speech into text (in a web browser, that can be the browser's online service), and only the latest words are sent for coaching.",
+  "privacy": "FamilyBridge records and saves nothing. Your device's speech service turns speech into text (in a web browser, that can be the browser's online service), and only the latest words are sent for coaching, with your plan for the talk if you made one (the whole conversation once, for a summary you ask for at the end).",
   "errors": {
     "permission": "FamilyBridge needs microphone and speech-recognition access. Turn them on in Settings → FamilyBridge.",
     "micBusy": "The microphone is busy — usually because a phone call is active on this iPhone. Take the call on another phone on speaker and try again.",
@@ -109,5 +109,14 @@
       "state": "calm",
       "cue": "Nice work — you held the boundary and offered real help. Say “I love you” and end calmly."
     }
-  ]
+  ],
+  "ear": {
+    "label": "Speak cues in my earbuds",
+    "hint": "Your iPhone's voice says each cue in a few words, only through headphones or earbuds you've confirmed are yours. Otherwise your iPhone taps (an iPad can't) and the cue stays on screen.",
+    "on": "Cues are spoken in your earbuds.",
+    "noEarbuds": "Not spoken: no headphones or confirmed earbuds. The cue is on screen, and your iPhone taps.",
+    "askBody": "Cues would play through “{{name}}”. Is that earbuds or headphones only you can hear? A car or a Bluetooth speaker would play them out loud.",
+    "yesMine": "Yes, my earbuds",
+    "notMine": "No"
+  }
 }

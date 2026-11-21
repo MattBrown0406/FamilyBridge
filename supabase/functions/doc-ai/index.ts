@@ -102,6 +102,29 @@ const SYSTEM: Record<Mode, string> = {
   letter: SYSTEM_BASE.letter + DATA_RULE,
 };
 
+// The three-paragraph letter (template 3): what the app's guide teaches from its next build on. An app that asks for it
+// gets feedback against it, with "missing" naming its three paragraphs; a build from before it keeps the six parts
+// above, whose names are the only ones it can show.
+const LETTER3_SCHEMA = obj({
+  overall: str,
+  tone: { type: 'string', enum: ['loving', 'mixed', 'harsh'] },
+  strengths: strs,
+  concerns: { type: 'array', items: obj({ quote: str, issue: str, suggestion: str }) },
+  missing: { type: 'array', items: { type: 'string', enum: ['whyHere', 'howAffected', 'requestBoundary'] } },
+  readMinutes: { type: 'number' },
+});
+const LETTER3_SYSTEM = `You are an experienced, compassionate intervention coach reviewing a family member's intervention letter — the letter they will read aloud to their loved one who struggles with addiction, to invite them to accept help today.
+
+A strong letter fits on one side of one page: in the room, stress shrinks how much anyone can take in, so brevity matters. It has three paragraphs, each with its own job.
+
+Paragraph 1, "whyHere" — why the writer is here: it opens with love and says plainly that love is why they are taking part. It names specific qualities the writer values in their loved one (kindness, humor, loyalty, creativity, compassion), even if those feel distant now, and may include one brief memory of them at their best. It makes clear this meeting comes from care, not punishment, blame or shame.
+
+Paragraph 2, "howAffected" — how this has affected the writer: it begins with a sentence such as "Your substance use has affected me in the following ways." It then describes two or three specific moments with "I" statements ("When you ___, I felt ___"), about how the writer felt, not a diagnosis, criticism or a long list of behaviors. No labels (addict, junkie, drunk), no sarcasm, no "you always/never".
+
+Paragraph 3, "requestBoundary" — the request and the boundary: a clear, direct request to accept help today (such as "I want you to choose to go to treatment today"), not an invitation to negotiate alternatives. It says what the writer hopes the relationship can become, and may say how they will support recovery in healthy, non-enabling ways. It states clearly what will change if help is refused: boundaries about the writer's own actions (stopping what enables the addiction, or what harms the writer emotionally, financially or physically), only ones they are truly prepared to keep, never a threat made in anger. It ends by reaffirming love and asking directly whether they see that help is needed and will accept it.
+
+Review honestly and kindly. "overall" is 2 sentences (say so if the letter runs well past one page). "strengths" are 2–4 specific things that work, quoting briefly. "concerns" are up to 5 specific passages to change: "quote" is the exact short phrase from the letter, "issue" names the problem in a few words, "suggestion" is a rewritten line in the writer's voice. "missing" lists which of the three paragraphs the letter lacks or barely touches. "readMinutes" estimates reading-aloud time. Don't rewrite the whole letter. If the letter contains a threat of violence or self-harm, say so first in "overall".` + DATA_RULE;
+
 /** The most the attached files may come to together, decoded (five 5 MB PDFs would be over the AI's request limit). */
 const MAX_DECODED_BYTES = 24_000_000;
 
@@ -116,7 +139,7 @@ Deno.serve(async (req) => {
 
   const got = await readJson(req, MAX_BODY);
   if (!got.ok && got.tooLarge) return tooLarge(CORS);
-  const body = ((got.ok ? got.value : null) ?? {}) as { mode?: string; files?: Upload[]; text?: string; recipient?: string; language?: string };
+  const body = ((got.ok ? got.value : null) ?? {}) as { mode?: string; files?: Upload[]; text?: string; recipient?: string; language?: string; template?: number };
   const { data: plus, error: plusErr } = await sb.rpc('user_has_plus');
   // A failed check isn't "no Plus": busy (still nothing read), never the upgrade screen for someone who has it.
   if (plusErr) {
@@ -126,6 +149,7 @@ Deno.serve(async (req) => {
   if (plus !== true) return plusRequired(body.language, CORS);
   const mode: Mode | null = body.mode === 'lab' || body.mode === 'aftercare' || body.mode === 'letter' ? body.mode : null;
   if (!mode) return json({ error: 'Unknown request.' }, 400);
+  const letter3 = mode === 'letter' && body.template === 3;
 
   // A file that can't be sent is refused, never dropped (the AI would read the rest and answer as if it had them all):
   // too big is 422 "too long" (the app's "try fewer pages"), an unsupported type is 400 "couldn't be read".
@@ -180,8 +204,8 @@ Deno.serve(async (req) => {
       model: 'claude-sonnet-5',
       max_tokens: 16000,
       thinking: { type: 'adaptive' },
-      output_config: { effort: mode === 'lab' ? 'low' : 'medium', format: { type: 'json_schema', schema: SCHEMAS[mode] } },
-      system: [{ type: 'text', text: SYSTEM[mode], cache_control: { type: 'ephemeral' } }],
+      output_config: { effort: mode === 'lab' ? 'low' : 'medium', format: { type: 'json_schema', schema: letter3 ? LETTER3_SCHEMA : SCHEMAS[mode] } },
+      system: [{ type: 'text', text: letter3 ? LETTER3_SYSTEM : SYSTEM[mode], cache_control: { type: 'ephemeral' } }],
       messages: [{ role: 'user', content }],
     }, AI_REQUEST);
     if (r.stop_reason === 'refusal') return json({ error: "The AI couldn't help with this one." }, 422);

@@ -15,6 +15,8 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
   new Function('require', 'exports', ...Object.keys(globals), code)((name: string) => {
     // The edge functions' shared body reader (no imports of its own) is the real one unless a test passes its own.
     if (!(name in deps) && /(^|\/)_shared\/body\.ts$/.test(name)) return loadModule('supabase/functions/_shared/body.ts', {});
+    // The medication note's wording and rules are plain functions with no imports: the real ones.
+    if (!(name in deps) && /(^|\/)_shared\/mat\.ts$/.test(name)) return loadModule('supabase/functions/_shared/mat.ts', {});
     // square.ts's admin email goes through the real sender, with the test's own Deno and fetch.
     if (!(name in deps) && name === './email.ts' && path.endsWith('_shared/square.ts')) return loadModule('supabase/functions/_shared/email.ts', {}, globals);
     // useCare keeps a purchase's mark on the device; a test that cares passes its own storage.
@@ -34,9 +36,43 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     if (!(name in deps) && name === '@/lib/id' && path === 'app/tools/professional/[orgId].tsx') return { uid: () => 'id' };
     if (!(name in deps) && name === '@/lib/messageAudience') return loadModule('src/lib/messageAudience.ts', {});
     if (!(name in deps) && name === '@/lib/newRow') return loadModule('src/lib/newRow.ts', {});
+    // The practice-licence rules are plain functions: the real ones, over the test's own careMap when it gives one.
+    if (!(name in deps) && name === '@/lib/chatRelease') {
+      const careMap = deps['@/store/careMap'] ?? {
+        serverNowMs: (now = Date.now()) => now,
+        isLinkLive: (l: { status: string; expiresAt?: string }, now = Date.now()) => l.status === 'active' && (!l.expiresAt || Date.parse(l.expiresAt) > now),
+      };
+      return loadModule('src/lib/chatRelease.ts', { '@/store/careMap': careMap, '@/types': loadModule('src/types.ts', {}) });
+    }
+    // The release cards on Today, the chat and a practice's page have tests of their own (chat-release.test.ts).
+    if (!(name in deps) && name === '@/components/directory/ReportReview') return { ReportReview: () => null };
+    // Screens that only ask whether anyone is listed (Our Professionals): unknown, as offline.
+    if (!(name in deps) && name === '@/lib/directory' && /professionals\.tsx$/.test(path)) return { directoryHasListings: async () => null };
+    if (!(name in deps) && name === '@/components/plan/PlanNotices') return { PracticePlanNotices: () => null, FamilyPlanEnded: () => null };
+    // Patterns across the family (November 20): screens that show or pass them on get none unless a test gives some.
+    if (!(name in deps) && name === '@/components/safety/EmergencyFooter') return { EmergencyFooter: () => null };
+    // The Coach tab's one-time send token and the earbud check's native piece (November 20 audit).
+    if (!(name in deps) && name === '@/lib/talk' && path === 'app/(tabs)/coach.tsx') return { takeAutoSend: () => null, TALK_QUESTION_MAX: 3000 };
+    if (!(name in deps) && name === '../../modules/audio-route') return { onRouteLost: () => () => {}, currentOutputs: () => [] };
+    if (!(name in deps) && name === '@/components/insights/FamilyPatternsCard') return { FamilyPatternsCard: () => null, patternsForCoach: () => null, patternHelperIds: () => [] };
+    // Intake and reports' parts have tests of their own (intake.test.ts, reports.test.ts).
+    if (!(name in deps) && name === '@/components/intake/IntakeParts') return { ProIntake: () => null, IntakeSetupSection: () => null, IntakeCard: () => null, IntakePrompt: () => null };
+    if (!(name in deps) && name === '@/components/reports/ReportParts') return { ProReports: () => null, AuthorizationCards: () => null, AuthorizationPrompt: () => null };
+    if (!(name in deps) && name === '@/components/care/ChatRelease') return { ChatReleasePrompt: () => null, ChatReleaseStatus: () => null, ChatReleaseForm: () => null, ReleaseWho: () => null, useMyRelease: () => null };
+    // The location and document rules are plain functions with nothing to stand in for.
+    if (!(name in deps) && name === '@/lib/locationRules') return loadModule('src/lib/locationRules.ts', {});
+    if (!(name in deps) && name === '@/lib/documentRules') return loadModule('src/lib/documentRules.ts', { '../types': loadModule('src/types.ts', {}) });
+    // The family's directory pieces have tests of their own (directory-family.test.ts).
+    if (!(name in deps) && name === '@/components/directory/RateProfessionals') return { RateProfessionals: () => null, Stars: () => null };
+    if (!(name in deps) && name === '@/components/directory/StatePicker') return { StatePicker: () => null };
     if (!(name in deps) && name === '@/components/admin/AdminLoading') return { AdminLoading: 'AdminLoading' };
     if (!(name in deps) && name === '@/components/pro/ProNotLoaded') return { ProNotLoaded: 'ProNotLoaded' };
+    if (!(name in deps) && name === '@/components/pro/ProDocuments') return { ProDocuments: 'ProDocuments' };
     if (!(name in deps) && name === '@/components/unsavedChanges') return { confirmLeave: async () => true, useUnsavedGuard() {} };
+    // The directory's practice-side pieces have their own tests (directory-pro.test.ts).
+    if (!(name in deps) && name === '@/components/pro/DirectoryRequests') return { DirectoryRequests: 'DirectoryRequests' };
+    if (!(name in deps) && name === '@/components/pro/ListingSection') return { ListingSection: 'ListingSection' };
+    if (!(name in deps) && name === '@/components/admin/DirectoryAdmin') return { DirectoryAdmin: 'DirectoryAdmin' };
     assert.ok(name in deps, `Missing dependency: ${name}`);
     return deps[name];
   }, exports, ...Object.values(globals));

@@ -12,11 +12,18 @@ export const APP_STORE_URL = env(process.env.EXPO_PUBLIC_APP_STORE_URL, 'https:/
 
 const clean = (code: string) => code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
 
-/** Opens the app (or the web app) with the family invite code filled in. */
-export const inviteLink = (code: string) => `${APP_WEB_URL}/join/${clean(code)}`;
+/**
+ * Where invite and connect links point: familybridgeapp.com, whose /join/* and /connect/* the iPhone app claims (universal
+ * links: app.json associatedDomains + the site's /.well-known/apple-app-site-association). With the app installed the link
+ * opens it; otherwise the site's page shows the code, the App Store and a way on in the browser (the web app above).
+ */
+export const LINK_URL = env(process.env.EXPO_PUBLIC_LINK_URL, 'https://familybridgeapp.com');
+
+/** Opens the app (or the site's join page) with the family invite code filled in. */
+export const inviteLink = (code: string) => `${LINK_URL}/join/${clean(code)}`;
 
 /** Keeps the practice's connect code, and Today offers it (the family still chooses what to share). */
-export const connectLink = (code: string) => `${APP_WEB_URL}/connect/${clean(code)}`;
+export const connectLink = (code: string) => `${LINK_URL}/connect/${clean(code)}`;
 
 /** A code from a /join or /connect path, or null when it doesn't look like one. */
 export function codeFromPath(raw: string | string[] | undefined): string | null {

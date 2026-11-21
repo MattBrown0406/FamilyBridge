@@ -67,6 +67,8 @@ const SCHEMA = obj({
 
 const SYSTEM = `You are the FamilyBridge Family Insights engine — an experienced interventionist and CRAFT (Community Reinforcement and Family Training) coach. You read a family's recent in-app communication and accountability data and coach the FAMILY HELPERS (never the loved one) on how to communicate so their loved one who struggles with substance use becomes more willing to accept help.
 
+Who reads it: the family's helpers, never the loved one. A practice the family is connected to sees it only when the family shares it; a practice that provides the family's FamilyBridge on its paid plan sees it only once everyone in the family has signed that practice's release.
+
 Principles: positive communication (short, specific, "I" statements, understanding statements, offering help), reinforcing sober behavior, allowing natural consequences, not enabling (cash, rescuing, covering), consistency across family members, no lectures/labels/threats in anger, self-care for helpers. Readiness follows stages of change.
 
 WINDOWS OF OPPORTUNITY — moments when the loved one is more likely to accept help. Look for: expressed remorse or shame, admitting a problem ("I can't keep doing this"), asking about treatment or help, fear after a consequence (arrest, job loss, health scare, positive test, overdose of a friend), exhaustion, reaching out after a crisis, softer tone than usual, a boundary held calmly that they then respect. Windows close fast (hours to a few days). Rate "open" only with concrete recent evidence; "opening" when signs are emerging; otherwise "closed". Quote the evidence exactly and name the source (e.g. "Family chat, Sep 21", "Mom's conversation log", "Check-in"). Say what to do (the move) and when (timing), e.g. "Today, in person, when he's sober — ask: 'Would you be willing to talk with Dr. Chen tomorrow if I set it up?'" Treatment should be ready to go before the ask.
@@ -207,7 +209,7 @@ Deno.serve(async (req) => {
     : undefined;
   let row;
   try {
-    row = await generate(admin, body.familyId, 'manual', body.language === 'es' ? 'es' : 'en', charge);
+    row = await generate(admin, body.familyId, 'manual', body.language === 'es' ? 'es' : 'en', charge, u.user.id);
   } catch (error) {
     if (error instanceof Anthropic.RateLimitError) return json({ error: 'The AI is busy. Try again in a moment.' }, 429);
     if (error instanceof Error && error.message === 'not enough') return json({ error: 'not_enough' }, 422);
@@ -232,7 +234,8 @@ async function hasEnoughData(admin: SupabaseClient, fid: string): Promise<boolea
   return chat + convos >= 2 || checks > 0;
 }
 
-async function generate(admin: SupabaseClient, fid: string, trigger: 'manual' | 'daily', lang: 'en' | 'es', onStored?: () => Promise<void>) {
+// `reader`: the helper who asked for this read and has it on screen; the heads-up goes to the others.
+async function generate(admin: SupabaseClient, fid: string, trigger: 'manual' | 'daily', lang: 'en' | 'es', onStored?: () => Promise<void>, reader?: string) {
   // The read is stamped with when it started gathering, not when the AI finished (a minute or more later): anything
   // saved meanwhile wasn't read, so families_needing_insights (which compares against this stamp) still sees it as new.
   const startedAt = new Date().toISOString();
@@ -357,7 +360,7 @@ async function generate(admin: SupabaseClient, fid: string, trigger: 'manual' | 
     const first = data.messengers[0] ? members.find((m) => m.id === data.messengers[0].memberId)?.name : undefined;
     const name = loved?.name?.trim() || 'your loved one';
     const nameEs = loved?.name?.trim() || 'tu ser querido';
-    await push(admin, members.filter((m) => m.role !== 'recovery' && m.user_id).map((m) => m.user_id), row.id, {
+    await push(admin, members.filter((m) => m.role !== 'recovery' && m.user_id && m.user_id !== reader).map((m) => m.user_id), row.id, {
       en: data.safety
         ? { title: 'Family Insights: safety check', body: 'Something in recent messages may need attention now. Open FamilyBridge.' }
         : { title: data.window.state === 'open' ? `A window may be open with ${name}` : `A window may be opening with ${name}`, body: `${first ? `${first} may be the best person to reach out. ` : ''}Open Family Insights for what to say.` },

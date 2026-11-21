@@ -7,13 +7,15 @@ import { serverNowMs } from '@/lib/serverClock';
 import { usePro } from '@/store/ProStore';
 import { colors, space } from '@/theme';
 import { PLAN_LIMITS, PLAN_PRICES, type PracticePlan } from '@/types';
+import { orgPaid } from '@/lib/chatRelease';
 
 /** The practice's plan, how many families it covers, and that those families get Family Plus included. Owner only. */
 export function PlanCard() {
   const { t } = useTranslation('pro');
   const { pro } = usePro();
   if (!pro) return null;
-  const active = !!pro.org.planUntil && new Date(pro.org.planUntil).getTime() > serverNowMs(); // the server's date (serverClock.ts)
+  // The server's date (serverClock.ts), with the 3 days to renew after a lapse, as the server counts the plan.
+  const active = orgPaid(pro.org);
   const plan: PracticePlan = active ? pro.org.plan ?? 'none' : 'none';
   const limit = PLAN_LIMITS[plan];
   const used = pro.cases.filter((c) => (c.link.kind ?? 'ongoing') === 'ongoing').length;

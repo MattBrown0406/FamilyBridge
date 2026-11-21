@@ -118,7 +118,7 @@ test('round 37: the SOS card hands its invite review the quiet read; the review 
 
   const slots: any[] = [];
   let at = 0;
-  const react = { useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = init; return [slots[k], (v: any) => (slots[k] = typeof v === 'function' ? v(slots[k]) : v)]; } };
+  const react = { useEffect: () => {}, useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = init; return [slots[k], (v: any) => (slots[k] = typeof v === 'function' ? v(slots[k]) : v)]; } };
   const el = (type: any, props: any) => ({ type, props });
   const calls: any[] = [];
   const { HandoffReview } = loadModule('src/components/care/HandoffReview.tsx', {
@@ -142,7 +142,7 @@ test('round 38: the invite review is busy until the read after the decision ends
   const h = { id: 'h1', kind: 'invite', status: 'pending', toOrgId: 'crisis-org', toOrgName: 'C', toOrgKind: 'interventionist' };
   const slots: any[] = [];
   let at = 0;
-  const react = { useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = init; return [slots[k], (v: any) => (slots[k] = typeof v === 'function' ? v(slots[k]) : v)]; } };
+  const react = { useEffect: () => {}, useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = init; return [slots[k], (v: any) => (slots[k] = typeof v === 'function' ? v(slots[k]) : v)]; } };
   const el = (type: any, props: any) => ({ type, props });
   let finishRead!: () => void;
   const { HandoffReview } = loadModule('src/components/care/HandoffReview.tsx', {

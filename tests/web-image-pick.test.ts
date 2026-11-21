@@ -29,7 +29,7 @@ test('pickWebImages: asks for the given types, keeps the real type, and refuses 
 
 test('receipts on the web: the photo comes through the file picker (never the image picker), and a PDF fails as unsupported', async () => {
   const load = (files: Row[]) => loadModule('src/lib/receipts.ts', {
-    'expo-image-picker': { launchImageLibraryAsync: NEVER, launchCameraAsync: NEVER, requestCameraPermissionsAsync: async () => ({ granted: true }) },
+    'expo-image-picker': { UIImagePickerPreferredAssetRepresentationMode: { Compatible: 'compatible' }, launchImageLibraryAsync: NEVER, launchCameraAsync: NEVER, requestCameraPermissionsAsync: async () => ({ granted: true }) },
     'react-native': { Platform: { OS: 'web' } },
     '@/lib/supabase': { supabase: null },
     '@/lib/webImagePick': helper(files),
@@ -41,7 +41,7 @@ test('receipts on the web: the photo comes through the file picker (never the im
 
 test('receipts on a phone: the image picker is used as before', async () => {
   const r = loadModule('src/lib/receipts.ts', {
-    'expo-image-picker': { launchImageLibraryAsync: async () => ({ canceled: false, assets: [{ uri: 'file://p' }] }) },
+    'expo-image-picker': { UIImagePickerPreferredAssetRepresentationMode: { Compatible: 'compatible' }, launchImageLibraryAsync: async () => ({ canceled: false, assets: [{ uri: 'file://p' }] }) },
     'react-native': { Platform: { OS: 'ios' } },
     '@/lib/supabase': { supabase: null },
     '@/lib/webImagePick': { pickWebImages: NEVER },
@@ -79,7 +79,7 @@ const coachDeps = (h: ReturnType<typeof hooks>, files: Row[], asked: unknown[][]
       '@expo/vector-icons': { Ionicons: 'Ionicons' },
       '@/components/AiConsent': { useAiConsent: () => ({ request: async () => true }) },
       '@/components/PlusUpsell': { FreeLeft: 'FreeLeft', PlusUpsell: 'PlusUpsell', usePlus: () => true },
-      '@/lib/freeAi': { useFreeAi: () => ({ usedUp: false, left: 5, refresh: async () => 5 }) },
+      '@/lib/freeAi': { useFreeAi: () => ({ checkUsedUp: async () => false, usedUp: false, left: 5, refresh: async () => 5 }) },
       '@/store/careMap': { isLinkLive: () => false },
       'expo-router': { router: { setParams: () => {}, push: () => {} }, useLocalSearchParams: () => ({}) },
       react: h.react, 'react/jsx-runtime': jsx,
@@ -87,7 +87,7 @@ const coachDeps = (h: ReturnType<typeof hooks>, files: Row[], asked: unknown[][]
       'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
       'react-native': new Proxy({ Platform: { OS: 'web' }, StyleSheet: { create: (s: unknown) => s } }, { get: (o: Row, k) => (k in o ? o[k as string] : String(k)) }),
       '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
-      'expo-image-picker': { launchImageLibraryAsync: NEVER },
+      'expo-image-picker': { UIImagePickerPreferredAssetRepresentationMode: { Compatible: 'compatible' }, launchImageLibraryAsync: NEVER },
       '@/lib/webImagePick': helper(files),
       '@/components/ConfirmButton': { ConfirmButton: 'ConfirmButton' }, '@/components/safety/CrisisNotice': { CrisisNotice: 'CrisisNotice' }, '@/lib/coach': { MAX_SHOT_BYTES: 3_700_000, askCoach: async (...a: unknown[]) => (asked.push(a), { reply: 'ok' }), coachConfigured: () => true, CoachError: class extends Error {}, coachFailureText: () => '', looksLikeCrisis: () => false },
       '@/lib/limits': { clip: (s: string) => s },
@@ -104,7 +104,7 @@ test('practice logo on the web: a non-image chosen says so instead of nothing ha
   const h = hooks();
   const { BrandingCard } = loadModule('src/components/pro/BrandingCard.tsx', {
     '@expo/vector-icons': { Ionicons: 'Ionicons' },
-    'expo-image-picker': { launchImageLibraryAsync: NEVER },
+    'expo-image-picker': { UIImagePickerPreferredAssetRepresentationMode: { Compatible: 'compatible' }, launchImageLibraryAsync: NEVER },
     react: h.react, 'react/jsx-runtime': jsx,
     'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
     '@/components/ChoicePressable': { ChoicePressable: 'Pressable' }, 'react-native': { ActivityIndicator: 'AI', Image: 'Image', Platform: { OS: 'web' }, Pressable: 'Pressable', Text: 'Text', View: 'View' },

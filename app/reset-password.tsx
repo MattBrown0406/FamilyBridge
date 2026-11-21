@@ -50,6 +50,7 @@ export default function ResetPassword() {
   // One save at a time, also from Enter in the confirm field (which bypassed the button's busy check); the ref also
   // holds off a second Enter before the re-render.
   const saving = useRef(false);
+  const changedTo = useRef<string | null>(null);
   const save = async () => {
     if (!supabase || !email || busy || saving.current) return;
     setErr(null);
@@ -58,8 +59,15 @@ export default function ResetPassword() {
     saving.current = true;
     setBusy(true);
     try {
-      const { error } = await supabase.auth.updateUser({ password: pw });
-      if (error) return setErr(friendlyAuthError(error.message));
+      // Once the new password is saved, a retry only signs in with it: saving the same one again is refused ("should
+      // be different from the old password") and would leave them stuck on this screen.
+      if (changedTo.current !== pw) {
+        const { error } = await supabase.auth.updateUser({ password: pw });
+        // "Should be different from the old password": it already is this one (an earlier save landed and its answer
+        // was lost), so signing in with it is what's left to do.
+        if (error && !/different from the old password/i.test(error.message)) return setErr(friendlyAuthError(error.message));
+        changedTo.current = pw;
+      }
       const e = await signIn(email, pw);
       if (e) return setErr(e);
       router.replace('/');

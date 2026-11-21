@@ -1,0 +1,91 @@
+{
+  "title": "Location Check-ins",
+  "intro": "Share where you are, once, when you choose to. FamilyBridge never tracks anyone in the background, and nobody is asked who hasn’t turned asking on for themselves.",
+  "someone": "Someone",
+  "errors": {
+    "denied": "FamilyBridge isn’t allowed to use your location. You can turn it on in your phone’s Settings.",
+    "unavailable": "Your phone couldn’t tell where you are just now. Try again in a moment, somewhere with a clearer signal.",
+    "off": "They have turned location sharing off, so they can’t be asked right now.",
+    "waiting": "You already have a request waiting for their answer.",
+    "limit": "They have been asked enough for one day. Try a call or a text instead.",
+    "answered": "That request was already answered.",
+    "expired": "That request has expired.",
+    "late": "It’s too late to check out of that one."
+  },
+  "waiting": {
+    "title": "Waiting for your answer",
+    "asks": "{{name}} is asking where you are",
+    "onlyThey": "Only {{name}} will see your answer. Sharing is always your choice.",
+    "share": "Share where I am",
+    "notNow": "Not now"
+  },
+  "here": {
+    "title": "I’m here",
+    "in": "Checked in {{when}}",
+    "out": "Check out",
+    "outHint": "Checking out records where you are once more, and how long you stayed.",
+    "label": "Where are you? (optional)",
+    "placeholder": "e.g. Work, Mom’s house, the gym",
+    "button": "Check in here",
+    "whoHelper": "The other helpers in your family can see your check-ins. The person in recovery cannot.",
+    "whoRecovery": "Your family’s helpers can see your check-ins. You choose when to make one.",
+    "another": "Check in somewhere else"
+  },
+  "ask": {
+    "title": "Ask where someone is",
+    "who": "Who?",
+    "note": "Add a note (optional)",
+    "placeholder": "e.g. Just checking you got there okay",
+    "button": "Ask {{name}}",
+    "hint": "They get a notification and can share where they are once, or say not now. A request lapses after two hours.",
+    "waiting": "You already asked {{name}}. Give them a chance to answer.",
+    "limit": "{{name}} has been asked enough for one day. Try a call or a text instead.",
+    "nobody": "Nobody has turned this on yet. Each person turns it on for themselves, below. It works best when it’s something the family agreed to together."
+  },
+  "sharing": {
+    "title": "Your setting",
+    "toggle": "Let my family ask where I am",
+    "on": "On. Helpers in your family can ask; you answer each time.",
+    "off": "Off. Nobody can ask you.",
+    "promise": "Turning this on never shares anything by itself. Each time someone asks, you choose whether to share where you are at that moment. You can turn it off whenever you like."
+  },
+  "history": {
+    "title": "History",
+    "emptyTitle": "Nothing yet",
+    "emptyBody": "Check-ins and requests you can see will show here.",
+    "youAsked": "You asked {{name}}",
+    "askedYou": "{{name}} asked you",
+    "cancel": "Take it back",
+    "cancelConfirm": "Take this request back?",
+    "meeting": "{{name}} at a meeting",
+    "checkin": "{{name}} checked in",
+    "stayed_one": "stayed {{count}} minute",
+    "stayed_other": "stayed {{count}} minutes",
+    "deleteConfirm": "Delete this check-in? Your family will no longer see it.",
+    "retention": "Exact map points are kept for 90 days. After that only the place name and time remain."
+  },
+  "state": {
+    "pending": "Waiting",
+    "shared": "Shared",
+    "declined": "Not shared",
+    "expired": "No answer"
+  },
+  "kind": {
+    "meeting": "Meeting",
+    "checkin": "Check-in"
+  },
+  "place": {
+    "unnamed": "Location recorded",
+    "cleared": "Location no longer kept",
+    "map": "Map",
+    "approx": "Approximate area: {{place}}",
+    "approxUnnamed": "Approximate area only"
+  },
+  "today": {
+    "asked": "{{name}} is asking where you are",
+    "askedSub": "Share once, or say not now. It’s your choice.",
+    "answered": "{{name}} shared where they are",
+    "answeredSub": "See it in Location Check-ins."
+  },
+  "practiceSees": "{{practice}} also sees your check-ins, under your release."
+}

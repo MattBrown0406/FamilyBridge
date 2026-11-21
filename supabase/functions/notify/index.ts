@@ -51,7 +51,7 @@ const URGENT_EMAIL_GAP_MS = 10 * 60e3;
 /** How many of a day's urgent messages the run check reads. */
 const URGENT_RUN_READ = 1000;
 
-type Event = 'member_pending' | 'finance_request' | 'finance_vote' | 'pause' | 'appointment_missed' | 'win' | 'boundary_proposed' | 'care_message' | 'care_task' | 'crisis_started' | 'handoff_request' | 'handoff_accepted' | 'care_completed' | 'pro_chat' | 'ask' | 'pact_updated' | 'trust_earned' | 'moment' | 'warning_sign' | 'came_home';
+type Event = 'member_pending' | 'finance_request' | 'finance_vote' | 'pause' | 'appointment_missed' | 'win' | 'boundary_proposed' | 'care_message' | 'care_task' | 'crisis_started' | 'handoff_request' | 'handoff_accepted' | 'care_completed' | 'pro_chat' | 'ask' | 'pact_updated' | 'trust_earned' | 'moment' | 'warning_sign' | 'came_home' | 'location_request' | 'location_answer' | 'directory_request' | 'directory_answer' | 'listing_pending' | 'report_authorization' | 'listing_changed' | 'practice_full';
 interface Member { id: string; user_id: string | null; name: string; role: string; status: string; left_at?: string | null; created_at?: string }
 
 /**
@@ -101,7 +101,7 @@ async function handle(req: Request): Promise<Response> {
   // Everything is scoped to a family the caller actually belongs to.
   // Messages, tasks and crisis sessions are announced by the database (so they fire even if the sender's
   // phone drops). App requests for these (older builds) are acknowledged but not sent twice.
-  const workspace = event === 'care_message' || event === 'care_task' || event === 'crisis_started' || event === 'handoff_request' || event === 'handoff_accepted' || event === 'care_completed' || event === 'pro_chat';
+  const workspace = event === 'care_message' || event === 'care_task' || event === 'crisis_started' || event === 'handoff_request' || event === 'handoff_accepted' || event === 'care_completed' || event === 'pro_chat' || event === 'directory_request' || event === 'directory_answer' || event === 'listing_pending' || event === 'report_authorization' || event === 'listing_changed' || event === 'practice_full';
   if (workspace && !internal) return json({ sent: 0, note: 'sent by server' });
   if (!workspace && internal) return json({ error: 'unsupported' }, 400);
   const { data: callerRows } = userId ? await admin.from('family_members').select('id, family_id, name, role, status, user_id').eq('user_id', userId) : { data: [] };
@@ -241,6 +241,90 @@ async function handle(req: Request): Promise<Response> {
     recipients = (await membersOf(familyId!)).filter(isCurrent);
     const who = `${st?.name ?? 'Your professional'} (${org?.brand_name ?? org?.name ?? ''})`;
     set([`${who} · Family chat`, row.text], [`${who} · Chat familiar`, row.text]);
+  } else if (event === 'directory_request') {
+    // A family asked a listed professional for help: that person and the practice's owner (who may answer too).
+    const row = await load('directory_requests');
+    if (!row || row.status !== 'sent') return json({ error: 'not found' }, 404);
+    const { data: team, error: teamErr } = await admin.from('org_staff').select('id, user_id, name, role').eq('org_id', row.org_id).eq('status', 'active');
+    if (teamErr) throw teamErr;
+    const to = ((team ?? []) as { id: string; user_id: string | null; name: string; role: string }[]).filter((st) => st.id === row.staff_id || st.role === 'owner');
+    recipients = asRecipients(to);
+    senderUserId = null;
+    const who = `${row.asker_name || 'A family'}${row.family_name ? ` (${row.family_name})` : ''}`;
+    set(['New request from a family', `${who} is looking for help in ${row.state}. Open FamilyBridge to answer.`],
+        ['Nueva solicitud de una familia', `${who} busca ayuda en ${row.state}. Abre FamilyBridge para responder.`]);
+    queueEmail(await emailsOf(to.map((st) => st.user_id)), {
+      en: 'Requests are under Messages in FamilyBridge. Please answer within a day or two, even to say no.',
+      es: 'Las solicitudes están en Mensajes, en FamilyBridge. Responde en uno o dos días, aunque sea para decir que no.',
+    }, `directory-request-${id}`);
+  } else if (event === 'directory_answer') {
+    // The professional answered: the family member who asked.
+    const row = await load('directory_requests');
+    if (!row || (row.status !== 'accepted' && row.status !== 'declined')) return json({ error: 'not found' }, 404);
+    familyId = row.family_id;
+    recipients = (await membersOf(familyId!)).filter((m) => isCurrent(m) && m.id === row.member_id);
+    const { data: st } = await admin.from('org_staff').select('name, user_id').eq('id', row.staff_id).maybeSingle();
+    senderUserId = st?.user_id ?? null;
+    const name = st?.name ?? 'The professional';
+    if (row.status === 'accepted') {
+      set([`${name} can help`, 'Open FamilyBridge to connect with their practice.'], [`${name} puede ayudarte`, 'Abre FamilyBridge para conectarte con su práctica.']);
+    } else {
+      set([`${name} can't take this on`, 'Open FamilyBridge to see their note and look for someone else.'], [`${name} no puede tomarlo`, 'Abre FamilyBridge para ver su nota y buscar a otra persona.']);
+    }
+  } else if (event === 'report_authorization') {
+    // A practice asks the person in recovery to authorize a progress report: only them. Who it's for stays in the app.
+    const row = await load('report_authorizations');
+    if (!row || row.status !== 'requested') return json({ error: 'not found' }, 404);
+    familyId = row.family_id;
+    recipients = (await membersOf(familyId!)).filter((m) => isCurrent(m) && m.id === row.member_id);
+    const { data: org } = await admin.from('organizations').select('name, brand_name').eq('id', row.org_id).single();
+    const practice = org?.brand_name?.trim() || org?.name || 'Your care team';
+    senderUserId = null;
+    set([`${practice} asks for your OK`, 'They would like to share a progress report. Open FamilyBridge to read what and with whom, then decide.'],
+        [`${practice} te pide tu autorización`, 'Quieren compartir un informe de progreso. Abre FamilyBridge para ver qué y con quién, y decide.']);
+  } else if (event === 'listing_changed') {
+    // An approved listing changed (no new approval needed): the app's admins hear, by email, to look it over.
+    const row = await load('pro_listings');
+    if (!row) return json({ error: 'not found' }, 404);
+    const { data: admins, error: adminsErr } = await admin.from('app_admins').select('email');
+    if (adminsErr) throw adminsErr;
+    const { data: st } = await admin.from('org_staff').select('name').eq('id', row.staff_id).maybeSingle();
+    senderUserId = null;
+    recipients = [];
+    set(['A directory listing changed', `${st?.name ?? 'A professional'} updated their listing (${(row.roles ?? []).join(', ')}${row.licensed_states?.length ? `; licensed in ${row.licensed_states.join(', ')}` : ''}). It stays live.`],
+        ['Un perfil del directorio cambió', `${st?.name ?? 'Un profesional'} actualizó su perfil. Sigue visible.`]);
+    queueEmail(((admins ?? []) as { email: string }[]).filter((a) => !!a.email).map((a) => ({ email: a.email, lang: 'en' as Lang })), {
+      en: 'See it in FamilyBridge: Admin, Directory. You can turn it down there if something is wrong.',
+      es: 'Míralo en FamilyBridge: Admin, Directorio. Puedes rechazarlo ahí si algo no está bien.',
+    }, `listing-changed-${id}-${row.updated_at}`);
+  } else if (event === 'practice_full') {
+    // The practice reached its plan's family limit: its owners hear that referrals are paused until a slot opens or it
+    // upgrades.
+    const { data: owners, error: ownersErr } = await admin.from('org_staff').select('id, user_id, name').eq('org_id', id).eq('role', 'owner').eq('status', 'active');
+    if (ownersErr) throw ownersErr;
+    const to = (owners ?? []) as { id: string; user_id: string | null; name: string }[];
+    recipients = asRecipients(to);
+    senderUserId = null;
+    set(['Your practice is full', 'You are at your plan\'s family limit, so new directory referrals are paused. Upgrade your plan to accept more families, or referrals start again when a spot opens.'],
+        ['Tu práctica está completa', 'Llegaste al límite de familias de tu plan, así que las nuevas referencias del directorio están en pausa. Mejora tu plan para aceptar más familias, o las referencias vuelven cuando se libere un lugar.']);
+    queueEmail(await emailsOf(to.map((st) => st.user_id)), {
+      en: 'Plans are under Practice, Plan and billing, in FamilyBridge.',
+      es: 'Los planes están en Consulta, Plan y facturación, en FamilyBridge.',
+    }, `practice-full-${id}-${new Date().toISOString().slice(0, 10)}`);
+  } else if (event === 'listing_pending') {
+    // A listing waits for FamilyBridge's review: the app's admins, by email (they check the license with the state board).
+    const row = await load('pro_listings');
+    if (!row || row.status !== 'pending') return json({ error: 'not found' }, 404);
+    const { data: admins, error: adminsErr } = await admin.from('app_admins').select('email');
+    if (adminsErr) throw adminsErr;
+    const { data: st } = await admin.from('org_staff').select('name').eq('id', row.staff_id).maybeSingle();
+    senderUserId = null;
+    recipients = [];
+    set(['A directory listing is waiting for review', `${st?.name ?? 'A professional'} (${(row.roles ?? []).join(', ')}${row.licensed_states?.length ? `; licensed in ${row.licensed_states.join(', ')}` : ''}).`], ['Un perfil del directorio espera revisión', `${st?.name ?? 'Un profesional'} (${(row.roles ?? []).join(', ')}).`]);
+    queueEmail(((admins ?? []) as { email: string }[]).filter((a) => !!a.email).map((a) => ({ email: a.email, lang: 'en' as Lang })), {
+      en: 'Review it in FamilyBridge: Admin, Directory. Check any license with the state board before approving.',
+      es: 'Revísalo en FamilyBridge: Admin, Directorio. Verifica cualquier licencia con la junta estatal antes de aprobar.',
+    }, `listing-pending-${id}-${row.updated_at}`);
   } else if (event === 'care_completed') {
     const { data: link } = await admin.from('family_links').select('family_id, org_id, end_note, ended_by').eq('id', id).maybeSingle();
     if (!link || link.ended_by !== 'practice') return json({ error: 'not found' }, 404);
@@ -383,6 +467,43 @@ async function handle(req: Request): Promise<Response> {
       };
       recipients = helpers;
       set(['Time for a calm family huddle', `${distinct} warning signs were noticed this week. Talk it through together — your relapse plan is ready in FamilyBridge.`], ['Es momento de hablar en familia', `Se notaron ${distinct} señales de alerta esta semana. Háblenlo con calma entre ustedes: su plan ante una recaída está listo en FamilyBridge.`]);
+    }
+  } else if (event === 'location_request' || event === 'location_answer') {
+    // Location: one person asked where another is. Only those two ever hear about it, and where someone is never goes
+    // on a lock screen.
+    const row = await load('location_requests');
+    if (!row) return json({ error: 'not found' }, 404);
+    familyId = row.family_id;
+    const me = activeIn(familyId!);
+    if (!me) return json({ error: 'forbidden' }, 403);
+    const current = (await membersOf(familyId!)).filter(isCurrent);
+    // Each ask and each answer is announced once: the claim is a compare-and-set on its own column, put back if no
+    // push was accepted, so calling again (or a second phone) sends nothing more.
+    const claim = async (column: 'notified_at' | 'answer_notified_at') => {
+      const stamp = new Date().toISOString();
+      const { data: claimed, error: claimError } = await admin.from('location_requests').update({ [column]: stamp }).eq('id', id).is(column, null).select('id');
+      if (claimError) throw claimError;
+      if (!claimed?.length) return false;
+      unclaim = async () => {
+        const { error } = await admin.from('location_requests').update({ [column]: null }).eq('id', id).eq(column, stamp);
+        if (error) console.error('notify: could not put back', column, id, error.message);
+      };
+      return true;
+    };
+    if (event === 'location_request') {
+      if (row.requester_id !== me.id) return json({ error: 'forbidden' }, 403);
+      // Answered, lapsed or taken back since: nothing to ask any more.
+      if (row.status !== 'pending' || !row.expires_at || new Date(row.expires_at).getTime() <= Date.now()) return json({ sent: 0 });
+      if (!(await claim('notified_at'))) return json({ sent: 0 });
+      recipients = current.filter((m) => m.id === row.target_id);
+      set([`${me.name} is asking where you are`, 'Open FamilyBridge to share where you are once, or to say not now.'], [`${me.name} pregunta dónde estás`, 'Abre FamilyBridge para compartir dónde estás una vez, o para decir que ahora no.']);
+    } else {
+      if (row.target_id !== me.id) return json({ error: 'forbidden' }, 403);
+      if (row.status === 'pending') return json({ sent: 0 });
+      if (!(await claim('answer_notified_at'))) return json({ sent: 0 });
+      recipients = current.filter((m) => m.id === row.requester_id);
+      if (row.status === 'shared') set([`${me.name} shared where they are`, 'Open FamilyBridge to see it.'], [`${me.name} compartió dónde está`, 'Abre FamilyBridge para verlo.']);
+      else set([`${me.name} answered your request`, `${me.name} chose not to share their location right now.`], [`${me.name} respondió a tu solicitud`, `${me.name} prefirió no compartir su ubicación por ahora.`]);
     }
   } else if (event === 'came_home') {
     // The loved one is home after treatment, detox, jail or a hospital stay: tolerance is lower, so overdose risk is higher.

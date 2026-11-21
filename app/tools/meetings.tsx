@@ -1,4 +1,4 @@
-import { Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
@@ -7,12 +7,15 @@ import { FamilySquaresOffer } from '@/components/ServiceOffers';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, isPickable, Label, MemberPicker, Pill, Progress, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { addDays, dayKey, fmtDay } from '@/lib/dates';
 import { friendlyError } from '@/lib/errors';
+import { checkinFor, CHECKOUT_HOURS, isApproximate, stayMinutes } from '@/lib/locationRules';
+import { serverNowMs } from '@/lib/serverClock';
+import { capturePlace } from '@/lib/place';
 import { uid } from '@/lib/id';
 import { withNewRow } from '@/lib/newRow';
 import { canManageFamily, familyMembers, managesMedsFor, meetingsThisWeek } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
-import type { MeetingType, Verification } from '@/types';
+import type { LocationCheckin, MeetingType, Place, Verification } from '@/types';
 
 const TYPES: readonly MeetingType[] = ['AA', 'NA', 'SMART', 'Celebrate Recovery', 'Al-Anon', 'Nar-Anon', 'CRAFT group', 'Family Squares', 'Other'];
 const VERIFY: readonly Verification[] = ['self', 'sponsor', 'photo', 'location'];
@@ -45,17 +48,46 @@ export default function Meetings() {
   const people = familyMembers(state);
   const logs = [...state.meetings].sort((a, b) => b.date.localeCompare(a.date));
 
-  const save = () => {
+  // "Checked in at the place" is backed by the phone only when someone logs their own meeting, today, on this phone.
+  // Anyone else's, or an earlier day's, stays what the person says.
+  const recordsPlace = verification === 'location' && who === me.id && when === 'today';
+  // The place read for this entry, kept across tries so a retry doesn't ask the phone again.
+  const placeRead = useRef<{ place: Place; readAt: number } | null>(null);
+  // Its row's id, kept across tries like the log's own.
+  const newCheckinId = useRef<string | null>(null);
+
+  const save = async () => {
     if (inFlight.current) return;
     inFlight.current = true;
     setSaving(true);
     setFailed(null);
+    let place: Place | null = null;
+    if (recordsPlace) {
+      try {
+        // A place read more than two minutes ago is read again: a check-in says where the phone is now, not where it
+        // was when an earlier try failed.
+        if (!placeRead.current || Date.now() - placeRead.current.readAt > 2 * 60e3) placeRead.current = { place: await capturePlace(), readAt: Date.now() };
+        place = placeRead.current.place;
+      } catch (e) {
+        inFlight.current = false;
+        setSaving(false);
+        return setFailed(t(e instanceof Error && e.message === 'location-denied' ? 'checkIn.denied' : 'checkIn.unavailable'));
+      }
+    }
     const date = dayKey(addDays(new Date(), -WHEN.indexOf(when)));
     // The sheet stays until the answer: a refused save keeps what was typed and says why.
     const id = (newId.current ??= uid());
+    const checkinId = (newCheckinId.current ??= uid());
     void saveEdit((s) => {
       const meetings = withNewRow(s.meetings, { id, memberId: who, type: kind, name: name.trim(), date, verification, takeaway: takeaway.trim() || undefined }, { first: true });
-      return meetings === s.meetings ? s : { ...s, meetings };
+      // The check-in names the log it belongs to, and takes the meeting's name as its label.
+      const checkin: LocationCheckin | null = place ? { id: checkinId, memberId: who, kind: 'meeting', meetingLogId: id, label: name.trim().slice(0, 120), at: new Date().toISOString(), lat: place.lat, lng: place.lng, accuracyM: place.accuracyM, place: place.place } : null;
+      // No place this time (someone else's meeting, another day, another way of backing it up): a check-in of mine that
+      // an earlier try left on this log goes, so it can't stand as a record for what is saved now.
+      const locationCheckins = checkin ? withNewRow(s.locationCheckins, checkin, { first: true, keep: ['at'] })
+        : s.locationCheckins.some((c) => c.meetingLogId === id && c.memberId === me.id) ? s.locationCheckins.filter((c) => !(c.meetingLogId === id && c.memberId === me.id))
+        : s.locationCheckins;
+      return meetings === s.meetings && locationCheckins === s.locationCheckins ? s : { ...s, meetings, locationCheckins };
     }).then((refused) => {
       inFlight.current = false;
       setSaving(false);
@@ -67,6 +99,8 @@ export default function Meetings() {
 
   const clearForm = () => {
     newId.current = null;
+    placeRead.current = null;
+    newCheckinId.current = null;
     setName('');
     setTakeaway('');
     setWhen('today');
@@ -76,6 +110,24 @@ export default function Meetings() {
   const openSheet = () => {
     if (state.meetings.some((x) => x.id === newId.current)) clearForm();
     setOpen(true);
+  };
+
+  const [leaving, setLeaving] = useState<string | null>(null);
+  // Shown on the card that was tapped: the top of the screen is out of sight from down the list.
+  const [outFailed, setOutFailed] = useState<{ id: string; text: string } | null>(null);
+  const checkOut = async (c: LocationCheckin) => {
+    if (leaving) return;
+    setLeaving(c.id);
+    setOutFailed(null);
+    try {
+      const p = await capturePlace();
+      const refused = await saveEdit((s) => ({ ...s, locationCheckins: s.locationCheckins.map((x) => (x.id === c.id && !x.outAt ? { ...x, outAt: new Date().toISOString(), outLat: p.lat, outLng: p.lng, outPlace: p.place } : x)) }));
+      if (refused) setOutFailed({ id: c.id, text: friendlyError(refused) });
+    } catch (e) {
+      setOutFailed({ id: c.id, text: t(e instanceof Error && e.message === 'location-denied' ? 'checkIn.denied' : 'checkIn.unavailable') });
+    } finally {
+      setLeaving(null);
+    }
   };
 
   const setGoal = (id: string, delta: number) =>
@@ -88,6 +140,8 @@ export default function Meetings() {
         {t('intro')}
       </Intro>
       <Button title={t('logMeeting')} icon="add" onPress={openSheet} />
+      <Button kind="secondary" title={t('find')} icon="search" onPress={() => router.push('/tools/meeting-finder')} />
+      {failed && !open ? <Small style={{ color: colors.coralDeep }}>{failed}</Small> : null}
       <FamilySquaresOffer />
 
       <Section title={t('weeklyGoals')}>
@@ -120,6 +174,15 @@ export default function Meetings() {
           const p = member(m.memberId);
           // No name given: show the meeting type in the reader's language (older logs saved the English type key as the name).
           const title = m.name && m.name !== m.type ? m.name : TYPE_LABEL[m.type] ?? m.type;
+          // A check-in the phone recorded for this log (helpers see everyone's; the person in recovery only their own).
+          // The demo holds the whole family's rows on the phone, so the server's rule is applied here too: a helper's
+          // place is never shown to the person in recovery.
+          const linked = checkinFor(state, m.id);
+          // And a check-in counts only for the person who made it: one left behind by an earlier try, for a log since
+          // saved as someone else's, says nothing about them.
+          const checkin = linked && linked.memberId === m.memberId && (linked.memberId === me.id || me.role !== 'recovery') ? linked : undefined;
+          const stayed = checkin ? stayMinutes(checkin) : undefined;
+          const canLeave = !!checkin && checkin.memberId === me.id && !checkin.outAt && serverNowMs() - new Date(checkin.at).getTime() < CHECKOUT_HOURS * 3600e3;
           return (
             <Card key={m.id} style={{ gap: 6 }}>
               <Row style={{ justifyContent: 'space-between' }}>
@@ -134,19 +197,31 @@ export default function Meetings() {
                   {p?.name} · {fmtDay(m.date)}
                 </Small>
                 {/* The person logging simply picks this and nothing is checked: what they say, not proof. */}
-                <Pill text={VERIFY_LABEL[m.verification]} icon="person" color={colors.muted} />
+                {checkin ? (
+                  <Pill text={t('checkIn.recorded')} icon="location" color={colors.bridge} />
+                ) : (
+                  <Pill text={VERIFY_LABEL[m.verification]} icon="person" color={colors.muted} />
+                )}
               </Row>
+              {/* Where, and for how long, on a line of its own: a place name is too long for the label. */}
+              {checkin && (checkin.place || stayed !== undefined) ? (
+                <Small style={{ color: colors.ink }}>
+                  {[checkin.place && isApproximate(checkin.accuracyM) ? t('checkIn.near', { place: checkin.place }) : checkin.place, stayed !== undefined ? t('checkIn.stayed', { count: stayed }) : ''].filter(Boolean).join(' · ')}
+                </Small>
+              ) : null}
+              {canLeave ? <Button small kind="secondary" icon="exit-outline" title={leaving === checkin!.id ? t('common:actions.oneMoment') : t('checkIn.out')} disabled={!!leaving} onPress={() => checkOut(checkin!)} /> : null}
+              {checkin && outFailed?.id === checkin.id ? <Small style={{ color: colors.coralDeep }}>{outFailed.text}</Small> : null}
               {m.takeaway ? <Body style={{ fontStyle: 'italic', color: colors.muted }}>"{m.takeaway}"</Body> : null}
               {/* As the server allows: that person, whoever acts for them, or a parent or partner. */}
               {managesMedsFor(state, me.id, mode === 'synced', m.memberId) || canManageFamily(me, state.members, mode === 'demo') ? (
-                <ConfirmButton title={t('common:actions.delete')} message={t('deleteConfirm')} icon="trash-outline" onConfirm={() => void update((s) => ({ ...s, meetings: s.meetings.filter((x) => x.id !== m.id) }))} />
+                <ConfirmButton title={t('common:actions.delete')} message={t('deleteConfirm')} icon="trash-outline" onConfirm={() => void update((s) => ({ ...s, meetings: s.meetings.filter((x) => x.id !== m.id), locationCheckins: s.locationCheckins.filter((c) => c.meetingLogId !== m.id) }))} />
               ) : null}
             </Card>
           );
         })}
       </Section>
 
-      <Sheet visible={open} onClose={() => { if (!saving) { setOpen(false); setFailed(null); } }} title={t('logMeeting')}>
+      <Sheet visible={open} onClose={() => { if (!saving) { setOpen(false); setFailed(null); placeRead.current = null; } }} title={t('logMeeting')}>
         <Label>{t('sheet.whoWent')}</Label>
         <MemberPicker value={who} onChange={setWho} />
         <Label>{t('sheet.type')}</Label>
@@ -156,6 +231,7 @@ export default function Meetings() {
         <Chips options={WHEN} value={when} onChange={setWhen} labels={WHEN_LABEL} />
         <Label>{t('sheet.verification')}</Label>
         <Chips options={VERIFY} value={verification} onChange={setVerification} labels={VERIFY_LABEL} />
+        {verification === 'location' ? <Small>{t(recordsPlace ? 'checkIn.hintOn' : 'checkIn.hintOff')}</Small> : null}
         <Field label={t('sheet.takeaway')} value={takeaway} onChangeText={setTakeaway} multiline />
         {failed ? <Small style={{ color: colors.coralDeep }}>{failed}</Small> : null}
         <Button title={saving ? t('common:actions.oneMoment') : t('common:actions.save')} disabled={saving} onPress={save} />

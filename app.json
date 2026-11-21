@@ -3,18 +3,20 @@
     "name": "FamilyBridge",
     "slug": "familybridge",
     "scheme": "familybridge",
-    "version": "6.2",
+    "version": "6.3.1",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "ios": {
       "bundleIdentifier": "app.lovable.feec162303784a959c1635217b29129c",
       "supportsTablet": true,
+      "associatedDomains": ["applinks:familybridgeapp.com"],
       "infoPlist": {
         "NSCameraUsageDescription": "FamilyBridge uses the camera when you choose to photograph a receipt for a family money request or a document like a lab report or discharge plan.",
         "NSPhotoLibraryUsageDescription": "FamilyBridge lets you choose photos to attach: a receipt for a money request, a document like a lab report or discharge plan, a screenshot to show the AI Coach, or your practice's logo.",
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSLocationWhenInUseUsageDescription": "FamilyBridge uses your location only when you tap a button: to find meetings near you, to check in at a place, or to answer a family member who asked where you are. It is read once and never tracked in the background."
       },
-      "buildNumber": "2"
+      "buildNumber": "6"
     },
     "web": {
       "bundler": "metro",
@@ -59,6 +61,16 @@
         {
           "microphonePermission": "FamilyBridge listens only while you use Live Coaching or answer out loud in conversation practice. Audio is never recorded or saved.",
           "speechRecognitionPermission": "FamilyBridge has your device's speech recognition turn speech into text during Live Coaching and conversation practice. FamilyBridge records and stores no audio."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "FamilyBridge uses your location only when you tap a button: to find meetings near you, to check in at a place, or to answer a family member who asked where you are. It is read once and never tracked in the background.",
+          "isIosBackgroundLocationEnabled": false,
+          "isAndroidBackgroundLocationEnabled": false,
+          "locationAlwaysAndWhenInUsePermission": false,
+          "locationAlwaysPermission": false
         }
       ]
     ],

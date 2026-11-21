@@ -72,7 +72,20 @@ export function useFreeAi(kind: FreeAiKind, plus: boolean) {
     }, [refresh]),
   );
 
+  /**
+   * Whether the free allowance is gone right now. A count of zero (or none read yet) is read again first: the screen
+   * may have been open since yesterday, and the allowance comes back with the new day. If that read fails, what was
+   * last known stands.
+   */
+  const checkUsedUp = useCallback(async (): Promise<boolean> => {
+    if (plus || mode !== 'synced') return false;
+    if (left !== null && left > 0) return false;
+    const now = await refresh();
+    return now === null ? left === 0 : now === 0;
+  }, [plus, mode, left, refresh]);
+
   return {
+    checkUsedUp,
     /** Free uses left (null = unknown). Always null with Plus or in the demo. */
     left: plus || mode !== 'synced' ? null : left,
     limit,

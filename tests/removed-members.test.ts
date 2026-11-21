@@ -12,6 +12,8 @@ const MEMBERS: Row[] = [
   { id: 'mom', family_id: 'f1', name: 'Mom', role: 'parent', relation: 'mother', status: 'active', user_id: null, left_at: '2026-09-02T00:00:00Z', created_at: '2026-01-02' },
   { id: 'dad', family_id: 'f1', name: 'Dad', role: 'parent', relation: 'father', status: 'active', user_id: 'u1', left_at: null, created_at: '2026-01-03' },
   { id: 'sam', family_id: 'f1', name: 'Sam New', role: 'recovery', relation: 'son', status: 'active', user_id: null, left_at: null, created_at: '2026-10-01' },
+  // Another helper with the app: the heads-up goes to the others, not to the one who ran the read.
+  { id: 'aunt', family_id: 'f1', name: 'Aunt', role: 'other', relation: 'aunt', status: 'active', user_id: 'u2', left_at: null, created_at: '2026-12-01' },
 ];
 
 function db(tables: Record<string, Row[]>) {
@@ -53,7 +55,7 @@ test('insights: removed members are not listed, coded or ranked; no one in recov
     family_members: MEMBERS, families: [{ id: 'f1', name: 'F', insights_enabled: true }],
     check_ins: [{ family_id: 'f1', day: '2026-10-30', member_id: 'dad', mood: 3, stress: 2 }],
     chat_messages: [{ family_id: 'f1', at: '2026-10-29T00:00:00Z', member_id: 'mom', text: 'from before I left' }],
-    push_tokens: [{ user_id: 'u1', token: 't1', locale: 'en' }],
+    push_tokens: [{ user_id: 'u2', token: 't1', locale: 'en' }],
   };
   // Codes as the model sees them: with only current members, M1 = Dad, M2 = Sam.
   class Anthropic {
@@ -133,7 +135,7 @@ test('insights: with no current person in recovery, the push says "your loved on
   const tables: Record<string, Row[]> = {
     family_members: MEMBERS.filter((m) => m.id !== 'sam'), families: [{ id: 'f1', name: 'F', insights_enabled: true }],
     check_ins: [{ family_id: 'f1', day: '2026-10-30', member_id: 'dad', mood: 3, stress: 2 }],
-    push_tokens: [{ user_id: 'u1', token: 't1', locale: 'en' }, { user_id: 'u1', token: 't2', locale: 'es' }],
+    push_tokens: [{ user_id: 'u2', token: 't1', locale: 'en' }, { user_id: 'u2', token: 't2', locale: 'es' }],
   };
   for (const state of ['open', 'opening']) {
     pushes.length = 0;

@@ -1,0 +1,219 @@
+{
+  "title": "Buscar una reunión",
+  "intro": "Busca reuniones aquí mismo cuando la comunidad comparte su lista. Cuando no, un toque abre el buscador propio de esa comunidad.",
+  "audience": {
+    "recovery": "Para alguien en recuperación",
+    "family": "Para la familia"
+  },
+  "groups": {
+    "aa": {
+      "name": "Alcohólicos Anónimos (AA)",
+      "short": "AA",
+      "blurb": "Para cualquier persona que quiera dejar de beber."
+    },
+    "na": {
+      "name": "Narcóticos Anónimos (NA)",
+      "short": "NA",
+      "blurb": "Para cualquier persona que quiera dejar de consumir drogas."
+    },
+    "smart": {
+      "name": "SMART Recovery",
+      "short": "SMART",
+      "blurb": "Reuniones de recuperación autodirigida con base científica. Se buscan en su sitio."
+    },
+    "dharma": {
+      "name": "Recovery Dharma",
+      "short": "Recovery Dharma",
+      "blurb": "Recuperación a través de la práctica budista y la meditación."
+    },
+    "refuge": {
+      "name": "Refuge Recovery",
+      "short": "Refuge Recovery",
+      "blurb": "Un camino de recuperación de inspiración budista."
+    },
+    "celebrate": {
+      "name": "Celebrate Recovery",
+      "short": "Celebrate Recovery",
+      "blurb": "Un programa de 12 pasos centrado en Cristo, por lo general en iglesias."
+    },
+    "cma": {
+      "name": "Crystal Meth Anonymous (CMA)",
+      "short": "CMA",
+      "blurb": "Para cualquier persona que quiera dejar la metanfetamina."
+    },
+    "ca": {
+      "name": "Cocainómanos Anónimos (CA)",
+      "short": "CA",
+      "blurb": "Para cualquier persona que quiera dejar la cocaína y otras sustancias."
+    },
+    "ma": {
+      "name": "Marihuana Anónimos (MA)",
+      "short": "MA",
+      "blurb": "Para cualquier persona que quiera dejar la marihuana."
+    },
+    "ha": {
+      "name": "Heroin Anonymous (HA)",
+      "short": "HA",
+      "blurb": "Para cualquier persona que quiera dejar la heroína."
+    },
+    "lifering": {
+      "name": "LifeRing Secular Recovery",
+      "short": "LifeRing",
+      "blurb": "Apoyo entre pares, sin poder superior ni pasos."
+    },
+    "wfs": {
+      "name": "Women for Sobriety",
+      "short": "Women for Sobriety",
+      "blurb": "Apoyo para la recuperación, de mujeres para mujeres."
+    },
+    "alanon": {
+      "name": "Grupos de Familia Al-Anon",
+      "short": "Al-Anon",
+      "blurb": "Para familiares y amigos de alguien con un problema con la bebida."
+    },
+    "alateen": {
+      "name": "Alateen",
+      "short": "Alateen",
+      "blurb": "Al-Anon para adolescentes afectados por la bebida de otra persona."
+    },
+    "naranon": {
+      "name": "Grupos de Familia Nar-Anon",
+      "short": "Nar-Anon",
+      "blurb": "Para familiares y amigos de alguien que lucha con las drogas."
+    },
+    "pal": {
+      "name": "Parents of Addicted Loved Ones (PAL)",
+      "short": "PAL",
+      "blurb": "Para madres y padres de un hijo adulto con adicción. Presencial y en línea."
+    },
+    "fa": {
+      "name": "Familias Anónimas",
+      "short": "Familias Anónimas",
+      "blurb": "Una comunidad de 12 pasos para familias de alguien que consume drogas o alcohol."
+    },
+    "smartFamily": {
+      "name": "SMART Recovery Family & Friends",
+      "short": "SMART Family & Friends",
+      "blurb": "Apoyo con base científica para las familias, basado en CRAFT."
+    },
+    "aca": {
+      "name": "Hijos Adultos de Alcohólicos (ACA)",
+      "short": "ACA",
+      "blurb": "Para adultos que crecieron en un hogar alcohólico o disfuncional."
+    },
+    "coda": {
+      "name": "Codependientes Anónimos (CoDA)",
+      "short": "CoDA",
+      "blurb": "Para quienes buscan relaciones sanas."
+    }
+  },
+  "search": {
+    "title": "Buscar en la app",
+    "near": "Cerca de un lugar",
+    "online": "En línea, por empezar",
+    "day": "Día",
+    "within": "A menos de",
+    "miles_one": "{{count}} milla",
+    "miles_other": "{{count}} millas",
+    "onlineAa": "Reuniones de AA en línea que empiezan en las próximas tres horas, del Intergrupo en Línea de AA.",
+    "onlineDay": "Reuniones en línea que empiezan en las próximas 24 horas, en tu propia hora.",
+    "searching": "Buscando reuniones de {{name}}…"
+  },
+  "where": {
+    "mine": "Usar mi ubicación",
+    "finding": "Buscando dónde estás…",
+    "privacy": "Se usa una sola vez para esta búsqueda y se redondea a cerca de un kilómetro antes de salir de tu teléfono. No se guarda nada.",
+    "typed": "O escribe una ciudad o código postal",
+    "placeholder": "p. ej., Denver, CO o 80202",
+    "go": "Buscar",
+    "near": "ti"
+  },
+  "errors": {
+    "slowDown": "Son muchas búsquedas. Espera un minuto e inténtalo de nuevo.",
+    "unreachable": "Esa lista de reuniones no respondió. Inténtalo de nuevo en un momento, o usa el buscador de la propia comunidad.",
+    "locationDenied": "FamilyBridge no tiene permiso para usar tu ubicación. Actívalo en Ajustes, o escribe una ciudad o código postal.",
+    "locationUnavailable": "Tu teléfono no pudo saber dónde estás. Escribe una ciudad o código postal.",
+    "typedOnWeb": "Buscar por ciudad no está disponible en el navegador. Usa tu ubicación, o abre la app en tu teléfono.",
+    "placeNotFound": "No se encontró ese lugar. Prueba con ciudad y estado, o un código postal."
+  },
+  "result": {
+    "noTime": "Hora no indicada",
+    "miles": "a unas {{miles}} mi",
+    "hybrid": "Presencial + en línea",
+    "online": "En línea",
+    "phone": "Por teléfono: {{phone}}",
+    "directions": "Cómo llegar",
+    "join": "Entrar en línea",
+    "went": "Fui",
+    "logged": "Anotada"
+  },
+  "tags": {
+    "O": "Abierta a todos",
+    "C": "Cerrada (solo miembros)",
+    "W": "Mujeres",
+    "M": "Hombres",
+    "BE": "Recién llegados",
+    "S": "En español",
+    "X": "Acceso en silla de ruedas",
+    "ONL": "Opción en línea",
+    "LGBTQ": "LGBTQ+",
+    "Y": "Jóvenes"
+  },
+  "links": {
+    "find": "Buscar una reunión",
+    "online": "Reuniones en línea",
+    "official": "Abrir el buscador de {{name}}",
+    "onlineFor": "Reuniones en línea de {{name}}",
+    "moreTitle": "Más grupos",
+    "moreIntro": "Estas comunidades tienen sus listas de reuniones en sus propios sitios. Cada botón abre el buscador de la propia comunidad.",
+    "familyTitle": "Grupos para familias",
+    "familyIntro": "Las comunidades para familias tienen sus listas en sus propios sitios, así que estos botones abren el buscador de cada una. No son la única familia que pasa por esto."
+  },
+  "uncovered": {
+    "title": "La lista de AA de esta zona no está abierta a otras apps",
+    "body": "Cada oficina local de AA publica sus reuniones, y la de esta zona no comparte su lista fuera de la app de AA. La app gratuita Meeting Guide de AA tiene todas las reuniones cerca de ti.",
+    "app": "Obtener la app Meeting Guide de AA",
+    "site": "Buscar A.A. cerca de ti",
+    "online": "AA en línea, por empezar"
+  },
+  "found": {
+    "near_one": "{{count}} reunión cerca de {{place}} · {{day}}.",
+    "near_other": "{{count}} reuniones cerca de {{place}} · {{day}}.",
+    "online_one": "{{count}} reunión en línea por empezar.",
+    "online_other": "{{count}} reuniones en línea por empezar.",
+    "moreNear": "Estas son las más cercanas; elige una distancia menor para acotar.",
+    "moreOnline": "Hay más de las que caben aquí.",
+    "source": "De la lista de reuniones de {{areas}}.",
+    "confirm": "Las reuniones cambian. Confirma con el grupo antes de ir.",
+    "neighbor": "De la lista de una zona vecina:",
+    "earlier": "Más temprano hoy"
+  },
+  "none": {
+    "title": "No se encontraron reuniones",
+    "near": "Nada este día a esta distancia. Prueba otro día o una búsqueda más amplia, o revisa el buscador de la propia comunidad.",
+    "online": "Nada por empezar. El buscador de la propia comunidad tiene el horario completo."
+  },
+  "demo": {
+    "note": "Demo: reuniones de ejemplo. Inicia sesión para buscar reuniones reales.",
+    "noteSite": "Demo: reuniones de ejemplo. La app busca reuniones reales.",
+    "names": [
+      "Grupo Serenidad del Amanecer",
+      "Libro Grande al mediodía",
+      "Estudio de pasos para mujeres",
+      "Reunión de oradores del viernes"
+    ],
+    "places": [
+      "Centro comunitario",
+      "Salón San Marcos",
+      "Biblioteca, sala B",
+      "Club Alano"
+    ],
+    "addresses": [
+      "120 Main St",
+      "45 Oak Ave",
+      "300 Elm St",
+      "18 River Rd"
+    ]
+  },
+  "disclaimer": "FamilyBridge no está afiliada a ninguna comunidad. Los datos de las reuniones vienen de la lista que publica cada comunidad."
+}

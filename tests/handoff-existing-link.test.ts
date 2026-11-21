@@ -12,7 +12,7 @@ const h = { id: 'h1', familyId: 'f', fromOrgId: 'A', toOrgId: 'B', fromOrgName: 
 
 function mount(care: any, handoff: any = h) {
   const slots: any[] = []; let at = 0;
-  const react = { useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = init; return [slots[k], (v: any) => (slots[k] = typeof v === 'function' ? v(slots[k]) : v)]; } };
+  const react = { useEffect: () => {}, useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = init; return [slots[k], (v: any) => (slots[k] = typeof v === 'function' ? v(slots[k]) : v)]; } };
   const el = (type: any, props: any) => ({ type, props });
   const calls: any[] = [];
   const { HandoffReview } = loadModule('src/components/care/HandoffReview.tsx', {

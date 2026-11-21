@@ -21,7 +21,7 @@ import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 import type { InterventionLetter, LetterFeedback, LetterSection } from '@/types';
 
-const SECTIONS: LetterSection[] = ['love', 'memories', 'impact', 'noBlame', 'ask', 'bottomLine'];
+const SECTIONS: LetterSection[] = ['whyHere', 'howAffected', 'requestBoundary'];
 const TONE_COLOR = { loving: colors.sage, mixed: colors.sunrise, harsh: colors.coral };
 
 export default function Letters() {
@@ -145,7 +145,7 @@ export default function Letters() {
       if (stillOpen && editingNow.current && overLimit(editingNow.current.body, LIMITS.letterBody)) return tooLong(asked.id);
       let opened: InterventionLetter | null = null;
       let kept = false;
-      update(
+      const refused = await saveFamily(
         forFamily(fid, (s) => {
           const r = withFeedback(s.letters ?? [], editingNow.current, asked, fb, at, wasStored);
           kept = r.letters.some((x) => x.id === asked.id);
@@ -153,6 +153,11 @@ export default function Letters() {
           return { ...s, letters: r.letters };
         }),
       );
+      // The letter (with its feedback) wasn't stored: "Saved" would let them leave without it.
+      if (refused) {
+        if (editingNow.current?.id === asked.id) setErr({ id: asked.id, text: friendlyError(refused) });
+        return;
+      }
       // Deleted meanwhile (another device), or another family is open now: nothing to show it on.
       if (stillOpen && kept) {
         setEditing((cur) => (cur && cur.id === asked.id ? (opened ?? { ...cur, feedback: fb, updatedAt: at }) : cur));
@@ -219,6 +224,8 @@ export default function Letters() {
 
   if (editing) {
     const f: LetterFeedback | undefined = editing.feedback;
+    // Feedback saved before the three-paragraph template names parts the guide no longer has: those aren't listed.
+    const missing = (f?.missing ?? []).filter((m) => SECTIONS.includes(m));
     const set = (patch: Partial<InterventionLetter>) => {
       const next = { ...editing, ...patch };
       // At once, so a save answering before the next draw knows the text changed after it was sent.
@@ -290,10 +297,10 @@ export default function Letters() {
                 {editing.body.includes(c.quote) ? <Button small kind="secondary" icon="swap-horizontal" title={t('fb.use')} onPress={() => useSuggestion(c.quote, c.suggestion)} /> : <Small>{t('fb.used')}</Small>}
               </Card>
             ))}
-            {f.missing.length ? (
+            {missing.length ? (
               <Card tint={colors.sunriseSoft} style={{ gap: space(1) }}>
                 <Label style={{ color: colors.sunriseDeep }}>{t('fb.missing')}</Label>
-                {f.missing.map((m) => (
+                {missing.map((m) => (
                   <Body key={m}>
                     • {t(`guide.${m}.title`)} — <Small style={{ color: colors.ink }}>{t(`guide.${m}.body`)}</Small>
                   </Body>

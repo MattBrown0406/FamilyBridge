@@ -40,5 +40,17 @@
     "takeaway": "Algo que me llevé (opcional)"
   },
   "goalLower": "Bajar la meta de {{name}}",
-  "goalRaise": "Subir la meta de {{name}}"
+  "goalRaise": "Subir la meta de {{name}}",
+  "find": "Buscar una reunión",
+  "checkIn": {
+    "hintOn": "La ubicación de tu teléfono se registra una sola vez al guardar. Los familiares que te apoyan pueden verla; después no se rastrea nada.",
+    "hintOff": "Solo se puede registrar la ubicación para ti, en una reunión en la que estás hoy. De otro modo, esto es solo lo que dice la persona.",
+    "recorded": "Ubicación registrada",
+    "out": "Registrar salida",
+    "stayed_one": "{{count}} minuto ahí",
+    "stayed_other": "{{count}} minutos ahí",
+    "denied": "FamilyBridge no tiene permiso para usar tu ubicación. Actívalo en Ajustes, o elige otra opción.",
+    "unavailable": "Tu teléfono no pudo saber dónde estás. Inténtalo de nuevo, o elige otra opción.",
+    "near": "cerca de {{place}}"
+  }
 }

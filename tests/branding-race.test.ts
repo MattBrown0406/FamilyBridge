@@ -61,7 +61,7 @@ function mountCard(server: Server, opts: { slowUpdate?: boolean; failUpdate?: bo
   const el = (type: any, props: any) => ({ type, props });
   const { BrandingCard } = loadModule('src/components/pro/BrandingCard.tsx', {
     '@expo/vector-icons': { Ionicons: 'Ionicons' },
-    'expo-image-picker': { launchImageLibraryAsync: async () => ({ canceled: false, assets: [{ uri: nextPick, mimeType: 'image/png' }] }) },
+    'expo-image-picker': { UIImagePickerPreferredAssetRepresentationMode: { Compatible: 'compatible' }, launchImageLibraryAsync: async () => ({ canceled: false, assets: [{ uri: nextPick, mimeType: 'image/png' }] }) },
     react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'Fragment' },
     'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
     '@/components/ChoicePressable': { ChoicePressable: 'Pressable' }, 'react-native': { ActivityIndicator: 'AI', Image: 'Image', Platform: { OS: 'ios' }, Pressable: 'Pressable', Text: 'Text', View: 'View' },

@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useOncePerRender } from '@/components/useBusy';
 import { Stack, router } from 'expo-router';
 import { useState, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -192,13 +193,15 @@ export default function PactScreen() {
       const next = { id: mine?.id ?? uid(), memberId: me.id, version: cur.version, signedAt: new Date().toISOString() };
       return { ...s, signatures: mine ? s.signatures.map((x) => (x.id === mine.id ? next : x)) : [...s.signatures, next] };
     });
-  const addScript = () => {
+  // One add per tap: a second tap before the form clears would add the same thing twice.
+  const once = useOncePerRender();
+  const addScript = once(() => {
     if (!situation.trim() || !words.trim()) return;
     update((s) => ({ ...s, scripts: [...s.scripts, { id: uid(), kind: sKind, situation: clip(situation.trim(), 300), words: clip(words.trim(), 600), createdBy: me.id, createdAt: new Date().toISOString() }] }));
     setSituation('');
     setWords('');
     setScriptOpen(false);
-  };
+  });
   const edit = (lines: 'will' | 'wont', i: number, v: string) => editing && setEditing({ ...editing, [lines]: editing[lines].map((x, j) => (j === i ? v : x)) });
 
   return (

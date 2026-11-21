@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useOncePerRender } from '@/components/useBusy';
 import { Stack, router } from 'expo-router';
 import { useState, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -41,6 +42,8 @@ export default function RadarScreen() {
     setSavedSign(null);
   };
   const [other, setOther] = useState('');
+  // One add per tap: a second tap before the box clears would add the same line twice.
+  const once = useOncePerRender();
   const [note, setNote] = useState('');
   const [savedSign, setSavedSign] = useState<string | null>(null);
   const [homeOpen, setHomeOpen] = useState(false);
@@ -264,10 +267,10 @@ export default function RadarScreen() {
           <Body style={{ flex: 1 }}>{t('radar.yearly')}</Body>
           <Switch value={yearly} onValueChange={setYearly} accessibilityLabel={t('radar.yearly')} />
         </Row>
-        <Button icon="calendar" title={t('radar.dateSave')} disabled={!dateLabel.trim() || state.riskDates.length >= 30} onPress={() => {
+        <Button icon="calendar" title={t('radar.dateSave')} disabled={!dateLabel.trim() || state.riskDates.length >= 30} onPress={once(() => {
           update((s) => ({ ...s, riskDates: [...s.riskDates, { id: uid(), day: dayKey(dateDay), label: clip(dateLabel.trim(), 80), yearly }] }));
           setDateOpen(false);
-        }} />
+        })} />
       </Sheet>
     </Screen>
   );

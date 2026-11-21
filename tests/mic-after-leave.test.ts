@@ -50,7 +50,7 @@ const common = {
   'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
   '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }), '@/i18n': { language: 'en' },
   '@/components/AiConsent': { useAiConsent: () => ({ request: async () => true }) }, '@/components/PlusUpsell': { PlusUpsell: 'PU', usePlus: () => true },
-  '@/lib/coach': { looksLikeCrisis: () => false }, '@/theme': { colors: {}, radius: {}, space: () => 0 },
+  '@/lib/coach': { looksLikeCrisis: () => false }, '@/components/safety/CrisisNotice': { CrisisNotice: 'CrisisNotice' }, '@/theme': { colors: {}, radius: {}, space: () => 0 },
   '@react-native-async-storage/async-storage': { getItem: async () => 'yes', setItem: async () => {} },
 };
 
@@ -63,6 +63,8 @@ test('live coach: leaving while the mic prompt is open does not start listening 
     'expo-keep-awake': { useKeepAwake: () => {} },
     'react-native': { ActivityIndicator: 'AI', Platform: { OS: 'web' }, Pressable: 'P', StyleSheet: { create: (x: any) => x }, Text: 'T', View: 'V' },
     '@/lib/limits': { clip: (x: string) => x, LIMITS: {} }, '@/lib/liveCoach': { askLive: async () => ({}), demoScript: () => [], LiveError: class extends Error {} },
+    '@/lib/earCue': { canSpeakCues: false, deliverCue: async () => ({ how: 'shown' }), readEarbudAnswers: async () => ({}), saveEarbudAnswer: async () => ({}), stopCue: () => {}, withoutSpoken: (x: string) => x },
+    '@/lib/talk': { goalText: () => '', planForLive: () => '', readTalkPlan: async () => null },
     '@/lib/scores': { familyMembers: () => [] }, '@/lib/dates': { dayKey: () => '2026-11-01' }, '@/lib/familyGuard': { forFamily: (_f: any, fn: any) => fn },
     '@/lib/id': { uid: () => 'id' }, '@/lib/labels': { memberRelation: () => '' },
     '@/store/FamilyStore': { useFamily: () => ({ state: { familyId: 'f', members: [] }, me: { id: 'm' }, mode: 'synced', update: () => {} }) },

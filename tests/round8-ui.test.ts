@@ -709,7 +709,7 @@ test('round 24: the waiting-for-approval screens scroll, so Sign out and Delete 
   const deps = (extra: any = {}) => ({
     'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: tag('Fragment') },
     '@expo/vector-icons': { Ionicons: tag('Ionicons') }, '@/components/AccountSection': { AccountSection: tag('AccountSection') },
-    react: { useEffect: () => {}, useState: (v: any) => [v, () => {}] }, 'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
+    react: { useEffect: () => {}, useRef: (v: any) => ({ current: v }), useState: (v: any) => [v, () => {}] }, 'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
     'react-native': { ScrollView: tag('ScrollView'), View: tag('View') }, 'react-native-safe-area-context': { SafeAreaView: tag('SafeAreaView') },
     '@/components/ConfirmButton': { ConfirmButton: tag('ConfirmButton') }, '@/lib/pendingRequest': { rememberPendingRequest: async () => {}, forgetPendingRequest: async () => {} }, '@/lib/supabase': { supabase: null },
     '@/components/ui': ui, '@/store/FamilyStore': { useFamily: () => ({ pendingFamilyName: 'Lee', refresh: async () => {}, poll: async () => {}, signOut: () => {} }) },
@@ -769,7 +769,7 @@ test('round 24: counts of 1 read in the singular in both languages', async () =>
     ['together', 'hub.pactWaiting', { version: 3 }, '1 still to sign version 3', '2 still to sign version 3', 'Falta 1 por firmar la versión 3', 'Faltan 2 por firmar la versión 3'],
     ['pro', 'journey.earlierMessages', {}, "1 earlier message with previous providers is part of this family's history.", "2 earlier messages with previous providers are part of this family's history.",
       '1 mensaje con proveedores anteriores forma parte del historial de esta familia.', '2 mensajes con proveedores anteriores forman parte del historial de esta familia.'],
-    ['letters', 'words', { minutes: 1 }, '1 word · about 1 min to read aloud', '2 words · about 1 min to read aloud', '1 palabra · unos 1 min para leerla en voz alta', '2 palabras · unos 1 min para leerla en voz alta'],
+    ['letters', 'words', { minutes: 1 }, '1 word · about 1 min to read aloud · keep it to one page', '2 words · about 1 min to read aloud · keep it to one page', '1 palabra · unos 1 min para leerla en voz alta · que quepa en una página', '2 palabras · unos 1 min para leerla en voz alta · que quepa en una página'],
     ['together', 'trust.daysOf', { done: 0 }, '0 of 1 day', '0 of 2 days', '0 de 1 día', '0 de 2 días'],
   ];
   for (const [ns, key, o, en1, en2, es1, es2] of cases) {
@@ -855,7 +855,7 @@ test('round 25: late Insights reads, the re-read after a note, letter feedback a
   const letters = readFileSync('app/tools/letters.tsx', 'utf8');
   const feedback = fnBody(letters, 'const feedback = async', 'const useSuggestion');
   assert.ok(feedback.indexOf('const fid = state.familyId') < feedback.indexOf('await readDocument'));
-  assert.match(feedback, /update\(\s*forFamily\(fid, \(s\) => \{/);
+  assert.match(feedback, /saveFamily\(\s*forFamily\(fid, \(s\) => \{/);
   // Dropped for another family: the editor isn't reopened with it either.
   assert.match(feedback, /let kept = false;/);
   const receipt = readFileSync('src/components/ReceiptAttach.tsx', 'utf8');
@@ -974,7 +974,7 @@ test('round 26: a receipt photo is not uploaded once another family is open', as
   const receipts = loadModule(
     'src/lib/receipts.ts',
     {
-      'expo-image-picker': {},
+      'expo-image-picker': { UIImagePickerPreferredAssetRepresentationMode: { Compatible: 'compatible' } },
       'react-native': { Platform: { OS: 'ios' } },
       '@/lib/webImagePick': { pickWebImages: async () => [] },
       '@/lib/supabase': { supabase: { storage: { from: () => ({ upload: async (path: string) => (uploads.push(path), { error: null }) }) } } },
