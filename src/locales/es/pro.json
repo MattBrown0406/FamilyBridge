@@ -545,7 +545,7 @@
   "declineConfirm": "¿Rechazar la solicitud de {{name}} para unirse a tu práctica?",
   "connectFamilies": {
     "title": "Enlace de conexión y código QR",
-    "body": "Pon el código QR en los paquetes de admisión, los papeles de alta o un cartel en la sala de espera. Al escanearlo, se abre FamilyBridge en el navegador con tu código ya puesto.",
+    "body": "Pon el código QR en los paquetes de admisión, los papeles de alta o un cartel en la sala de espera. Al escanearlo, se abre FamilyBridge en su iPhone si ya lo tiene, o una página con tu código y el enlace a la App Store.",
     "shareLink": "Compartir el enlace",
     "bulk": "Invitar a una lista de familias",
     "bulkBody": "Pega una familia por línea, con un nombre o un nombre y un correo. Recibirás un mensaje personal para cada una con tu enlace. Se envían desde tu propio correo o teléfono; FamilyBridge no envía nada.",
@@ -560,7 +560,8 @@
     "share": "Compartir",
     "subject": "Mantente en contacto con {{practice}} en FamilyBridge",
     "greeting": "Hola, {{name}}:\n\n",
-    "message": "{{greeting}}{{practice}} usa FamilyBridge para mantenerse en contacto con las familias entre sesiones. Toca este enlace para conectarte con nosotros: {{link}}\n\nO abre FamilyBridge, ve a Recursos, luego a Nuestros profesionales, e ingresa el código {{code}}. Tú eliges lo que podemos ver, y puedes cambiarlo o desconectarte cuando quieras."
+    "message": "{{greeting}}{{practice}} usa FamilyBridge para mantenerse en contacto con las familias entre sesiones. Toca este enlace para conectarte con nosotros: {{link}}\n\nO abre FamilyBridge, ve a Recursos, luego a Nuestros profesionales, e ingresa el código {{code}}. Tú eliges lo que podemos ver, y puedes cambiarlo o desconectarte cuando quieras.",
+    "messagePaid": "{{greeting}}{{practice}} ofrece FamilyBridge a las familias con las que trabajamos, con Family Plus incluido. Toca este enlace para conectarte con nosotros: {{link}}\n\nO abre FamilyBridge, ve a Recursos, luego a Nuestros profesionales, e ingresa el código {{code}}. Una vez conectada tu familia, vemos las áreas que comparte toda la familia, como el plan, las solicitudes de dinero y las citas. Lo que escribe cada persona, sus registros de ubicación y sus medicamentos nos llegan solo si esa persona firma nuestra autorización. Cada persona decide por sí misma."
   },
   "report": {
     "open": "Informe mensual de resultados",
@@ -645,5 +646,7 @@
     "body": "Con un plan de pago, {{family}} recibe Family Plus de tu práctica, y ves todas las áreas de la familia sin pedir cada interruptor: solicitudes de dinero, el plan y los límites, los pactos, las reuniones, las citas, las pruebas de drogas, los registros diarios y los documentos de la familia. Los mensajes, registros de ubicación, medicamentos y documentos privados de cada persona llegan con su autorización firmada. Tu Asistente de IA puede acompañarte con todo eso, y recibes el resumen de la mañana de quién te necesita.",
     "staff": "La persona dueña de tu práctica puede elegir un plan."
   },
-  "leadNotActive": "Esa persona no está activa en tu práctica."
+  "leadNotActive": "Esa persona no está activa en tu práctica.",
+  "connectCodeBodyPaid": "Las familias lo ingresan en FamilyBridge → Nuestros profesionales. Tu plan le da Family Plus a su familia. Ves las áreas compartidas de toda la familia; lo que escribe cada persona, sus registros de ubicación y sus medicamentos te llegan solo con la autorización firmada de esa persona.",
+  "connectSharePaid": "{{name}} ofrece FamilyBridge a las familias con las que trabaja. Para conectarte, abre Recursos → Nuestros profesionales e ingresa el código {{code}}."
 }

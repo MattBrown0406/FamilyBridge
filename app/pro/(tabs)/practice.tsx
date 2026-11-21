@@ -154,8 +154,8 @@ export default function Practice() {
 
       {pro.org.connectCode ? (
         <>
-          <CodeCard key={pro.org.connectCode} label={t('connectCodeLabel')} code={pro.org.connectCode} body={t('connectCodeBody')} share={t('connectShare', { name: pro.org.brandName?.trim() || pro.org.name, code: pro.org.connectCode })} />
-          <ConnectFamilies code={pro.org.connectCode} practice={brand?.name ?? pro.org.brandName ?? pro.org.name} />
+          <CodeCard key={pro.org.connectCode} label={t('connectCodeLabel')} code={pro.org.connectCode} body={t(paidPlan ? 'connectCodeBodyPaid' : 'connectCodeBody')} share={t(paidPlan ? 'connectSharePaid' : 'connectShare', { name: pro.org.brandName?.trim() || pro.org.name, code: pro.org.connectCode })} />
+          <ConnectFamilies code={pro.org.connectCode} practice={brand?.name ?? pro.org.brandName ?? pro.org.name} paid={paidPlan} />
         </>
       ) : null}
       {/* Keyed on the code: a new code starts with Share again, not the old code's "Copied". */}

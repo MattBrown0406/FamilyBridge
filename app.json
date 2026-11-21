@@ -9,6 +9,7 @@
     "ios": {
       "bundleIdentifier": "app.lovable.feec162303784a959c1635217b29129c",
       "supportsTablet": true,
+      "associatedDomains": ["applinks:familybridgeapp.com"],
       "infoPlist": {
         "NSCameraUsageDescription": "FamilyBridge uses the camera when you choose to photograph a receipt for a family money request or a document like a lab report or discharge plan.",
         "NSPhotoLibraryUsageDescription": "FamilyBridge lets you choose photos to attach: a receipt for a money request, a document like a lab report or discharge plan, a screenshot to show the AI Coach, or your practice's logo.",

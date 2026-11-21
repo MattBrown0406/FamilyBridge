@@ -23,9 +23,10 @@ async function copyOrShare(text: string): Promise<boolean> {
 /**
  * The practice's connect link and QR code (for intake packets, discharge papers, a waiting-room poster), and a bulk
  * invite: paste a list of families, get a personal message for each with the link. Messages go out from the
- * practice's own mail or phone; FamilyBridge sends nothing.
+ * practice's own mail or phone; FamilyBridge sends nothing. A practice that provides FamilyBridge (a paid plan) says what
+ * connecting shares instead of "you choose what we can see", which isn't how it works for its families.
  */
-export function ConnectFamilies({ code, practice }: { code: string; practice: string }) {
+export function ConnectFamilies({ code, practice, paid = false }: { code: string; practice: string; paid?: boolean }) {
   const { t } = useTranslation('pro');
   const link = connectLink(code);
   const [copied, setCopied] = useState<string | null>(null);
@@ -34,7 +35,7 @@ export function ConnectFamilies({ code, practice }: { code: string; practice: st
   const rows = parseInviteList(list);
   // Families past the list's limit, which get no message.
   const dropped = (rows as { dropped?: number }).dropped ?? 0;
-  const message = (r?: InviteRow) => t('connectFamilies.message', { greeting: r ? t('connectFamilies.greeting', { name: r.name }) : '', practice, link, code });
+  const message = (r?: InviteRow) => t(paid ? 'connectFamilies.messagePaid' : 'connectFamilies.message', { greeting: r ? t('connectFamilies.greeting', { name: r.name }) : '', practice, link, code });
   const subject = t('connectFamilies.subject', { practice });
   const copy = async (key: string, text: string) => setCopied((await copyOrShare(text)) ? key : null);
 

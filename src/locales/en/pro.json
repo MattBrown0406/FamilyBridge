@@ -545,7 +545,7 @@
   "declineConfirm": "Decline {{name}}’s request to join your practice?",
   "connectFamilies": {
     "title": "Connect link and QR code",
-    "body": "Put the QR code on intake packets, discharge papers or a waiting-room sign. Scanning it opens FamilyBridge in the browser with your code filled in.",
+    "body": "Put the QR code on intake packets, discharge papers or a waiting-room sign. Scanning it opens FamilyBridge on their iPhone if they have it, or a page with your code and the App Store link.",
     "shareLink": "Share the link",
     "bulk": "Invite a list of families",
     "bulkBody": "Paste one family per line, as a name or a name and email. You'll get a personal message for each with your link. They go out from your own email or phone; FamilyBridge doesn't send anything.",
@@ -560,7 +560,8 @@
     "share": "Share",
     "subject": "Stay connected with {{practice}} on FamilyBridge",
     "greeting": "Hi {{name}},\n\n",
-    "message": "{{greeting}}{{practice}} uses FamilyBridge to stay in touch with families between sessions. Tap this link to connect with us: {{link}}\n\nOr open FamilyBridge, go to Tools, then Our Professionals, and enter code {{code}}. You choose what we can see, and you can change it or disconnect anytime."
+    "message": "{{greeting}}{{practice}} uses FamilyBridge to stay in touch with families between sessions. Tap this link to connect with us: {{link}}\n\nOr open FamilyBridge, go to Tools, then Our Professionals, and enter code {{code}}. You choose what we can see, and you can change it or disconnect anytime.",
+    "messagePaid": "{{greeting}}{{practice}} provides FamilyBridge to the families we work with, including Family Plus. Tap this link to connect with us: {{link}}\n\nOr open FamilyBridge, go to Tools, then Our Professionals, and enter code {{code}}. Once you're connected, we see your family's shared areas, like the plan, money requests and appointments. What each person writes, their location check-ins and their medications reach us only if that person signs our release. Everyone decides for themselves."
   },
   "report": {
     "open": "Monthly outcomes report",
@@ -645,5 +646,7 @@
     "body": "With a paid plan, {{family}} gets Family Plus from your practice, and you see every family-wide area without asking for each switch: money requests, the plan and boundaries, pacts, meetings, appointments, drug tests, daily check-ins and family documents. Each person's own messages, location check-ins, medications and private documents come with their signed release. Your AI Assistant can then coach from all of it, and you get the morning summary of who needs you.",
     "staff": "Your practice owner can choose a plan."
   },
-  "leadNotActive": "That person isn't active at your practice."
+  "leadNotActive": "That person isn't active at your practice.",
+  "connectCodeBodyPaid": "Families enter this in FamilyBridge → Our Professionals. Your plan gives their family Family Plus. You see their family-wide areas; what each person writes, their location check-ins and medications reach you only with that person's signed release.",
+  "connectSharePaid": "{{name}} provides FamilyBridge to the families it works with. To connect, open Tools → Our Professionals and enter code {{code}}."
 }
