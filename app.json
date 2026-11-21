@@ -16,7 +16,7 @@
         "ITSAppUsesNonExemptEncryption": false,
         "NSLocationWhenInUseUsageDescription": "FamilyBridge uses your location only when you tap a button: to find meetings near you, to check in at a place, or to answer a family member who asked where you are. It is read once and never tracked in the background."
       },
-      "buildNumber": "5"
+      "buildNumber": "6"
     },
     "web": {
       "bundler": "metro",
