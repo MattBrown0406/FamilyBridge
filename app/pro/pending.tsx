@@ -9,6 +9,7 @@ import { ConfirmButton } from '@/components/ConfirmButton';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
+import { EmergencyFooter } from '@/components/safety/EmergencyFooter';
 
 export default function ProPending() {
   const { t } = useTranslation('pro');
@@ -67,6 +68,7 @@ export default function ProPending() {
         />
         <ConfirmButton icon="close-circle-outline" title={t('approval:cancelRequest')} message={t('staffCancelConfirm', { practice: pendingFamilyName ?? '' })} confirmTitle={t('approval:cancelRequest')} dismissTitle={t('approval:keepWaiting')} onConfirm={cancel} />
         {cancelNote ? <Small style={{ color: colors.coralDeep }}>{cancelNote}</Small> : null}
+        <EmergencyFooter />
         <AccountSection />
         <Button title={t('signOut')} kind="ghost" onPress={signOut} />
       </ScrollView>

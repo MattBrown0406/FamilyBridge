@@ -12,6 +12,7 @@ import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, Sc
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { CrisisNotice } from '@/components/safety/CrisisNotice';
 import { patternsForCoach } from '@/components/insights/FamilyPatternsCard';
+import { takeAutoSend, TALK_QUESTION_MAX } from '@/lib/talk';
 import { Body, Button, Card, H2, Label, Pill, Row, Small } from '@/components/ui';
 import * as ImagePicker from 'expo-image-picker';
 import { pickWebImages, WEB_IMAGE_TYPES, webBase64 } from '@/lib/webImagePick';
@@ -104,11 +105,12 @@ export default function Coach() {
     }
   }, [params.reword]);
   // A question started from another screen (e.g. "What's happening right now?"), ready to send or edit.
-  // "Plan a talk" and "How did it go?" send theirs straight away (send=1): the person already wrote it on that screen.
+  // "Plan a talk", "How did it go?" and "Check my reply" send theirs straight away: the person already wrote it on that
+  // screen. Only with the one-time token those screens make; a link from outside only fills the composer.
   useEffect(() => {
     if (params.ask) {
-      const q = clip(params.ask, 1500);
-      const now = params.send === '1';
+      const now = takeAutoSend(params.send);
+      const q = clip(params.ask, now ? TALK_QUESTION_MAX : 1500);
       router.setParams({ ask: undefined, send: undefined });
       if (now) void send(q);
       else setText(q);
@@ -133,8 +135,6 @@ export default function Coach() {
           return `Latest Family Insights: ${d.headline} Readiness window: ${d.window.state}. ${mine ? `Coaching for me: ${mine.working} Suggested next line: "${mine.nextLine}"` : ''}`;
         })()
       : null,
-    // Patterns across the family (asked around a "no", shared signs, help brought up, calmer kinds of talk): helpers only.
-    me.role !== 'recovery' ? patternsForCoach(state) : null,
     // Stay consistent with what the family agreed on (their pact), so the Coach never advises against it.
     `Where we are: ${state.stage === 'recovery' ? 'early recovery' : state.stage === 'treatment' ? 'in treatment' : 'still using, not in treatment'}.`,
     state.pacts[0]
@@ -144,6 +144,10 @@ export default function Coach() {
           return clip(`Our family pact — goal: ${b.goal}${b.wont.length ? ` We won't: ${b.wont.join('; ')}.` : ''}${answers ? ` Our answers: ${answers}.` : ''}`, 600);
         })()
       : null,
+    // Patterns across the family (asked around a "no", shared signs, help brought up, calmer kinds of talk): helpers only,
+    // and only when the family turned Family Insights on (that switch is what lets the family's records go to the AI).
+    // Last and capped, so the pact before it is never what the server's length cut drops.
+    me.role !== 'recovery' && state.insightsEnabled ? clip(patternsForCoach(state) ?? '', 300) || null : null,
   ]
     .filter(Boolean)
     .join(' ');
@@ -170,9 +174,14 @@ export default function Coach() {
         // Safety first: crisis help is never behind the upgrade. The crisis card is already showing, and an emergency
         // in words the check doesn't know still finds it at the top of this screen, which no AI answer will reach.
         if (!looksLikeCrisis(body)) router.push({ pathname: '/tools/subscription', params: { from: 'limit' } });
+        // A question sent from another screen isn't lost: it waits in the composer.
+        if (!composer.current.text.trim()) setText(q);
         return;
       }
-      if (mode === 'synced' && !(await ai.request())) return;
+      if (mode === 'synced' && !(await ai.request())) {
+        if (!composer.current.text.trim()) setText(q);
+        return;
+      }
       await ask(body, attached, q);
     } finally {
       sending.current = false;

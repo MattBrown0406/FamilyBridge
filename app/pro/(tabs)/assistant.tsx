@@ -15,6 +15,7 @@ import { usePro } from '@/store/ProStore';
 import { useCaseload } from '@/store/useCaseload';
 import { colors, radius, space } from '@/theme';
 import { ProNotLoaded } from '@/components/pro/ProNotLoaded';
+import { orgPaid } from '@/lib/chatRelease';
 
 const TASKS: AssistantTask[] = ['summary', 'draft_message', 'next_steps', 'session_prep', 'handoff', 'note_dap', 'note_soap'];
 
@@ -33,7 +34,8 @@ export default function Assistant() {
   const scroll = useRef<ScrollView>(null);
   const live = mode === 'pro';
   // The AI Assistant is included with paid practice plans (the demo shows it).
-  const paid = !live || (!!pro?.org.plan && pro.org.plan !== 'none' && !!pro.org.planUntil && new Date(pro.org.planUntil).getTime() > serverNowMs());
+  // With the 3 days to renew after a lapse, as the server counts it.
+  const paid = !live || orgPaid(pro?.org);
   // Not paying: a few answers to try it with (the server counts; null until its first answer says how many are left).
   const [trialLeft, setTrialLeft] = useState<number | null>(null);
   const canAsk = paid || trialLeft !== 0;

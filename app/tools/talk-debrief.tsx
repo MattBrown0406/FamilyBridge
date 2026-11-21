@@ -1,10 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Stack, router } from 'expo-router';
+import { Stack, router, useFocusEffect } from 'expo-router';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Platform, Switch, View } from 'react-native';
+import { CrisisNotice } from '@/components/safety/CrisisNotice';
 import { Body, Button, Card, Chips, Field, Intro, Label, Row, Screen, Small } from '@/components/ui';
+import { looksLikeCrisis } from '@/lib/coach';
 import i18n from '@/i18n';
 import { dayKey } from '@/lib/dates';
 import { forFamily } from '@/lib/familyGuard';
@@ -12,7 +14,7 @@ import { uid } from '@/lib/id';
 import { memberRelation } from '@/lib/labels';
 import { clip, limitTyped, LIMITS } from '@/lib/limits';
 import { familyMembers } from '@/lib/scores';
-import { debriefQuestion, readTalkPlan, type TalkPlan } from '@/lib/talk';
+import { armAutoSend, debriefQuestion, readTalkPlan, type TalkPlan } from '@/lib/talk';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 import type { ConversationLog, LovedOneMood } from '@/types';
@@ -27,7 +29,7 @@ const MOODS: LovedOneMood[] = ['calm', 'receptive', 'remorseful', 'defensive', '
  */
 export default function TalkDebrief() {
   const { t } = useTranslation('talk');
-  const { state, me, update } = useFamily();
+  const { state, me, update, session } = useFamily();
   const people = familyMembers(state).filter((p) => p.id !== me.id);
   const loved = people.find((p) => p.role === 'recovery');
   const defaultWho = loved?.id ?? 'other';
@@ -43,18 +45,22 @@ export default function TalkDebrief() {
   const [saved, setSaved] = useState(false);
   const [listening, setListening] = useState(false);
   const [micError, setMicError] = useState(false);
+  const [crisis, setCrisis] = useState(false);
   const before = useRef('');
   const mounted = useRef(true);
+  // Dictation belongs to this screen while it's in view: another screen's microphone (Live Coaching) mustn't write here.
+  const visible = useRef(true);
+  const going = useRef(false);
   // Only a helper's talk with the loved one is a note for Family Insights (as in Live Coaching).
   const canLog = me.role !== 'recovery' && !!loved && who === loved.id;
 
   useEffect(() => {
     let live = true;
-    void readTalkPlan(state.familyId ?? 'demo', who).then((p) => live && setPlan(p));
+    void readTalkPlan(session?.user.id ?? 'demo', state.familyId ?? 'demo', who).then((p) => live && setPlan(p));
     return () => {
       live = false;
     };
-  }, [state.familyId, who]);
+  }, [state.familyId, who, session?.user.id]);
 
   useEffect(() => {
     mounted.current = true;
@@ -68,14 +74,31 @@ export default function TalkDebrief() {
     };
   }, []);
 
+  useFocusEffect(
+    useCallback(() => {
+      visible.current = true;
+      return () => {
+        visible.current = false;
+        try {
+          ExpoSpeechRecognitionModule.abort();
+        } catch {
+          /* not running */
+        }
+        setListening(false);
+      };
+    }, []),
+  );
+
   useSpeechRecognitionEvent('result', (e) => {
+    if (!visible.current || !listening) return;
     const heard = e.results[0]?.transcript ?? '';
     const next = `${before.current} ${heard}`.trim();
     setStory(clip(next, LIMITS.conversationSummary));
     if (e.isFinal) before.current = clip(next, LIMITS.conversationSummary);
   });
-  useSpeechRecognitionEvent('end', () => setListening(false));
+  useSpeechRecognitionEvent('end', () => visible.current && setListening(false));
   useSpeechRecognitionEvent('error', (e) => {
+    if (!visible.current) return;
     setListening(false);
     if (e.error !== 'no-speech' && e.error !== 'aborted') setMicError(true);
   });
@@ -112,7 +135,7 @@ export default function TalkDebrief() {
   };
 
   const save = (coach: boolean) => {
-    if (!mood || !story.trim()) return;
+    if (!mood || !story.trim() || going.current) return;
     if (listening) {
       try {
         ExpoSpeechRecognitionModule.stop();
@@ -121,6 +144,8 @@ export default function TalkDebrief() {
       }
     }
     const text = clip(story.trim(), LIMITS.conversationSummary);
+    // A note that sounds like an emergency: help is offered as it's saved (as in Family Insights' note).
+    if (looksLikeCrisis(text)) setCrisis(true);
     if (canLog && !saved) {
       const fid = state.familyId;
       update(forFamily(fid, (s) => ({
@@ -130,8 +155,10 @@ export default function TalkDebrief() {
       setSaved(true);
     }
     if (coach) {
+      going.current = true;
+      setTimeout(() => { going.current = false; }, 1500);
       const whoName = whoMember ? `${whoMember.name} (${memberRelation(whoMember, t)})` : t('live:someoneElse');
-      router.push({ pathname: '/coach', params: { ask: debriefQuestion(t, { who: whoName, channel, mood, help, story: text }, plan), send: '1' } });
+      router.dismissTo({ pathname: '/coach', params: { ask: debriefQuestion(t, { who: whoName, channel, mood, help, story: text }, plan), send: armAutoSend() } });
     }
   };
 
@@ -140,7 +167,7 @@ export default function TalkDebrief() {
       <Stack.Screen options={{ title: t('debrief.title') }} />
       <View style={{ gap: space(4) }}>
         <Intro icon="chatbubble-ellipses" color={colors.plum}>
-          {t('debrief.intro')}
+          {canLog && loved ? t('debrief.intro', { name: loved.name }) : t('debrief.introOther')}
         </Intro>
         <Card style={{ gap: space(3) }}>
           <Label>{t('debrief.who')}</Label>
@@ -174,7 +201,8 @@ export default function TalkDebrief() {
           {micError ? <Small style={{ color: colors.coralDeep }}>{t('debrief.micUnavailable')}</Small> : null}
         </Card>
         {plan ? <Small>{t('debrief.usedPlan')}</Small> : null}
-        <Button icon="sparkles" title={t('debrief.save')} disabled={!mood || !story.trim()} onPress={() => save(true)} />
+        {crisis ? <CrisisNotice onDismiss={() => setCrisis(false)} /> : null}
+        <Button icon="sparkles" title={canLog ? t('debrief.save') : t('debrief.coachOnly')} disabled={!mood || !story.trim()} onPress={() => save(true)} />
         {canLog ? <Button kind="ghost" title={t('debrief.saveOnly')} disabled={!mood || !story.trim() || saved} onPress={() => save(false)} /> : null}
         {saved ? <Small style={{ color: colors.sageDeep }}>{t('debrief.saved')}</Small> : null}
         {loved && canLog ? <Small>{t('debrief.helpersOnly', { name: loved.name })}</Small> : null}

@@ -67,6 +67,16 @@ const CRISIS = crisisPattern([
   String.raw`(?:don'?t|doesn'?t|do not|does not) want to be here (?:any\s*more|any longer)`,
   `(?:can'?t|cannot|can not) breathe${notBefore('when|through|from|with|thinking')}`, "(?:he|she|they)(?:'s|'re| is| are) choking", '(?:throwing|threw) up blood', '(?:coughing|vomiting) (?:up )?blood',
   String.raw`(?:has|have|got|with|holding|grabbed|pulled|pulling) (?:a|an|the|his|her|their) (?:knife|rifle|shotgun|firearm|weapon|pistol|revolver)`,
+  // Audit, November 20: emergencies in everyday words the list missed.
+  String.raw`(?<![\p{N}] ?)kms`, "(?:think|afraid|scared|worried|feel like) (?:he|she|they)(?:'s|'re| is| are| was| were) dead",
+  'found (?:him|her|them) dead', 'alcohol poisoning',
+  `(?:(?:he|she|they)(?:'s|'re| is| are| was| were| has| had| just)?|is|was) passed out${notBefore('flyers|the|papers|candy|cards|copies|food|drinks|snacks|gifts|invitations|tickets|samples|from work|at work|on the couch watching')}`,
+  `never wake up${notBefore('early|before|on time|in time|at|for|when|unless')}`,
+  `(?:don'?t|doesn'?t|do not|does not) want to wake up${notBefore('early|at|before|for|when')}`,
+  '(?:disappear|vanish) forever', String.raw`(?:going to|gonna|threaten(?:s|ed|ing)? to) jump(?=\s*(?:[.!?,;]|$|off\b))`,
+  '(?:drive|drives|driving) (?:drunk|high|wasted|intoxicated)',
+  String.raw`(?:detox\p{L}*|withdraw\p{L}*) .{0,40}(?:shaking|shakes|tremors|seizing|hallucinat\p{L}*)`,
+  String.raw`(?:can'?t|cannot|can not) do this any\s*more`,
   String.raw`threat\p{L}* to kill`, `(?<!(?:glue|nail|water|staple|spray|top|nerf|toy|heat|caulk|squirt|bb) )guns?${notBefore('control|laws?|shows?|ranges?|violence')}`,
 ]);
 /** "OD" in capitals, which in lower case is just the start of "odd" ("he's acting odd"). */
@@ -94,6 +104,9 @@ const CRISIS_ES = crisisPattern([
   String.raw`(?<!(?<![\p{L}])se )me peg[oóa]` + NOT_A_BLOW_ES,
   'me est[aá] (?:pegando|golpeando)', String.raw`(?<!(?:vida|noticia|realidad|ansiedad|verdad) )me golpe[oóa]` + NOT_A_BLOW_ES,
   String.raw`amenaz\p{L}* con matar\p{L}*`, 'amenaz' + String.raw`\p{L}* de muerte`,
+  'intoxicaci[oó]n (?:por|con) alcohol', 'intoxicaci[oó]n alcoh[oó]lica', 'creo que (?:est[aá]|esta) muert[oa]', 'l[oa]s? encontr[eé] muert[oa]s?',
+  '(?:no|ya no) (?:quiero|quiere) despertar' + notBefore('temprano|a las|antes|para'), 'desaparecer para siempre', '(?:va|voy) a saltar' + notBefore('la|el|a la|al|de alegr[ií]a|la cuerda'),
+  'ya no puedo m[aá]s',
   `pistola${notBefore('de agua|de juguete|de silicona|de clavos|de calor')}`, '(?:un|el|su|tiene|tienen|con|trae|sac[oó]) armas?', 'armas? de fuego',
 ]);
 

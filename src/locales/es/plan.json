@@ -30,6 +30,7 @@
     "title": "El plan de {{practice}} terminó",
     "body": "Su plan, que incluía tu Family Plus, terminó. Para seguir, busca a otra profesional, o consigue Family Plus para toda tu familia por $19.99 al mes.",
     "find": "Buscar un profesional",
-    "subscribe": "Conseguir Family Plus"
+    "subscribe": "Conseguir Family Plus",
+    "bodyOwnPlus": "El Family Plus propio de tu familia continúa. Puedes buscar otro profesional que se ajuste a tu familia cuando quieras."
   }
 }

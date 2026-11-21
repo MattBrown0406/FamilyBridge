@@ -51,7 +51,9 @@ export function familyPatterns(
   }
   if (around.length) {
     const last = around[around.length - 1];
-    out.push({ kind: 'askedAround', askKind: last.no.kind, firstId: last.no.memberId, secondId: last.next.memberId, hours: Math.max(1, Math.round((ms(last.next.createdAt) - ms(last.no.createdAt)) / 36e5)), at: last.next.createdAt, times: around.length });
+    // "That's happened N times" counts this kind of ask only, as the sentence names it.
+    const times = around.filter((x) => x.no.kind === last.no.kind).length;
+    out.push({ kind: 'askedAround', askKind: last.no.kind, firstId: last.no.memberId, secondId: last.next.memberId, hours: Math.max(1, Math.round((ms(last.next.createdAt) - ms(last.no.createdAt)) / 36e5)), at: last.next.createdAt, times });
   }
 
   // 2. The same sign, noticed by two or more helpers this week (not the person's own check-in notes).
@@ -73,8 +75,9 @@ export function familyPatterns(
   const help = talks.filter((c) => c.helpMentioned && now - dayMs(c.day) <= HELP_DAYS * DAY).sort((a, b) => b.day.localeCompare(a.day));
   if (help.length) out.push({ kind: 'helpMentioned', times: help.length, lastDay: help[0].day });
 
-  // 4. Which kind of talk tends to go calmly: by how (in person, phone, text) or weekend against weekday.
-  const recent = talks.filter((c) => now - dayMs(c.day) <= TALK_DAYS * DAY);
+  // 4. Which kind of talk tends to go calmly: by how (in person, phone, text) or weekend against weekday. Only the moods
+  // people chose themselves: a Live Coaching note's mood comes from the AI (and the same talk may also have a debrief).
+  const recent = talks.filter((c) => c.source !== 'live_coach' && now - dayMs(c.day) <= TALK_DAYS * DAY);
   const compare = (by: 'channel' | 'weekend', group: (c: ConversationLog) => string) => {
     const groups = new Map<string, { calm: number; of: number }>();
     for (const c of recent) {

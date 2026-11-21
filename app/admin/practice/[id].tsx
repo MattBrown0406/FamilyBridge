@@ -13,6 +13,7 @@ import { colors, space } from '@/theme';
 import { BILLING_PERIODS, PERIOD_MONTHS, PLAN_PRICES, type BillingPeriod } from '@/types';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { useBusy } from '@/components/useBusy';
+import { PLAN_GRACE_MS } from '@/lib/chatRelease';
 
 const PLANS = ['none', 'solo', 'practice', 'organization'] as const;
 const FAMILY_PAGE = 50;
@@ -54,7 +55,8 @@ export default function AdminPractice() {
     });
   // A failed read or a deleted record: Try again, and Back so the screen isn't a dead end.
   if (!p) return <Screen><AdminLoading error={error} reload={reload} back /></Screen>;
-  const planOn = !!p.plan && p.plan !== 'none' && !!p.planUntil && new Date(p.planUntil).getTime() > Date.now();
+  // On through the 3 days to renew after a lapse (as the server counts it), so a lapsed plan can still be removed.
+  const planOn = !!p.plan && p.plan !== 'none' && !!p.planUntil && new Date(p.planUntil).getTime() + PLAN_GRACE_MS > Date.now();
   const paidPlan = planOn ? (p.plan as Exclude<(typeof PLANS)[number], 'none'>) : null;
   // The period a new grant or extension uses: what's recorded, or what the admin just picked (annual by default).
   const period: BillingPeriod = periodChoice ?? p.billingPeriod ?? 'annual';

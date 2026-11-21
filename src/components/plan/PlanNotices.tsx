@@ -76,13 +76,15 @@ export function FamilyPlanEnded({ state }: { state: FamilyState }) {
     .map((l) => care.orgs.find((o) => o.id === l.orgId))
     .filter((o): o is NonNullable<typeof o> => !!o && planEnded(o));
   if (!ended.length) return null;
+  // A family with its own Family Plus keeps it: it's only asked about a new professional.
+  const ownPlus = !!state.plan?.ownUntil && Date.parse(state.plan.ownUntil) > Date.now();
   return (
     <Card tint={colors.sunriseSoft} style={{ gap: space(2) }}>
       <Body style={{ fontWeight: '800' }}>{t('ended.title', { practice: ended.map((o) => orgName(o)).join(', ') })}</Body>
-      <Small style={{ color: colors.ink }}>{t('ended.body')}</Small>
+      <Small style={{ color: colors.ink }}>{t(ownPlus ? 'ended.bodyOwnPlus' : 'ended.body')}</Small>
       <Row style={{ flexWrap: 'wrap', gap: 8 }}>
         <Button small icon="compass" title={t('ended.find')} onPress={() => router.push('/tools/find-professional')} />
-        <Button small kind="secondary" icon="star" title={t('ended.subscribe')} onPress={() => router.push('/tools/subscription')} />
+        {ownPlus ? null : <Button small kind="secondary" icon="star" title={t('ended.subscribe')} onPress={() => router.push('/tools/subscription')} />}
       </Row>
     </Card>
   );

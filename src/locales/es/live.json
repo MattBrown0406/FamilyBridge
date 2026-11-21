@@ -39,7 +39,7 @@
   "debriefLoading": "Escribiendo tu resumen de coaching…",
   "noDebrief": "Sin resumen — no se escuchó nada.",
   "again": "Empezar otra",
-  "privacy": "FamilyBridge no graba ni guarda nada. El servicio de voz de tu dispositivo convierte la voz en texto (en un navegador web, puede ser el servicio en línea del navegador), y solo se envían las últimas palabras para el coaching (la conversación completa una vez, para un resumen que pides al final).",
+  "privacy": "FamilyBridge no graba ni guarda nada. El servicio de voz de tu dispositivo convierte la voz en texto (en un navegador web, puede ser el servicio en línea del navegador), y solo se envían las últimas palabras para el coaching, con tu plan para la conversación si hiciste uno (la conversación completa una vez, para un resumen que pides al final).",
   "errors": {
     "permission": "FamilyBridge necesita acceso al micrófono y al reconocimiento de voz. Actívalos en Ajustes → FamilyBridge.",
     "micBusy": "El micrófono está ocupado — normalmente porque hay una llamada activa en este iPhone. Contesta la llamada en otro teléfono en altavoz e inténtalo de nuevo.",
@@ -112,8 +112,11 @@
   ],
   "ear": {
     "label": "Decir las sugerencias en mis audífonos",
-    "hint": "La voz de tu iPhone dice cada sugerencia en pocas palabras, solo por audífonos. Sin ellos, tu teléfono vibra y la sugerencia queda en la pantalla.",
+    "hint": "La voz de tu iPhone dice cada sugerencia en pocas palabras, solo por audífonos que confirmaste que son tuyos. Si no, tu iPhone vibra (un iPad no puede) y la sugerencia queda en la pantalla.",
     "on": "Las sugerencias se dicen en tus audífonos.",
-    "noEarbuds": "No hay audífonos conectados: tu teléfono vibra en su lugar. Conecta audífonos para escuchar las sugerencias."
+    "noEarbuds": "No se dijo: no hay audífonos confirmados. La sugerencia está en la pantalla y tu iPhone vibra.",
+    "askBody": "Las sugerencias sonarían por “{{name}}”. ¿Son audífonos que solo tú escuchas? Un auto o una bocina Bluetooth las diría en voz alta.",
+    "yesMine": "Sí, son mis audífonos",
+    "notMine": "No"
   }
 }

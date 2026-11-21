@@ -14,6 +14,7 @@ import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 import { FAMILY_FOCUSES, FAMILY_STAGES, type FamilyFocus, type FamilyStage, type Role } from '@/types';
 import { ChoicePressable } from '@/components/ChoicePressable';
+import { EmergencyFooter } from '@/components/safety/EmergencyFooter';
 
 const ROLES: readonly Role[] = ['parent', 'spouse', 'sibling', 'child', 'grandparent', 'recovery'];
 const STAGE_ICON: Record<FamilyStage, 'alert-circle' | 'medkit' | 'sunny'> = { active: 'alert-circle', treatment: 'medkit', recovery: 'sunny' };
@@ -237,6 +238,9 @@ export default function Onboarding() {
 
         <AccountSection />
         <Button title={t('onboarding.signOut')} kind="ghost" onPress={signOut} style={{ alignSelf: 'center' }} />
+        <View style={{ marginTop: 24, marginBottom: 8 }}>
+          <EmergencyFooter />
+        </View>
       </KeyboardAwareScrollView>
     </SafeAreaView>
   );

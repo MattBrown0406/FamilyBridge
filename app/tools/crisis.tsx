@@ -15,6 +15,7 @@ const LINES: { id: string; url: string; icon: React.ComponentProps<typeof Ionico
   // Deep fills: white text (and the subtitle) on them is AA readable.
   { id: 'call911', url: 'tel:911', icon: 'call', color: colors.coralDeep },
   { id: 'call988', url: 'tel:988', icon: 'chatbubble-ellipses', color: colors.plum },
+  { id: 'poison', url: 'tel:18002221222', icon: 'alert-circle', color: colors.sunriseDeep },
   { id: 'samhsa', url: 'tel:18006624357', icon: 'medkit', color: colors.bridge },
   { id: 'dv', url: 'tel:18007997233', icon: 'shield', color: colors.sunriseDeep },
 ];
@@ -28,6 +29,9 @@ export default function Crisis() {
   // still be the demo family's from the cold start: show the family's kits only when a read loaded this family, and
   // offer nothing that needs the connection or another screen (the Gate keeps the rest of the app on /offline).
   const offline = mode === 'offline';
+  // Also reachable before an account is set up or approved (signed out, setting up, waiting for approval, a practice
+  // account awaiting its team): the lines and overdose steps only, nothing that needs a family.
+  const noFamily = mode === 'signedOut' || mode === 'noFamily' || mode === 'pending' || mode === 'proPending' || mode === 'pro' || mode === 'proDemo';
   const familyLoaded = !!state.familyId && state.familyId !== DEMO_FAMILY_ID;
   return (
     <Screen>
@@ -45,8 +49,8 @@ export default function Crisis() {
         </Pressable>
       ))}
 
-      <CrisisReach />
-      {offline ? null : <CoachingAfterSosOffer />}
+      {noFamily ? null : <CrisisReach />}
+      {offline || noFamily ? null : <CoachingAfterSosOffer />}
 
       <Section title={t('overdose.title')}>
         <Card style={{ gap: 10 }}>
@@ -61,7 +65,7 @@ export default function Crisis() {
         </Card>
       </Section>
 
-      {!offline ? <NaloxoneWhere /> : familyLoaded ? <NaloxoneWhere showManage={false} /> : null}
+      {noFamily ? null : !offline ? <NaloxoneWhere /> : familyLoaded ? <NaloxoneWhere showManage={false} /> : null}
 
       <Section title={t('withdrawal.title')}>
         <Card>

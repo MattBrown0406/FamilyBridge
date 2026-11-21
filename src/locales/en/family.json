@@ -56,6 +56,6 @@
     "changed": "That didn't go through because the family changed. Check the member list."
   },
   "startTodayConfirm": "This restarts the day count for the whole family, starting today. Continue?",
-  "inviteHelpLink": "Share the link: it opens FamilyBridge in the browser with \"Join my family\" and your code filled in. Each person creates their own account.",
+  "inviteHelpLink": "Share the link: it opens FamilyBridge with \"Join my family\" and your code filled in (or, without the app, a page with the code and the App Store). Each person creates their own account.",
   "shareMessageLink": "Join our family on FamilyBridge: {{link}}\n\nOr use the FamilyBridge app: create an account, choose \"Join my family\" and enter code {{code}}."
 }

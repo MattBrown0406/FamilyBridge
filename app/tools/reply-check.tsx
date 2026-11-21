@@ -1,12 +1,12 @@
 import { Stack, router } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { Button, Card, Chips, Field, Intro, Label, Screen, Small } from '@/components/ui';
 import { memberRelation } from '@/lib/labels';
 import { limitTyped } from '@/lib/limits';
 import { familyMembers } from '@/lib/scores';
-import { replyQuestion } from '@/lib/talk';
+import { armAutoSend, replyQuestion } from '@/lib/talk';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 
@@ -24,9 +24,12 @@ export default function ReplyCheck() {
   const [mine, setMine] = useState('');
   const whoMember = people.find((p) => p.id === who);
   const whoName = whoMember ? `${whoMember.name} (${memberRelation(whoMember, t)})` : t('live:someoneElse');
+  const going = useRef(false);
   const check = () => {
-    if (!mine.trim()) return;
-    router.push({ pathname: '/coach', params: { ask: replyQuestion(t, whoName, theirs, mine), send: '1' } });
+    if (!mine.trim() || going.current) return;
+    going.current = true;
+    setTimeout(() => { going.current = false; }, 1500);
+    router.dismissTo({ pathname: '/coach', params: { ask: replyQuestion(t, whoName, theirs, mine), send: armAutoSend() } });
   };
   return (
     <Screen>

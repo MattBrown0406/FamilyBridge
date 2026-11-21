@@ -77,7 +77,7 @@
   "resetPassword": "Enviar restablecimiento de contraseña",
   "resetSent": "Se envió el correo para restablecer la contraseña a {{email}}.",
   "deleteAccount": "Eliminar cuenta",
-  "deleteAccountBody": "Elimina el acceso de forma permanente. Su nombre sigue en los registros de la familia o consulta (marcado sin cuenta). No se puede deshacer.",
+  "deleteAccountBody": "Elimina de forma permanente la cuenta de esta persona y su información personal: sus registros, medicamentos, pruebas, cartas, solicitudes y mensajes. Si es la única cuenta de su familia, o la última persona del equipo de su consulta, también se elimina toda la familia o la consulta. No se puede deshacer.",
   "typeToConfirm": "Escribe {{value}} para confirmar",
   "settings": {
     "crisisPlus": "La sesión de crisis de 24 horas requiere Plus",
@@ -229,7 +229,8 @@
     "lastSeat": "Es el último miembro activo de la consulta. Para quitarlo, elimina la consulta (o su cuenta).",
     "lastOwner": "Es el único propietario activo de la consulta. Primero haz propietario a otra persona.",
     "lastAccount": "Es la última cuenta de la familia. Elimina la familia, o primero agrega otra cuenta.",
-    "crisisLineTaken": "Otra consulta ya es la línea de crisis. Desactívala allí primero."
+    "crisisLineTaken": "Otra consulta ya es la línea de crisis. Desactívala allí primero.",
+    "crisisLineDelete": "Esta es la línea de crisis SOS. Primero haz que otra consulta sea la línea de crisis y luego elimina esta."
   },
   "checkFailed": "No se pudo comprobar el acceso de administrador"
 }

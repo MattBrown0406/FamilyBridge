@@ -64,21 +64,30 @@ test('the Coach gets the plan and the debrief in the person\'s words; Live Coach
   assert.match(q, /^Help me plan a talk with Jordan \(son\)\. It's about: Rent money again\. What I want from it: Say no to money\. I'm worried they'll say or do: He says we never helped\./);
   assert.equal(T.planForLive(t, plan), "Say no to money (Rent money again) I'm worried they'll say or do: He says we never helped.");
   const d = T.debriefQuestion(t, { who: 'Jordan (son)', channel: 'phone', mood: 'defensive', help: true, story: 'He yelled, I stayed calm' }, plan);
-  assert.match(d, /I just talked with Jordan \(son\) \(on the phone\)\. They seemed defensive\. They brought up getting help\. Here's what happened: He yelled, I stayed calm\. My plan going in was: Say no to money/);
+  // The request and the plan come first, the story last (a long story is cut in the middle, never the question).
+  assert.match(d, /^I just talked with Jordan \(son\) \(on the phone\)\. They seemed defensive\. They brought up getting help\. My plan going in was: Say no to money.* What did I do well.*\? Here's what happened: He yelled, I stayed calm\.$/);
+  const long = T.debriefQuestion(t, { who: 'J', channel: 'phone', mood: 'calm', help: false, story: `START ${'word '.repeat(1200)}END` }, plan);
+  assert.ok(Array.from(long).length <= 3000 && long.includes('What did I do well') && long.includes('START') && long.includes('END'), 'a long story keeps the question, its start and its end');
   return (async () => {
-    await T.saveTalkPlan(plan);
-    assert.equal((await T.readTalkPlan('f', 'j', NOW + 864e5)).goal, 'money');
-    assert.equal(await T.readTalkPlan('f', 'someone-else', NOW), null);
-    assert.equal(await T.readTalkPlan('other-family', 'j', NOW), null);
-    assert.equal(await T.readTalkPlan('f', 'j', NOW + 3 * 864e5), null); // older than two days
+    await T.saveTalkPlan('u1', plan);
+    assert.equal((await T.readTalkPlan('u1', 'f', 'j', NOW + 864e5)).goal, 'money');
+    assert.equal(await T.readTalkPlan('u2', 'f', 'j', NOW), null); // another account on the same phone
+    assert.equal(await T.readTalkPlan('u1', 'f', 'someone-else', NOW), null);
+    assert.equal(await T.readTalkPlan('u1', 'other-family', 'j', NOW), null);
+    assert.equal(await T.readTalkPlan('u1', 'f', 'j', NOW + 3 * 864e5), null); // older than two days
+    // Only a token made by these screens makes the Coach send by itself, once.
+    const tok = T.armAutoSend();
+    assert.equal(T.takeAutoSend(tok), true);
+    assert.equal(T.takeAutoSend(tok), false);
+    assert.equal(T.takeAutoSend('1'), false);
   })();
 });
 
 test('the screens: helpers get Plan a talk and How did it go?; a debrief with the loved one becomes an Insights note', () => {
   const coach = readFileSync('app/(tabs)/coach.tsx', 'utf8');
   assert.match(coach, /me\.role !== 'recovery' \? \(\s*<Row style=\{\{ gap: 8, flexWrap: 'wrap' \}\}>\s*<Button small kind="secondary" icon="map"/);
-  assert.match(coach, /const now = params\.send === '1';/);
-  assert.match(coach, /me\.role !== 'recovery' \? patternsForCoach\(state\) : null/);
+  assert.match(coach, /const now = takeAutoSend\(params\.send\);/);
+  assert.match(coach, /me\.role !== 'recovery' && state\.insightsEnabled \? clip\(patternsForCoach\(state\) \?\? '', 300\) \|\| null : null/);
   const deb = readFileSync('app/tools/talk-debrief.tsx', 'utf8');
   assert.match(deb, /const canLog = me\.role !== 'recovery' && !!loved && who === loved\.id;/);
   assert.match(deb, /source: 'manual'/);

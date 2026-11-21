@@ -84,7 +84,7 @@ export default function LocationCheckins() {
     // A save that landed with its answer lost shows up in the family: the next check-in is a new one, with its own id.
     if (state.locationCheckins.some((c) => c.id === newCheckin.current)) newCheckin.current = null;
     try {
-      const p = await capturePlace();
+      const p = await capturePlace({ sample: mode === 'demo' });
       const id = (newCheckin.current ??= uid());
       const row: LocationCheckin = { id, memberId: me.id, kind: 'checkin', label: label.trim().slice(0, 120), at: new Date().toISOString(), lat: p.lat, lng: p.lng, accuracyM: p.accuracyM, place: p.place };
       finish(await save((s) => ({ ...s, locationCheckins: withNewRow(s.locationCheckins, row, { first: true, keep: ['at'] }) })), () => {
@@ -101,7 +101,7 @@ export default function LocationCheckins() {
   const checkOut = async (c: LocationCheckin) => {
     if (!begin(`out-${c.id}`)) return;
     try {
-      const p = await capturePlace();
+      const p = await capturePlace({ sample: mode === 'demo' });
       finish(await save((s) => ({ ...s, locationCheckins: s.locationCheckins.map((x) => (x.id === c.id && !x.outAt ? { ...x, outAt: new Date().toISOString(), outLat: p.lat, outLng: p.lng, outPlace: p.place } : x)) })));
     } catch (e) {
       stop();
@@ -125,7 +125,7 @@ export default function LocationCheckins() {
   const answer = async (r: LocationRequest, share: boolean) => {
     if (!begin(`answer-${r.id}`)) return;
     try {
-      const p = share ? await capturePlace() : null;
+      const p = share ? await capturePlace({ sample: mode === 'demo' }) : null;
       const respondedAt = new Date().toISOString();
       finish(await save((s) => ({
         ...s,

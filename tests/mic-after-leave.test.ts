@@ -63,7 +63,7 @@ test('live coach: leaving while the mic prompt is open does not start listening 
     'expo-keep-awake': { useKeepAwake: () => {} },
     'react-native': { ActivityIndicator: 'AI', Platform: { OS: 'web' }, Pressable: 'P', StyleSheet: { create: (x: any) => x }, Text: 'T', View: 'V' },
     '@/lib/limits': { clip: (x: string) => x, LIMITS: {} }, '@/lib/liveCoach': { askLive: async () => ({}), demoScript: () => [], LiveError: class extends Error {} },
-    '@/lib/earCue': { canSpeakCues: false, deliverCue: async () => ({ how: 'shown' }), stopCue: () => {}, withoutSpoken: (x: string) => x },
+    '@/lib/earCue': { canSpeakCues: false, deliverCue: async () => ({ how: 'shown' }), readEarbudAnswers: async () => ({}), saveEarbudAnswer: async () => ({}), stopCue: () => {}, withoutSpoken: (x: string) => x },
     '@/lib/talk': { goalText: () => '', planForLive: () => '', readTalkPlan: async () => null },
     '@/lib/scores': { familyMembers: () => [] }, '@/lib/dates': { dayKey: () => '2026-11-01' }, '@/lib/familyGuard': { forFamily: (_f: any, fn: any) => fn },
     '@/lib/id': { uid: () => 'id' }, '@/lib/labels': { memberRelation: () => '' },

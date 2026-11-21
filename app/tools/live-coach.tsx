@@ -16,7 +16,8 @@ import { askLive, demoScript, LiveError, type LiveCue, type LiveState } from '@/
 import { familyMembers } from '@/lib/scores';
 import i18n from '@/i18n';
 import { dayKey } from '@/lib/dates';
-import { canSpeakCues, deliverCue, stopCue, withoutSpoken, type Delivered } from '@/lib/earCue';
+import { canSpeakCues, deliverCue, readEarbudAnswers, saveEarbudAnswer, stopCue, withoutSpoken, type Delivered, type EarbudAnswers } from '@/lib/earCue';
+import { onRouteLost } from '../../modules/audio-route';
 import { goalText, planForLive, readTalkPlan, type TalkPlan } from '@/lib/talk';
 import { forFamily } from '@/lib/familyGuard';
 import { uid } from '@/lib/id';
@@ -27,8 +28,7 @@ import { colors, radius, space, textColor } from '@/theme';
 const CONSENT_KEY = 'familybridge:liveConsent';
 /** "Speak cues in my earbuds" (this device only). */
 const EAR_KEY = 'familybridge:liveEar';
-/** How long after a spoken cue its words are dropped from what the microphone hears. */
-const SPOKEN_ECHO_MS = 10000;
+
 const SETTINGS = ['phone', 'in_person'] as const;
 type Setting = (typeof SETTINGS)[number];
 const STATE_COLOR: Record<LiveState, string> = { calm: colors.sage, tense: colors.sunrise, escalating: colors.coral, crisis: '#B42318' };
@@ -46,7 +46,7 @@ export default function LiveCoach() {
   const ai = useAiConsent();
   const plus = usePlus();
   const { t } = useTranslation('live');
-  const { state, me, mode, update } = useFamily();
+  const { state, me, mode, update, session } = useFamily();
   const live = mode === 'synced';
   const [phase, setPhase] = useState<'setup' | 'listening' | 'ask' | 'done'>('setup');
   const [saved, setSaved] = useState(false);
@@ -63,9 +63,12 @@ export default function LiveCoach() {
   // A plan made in "Plan a talk" for this person in the last two days: the cues keep its goal in mind (unless dropped).
   const [plan, setPlan] = useState<TalkPlan | null>(null);
   const [planOff, setPlanOff] = useState(false);
-  const [delivery, setDelivery] = useState<Delivered['how'] | null>(null);
-  // The last cue spoken into the earbuds, so the microphone hearing it isn't taken for the conversation.
-  const lastSpoken = useRef<{ text: string; at: number } | null>(null);
+  const [delivery, setDelivery] = useState<Delivered | null>(null);
+  // "Are these your earbuds?" answers for Bluetooth outputs on this device (a car or speaker looks the same to iOS).
+  const answers = useRef<EarbudAnswers>({});
+  // Cues spoken into the earbuds since the recognizer's last final result: the microphone hearing them isn't taken for
+  // the conversation (cleared on each final result, which already had them removed).
+  const spokenSince = useRef<string[]>([]);
   const [cue, setCue] = useState<LiveCue | null>(null);
   const [debrief, setDebrief] = useState<LiveCue | null>(null);
   const [busy, setBusy] = useState<'cue' | 'help' | 'debrief' | null>(null);
@@ -102,7 +105,12 @@ export default function LiveCoach() {
       .then((v) => setConsent(v === 'yes'))
       .catch(() => {})
       .finally(() => setConsentLoaded(true));
-    if (canSpeakCues) AsyncStorage.getItem(EAR_KEY).then((v) => setSpeakCues(v === 'yes')).catch(() => {});
+    if (canSpeakCues) {
+      AsyncStorage.getItem(EAR_KEY).then((v) => setSpeakCues(v === 'yes')).catch(() => {});
+      void readEarbudAnswers().then((a) => { answers.current = a; });
+    }
+    // Earbuds out or disconnected mid-cue: iOS moves sound to the speaker, so speaking stops at once.
+    return onRouteLost(() => stopCue());
   }, []);
 
   // A new cue: shown, and spoken into earbuds (or felt as a tap) when the person turned that on.
@@ -112,20 +120,21 @@ export default function LiveCoach() {
     setCue(next);
     if (!listening.current) return;
     const talk = talkNo.current;
-    void deliverCue(next, { speak: speakRef.current, language: i18n.language === 'es' ? 'es' : 'en', whole }).then((d) => {
+    const stillWanted = () => listening.current && talkNo.current === talk && mounted.current;
+    void deliverCue(next, { speak: speakRef.current, language: i18n.language === 'es' ? 'es' : 'en', whole, answers: answers.current, stillWanted }).then((d) => {
       if (talkNo.current !== talk) return;
-      setDelivery(d.how);
-      if (d.spoken) lastSpoken.current = { text: d.spoken, at: Date.now() };
+      setDelivery(d);
+      if (d.spoken) spokenSince.current = [...spokenSince.current, d.spoken].slice(-20);
     });
   }, []);
 
   useEffect(() => {
     let on = true;
-    void readTalkPlan(state.familyId ?? 'demo', talkingTo).then((p) => on && setPlan(p));
+    void readTalkPlan(session?.user.id ?? 'demo', state.familyId ?? 'demo', talkingTo).then((p) => on && setPlan(p));
     return () => {
       on = false;
     };
-  }, [state.familyId, talkingTo]);
+  }, [state.familyId, talkingTo, session?.user.id]);
   const planText = plan && !planOff ? planForLive(t, plan) : undefined;
 
   const talkingToMember = talkingTo === 'other' ? undefined : people.find((p) => p.id === talkingTo);
@@ -184,8 +193,8 @@ export default function LiveCoach() {
   // Speech recognition events (native + web).
   useSpeechRecognitionEvent('result', (e) => {
     const heard = e.results[0]?.transcript ?? '';
-    const echo = lastSpoken.current && Date.now() - lastSpoken.current.at < SPOKEN_ECHO_MS ? lastSpoken.current.text : null;
-    const best = withoutSpoken(heard, echo);
+    const best = withoutSpoken(heard, spokenSince.current);
+    if (e.isFinal) spokenSince.current = [];
     if (e.isFinal) {
       committed.current = `${committed.current} ${best}`.trim();
       interim.current = '';
@@ -215,7 +224,7 @@ export default function LiveCoach() {
         continuous: true,
         addsPunctuation: true,
         requiresOnDeviceRecognition: Platform.OS !== 'web' && ExpoSpeechRecognitionModule.supportsOnDeviceRecognition(),
-        iosCategory: { category: 'playAndRecord', categoryOptions: ['defaultToSpeaker', 'allowBluetooth'], mode: 'measurement' },
+        iosCategory: { category: 'playAndRecord', categoryOptions: ['defaultToSpeaker', 'allowBluetoothA2DP'], mode: 'measurement' },
       });
     } catch {
       setError(t('errors.unavailable'));
@@ -237,7 +246,7 @@ export default function LiveCoach() {
     setError(null);
     setLocalCrisis(false);
     setDelivery(null);
-    lastSpoken.current = null;
+    spokenSince.current = [];
     crisisFrom.current = 0;
     setElapsed(0);
     startedAt.current = Date.now();
@@ -514,10 +523,18 @@ export default function LiveCoach() {
             <Text style={styles.cueText}>{shown ? shown.cue : t('waitingCue')}</Text>
             {sample && cue ? <Text style={styles.sampleTag}>{t('sampleTag')}</Text> : null}
           </View>
-          {canSpeakCues && speakCues ? (
+          {canSpeakCues && speakCues && delivery?.how === 'ask' && delivery.output ? (
+            <Card tint={colors.sunriseSoft} style={{ gap: space(2) }}>
+              <Small style={{ color: colors.ink }}>{t('ear.askBody', { name: delivery.output.name })}</Small>
+              <Row style={{ gap: 8, flexWrap: 'wrap' }}>
+                <Button small icon="headset" title={t('ear.yesMine')} onPress={() => { const uid = delivery.output!.uid; void saveEarbudAnswer(answers.current, uid, true).then((a) => { answers.current = a; }); setDelivery({ how: 'shown' }); }} />
+                <Button small kind="ghost" title={t('ear.notMine')} onPress={() => { const uid = delivery.output!.uid; void saveEarbudAnswer(answers.current, uid, false).then((a) => { answers.current = a; }); setDelivery({ how: 'tapped' }); }} />
+              </Row>
+            </Card>
+          ) : canSpeakCues && speakCues && (delivery?.how === 'spoke' || delivery?.how === 'tapped') ? (
             <Row style={{ gap: 6 }}>
-              <Ionicons name={delivery === 'tapped' ? 'phone-portrait-outline' : 'headset'} size={16} color={delivery === 'tapped' ? colors.coralDeep : colors.muted} />
-              <Small style={{ flex: 1, color: delivery === 'tapped' ? colors.coralDeep : colors.muted }}>{t(delivery === 'tapped' ? 'ear.noEarbuds' : 'ear.on')}</Small>
+              <Ionicons name={delivery.how === 'tapped' ? 'phone-portrait-outline' : 'headset'} size={16} color={delivery.how === 'tapped' ? colors.coralDeep : colors.muted} />
+              <Small style={{ flex: 1, color: delivery.how === 'tapped' ? colors.coralDeep : colors.muted }}>{t(delivery.how === 'tapped' ? 'ear.noEarbuds' : 'ear.on')}</Small>
             </Row>
           ) : null}
 

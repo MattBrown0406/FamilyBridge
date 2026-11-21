@@ -50,6 +50,10 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     if (!(name in deps) && name === '@/lib/directory' && /professionals\.tsx$/.test(path)) return { directoryHasListings: async () => null };
     if (!(name in deps) && name === '@/components/plan/PlanNotices') return { PracticePlanNotices: () => null, FamilyPlanEnded: () => null };
     // Patterns across the family (November 20): screens that show or pass them on get none unless a test gives some.
+    if (!(name in deps) && name === '@/components/safety/EmergencyFooter') return { EmergencyFooter: () => null };
+    // The Coach tab's one-time send token and the earbud check's native piece (November 20 audit).
+    if (!(name in deps) && name === '@/lib/talk' && path === 'app/(tabs)/coach.tsx') return { takeAutoSend: () => false, TALK_QUESTION_MAX: 3000 };
+    if (!(name in deps) && name === '../../modules/audio-route') return { onRouteLost: () => () => {}, currentOutputs: () => [] };
     if (!(name in deps) && name === '@/components/insights/FamilyPatternsCard') return { FamilyPatternsCard: () => null, patternsForCoach: () => null, patternHelperIds: () => [] };
     // Intake and reports' parts have tests of their own (intake.test.ts, reports.test.ts).
     if (!(name in deps) && name === '@/components/intake/IntakeParts') return { ProIntake: () => null, IntakeSetupSection: () => null, IntakeCard: () => null, IntakePrompt: () => null };

@@ -3,17 +3,20 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadModule } from './helpers/module';
 
-function ear(opts: { os?: string; privateSeq?: boolean[] } = {}) {
+function ear(opts: { os?: string; outputs?: any[][] } = {}) {
   const spoken: any[] = [];
   const taps: string[] = [];
-  const seq = [...(opts.privateSeq ?? [])];
+  const seq = [...(opts.outputs ?? [[]])];
+  const store: Record<string, string> = {};
   const Speech = {
     VoiceQuality: { Enhanced: 'Enhanced', Default: 'Default' },
     getAvailableVoicesAsync: async () => [
-      { identifier: 'en-basic', language: 'en-US', quality: 'Default' },
-      { identifier: 'en-gb-enh', language: 'en-GB', quality: 'Enhanced' },
-      { identifier: 'en-us-enh', language: 'en-US', quality: 'Enhanced' },
-      { identifier: 'es-enh', language: 'es-MX', quality: 'Enhanced' },
+      { identifier: 'com.apple.speech.synthesis.voice.Zarvox', language: 'en-US', quality: 'Default' },
+      { identifier: 'com.apple.eloquence.en-US.Eddy', language: 'en-US', quality: 'Default' },
+      { identifier: 'com.apple.voice.compact.en-US.Samantha', language: 'en-US', quality: 'Default' },
+      { identifier: 'com.apple.voice.enhanced.en-GB.Daniel', language: 'en-GB', quality: 'Enhanced' },
+      { identifier: 'com.apple.voice.enhanced.en-US.Ava', language: 'en-US', quality: 'Enhanced' },
+      { identifier: 'com.apple.voice.enhanced.es-MX.Paulina', language: 'es-MX', quality: 'Enhanced' },
     ],
     speak: (text: string, o: any) => spoken.push([text, o.language, o.voice]),
     stop: () => {},
@@ -24,10 +27,17 @@ function ear(opts: { os?: string; privateSeq?: boolean[] } = {}) {
   };
   const lib = loadModule('src/lib/earCue.ts', {
     'expo-haptics': Haptics, 'expo-speech': Speech, 'react-native': { Platform: { OS: opts.os ?? 'ios' } },
-    '../../modules/audio-route': { isPrivateListening: () => (seq.length > 1 ? seq.shift() : seq[0]) ?? false },
+    '@react-native-async-storage/async-storage': { __esModule: true, default: { getItem: async (k: string) => store[k] ?? null, setItem: async (k: string, v: string) => { store[k] = v; } } },
+    '../../modules/audio-route': { currentOutputs: () => (seq.length > 1 ? seq.shift() : seq[0]) ?? [] },
   });
   return { lib, spoken, taps };
 }
+const AIRPODS = { uid: 'bt-1', name: 'AirPods Pro', kind: 'bluetooth' };
+const CAR = { uid: 'bt-car', name: 'Toyota Camry', kind: 'bluetooth' };
+const WIRED = { uid: 'w', name: 'Headphones', kind: 'wired' };
+const SPEAKER = { uid: 's', name: 'Speaker', kind: 'other' };
+const yes = { 'bt-1': true };
+const go = (lib: any, cue: any, o: any = {}) => lib.deliverCue(cue, { speak: true, language: 'en', answers: yes, stillWanted: () => true, ...o });
 
 test("what's whispered: the coach's earbud words, else the cue's first sentence, never more than 8 words", () => {
   const { lib } = ear();
@@ -36,46 +46,73 @@ test("what's whispered: the coach's earbud words, else the cue's first sentence,
   assert.equal(lib.earWords({ cue: 'one two three four five six seven eight nine ten' }), 'one two three four five six seven eight');
 });
 
+test('where sound goes: wired headphones and confirmed earbuds only; Bluetooth not yet confirmed asks; a car, a "no" or the speaker never', () => {
+  const { lib } = ear();
+  assert.deepEqual(lib.routeNow({}, [WIRED]), { state: 'private' });
+  assert.deepEqual(lib.routeNow(yes, [AIRPODS]), { state: 'private' });
+  assert.deepEqual(lib.routeNow({}, [CAR]), { state: 'ask', output: CAR });
+  assert.deepEqual(lib.routeNow({ 'bt-car': false }, [CAR]), { state: 'not_private' });
+  assert.deepEqual(lib.routeNow(yes, [SPEAKER]), { state: 'not_private' });
+  assert.deepEqual(lib.routeNow(yes, [AIRPODS, SPEAKER]), { state: 'not_private' });
+  assert.deepEqual(lib.routeNow(yes, []), { state: 'not_private' });
+});
+
 test('setting off: the cue only shows (a crisis still taps); on the web nothing is spoken or tapped', async () => {
-  let e = ear({ privateSeq: [true] });
-  assert.deepEqual(await e.lib.deliverCue({ state: 'tense', cue: 'Breathe.' }, { speak: false, language: 'en' }), { how: 'shown' });
+  let e = ear({ outputs: [[WIRED]] });
+  assert.deepEqual(await go(e.lib, { state: 'tense', cue: 'Breathe.' }, { speak: false }), { how: 'shown' });
   assert.deepEqual([e.spoken, e.taps], [[], []]);
-  await e.lib.deliverCue({ state: 'crisis', cue: 'Call 911 now.' }, { speak: false, language: 'en' });
+  await go(e.lib, { state: 'crisis', cue: 'Call 911 now.' }, { speak: false });
   assert.deepEqual(e.taps, ['error']);
-  e = ear({ os: 'web', privateSeq: [true] });
-  assert.deepEqual(await e.lib.deliverCue({ state: 'crisis', cue: 'Call 911 now.' }, { speak: true, language: 'en' }), { how: 'shown' });
+  e = ear({ os: 'web', outputs: [[WIRED]] });
+  assert.deepEqual(await go(e.lib, { state: 'crisis', cue: 'Call 911 now.' }), { how: 'shown' });
   assert.deepEqual([e.spoken, e.taps], [[], []]);
 });
 
-test('no earbuds: a tap, never the speaker; earbuds taken out while the voice loads: a tap too', async () => {
-  let e = ear({ privateSeq: [false] });
-  assert.deepEqual(await e.lib.deliverCue({ state: 'escalating', cue: 'Lower your voice.' }, { speak: true, language: 'en' }), { how: 'tapped' });
+test('no private output: a tap, never the speaker; unconfirmed Bluetooth: a tap and a question; out while the voice loads: a tap', async () => {
+  let e = ear({ outputs: [[SPEAKER]] });
+  assert.deepEqual(await go(e.lib, { state: 'escalating', cue: 'Lower your voice.' }), { how: 'tapped' });
   assert.deepEqual([e.spoken, e.taps], [[], ['warning']]);
-  e = ear({ privateSeq: [true, false] });
-  assert.deepEqual(await e.lib.deliverCue({ state: 'calm', cue: 'Nice. Keep listening.' }, { speak: true, language: 'en' }), { how: 'tapped' });
+  e = ear({ outputs: [[CAR]] });
+  assert.deepEqual(await go(e.lib, { state: 'calm', cue: 'Good.' }), { how: 'ask', output: CAR });
+  assert.deepEqual(e.spoken, []);
+  e = ear({ outputs: [[AIRPODS], [SPEAKER]] });
+  assert.deepEqual(await go(e.lib, { state: 'calm', cue: 'Nice. Keep listening.' }), { how: 'tapped' });
   assert.deepEqual([e.spoken, e.taps], [[], ['light']]);
 });
 
-test('earbuds in: the few words in the best US voice (Spanish: the Spanish one); a help line is said whole', async () => {
-  let e = ear({ privateSeq: [true] });
-  const d = await e.lib.deliverCue({ state: 'calm', cue: 'Good. Keep listening, ask what would help.', ear: 'Good. Keep listening.' }, { speak: true, language: 'en' });
+test('Stop pressed while the voice was loading: nothing is spoken', async () => {
+  const e = ear({ outputs: [[AIRPODS]] });
+  assert.deepEqual(await go(e.lib, { state: 'calm', cue: 'Good.' }, { stillWanted: () => false }), { how: 'shown' });
+  assert.deepEqual(e.spoken, []);
+});
+
+test('confirmed earbuds: a natural Apple voice (never Zarvox or Eloquence), Spanish in Spanish; a help line is said whole', async () => {
+  let e = ear({ outputs: [[AIRPODS]] });
+  const d = await go(e.lib, { state: 'calm', cue: 'Good. Keep listening, ask what would help.', ear: 'Good. Keep listening.' });
   assert.deepEqual(d, { how: 'spoke', spoken: 'Good. Keep listening.' });
-  assert.deepEqual(e.spoken, [['Good. Keep listening.', 'en-US', 'en-us-enh']]);
-  assert.deepEqual(e.taps, []);
-  e = ear({ privateSeq: [true] });
-  await e.lib.deliverCue({ state: 'crisis', cue: 'Llama al 911 ahora.' }, { speak: true, language: 'es' });
-  assert.deepEqual(e.spoken, [['Llama al 911 ahora.', 'es-US', 'es-enh']]);
-  assert.deepEqual(e.taps, ['error']); // urgent: spoken and felt
-  e = ear({ privateSeq: [true] });
-  await e.lib.deliverCue({ state: 'tense', cue: '“I hear you. I’m not giving cash.” Then stop talking.' }, { speak: true, language: 'en', whole: true });
+  assert.deepEqual(e.spoken, [['Good. Keep listening.', 'en-US', 'com.apple.voice.enhanced.en-US.Ava']]);
+  e = ear({ outputs: [[WIRED]] });
+  await go(e.lib, { state: 'crisis', cue: 'Llama al 911 ahora.' }, { language: 'es' });
+  assert.deepEqual(e.spoken, [['Llama al 911 ahora.', 'es-US', 'com.apple.voice.enhanced.es-MX.Paulina']]);
+  assert.deepEqual(e.taps, ['error']);
+  e = ear({ outputs: [[WIRED]] });
+  await go(e.lib, { state: 'tense', cue: '“I hear you. I’m not giving cash.” Then stop talking.' }, { whole: true });
   assert.equal(e.spoken[0][0], 'I hear you. I’m not giving cash. Then stop talking.');
 });
 
-test("the microphone hearing a spoken cue: those words are dropped from the transcript, the rest kept", () => {
+test('the earbud answers are kept on the device', async () => {
   const { lib } = ear();
-  assert.equal(lib.withoutSpoken('I need the money now slow down, listen and you never help', 'Slow down. Listen.'), 'I need the money now and you never help');
-  assert.equal(lib.withoutSpoken('slow is fine', 'Slow down. Listen.'), 'slow is fine');
-  assert.equal(lib.withoutSpoken('anything', null), 'anything');
+  assert.deepEqual(await lib.readEarbudAnswers(), {});
+  const a = await lib.saveEarbudAnswer({}, 'bt-1', true);
+  assert.deepEqual(await lib.readEarbudAnswers(), a);
+});
+
+test('the microphone hearing spoken cues: the words of each cue are dropped (curly apostrophes too), the rest kept', () => {
+  const { lib } = ear();
+  assert.equal(lib.withoutSpoken('I need the money now slow down, listen and you never help', ['Slow down. Listen.']), 'I need the money now and you never help');
+  assert.equal(lib.withoutSpoken("he said don't argue about it stay calm no cash fine", ['Don’t argue about it.', 'Stay calm. No cash.']), 'he said fine');
+  assert.equal(lib.withoutSpoken('slow is fine', ['Slow down. Listen.']), 'slow is fine');
+  assert.equal(lib.withoutSpoken('anything', []), 'anything');
 });
 
 test("live-coach: a cue's EAR line becomes `ear` and isn't shown; help and debrief never carry one", async () => {
@@ -96,6 +133,10 @@ test("live-coach: a cue's EAR line becomes `ear` and isn't shown; help and debri
   assert.deepEqual(await call('cue'), { state: 'calm', cue: 'Nice work.' });
   answer = 'STATE: tense\n"Say this." Breathe.\nEAR: Say this.';
   assert.deepEqual(await call('help'), { state: 'tense', cue: '"Say this." Breathe.' });
+  answer = 'STATE: calm EAR: Keep going.';
+  assert.deepEqual(await call('cue'), { state: 'calm', cue: 'Keep going.', ear: 'Keep going.' });
+  answer = 'STATE: tense\nBreathe first.\nEAR: Breathe first.\nThen listen.';
+  assert.deepEqual(await call('cue'), { state: 'tense', cue: 'Breathe first.\nThen listen.', ear: 'Breathe first.' });
   answer = 'STATE: calm\nNo EAR line here.';
   assert.deepEqual(await call('cue'), { state: 'calm', cue: 'No EAR line here.' });
 });

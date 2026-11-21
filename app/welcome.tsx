@@ -14,6 +14,7 @@ import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 import { ChoicePressable } from '@/components/ChoicePressable';
+import { EmergencyFooter } from '@/components/safety/EmergencyFooter';
 
 /**
  * The Terms and Privacy links: a real link on the web (an <a> with its own tab stop, opened with Enter, in a new tab),
@@ -126,7 +127,9 @@ export default function Welcome() {
             <Button title={t('pro:welcome.demoPro')} kind="secondary" icon="briefcase" onPress={() => startDemo('pro')} />
             {process.env.EXPO_PUBLIC_DEMO_ONLY === '1' && process.env.EXPO_PUBLIC_DEMO_SITE !== '1' ? <Button title={t('pro:welcome.demoAdmin')} kind="secondary" icon="shield-half" onPress={() => startDemo('admin')} /> : null}
           </Row>
-          <Text style={styles.foot}>{t('welcome.crisisFoot')}</Text>
+          <View style={{ marginTop: 16 }}>
+            <EmergencyFooter />
+          </View>
         </KeyboardAwareScrollView>
       </SafeAreaView>
     </LinearGradient>

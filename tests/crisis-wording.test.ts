@@ -34,6 +34,19 @@ test('crisis wording: family phrasing in Spanish is caught, with or without its 
   ]) assert.equal(looksLikeCrisis(text), true, text);
 });
 
+test('crisis wording: the everyday emergency wording the November 20 audit found missing', () => {
+  for (const text of [
+    'kms', 'i think he\'s dead', 'I think she is dead', 'he relapsed on fentanyl and is passed out', 'alcohol poisoning', 'he is detoxing from alcohol and shaking',
+    'I want to sleep and never wake up', "i don't want to wake up tomorrow", 'I just want to disappear forever', "he's going to jump", 'he is going to jump off the roof',
+    "he's going to drive drunk with the kids", "I can't do this anymore",
+    'creo que está muerto', 'intoxicación por alcohol', 'no quiero despertar', 'quiero desaparecer para siempre', 'ya no puedo más',
+  ]) assert.equal(looksLikeCrisis(text), true, text);
+  for (const text of [
+    'we drove 20 kms', 'he passed out flyers at church', 'he passed out the papers', 'I never wake up early', "I don't want to wake up early",
+    'he is going to jump in the pool', "he's dead tired", 'she wants to jump rope', 'no quiero despertar temprano', 'va a saltar la cuerda',
+  ]) assert.equal(looksLikeCrisis(text), false, text);
+});
+
 test('crisis wording: a long run of whitespace is quick and still matches', () => {
   const start = Date.now();
   assert.equal(looksLikeCrisis(`he${' '.repeat(200_000)}overdosed`), true);

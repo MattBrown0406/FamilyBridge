@@ -1,19 +1,23 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import * as Speech from 'expo-speech';
 import { Platform } from 'react-native';
-import { isPrivateListening } from '../../modules/audio-route';
+import { currentOutputs, type Output } from '../../modules/audio-route';
 import type { LiveCue } from '@/lib/liveCoach';
 
 /**
- * Live Coaching cues in the ear (Matt, November 20): the iPhone's own voice reads a 3–6-word cue, but only into
- * headphones or earbuds. Without them the phone taps instead and the cue stays on screen, so a cue never plays out loud
- * in the room. Nothing is sent anywhere to be spoken: the voice is the phone's.
+ * Live Coaching cues in the ear (Matt, November 20): the iPhone's own voice reads a 3–6-word cue, but only into wired
+ * headphones or Bluetooth earbuds the person confirmed are earbuds. iOS reports a car's hands-free or a Bluetooth speaker
+ * exactly like AirPods, so Bluetooth is never trusted until the person says "these are my earbuds" for that device.
+ * Otherwise the phone taps and the cue stays on screen: a cue never plays out loud in the room or the car. Nothing is
+ * sent anywhere to be spoken: the voice is the phone's.
  */
 
-/** Whether this device can speak cues at all (an iPhone or iPad app; not the web, where earbuds can't be detected). */
+/** Whether this device can speak cues at all (an iPhone or iPad app; not the web, where outputs can't be checked). */
 export const canSpeakCues = Platform.OS === 'ios';
 
 const MAX_WORDS = 8;
+const EARBUDS_KEY = 'familybridge:earbuds';
 
 /** What to whisper: the coach's earbud version, else the cue's first sentence, cut to a few words. */
 export function earWords(cue: Pick<LiveCue, 'cue' | 'ear'>): string {
@@ -22,55 +26,97 @@ export function earWords(cue: Pick<LiveCue, 'cue' | 'ear'>): string {
   return words.slice(0, MAX_WORDS).join(' ').replace(/[,;:\-–—]+$/, '');
 }
 
+/** The person's answers about Bluetooth outputs on this device: uid → true (my earbuds) or false (not private). */
+export type EarbudAnswers = Record<string, boolean>;
+
+export async function readEarbudAnswers(): Promise<EarbudAnswers> {
+  try {
+    const raw = await AsyncStorage.getItem(EARBUDS_KEY);
+    const v = raw ? (JSON.parse(raw) as unknown) : null;
+    return v && typeof v === 'object' && !Array.isArray(v) ? (v as EarbudAnswers) : {};
+  } catch {
+    return {};
+  }
+}
+
+export async function saveEarbudAnswer(answers: EarbudAnswers, uid: string, mine: boolean): Promise<EarbudAnswers> {
+  const next = { ...answers, [uid]: mine };
+  await AsyncStorage.setItem(EARBUDS_KEY, JSON.stringify(next)).catch(() => {});
+  return next;
+}
+
+export type Route = { state: 'private' } | { state: 'ask'; output: Output } | { state: 'not_private' };
+
+/** Whether sound would reach only the listener now: every output is wired headphones or confirmed earbuds. */
+export function routeNow(answers: EarbudAnswers, outputs: Output[] = currentOutputs()): Route {
+  if (!outputs.length) return { state: 'not_private' };
+  for (const o of outputs) {
+    if (o.kind === 'wired') continue;
+    if (o.kind === 'bluetooth' && answers[o.uid] === true) continue;
+    if (o.kind === 'bluetooth' && answers[o.uid] === undefined && o.uid) return { state: 'ask', output: o };
+    return { state: 'not_private' };
+  }
+  return { state: 'private' };
+}
+
 let voiceFor: Record<string, string | undefined> = {};
 
-/** The best installed voice for the language: an Enhanced or Premium one when the person has downloaded it. */
-async function bestVoice(lang: 'en' | 'es'): Promise<string | undefined> {
+/**
+ * A natural Apple voice for the language: an Enhanced or Premium one when downloaded. Novelty voices (Zarvox, Bells,
+ * Bad News…) and the Eloquence ones are never picked; with no good match the system's default voice is used.
+ */
+export async function bestVoice(lang: 'en' | 'es'): Promise<string | undefined> {
   if (lang in voiceFor) return voiceFor[lang];
-  const voices = await Speech.getAvailableVoicesAsync().catch(() => []);
+  const voices = await Speech.getAvailableVoicesAsync().catch(() => [] as Speech.Voice[]);
   const region = lang === 'es' ? /^es[-_](us|mx)/i : /^en[-_]us/i;
-  const pool = voices.filter((v) => v.language?.toLowerCase().startsWith(lang));
-  const rank = (v: Speech.Voice) => (v.quality === Speech.VoiceQuality.Enhanced ? 2 : 0) + (region.test(v.language ?? '') ? 1 : 0);
-  const best = [...pool].sort((a, b) => rank(b) - rank(a))[0];
+  const natural = voices.filter((v) => v.language?.toLowerCase().startsWith(lang) && /^com\.apple\.voice\./i.test(v.identifier ?? '') && !/speech\.synthesis|eloquence/i.test(v.identifier ?? ''));
+  const good = natural.filter((v) => v.quality === Speech.VoiceQuality.Enhanced || /\.(premium|enhanced)\./i.test(v.identifier ?? ''));
+  const best = [...good].sort((a, b) => Number(region.test(b.language ?? '')) - Number(region.test(a.language ?? '')))[0];
   voiceFor = { ...voiceFor, [lang]: best?.identifier };
   return best?.identifier;
 }
 
-export type Delivered = { how: 'spoke' | 'tapped' | 'shown'; spoken?: string };
+export type Delivered = { how: 'spoke' | 'tapped' | 'shown' | 'ask'; spoken?: string; output?: Output };
+
+const tapFor = (state: LiveCue['state']) =>
+  (state === 'crisis'
+    ? Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error)
+    : state === 'escalating'
+      ? Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning)
+      : Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)
+  ).catch(() => {});
 
 /**
- * Delivers a new cue. `speak` is the person's "Speak cues in my earbuds" setting. Returns how it went out, so the screen
- * can say "Connect earbuds to hear cues" when it had to tap instead.
+ * Delivers a new cue. `speak` is the person's "Speak cues in my earbuds" setting; `stillWanted` is checked again right
+ * before speaking (the voice lookup can take a moment, and the person may have pressed Stop or left meanwhile).
  */
-export async function deliverCue(cue: LiveCue, opts: { speak: boolean; language: 'en' | 'es'; whole?: boolean }): Promise<Delivered> {
+export async function deliverCue(
+  cue: LiveCue,
+  opts: { speak: boolean; language: 'en' | 'es'; whole?: boolean; answers: EarbudAnswers; stillWanted: () => boolean },
+): Promise<Delivered> {
   const urgent = cue.state === 'crisis' || cue.state === 'escalating';
-  const tap = () =>
-    (cue.state === 'crisis'
-      ? Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error)
-      : urgent
-        ? Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning)
-        : Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)
-    ).catch(() => {});
   if (!canSpeakCues || !opts.speak) {
     // The setting is off: as before, the cue only shows. A crisis still taps, so it isn't missed on a phone lying flat.
-    if (canSpeakCues && cue.state === 'crisis') void tap();
+    if (canSpeakCues && cue.state === 'crisis') void tapFor(cue.state);
     return { how: 'shown' };
   }
-  if (!isPrivateListening()) {
-    void tap();
-    return { how: 'tapped' };
+  const route = routeNow(opts.answers);
+  if (route.state !== 'private') {
+    void tapFor(cue.state);
+    return route.state === 'ask' ? { how: 'ask', output: route.output } : { how: 'tapped' };
   }
   const text = opts.whole ? cue.cue.replace(/[“”"*_`]/g, '').trim() : earWords(cue);
   if (!text) return { how: 'shown' };
   const voice = await bestVoice(opts.language);
-  // Checked again after the voice lookup: earbuds taken out meanwhile mean a tap, never the speaker.
-  if (!isPrivateListening()) {
-    void tap();
+  // Checked again after the voice lookup: Stop pressed, or earbuds taken out meanwhile, mean no speech.
+  if (!opts.stillWanted()) return { how: 'shown' };
+  if (routeNow(opts.answers).state !== 'private') {
+    void tapFor(cue.state);
     return { how: 'tapped' };
   }
   Speech.stop();
   Speech.speak(text, { language: opts.language === 'es' ? 'es-US' : 'en-US', voice, rate: 0.95 });
-  if (urgent) void tap();
+  if (urgent) void tapFor(cue.state);
   return { how: 'spoke', spoken: text };
 }
 
@@ -78,14 +124,25 @@ export function stopCue() {
   if (canSpeakCues) Speech.stop();
 }
 
+const words = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[’‘`]/g, "'")
+    .replace(/[^\p{L}\p{N}\s']/gu, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+
 /**
- * The microphone may pick up a cue spoken into an earbud. Drops the spoken words from what was just transcribed, so the
- * coach isn't sent its own cue as if someone in the conversation said it.
+ * The microphone may pick up cues spoken into earbuds. Drops each spoken cue's words from what was transcribed, so the
+ * coach isn't sent its own cues as if someone in the conversation said them. Curly and straight apostrophes match.
  */
-export function withoutSpoken(text: string, spoken: string | null): string {
-  if (!spoken) return text;
-  const words = spoken.toLowerCase().replace(/[^\p{L}\p{N}\s']/gu, '').split(/\s+/).filter(Boolean);
-  if (words.length < 2) return text;
-  const pattern = new RegExp(words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[^\\p{L}\\p{N}]+'), 'giu');
-  return text.replace(pattern, ' ').replace(/\s{2,}/g, ' ').trim();
+export function withoutSpoken(text: string, spoken: readonly string[]): string {
+  let out = text.replace(/[’‘]/g, "'");
+  for (const cue of spoken) {
+    const w = words(cue);
+    if (w.length < 2) continue;
+    const pattern = new RegExp(w.map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join("[^\\p{L}\\p{N}']+"), 'giu');
+    out = out.replace(pattern, ' ');
+  }
+  return out === text.replace(/[’‘]/g, "'") ? text : out.replace(/\s{2,}/g, ' ').trim();
 }

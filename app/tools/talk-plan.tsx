@@ -1,12 +1,12 @@
 import { Stack, router } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { Button, Card, Chips, Field, Intro, Label, Screen, Small } from '@/components/ui';
 import { memberRelation } from '@/lib/labels';
 import { limitTyped } from '@/lib/limits';
 import { familyMembers } from '@/lib/scores';
-import { planQuestion, saveTalkPlan, TALK_GOALS, type TalkGoal } from '@/lib/talk';
+import { armAutoSend, planQuestion, saveTalkPlan, TALK_GOALS, type TalkGoal } from '@/lib/talk';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 
@@ -15,7 +15,7 @@ const TOPIC_MAX = 300;
 /** Before a hard talk: who, what about, what they want from it. The AI Coach answers with a short plan (in the Coach). */
 export default function TalkPlan() {
   const { t } = useTranslation('talk');
-  const { state, me } = useFamily();
+  const { state, me, session } = useFamily();
   const people = familyMembers(state).filter((p) => p.id !== me.id);
   const defaultWho = people.find((p) => p.role === 'recovery')?.id ?? 'other';
   const [picked, setPicked] = useState<string>(defaultWho);
@@ -27,12 +27,16 @@ export default function TalkPlan() {
   const whoMember = people.find((p) => p.id === who);
   const whoName = whoMember ? `${whoMember.name} (${memberRelation(whoMember, t)})` : t('live:someoneElse');
 
+  // One plan per tap: the save is awaited before leaving, and a second tap meanwhile would send it twice.
+  const going = useRef(false);
   const make = async () => {
-    if (!goal || !topic.trim()) return;
+    if (!goal || !topic.trim() || going.current) return;
+    going.current = true;
     // The demo has no family id: the plan is kept under 'demo' (Live Coaching's sample reads the same).
     const plan = { familyId: state.familyId ?? 'demo', talkingTo: who, topic: topic.trim(), goal, worry: worry.trim(), at: Date.now() };
-    await saveTalkPlan(plan);
-    router.push({ pathname: '/coach', params: { ask: planQuestion(t, plan, whoName), send: '1' } });
+    await saveTalkPlan(session?.user.id ?? 'demo', plan);
+    router.dismissTo({ pathname: '/coach', params: { ask: planQuestion(t, plan, whoName), send: armAutoSend() } });
+    setTimeout(() => { going.current = false; }, 1500);
   };
 
   return (

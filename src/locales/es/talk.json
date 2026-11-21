@@ -26,7 +26,7 @@
   },
   "debrief": {
     "title": "¿Cómo te fue?",
-    "intro": "Cuéntale al coach qué pasó, con tus propias palabras. Dilo en voz alta o escríbelo. Recibirás algo que funcionó, algo para intentar distinto y qué decir después. También se guarda para Family Insights.",
+    "intro": "Cuéntale al coach qué pasó, con tus propias palabras. Dilo en voz alta o escríbelo. Recibirás algo que funcionó, algo para intentar distinto y qué decir después. Una conversación con {{name}} también se guarda para Family Insights.",
     "who": "¿Con quién hablaste?",
     "how": "¿Cómo hablaron?",
     "mood": "¿Cómo se veía {{name}}?",
@@ -37,18 +37,20 @@
     "storyPlaceholder": "Lo que dijo, lo que dijiste, cómo terminó",
     "speak": "Decirlo en voz alta",
     "stopSpeaking": "Terminé de hablar",
-    "listening": "Escuchando… tu teléfono lo convierte en texto. No se graba nada.",
+    "listening": "Escuchando… tu dispositivo lo convierte en texto. FamilyBridge no graba nada.",
     "micUnavailable": "Aquí no se puede hablar. Escríbelo.",
     "usedPlan": "Se incluirá tu plan para esta conversación.",
     "save": "Guardar y recibir coaching",
     "saveOnly": "Guardar sin coaching",
     "saved": "Guardado para Family Insights.",
-    "helpersOnly": "{{name}} nunca ve estas notas."
+    "helpersOnly": "{{name}} nunca ve estas notas.",
+    "coachOnly": "Recibir coaching",
+    "introOther": "Cuéntale al coach qué pasó, con tus propias palabras. Dilo en voz alta o escríbelo. Recibirás algo que funcionó, algo para intentar distinto y qué decir después."
   },
   "request": {
     "plan": "Ayúdame a planear una conversación con {{who}}. Se trata de: {{topic}}. Lo que quiero lograr: {{goal}}.{{worry}} Dame un plan corto: una frase para empezar, las dos o tres cosas que es más probable que me responda y cómo contestar cada una, qué no hacer, y cómo terminar con cariño si se pone tensa. Que sea coherente con el pacto de nuestra familia.",
     "planWorry": " Me preocupa que diga o haga: {{worry}}.",
-    "debrief": "Acabo de hablar con {{who}} ({{how}}). Se veía {{mood}}.{{help}} Esto es lo que pasó: {{story}}{{plan}} ¿Qué hice bien, qué es algo que puedo intentar distinto la próxima vez (con las palabras para decirlo), y qué debo decir o hacer ahora?",
+    "debrief": "Acabo de hablar con {{who}} ({{how}}). Se veía {{mood}}.{{help}}{{plan}} ¿Qué hice bien, qué es algo que puedo intentar distinto la próxima vez (con las palabras para decirlo), y qué debo decir o hacer ahora? Esto es lo que pasó: {{story}}",
     "debriefHelp": " Mencionó buscar ayuda.",
     "debriefPlan": " Mi plan al empezar era: {{plan}}.",
     "how": {

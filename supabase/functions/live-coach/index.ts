@@ -157,18 +157,19 @@ Deno.serve(async (req) => {
       await noAnswer();
       return json({ error: 'Live Coaching is unavailable right now.' }, 502);
     }
-    // A cue's last line may be its earbud version ("EAR: Slow down. Listen."): spoken by the app, not shown. Only a short
-    // one counts (6 words, with a little slack); otherwise the app speaks the cue's first sentence instead.
-    let shown = cue.trim();
+    // A cue may carry its earbud version on a line of its own ("EAR: Slow down. Listen.", also "**EAR**:" and the like):
+    // spoken by the app, not shown. Every such line is taken out of what's shown; the last one is the earbud words, and
+    // only a short one counts (6 words, with a little slack), otherwise the app speaks the cue's first sentence instead.
+    const earPattern = /^[\s*_`>#-]*EAR[*_`]*\s*:[*_`]*\s*(.*?)\s*$/gim;
+    const earLines = [...cue.matchAll(earPattern)];
+    let shown = cue.replace(earPattern, '').replace(/\n{2,}/g, '\n').trim();
     let ear: string | undefined;
-    const earLine = shown.match(/(?:^|\n)[*_`>\s-]*EAR:\s*(.+?)\s*$/i);
-    if (earLine) {
-      shown = shown.slice(0, earLine.index).trim();
-      const words = earLine[1].replace(/[*_`"“”]/g, '').trim();
-      if (kind === 'cue' && words && words.split(/\s+/).length <= 8) ear = words;
-    }
+    const lastEar = earLines.length ? earLines[earLines.length - 1][1].replace(/[*_`"“”]/g, '').trim() : '';
+    if (kind === 'cue' && lastEar && lastEar.split(/\s+/).length <= 8) ear = lastEar;
+    // Only an EAR line came back: it is the cue.
+    if (!shown && lastEar) shown = lastEar;
     if (!shown) {
-      console.error('live-coach empty answer', kind, 'only an EAR line');
+      console.error('live-coach empty answer', kind, 'nothing to show');
       await noAnswer();
       return json({ error: 'Live Coaching is unavailable right now.' }, 502);
     }

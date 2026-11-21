@@ -561,7 +561,7 @@
     "subject": "Mantente en contacto con {{practice}} en FamilyBridge",
     "greeting": "Hola, {{name}}:\n\n",
     "message": "{{greeting}}{{practice}} usa FamilyBridge para mantenerse en contacto con las familias entre sesiones. Toca este enlace para conectarte con nosotros: {{link}}\n\nO abre FamilyBridge, ve a Recursos, luego a Nuestros profesionales, e ingresa el código {{code}}. Tú eliges lo que podemos ver, y puedes cambiarlo o desconectarte cuando quieras.",
-    "messagePaid": "{{greeting}}{{practice}} ofrece FamilyBridge a las familias con las que trabajamos, con Family Plus incluido. Toca este enlace para conectarte con nosotros: {{link}}\n\nO abre FamilyBridge, ve a Recursos, luego a Nuestros profesionales, e ingresa el código {{code}}. Una vez conectada tu familia, vemos las áreas que comparte toda la familia, como el plan, las solicitudes de dinero y las citas. Lo que escribe cada persona, sus registros de ubicación y sus medicamentos nos llegan solo si esa persona firma nuestra autorización. Cada persona decide por sí misma."
+    "messagePaid": "{{greeting}}{{practice}} ofrece FamilyBridge a las familias con las que trabajamos, con Family Plus incluido. Toca este enlace para conectarte con nosotros: {{link}}\n\nO abre FamilyBridge, ve a Recursos, luego a Nuestros profesionales, e ingresa el código {{code}}. Una vez conectada tu familia, vemos las áreas que comparte toda la familia, como el plan, las solicitudes de dinero, las citas y los registros diarios. Los mensajes de cada persona, sus registros de ubicación, sus medicamentos y sus documentos privados nos llegan solo si esa persona firma nuestra autorización. Cada persona decide por sí misma."
   },
   "report": {
     "open": "Informe mensual de resultados",
@@ -647,6 +647,6 @@
     "staff": "La persona dueña de tu práctica puede elegir un plan."
   },
   "leadNotActive": "Esa persona no está activa en tu práctica.",
-  "connectCodeBodyPaid": "Las familias lo ingresan en FamilyBridge → Nuestros profesionales. Tu plan le da Family Plus a su familia. Ves las áreas compartidas de toda la familia; lo que escribe cada persona, sus registros de ubicación y sus medicamentos te llegan solo con la autorización firmada de esa persona.",
+  "connectCodeBodyPaid": "Las familias lo ingresan en FamilyBridge → Nuestros profesionales. Tu plan le da Family Plus a su familia. Ves las áreas de toda la familia, como las solicitudes de dinero, el plan, las reuniones, las citas, las pruebas de drogas y los registros diarios. Los mensajes de cada persona, sus registros de ubicación, sus medicamentos y sus documentos privados te llegan solo con la autorización firmada de esa persona.",
   "connectSharePaid": "{{name}} ofrece FamilyBridge a las familias con las que trabaja. Para conectarte, abre Recursos → Nuestros profesionales e ingresa el código {{code}}."
 }

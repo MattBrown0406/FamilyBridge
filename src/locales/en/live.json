@@ -39,7 +39,7 @@
   "debriefLoading": "Writing your coaching summary…",
   "noDebrief": "No summary — nothing was heard.",
   "again": "Start another",
-  "privacy": "FamilyBridge records and saves nothing. Your device's speech service turns speech into text (in a web browser, that can be the browser's online service), and only the latest words are sent for coaching (the whole conversation once, for a summary you ask for at the end).",
+  "privacy": "FamilyBridge records and saves nothing. Your device's speech service turns speech into text (in a web browser, that can be the browser's online service), and only the latest words are sent for coaching, with your plan for the talk if you made one (the whole conversation once, for a summary you ask for at the end).",
   "errors": {
     "permission": "FamilyBridge needs microphone and speech-recognition access. Turn them on in Settings → FamilyBridge.",
     "micBusy": "The microphone is busy — usually because a phone call is active on this iPhone. Take the call on another phone on speaker and try again.",
@@ -112,8 +112,11 @@
   ],
   "ear": {
     "label": "Speak cues in my earbuds",
-    "hint": "Your iPhone's voice says each cue in a few words, only through earbuds or headphones. Without them, your phone taps instead and the cue stays on screen.",
+    "hint": "Your iPhone's voice says each cue in a few words, only through headphones or earbuds you've confirmed are yours. Otherwise your iPhone taps (an iPad can't) and the cue stays on screen.",
     "on": "Cues are spoken in your earbuds.",
-    "noEarbuds": "No earbuds connected: your phone taps instead. Connect earbuds or headphones to hear cues."
+    "noEarbuds": "Not spoken: no headphones or confirmed earbuds. The cue is on screen, and your iPhone taps.",
+    "askBody": "Cues would play through “{{name}}”. Is that earbuds or headphones only you can hear? A car or a Bluetooth speaker would play them out loud.",
+    "yesMine": "Yes, my earbuds",
+    "notMine": "No"
   }
 }

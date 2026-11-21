@@ -32,7 +32,7 @@ const localKey = (uid: string) => `familybridge:local:${uid}`;
  * (language, the tools list, live-coach consent) stay.
  */
 export function privateKeysToForget(allKeys: readonly string[], uid: string, memberId?: string, familyId?: string): string[] {
-  const own = [localKey(uid), `familybridge:proLocal:${uid}`, ...(familyId ? [`familybridge:practice:${familyId}`] : [])];
+  const own = [localKey(uid), `familybridge:proLocal:${uid}`, `familybridge:talkPlan:${uid}`, ...(familyId ? [`familybridge:practice:${familyId}`] : [])];
   const reflections = memberId ? allKeys.filter((k) => k.startsWith(`familybridge:reflect:${memberId}:`)) : [];
   return [...new Set([...own, ...reflections])];
 }

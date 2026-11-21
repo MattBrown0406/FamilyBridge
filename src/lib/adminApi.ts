@@ -100,6 +100,8 @@ const ADMIN_ERRORS: [RegExp, string][] = [
   [/square renewal/i, 'admin:errors.squareCancel'],
   [/no email on this account/i, 'admin:errors.noEmail'],
   [/^crisis_line$/, 'account:delete.crisisLine'],
+  // Deleting the crisis-line practice itself (checked before the general crisis-line words below).
+  [/this is the sos crisis line/i, 'admin:errors.crisisLineDelete'],
   // Setting a second practice as the crisis line (only one can be).
   [/crisis[ _]line/i, 'admin:errors.crisisLineTaken'],
   [/^billing_cancel_failed$/, 'account:delete.billingCancelFailed'],
