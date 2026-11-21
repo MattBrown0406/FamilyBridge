@@ -31,6 +31,14 @@ const server = http.createServer((req, res) => {
       } else {
         await page.getByText(role === 'family' ? 'As a family' : 'As a professional', { exact: true }).click();
       }
+      if (role === 'family') {
+        await page.goto(origin + '/tools/insights');
+        await page.getByText('Turn off Family Insights', { exact: true }).click();
+        await page.getByText('Turn on Family Insights', { exact: true }).first().waitFor();
+        await page.goto(origin);
+        await page.getByText('Open insights', { exact: true }).waitFor();
+        assert.equal(await page.getByText(/Jordan is opening up to Sam/).count(), 0, 'Today must hide cached insights');
+      }
       await page.waitForTimeout(500);
       const routes = role === 'family'
         ? ['/', '/chat', '/plan', '/tools', '/tools/appointments', '/tools/medications', '/tools/meetings', '/tools/finances', '/tools/boundaries', '/tools/goals', '/tools/family', '/tools/professionals', '/tools/check-in', '/tools/relapse-plan', '/tools/wins', '/tools/family-meeting', '/tools/care-team', '/tools/drug-tests', '/tools/insights', '/tools/aftercare', '/tools/letters', '/tools/rehearse', '/tools/live-coach', '/tools/subscription']

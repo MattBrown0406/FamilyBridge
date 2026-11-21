@@ -61,11 +61,16 @@ export default function Finances() {
     setRulesOpen(true);
   };
   // Only what was changed here is saved, so another parent's change made meanwhile isn't undone.
+  const capText = draft?.cap.trim() ?? '';
+  const invalidCap = draft?.cap !== base?.cap && capText !== '' && (!/^\d+$/.test(capText) || !Number.isSafeInteger(Number(capText)));
+  const approvalsText = draft?.approvals.trim() ?? '';
+  const invalidApprovals = approvalsText !== '' && (!/^\d+$/.test(approvalsText) || Number(approvalsText) < 1 || Number(approvalsText) > MAX_APPROVALS);
   const saveRules = () => {
+    if (invalidCap || invalidApprovals) return;
     if (draft && base) {
       const patch: Partial<typeof rules> = {};
       // A field left empty keeps what it was: empty isn't a limit of $0.
-      if (draft.cap !== base.cap && /\d/.test(draft.cap)) patch.monthlyCap = Number(draft.cap.replace(/\D/g, ''));
+      if (draft.cap !== base.cap && capText) patch.monthlyCap = Number(capText);
       // 1 to 10 (a typo like 3000000000 can't lock every request out of approval).
       if (draft.approvals !== base.approvals && /\d/.test(draft.approvals)) patch.approvalsNeeded = parseApprovals(draft.approvals);
       if (draft.noCash !== base.noCash) patch.noCash = draft.noCash;
@@ -272,8 +277,10 @@ export default function Finances() {
       <Sheet visible={rulesOpen} onClose={() => setRulesOpen(false)} title={t('moneyRules')}>
         {draft ? (
           <>
-            <Field label={t('rules.monthlyLimit')} value={draft.cap} keyboardType="number-pad" onChangeText={(v) => setDraft({ ...draft, cap: v.replace(/\D/g, '') })} />
-            <Field label={t('rules.approvalsNeeded')} value={draft.approvals} keyboardType="number-pad" maxLength={2} onChangeText={(v) => setDraft({ ...draft, approvals: v.replace(/\D/g, '') })} />
+            <Field label={t('rules.monthlyLimit')} value={draft.cap} keyboardType="number-pad" onChangeText={(v) => setDraft({ ...draft, cap: v })} />
+            {invalidCap ? <Small style={{ color: colors.coralDeep }}>{t('rules.invalidCap')}</Small> : null}
+            <Field label={t('rules.approvalsNeeded')} value={draft.approvals} keyboardType="number-pad" onChangeText={(v) => setDraft({ ...draft, approvals: v })} />
+            {invalidApprovals ? <Small style={{ color: colors.coralDeep }}>{t('rules.invalidApprovals', { max: MAX_APPROVALS })}</Small> : null}
             <Row style={{ justifyContent: 'space-between' }}>
               <Body style={{ flex: 1 }}>{t('rules.noCash')}</Body>
               <Switch accessibilityLabel={t('rules.noCash')} value={draft.noCash} onValueChange={(v) => setDraft({ ...draft, noCash: v })} />
@@ -282,7 +289,7 @@ export default function Finances() {
               <Body style={{ flex: 1 }}>{t('rules.requireReceipt')}</Body>
               <Switch accessibilityLabel={t('rules.requireReceipt')} value={draft.receipt} onValueChange={(v) => setDraft({ ...draft, receipt: v })} />
             </Row>
-            <Button title={t('common:actions.save')} onPress={saveRules} />
+            <Button title={t('common:actions.save')} onPress={saveRules} disabled={invalidCap || invalidApprovals} />
           </>
         ) : null}
       </Sheet>

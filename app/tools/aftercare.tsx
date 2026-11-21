@@ -11,7 +11,7 @@ import { fmtWhen } from '@/lib/dates';
 import { friendlyError } from '@/lib/errors';
 import { apptName } from '@/lib/labels';
 import { readDocument, type AftercareReading, type DocFile } from '@/lib/docAi';
-import { addedCount, applyAftercare, aftercareDate, medTimes, type Pick } from '@/lib/aftercare';
+import { addedCount, applyAftercare, aftercareDate, hasWeeklyTarget, importableContacts, medTimes, type Pick } from '@/lib/aftercare';
 import { recoveryDefault } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
@@ -84,12 +84,12 @@ export default function Aftercare() {
     try {
       const out = await readDocument('aftercare', input, !live);
       if (!out.readable) return setErr(t('unreadable'));
-      const all: Pick = { meet: out.meetingsPerWeek != null };
+      const all: Pick = { meet: hasWeeklyTarget(out.meetingsPerWeek) };
       out.appointments.forEach((_, i) => (all[`a${i}`] = true));
       out.medications.forEach((_, i) => (all[`m${i}`] = true));
       out.goals.forEach((_, i) => (all[`g${i}`] = true));
       out.warningSigns.forEach((_, i) => (all[`w${i}`] = true));
-      out.contacts.forEach((c, i) => (all[`c${i}`] = !/^tbd$/i.test(c.name)));
+      importableContacts(out.contacts).forEach(({ key }) => (all[key] = true));
       setPick(all);
       setPlan(out);
       setFailed(null);
@@ -100,11 +100,12 @@ export default function Aftercare() {
     }
   };
 
+  const contacts = plan ? importableContacts(plan.contacts) : [];
   const toggle = (k: string) => setPick((p) => ({ ...p, [k]: !p[k] }));
   const count = Object.entries(pick).filter(([k, on]) => on && (canAddMeds || !/^m\d/.test(k))).length;
 
   const apply = () => {
-    if (!plan || inFlight.current) return;
+    if (!plan || !count || inFlight.current) return;
     inFlight.current = true;
     setSaving(true);
     setFailed(null);
@@ -112,8 +113,9 @@ export default function Aftercare() {
     let n = 0;
     void save((s) => {
       const next = applyAftercare(s, plan, pick, forId, { setup: t('setupGoal'), setupWhy: t('setupWhy'), kind: (k) => t(`appointments:kinds.${k}`) }, canAddMeds);
-      n = addedCount(s, next);
-      return refusedBefore.current ? withoutSaved(s, next) : next;
+      const toSave = refusedBefore.current ? withoutSaved(s, next) : next;
+      n = addedCount(s, toSave);
+      return toSave;
     }).then((refused) => {
       inFlight.current = false;
       setSaving(false);
@@ -183,7 +185,7 @@ export default function Aftercare() {
           {plan.appointments.length ? (
             <Section title={t('sections.appointments')}>
               <Card>{plan.appointments.map((a, i) => <CheckRow key={`a${i}`} on={!!pick[`a${i}`]} onPress={() => toggle(`a${i}`)} title={apptName(a, t)} sub={when(a)} />)}</Card>
-              {plan.appointments.some((a) => !a.date) ? <Small>{t('undatedNote')}</Small> : null}
+              {plan.appointments.some((a) => !aftercareDate(a)) ? <Small>{t('undatedNote')}</Small> : null}
             </Section>
           ) : null}
           {plan.medications.length && canAddMeds ? (
@@ -195,7 +197,7 @@ export default function Aftercare() {
               <Small>{t('medsOwnerOnly', { name: forName, list: plan.medications.map((m) => m.name).filter(Boolean).join(', ') })}</Small>
             </Section>
           ) : null}
-          {plan.meetingsPerWeek ? (
+          {hasWeeklyTarget(plan.meetingsPerWeek) ? (
             <Section title={t('sections.meetings')}>
               <Card>
                 <CheckRow on={!!pick.meet} onPress={() => toggle('meet')} title={t('meetingGoal', { count: plan.meetingsPerWeek })} sub={plan.meetingTypes.join(', ')} />
@@ -212,9 +214,9 @@ export default function Aftercare() {
               <Card>{plan.warningSigns.map((w, i) => <CheckRow key={`w${i}`} on={!!pick[`w${i}`]} onPress={() => toggle(`w${i}`)} title={w} />)}</Card>
             </Section>
           ) : null}
-          {plan.contacts.length ? (
+          {contacts.length ? (
             <Section title={t('sections.contacts')}>
-              <Card>{plan.contacts.map((c, i) => <CheckRow key={`c${i}`} on={!!pick[`c${i}`]} onPress={() => toggle(`c${i}`)} title={c.name} sub={[c.role, c.phone].filter(Boolean).join(' · ')} />)}</Card>
+              <Card>{contacts.map(({ key, contact: c }) => <CheckRow key={key} on={!!pick[key]} onPress={() => toggle(key)} title={c.name} sub={[c.role, c.phone].filter(Boolean).join(' · ')} />)}</Card>
             </Section>
           ) : null}
 

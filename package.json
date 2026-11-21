@@ -8,6 +8,7 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
+    "typecheck:edge": "deno check --frozen --lock=deno.lock --node-modules-dir=none supabase/functions/*/index.ts",
     "test": "tsx --test tests/*.test.ts",
     "export:web": "expo export --platform web"
   },

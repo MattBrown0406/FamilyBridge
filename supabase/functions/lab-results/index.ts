@@ -10,7 +10,7 @@ const MAX_BODY = 4 * 1024 * 1024;
 
 // Kit statuses in order. A late or retried update never moves a kit back (e.g. a retried "received" after
 // "resulted"); a resulted kit can still become rejected or the other way round.
-const RANK: Record<string, number> = { registered: 0, collected: 1, received: 2, resulted: 3, rejected: 3 };
+const PROGRESS_FROM = { collected: ['registered'], received: ['registered', 'collected'] };
 
 // A save the data itself can never pass (a bad date, number or value, a failed check): resending it won't help, so it
 // says what's wrong. Anything else (a lost connection, a timeout, a lookup that failed) is worth sending again.
@@ -85,77 +85,24 @@ Deno.serve(async (req) => {
       out.push({ kit_code: r.kitCode, ok: false, error: 'no overall result: send the result (negative, positive or dilute) to save it' });
       continue;
     }
-    let testId: string | null = kit.test_id;
-    let notifyId: string | null = null;
-    // Sent however the kit's save below goes: the test has already changed, and a resend wouldn't see a change.
-    const changed = async (id: string) => toNotify.push(...(await familyNotices(admin, kit.family_id, kit.member_id, id, 'changed')));
-    if (r.status === 'resulted' && r.result && r.result !== 'pending') {
-      const row = {
-        family_id: kit.family_id, member_id: kit.member_id, lab_id: lab.id, external_ref: r.kitCode,
-        day: r.collectedOn ?? r.resultedOn ?? usToday(), kind: r.kind ?? 'saliva', source: 'lab',
-        result: r.result, substances: r.substances ?? [], observed: r.observed ?? false, note: r.note ?? null, report_url: r.reportUrl ?? null,
-      };
-      // Corrections from the lab update the same result. Collection day, specimen, observed, substances (analytes),
-      // the note and the report link change only when the lab sends them (the defaults above are for a new result,
-      // not a reason to rewrite a saved one); a negative result has no substances.
-      const correction = {
-        result: row.result,
-        ...(r.substances !== undefined || r.result === 'negative' ? { substances: r.substances ?? [] } : {}),
-        ...(r.note !== undefined ? { note: r.note } : {}),
-        // Only a readable collection day (see isoDay in labs.ts) changes the saved day.
-        ...(r.collectedOn ? { day: r.collectedOn } : {}),
-        ...(r.kind ? { kind: r.kind } : {}),
-        ...(r.observed !== undefined ? { observed: r.observed } : {}),
-        ...(r.reportUrl ? { report_url: r.reportUrl } : {}),
-      };
-      let first = !testId; // a result no kit links yet: the family is told once it is linked (below)
-      // What it said before: a correction that changes the result is told (never what it says; that's for the app).
-      let before: string | null = null;
-      if (testId) {
-        const { data: old, error: oldError } = await admin.from('drug_tests').select('result').eq('id', testId).maybeSingle();
-        if (oldError) { out.push({ kit_code: r.kitCode, ok: false, error: 'temporary error, please retry' }); continue; }
-        before = old?.result ?? null;
-      }
-      let { data: t, error } = testId
-        ? await admin.from('drug_tests').update(correction).eq('id', testId).select('id').single()
-        : await admin.from('drug_tests').insert(row).select('id').single();
-      if (error?.code === '23505') {
-        // The result was saved before but not linked to the kit (that save failed, or its reply was lost): link and
-        // update that one, for this kit's own family and member only. The family hears about a result once, when it is
-        // first linked to a kit, so it is still new here if no kit links it yet.
-        const { data: had, error: findError } = await admin.from('drug_tests').select('id, family_id, member_id, result').eq('lab_id', lab.id).eq('external_ref', r.kitCode).maybeSingle();
-        if (!findError && had && had.family_id === kit.family_id && had.member_id === kit.member_id) {
-          const { data: linked, error: linkedError } = await admin.from('lab_kits').select('id').eq('test_id', had.id).limit(1);
-          if (linkedError) { out.push({ kit_code: r.kitCode, ok: false, error: 'temporary error, please retry' }); continue; }
-          before = had.result ?? null;
-          ({ data: t, error } = await admin.from('drug_tests').update(correction).eq('id', had.id).select('id').single());
-          first = !linked?.length;
-        } else if (!findError && had) {
-          out.push({ kit_code: r.kitCode, ok: false, error: 'a result with this kit code belongs to another kit' });
-          continue;
-        }
-      }
-      if (error || !t) { out.push({ kit_code: r.kitCode, ok: false, error: saveFailure(error) }); continue; }
-      testId = t.id;
-      if (first) notifyId = t.id;
-      else if (!left && before && before !== row.result) await changed(t.id);
+    if (r.status === 'collected' || r.status === 'received') {
+      // Compare at write time, not against the kit snapshot; progress never changes the result link.
+      const { error } = await admin.from('lab_kits').update({ status: r.status, status_at: new Date().toISOString() })
+        .eq('id', kit.id).in('status', PROGRESS_FROM[r.status]);
+      out.push(error ? { kit_code: r.kitCode, ok: false, error: 'temporary error, please retry' } : { kit_code: r.kitCode, ok: true });
+      continue;
     }
-    // A rejected sample has no result: the test it had saved goes (the family is told below, once the kit says so).
-    const rejecting = r.status === 'rejected' && kit.status !== 'rejected';
-    if (r.status === 'rejected' && testId) {
-      const { error: removeError } = await admin.from('drug_tests').delete().eq('id', testId);
-      if (removeError) { out.push({ kit_code: r.kitCode, ok: false, error: 'temporary error, please retry' }); continue; }
-      testId = null;
+    const { data: saved, error } = await admin.rpc('lab_terminal_transition', {
+      p_lab: lab.id, p_kit: kit.id, p_code: r.kitCode, p_status: r.status,
+      p_insert_day: r.collectedOn ?? r.resultedOn ?? usToday(),
+      p_patch: { result: r.result, substances: r.substances ?? (r.result === 'negative' ? [] : undefined),
+        day: r.collectedOn, kind: r.kind, observed: r.observed, note: r.note, report_url: r.reportUrl },
+    });
+    if (error || saved?.ok !== true) {
+      out.push({ kit_code: r.kitCode, ok: false, error: error ? saveFailure(error) : saved?.error ?? saveFailure(null) });
+      continue;
     }
-    // Unsaved, the next update for this kit wouldn't find its result: the lab is told to send it again.
-    const forward = (RANK[r.status] ?? 0) >= (RANK[kit.status] ?? 0);
-    const { error: kitSaveError } = await admin.from('lab_kits')
-      .update({ test_id: testId, ...(forward ? { status: r.status, status_at: new Date().toISOString() } : {}) }).eq('id', kit.id);
-    if (kitSaveError) { out.push({ kit_code: r.kitCode, ok: false, error: 'temporary error, please retry' }); continue; }
-    // Told only once the result is linked, so a resend after a failed link (or a lost reply) tells them exactly once.
-    // Nobody is told of a correction for a person who has left.
-    if (notifyId && !left) toNotify.push(...(await familyNotices(admin, kit.family_id, kit.member_id, notifyId)));
-    if (rejecting && !left) toNotify.push(...(await familyNotices(admin, kit.family_id, kit.member_id, kit.id, 'rejected')));
+    if (saved.notice) toNotify.push(...await familyNotices(admin, kit.family_id, kit.member_id, saved.id, saved.notice));
     out.push({ kit_code: r.kitCode, ok: true });
   }
   if (toNotify.length) {

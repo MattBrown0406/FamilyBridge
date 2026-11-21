@@ -250,7 +250,7 @@ test('alignment check: stays on the screen until the answer, and a refusal keeps
 test('aftercare: the plan stays on a refusal, "added" only once saved, and trying again adds only what didn\'t save', async () => {
   const plan = {
     readable: true, summary: 's', cautions: [], meetingsPerWeek: null, meetingTypes: [], warningSigns: [], contacts: [],
-    appointments: [{ title: 'Therapy', kind: 'therapy', provider: 'Dr. A', date: '2027-01-05', time: '09:00', repeats: null }],
+    appointments: ['2027-01-05', '2027-02-30', 'unreadable'].map((date) => ({ title: 'Therapy', kind: 'therapy', provider: 'Dr. A', date, time: '09:00', repeats: null })),
     medications: [{ name: 'Naltrexone', dose: '50 mg', purpose: '', times: ['08:00'] }],
     goals: [],
   };
@@ -258,6 +258,7 @@ test('aftercare: the plan stays on a refusal, "added" only once saved, and tryin
   // Each table saves on its own: here the appointment saved and the medication didn't.
   const store = familyStore(base(), (before, edited) => ({ ...before, appointments: edited.appointments }));
   const s = mount('app/tools/aftercare.tsx', store, {
+    'react-i18next': { useTranslation: () => ({ t: (k: string, opts?: { count: number }) => opts ? `${k}:${opts.count}` : k }) },
     'expo-router': { Stack: { Screen: 'SS' }, router: { push() {} } },
     '@/components/AiConsent': { useAiConsent: () => ({ request: async () => true }) }, '@/components/PlusUpsell': { PlusUpsell: 'PU', usePlus: () => true },
     '@/components/docs/DocSource': { DocSource: 'DocSource' }, '@/lib/docAi': { readDocument: async () => plan }, '@/lib/aftercare': aftercare,
@@ -265,17 +266,19 @@ test('aftercare: the plan stays on a refusal, "added" only once saved, and tryin
   });
   await s.nodes().find((n) => n.type === 'DocSource').props.onText('the plan');
   await tick();
-  s.button('apply').props.onPress();
-  assert.ok(!s.shows('done.title'));
+  assert.ok(s.shows('undatedNote'), 'malformed dates become setup steps too');
+  s.button('apply:4').props.onPress();
+  assert.ok(!s.nodes().some((n) => String(n.props?.children).startsWith('done.title:')));
   assert.ok(s.nodes().some((n) => n.type === 'Button' && n.props.title === 'startOver' && n.props.disabled), 'the plan can\'t be dropped while it saves');
   await store.answer('refused');
-  assert.ok(!s.shows('done.title'));
+  assert.ok(!s.nodes().some((n) => String(n.props?.children).startsWith('done.title:')));
   assert.ok(s.shows('friendly:refused'));
-  assert.ok(s.button('apply'), 'the plan is still there');
+  assert.ok(s.button('apply:4'), 'the plan is still there');
   assert.equal(store.state.medications.length, 0);
-  s.button('apply').props.onPress();
+  s.button('apply:4').props.onPress();
   await store.answer(null);
-  assert.ok(s.shows('done.title'));
+  assert.ok(s.shows('done.title:2'), 'only the new medication and the combined setup goal on retry');
+  assert.equal(store.state.goals[0].steps.length, 2);
   assert.equal(store.state.appointments.length, 1, 'the appointment that saved isn\'t added twice');
   assert.equal(store.state.medications.length, 1);
 });

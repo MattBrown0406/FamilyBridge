@@ -90,7 +90,7 @@ export default function Insights() {
     );
   }
 
-  const latest = state.insights?.[0];
+  const latest = state.insightsEnabled ? state.insights?.[0] : undefined;
   const d: InsightData | undefined = latest?.data;
   const lovedName = loved?.name ?? t('lovedOne');
   const convos = [...(state.conversations ?? [])].sort((a, b) => b.day.localeCompare(a.day));

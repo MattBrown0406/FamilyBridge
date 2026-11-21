@@ -14,7 +14,7 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
   const exports: any = {};
   new Function('require', 'exports', ...Object.keys(globals), code)((name: string) => {
     // The edge functions' shared body reader (no imports of its own) is the real one unless a test passes its own.
-    if (!(name in deps) && /(^|\/)_shared\/body\.ts$/.test(name)) return sharedBody();
+    if (!(name in deps) && /(^|\/)_shared\/body\.ts$/.test(name)) return loadModule('supabase/functions/_shared/body.ts', {});
     // The medication note's wording and rules are plain functions with no imports: the real ones.
     if (!(name in deps) && /(^|\/)_shared\/mat\.ts$/.test(name)) return loadModule('supabase/functions/_shared/mat.ts', {});
     // square.ts's admin email goes through the real sender, with the test's own Deno and fetch.
@@ -72,16 +72,7 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
   }, exports, ...Object.values(globals));
   return exports;
 }
-let bodyModule: any;
-/** supabase/functions/_shared/body.ts, read from the working tree (it has no dependencies). */
-function sharedBody() {
-  if (!bodyModule) {
-    const code = ts.transpileModule(readFileSync('supabase/functions/_shared/body.ts', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-    bodyModule = {};
-    new Function('require', 'exports', code)(() => { throw new Error('body.ts has no dependencies'); }, bodyModule);
-  }
-  return bodyModule;
-}
+
 export function deferred<T = any>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>(r => { resolve = r; });

@@ -4,6 +4,18 @@ import { dayKey } from '@/lib/dayKeys';
 import type { Appointment, FamilyState, Goal, Medication } from '@/types';
 
 export type Pick = Record<string, boolean>;
+/** Keep extraction keys stable when non-importable contacts precede a real one. */
+export function importableContacts(contacts: AftercareReading['contacts']) {
+  return contacts.flatMap((contact, i) => {
+    const name = contact.name.trim();
+    return name && name.toLowerCase() !== 'tbd' ? [{ key: `c${i}`, contact: { ...contact, name } }] : [];
+  });
+}
+
+/** Only offer a weekly target the Meetings editor can set. Zero means no target. */
+export function hasWeeklyTarget(n: number | null): n is number {
+  return n !== null && Number.isInteger(n) && n > 0 && n <= 14;
+}
 export const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /**
@@ -66,14 +78,14 @@ export function applyAftercare(s: FamilyState, plan: AftercareReading, pick: Pic
   const goals: Goal[] = plan.goals.filter((_, i) => pick[`g${i}`]).map((g) => ({ id: uid(), title: g.title, ownerId: forId, why: g.why, steps: g.steps.map((text) => ({ text, done: false })) }));
   if (setupSteps.length) goals.unshift({ id: uid(), title: labels.setup, ownerId: 'family', why: labels.setupWhy, steps: setupSteps });
   const signs = plan.warningSigns.filter((_, i) => pick[`w${i}`]);
-  const contacts = plan.contacts.filter((c, i) => pick[`c${i}`] && c.name && !/^tbd$/i.test(c.name)).map((c) => ({ id: uid(), name: c.name, role: c.role, phone: c.phone ?? undefined, forMemberId: forId }));
+  const contacts = importableContacts(plan.contacts).filter(({ key }) => pick[key]).map(({ contact: c }) => ({ id: uid(), name: c.name, role: c.role, phone: c.phone ?? undefined, forMemberId: forId }));
   return {
     ...s,
     appointments: [...s.appointments, ...appts],
     medications: [...s.medications, ...meds],
     goals: [...s.goals, ...goals],
     careTeam: [...s.careTeam, ...contacts],
-    meetingGoals: pick.meet && plan.meetingsPerWeek ? { ...s.meetingGoals, [forId]: plan.meetingsPerWeek } : s.meetingGoals,
+    meetingGoals: pick.meet && hasWeeklyTarget(plan.meetingsPerWeek) ? { ...s.meetingGoals, [forId]: plan.meetingsPerWeek } : s.meetingGoals,
     relapsePlan: signs.length ? { ...s.relapsePlan, warningSigns: [...new Set([...s.relapsePlan.warningSigns, ...signs])], updatedAt: new Date().toISOString() } : s.relapsePlan,
   };
 }

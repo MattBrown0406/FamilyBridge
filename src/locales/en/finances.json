@@ -73,6 +73,8 @@
     "send": "Send to family"
   },
   "rules": {
+    "invalidApprovals": "Enter a whole number from 1 to {{max}}.",
+    "invalidCap": "Enter a whole-dollar limit of zero or more using digits only.",
     "monthlyLimit": "Monthly limit ($)",
     "approvalsNeeded": "Approvals needed",
     "noCash": "No cash — pay vendors directly",
