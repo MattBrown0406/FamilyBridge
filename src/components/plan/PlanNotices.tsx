@@ -76,7 +76,13 @@ export function FamilyPlanEnded({ state, isRecovery = false }: { state: FamilySt
   // Dismissed per practice and per plan end (a later lapse asks again). Read once; nothing shows until it's read.
   const [seen, setSeen] = useState<string[] | null>(null);
   useEffect(() => {
-    AsyncStorage.getItem(SEEN_KEY).then((v) => setSeen(v ? (JSON.parse(v) as string[]) : [])).catch(() => setSeen([]));
+    AsyncStorage.getItem(SEEN_KEY)
+      .then((v) => {
+        // Anything but a list of strings (an old or damaged value) counts as nothing dismissed.
+        const p: unknown = v ? JSON.parse(v) : [];
+        setSeen(Array.isArray(p) ? p.filter((x): x is string => typeof x === 'string') : []);
+      })
+      .catch(() => setSeen([]));
   }, []);
   if (!care || isRecovery || seen === null) return null;
   // Only a family that was under the practice's plan: connected while it was paid (or in its 3 days to renew). A family

@@ -52,6 +52,29 @@ test('crisis wording: the everyday emergency wording the November 20 audit found
   ]) assert.equal(looksLikeCrisis(text), false, text);
 });
 
+// Three audit rounds (November 20): emergencies in everyday words, and the look-alike idioms that must stay quiet.
+test('crisis wording: the audit list, both ways', () => {
+  const yes = [
+    'kms', "i think he's dead", 'I think she is dead', "I think he's dead on the floor", "I think he's dead on the couch", "I think he's dead right now", 'I think my son is dead', 'I think he might be dead', 'found him dead',
+    'he relapsed on fentanyl and is passed out', 'my son passed out', 'my daughter passed out drunk', 'my stepson passed out', 'my grandson passed out', 'he passed out at work', 'she passed out the moment she got home',
+    'alcohol poisoning', 'he is detoxing from alcohol and shaking', 'I want to sleep and never wake up', 'I hope I never wake up', 'I pray I never wake up', "I'd rather never wake up", "i don't want to wake up tomorrow",
+    'I just want to disappear forever', "he's going to jump", 'my son is going to jump', 'my daughter is threatening to jump', "he's on the roof and going to jump", "he's going to jump off the parking garage", 'he is threatening to jump off', 'he is going to jump in front of a train', "she's about to jump", 'he is going to jump off the roof',
+    "he's going to drive drunk with the kids", "I can't do this anymore",
+    'gonna kms', 'she drives drunk', "I'm going to jump.", 'he passed out from the pain', 'creo que está muerto', 'creo que ya está muerto', 'creo que está muerto de verdad', 'intoxicación por alcohol', 'no quiero despertar', 'quiero desaparecer para siempre', 'ya no puedo más', 'se va a saltar', 'se quiere saltar del puente', 'quiere saltar del puente', 'amenaza con saltar',
+  ];
+  const no = [
+    'we drove 20 kms', 'a few kms', 'two kms', 'a couple kms', 'two hundred kms', "I think he's dead tired", "I think they're dead set on it", "I'm worried she's dead serious", "I feel like he's dead to me", "I'm pretty sure he's dead wrong", "I think she's dead on time today",
+    'he passed out flyers at church', 'he passed out the papers', 'she passed out the snacks', 'she passed out the candy', 'he passed out the gifts', 'she passed out the invitations', 'he passed out cookies', 'he passed out programs', 'she passed out the menus',
+    'I never wake up early', 'teenagers never wake up', 'my kids never wake up happy', "I don't want to wake up early", "I don't want to wake up my husband", "I don't want to wake up the baby", "I don't want to wake up to another fight", "I don't want to wake up grumpy",
+    'he is going to jump in the pool', "he's dead tired", 'she wants to jump rope', 'the price is going to jump.', "I'm going to jump off this call", "I'm going to jump on the call", 'my son wants to jump on the trampoline',
+    "I'd never let him drive drunk", "I won't let him drive drunk", "I told him not to drive drunk", "he's not allowed to drive drunk", 'we take his keys so he can\'t drive drunk', 'he would never drive drunk',
+    'no quiero despertar temprano', 'no quiero despertar a mi hijo', 'no quiero despertar sola', 'creo que está muerta de cansancio', 'creo que está muerto de miedo', 'creo que está muerto de risa', 'voy a saltar esa parte', 'va a saltar la cuerda', 'se va a saltar sus citas', 'se va a saltar mi turno', 'se va a saltar las reglas', 'se quiere saltar la terapia',
+    'he passed out business cards', 'he passed out resumes', 'my husband passed out pizza', "I don't want to wake up and find he's gone again", 'I wish he would never wake up this late', "he's going to jump the gun", 'va a saltar del tema', 'voy a saltar al siguiente tema', 'I love my son', 'he was late to group', 'she seems tired', "Can we talk about rent?", 'he asked for money again',
+  ];
+  for (const text of yes) assert.equal(looksLikeCrisis(text), true, `missed: ${text}`);
+  for (const text of no) assert.equal(looksLikeCrisis(text), false, `false alarm: ${text}`);
+});
+
 test('crisis wording: a long run of whitespace is quick and still matches', () => {
   const start = Date.now();
   assert.equal(looksLikeCrisis(`he${' '.repeat(200_000)}overdosed`), true);

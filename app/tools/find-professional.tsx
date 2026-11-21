@@ -207,8 +207,10 @@ export default function FindProfessional() {
   const connectedTo = (orgId: string) => care.links.some((l) => l.orgId === orgId && l.kind !== 'crisis' && isLinkLive(l));
   const nameOf = (r: DirectoryRequest) => r.proName || known.current.get(r.staffId)?.name || care.staff.find((s) => s.id === r.staffId)?.name || null;
   const practiceOf = (r: DirectoryRequest) => r.orgName || known.current.get(r.staffId)?.orgName || orgName(care.orgs.find((o) => o.id === r.orgId)) || null;
-  // Waiting for an answer, or already accepted: no second request to the same person (after a no the server waits 30 days).
-  const pendingTo = (staffId: string) => requests.find((r) => r.staffId === staffId && (r.status === 'sent' || r.status === 'accepted'));
+  // Waiting for an answer, or accepted and still current (connected now, or accepted in the last 30 days): no second
+  // request to the same person. After care with them ended, the family can ask again (after a no the server waits 30 days).
+  const pendingTo = (staffId: string) =>
+    requests.find((r) => r.staffId === staffId && (r.status === 'sent' || (r.status === 'accepted' && (connectedTo(r.orgId) || Date.now() - Date.parse(r.answeredAt ?? r.createdAt) < 30 * 864e5))));
   const liveOrgIds = care.links.filter((l) => l.kind !== 'crisis' && isLinkLive(l)).map((l) => l.orgId);
 
   const stepNo = (s: Step) => STEPS.indexOf(s as (typeof STEPS)[number]) + 1;
