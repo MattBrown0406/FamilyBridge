@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Avatar } from '@/components/ui';
 import { useFamily } from '@/store/FamilyStore';
 import { colors } from '@/theme';
+import { WebSignOut } from '@/components/WebSignOut';
 
 /** Header actions: crisis shortcut + who you're viewing as (tap to switch). */
 export function HeaderMe() {
@@ -21,6 +22,7 @@ export function HeaderMe() {
       <Pressable accessibilityRole="button" accessibilityLabel={t('common:header.viewingAs', { name: me.name })} onPress={() => router.push('/tools/family')} hitSlop={8}>
         <Avatar member={me} size={30} />
       </Pressable>
+      <WebSignOut />
     </View>
   );
 }

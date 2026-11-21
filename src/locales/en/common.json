@@ -51,7 +51,8 @@
   "header": {
     "sos": "SOS",
     "getHelp": "Get help now",
-    "viewingAs": "Viewing as {{name}}. Switch family member"
+    "viewingAs": "Viewing as {{name}}. Switch family member",
+    "signOut": "Sign out"
   },
   "tabs": {
     "today": "Today",
