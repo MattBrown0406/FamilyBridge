@@ -76,17 +76,18 @@ test('the Coach gets the plan and the debrief in the person\'s words; Live Coach
     assert.equal(await T.readTalkPlan('u1', 'other-family', 'j', NOW), null);
     assert.equal(await T.readTalkPlan('u1', 'f', 'j', NOW + 3 * 864e5), null); // older than two days
     // Only a token made by these screens makes the Coach send by itself, once.
-    const tok = T.armAutoSend();
-    assert.equal(T.takeAutoSend(tok), true);
-    assert.equal(T.takeAutoSend(tok), false);
-    assert.equal(T.takeAutoSend('1'), false);
+    const tok = T.armAutoSend('my question');
+    assert.equal(T.takeAutoSend(tok), 'my question');
+    assert.equal(T.takeAutoSend(tok), null);
+    assert.equal(T.takeAutoSend('1'), null);
   })();
 });
 
 test('the screens: helpers get Plan a talk and How did it go?; a debrief with the loved one becomes an Insights note', () => {
   const coach = readFileSync('app/(tabs)/coach.tsx', 'utf8');
   assert.match(coach, /me\.role !== 'recovery' \? \(\s*<Row style=\{\{ gap: 8, flexWrap: 'wrap' \}\}>\s*<Button small kind="secondary" icon="map"/);
-  assert.match(coach, /const now = takeAutoSend\(params\.send\);/);
+  assert.match(coach, /const q = takeAutoSend\(params\.send\);/);
+  for (const f of ['app/tools/talk-plan.tsx', 'app/tools/talk-debrief.tsx', 'app/tools/reply-check.tsx']) assert.match(readFileSync(f, 'utf8'), /params: \{ send: armAutoSend\(/, f);
   assert.match(coach, /me\.role !== 'recovery' && state\.insightsEnabled \? clip\(patternsForCoach\(state\) \?\? '', 300\) \|\| null : null/);
   const deb = readFileSync('app/tools/talk-debrief.tsx', 'utf8');
   assert.match(deb, /const canLog = me\.role !== 'recovery' && !!loved && who === loved\.id;/);

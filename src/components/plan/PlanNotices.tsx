@@ -1,10 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { Body, Button, Card, Row, Small } from '@/components/ui';
-import { orgPaid, planEnded, planGraceEnds } from '@/lib/chatRelease';
+import { orgPaid, PLAN_GRACE_MS, planEnded, planGraceEnds } from '@/lib/chatRelease';
 import { fmtDayYear, dayKey } from '@/lib/dates';
 import { orgName } from '@/lib/orgName';
 import { isLinkLive } from '@/store/careMap';
@@ -63,19 +64,36 @@ export function PracticePlanNotices({ pro }: { pro: ProState }) {
   );
 }
 
+const SEEN_KEY = 'familybridge:planEndedSeen';
+
 /**
  * Family Today: a practice the family is connected to let its plan end more than 3 days ago. The family is asked to
  * find a new professional, or subscribe to Family Plus itself.
  */
-export function FamilyPlanEnded({ state }: { state: FamilyState }) {
+export function FamilyPlanEnded({ state, isRecovery = false }: { state: FamilyState; isRecovery?: boolean }) {
   const { t } = useTranslation('plan');
   const care = state.care;
-  if (!care) return null;
+  // Dismissed per practice and per plan end (a later lapse asks again). Read once; nothing shows until it's read.
+  const [seen, setSeen] = useState<string[] | null>(null);
+  useEffect(() => {
+    AsyncStorage.getItem(SEEN_KEY).then((v) => setSeen(v ? (JSON.parse(v) as string[]) : [])).catch(() => setSeen([]));
+  }, []);
+  if (!care || isRecovery || seen === null) return null;
+  // Only a family that was under the practice's plan: connected while it was paid (or in its 3 days to renew). A family
+  // that connected after the plan had already ended was never told its Family Plus came from there.
   const ended = care.links
     .filter((l) => (l.kind ?? 'ongoing') === 'ongoing' && isLinkLive(l))
-    .map((l) => care.orgs.find((o) => o.id === l.orgId))
-    .filter((o): o is NonNullable<typeof o> => !!o && planEnded(o));
+    .map((l) => ({ l, o: care.orgs.find((o) => o.id === l.orgId) }))
+    .filter((x): x is { l: typeof x.l; o: NonNullable<typeof x.o> } => !!x.o && planEnded(x.o) && !!x.o.planUntil
+      && Date.parse(x.l.connectedAt ?? x.l.createdAt ?? '') <= Date.parse(x.o.planUntil) + PLAN_GRACE_MS)
+    .map((x) => x.o)
+    .filter((o) => !seen.includes(`${o.id}:${o.planUntil}`));
   if (!ended.length) return null;
+  const dismiss = () => {
+    const next = [...seen, ...ended.map((o) => `${o.id}:${o.planUntil}`)].slice(-50);
+    setSeen(next);
+    AsyncStorage.setItem(SEEN_KEY, JSON.stringify(next)).catch(() => {});
+  };
   // A family with its own Family Plus keeps it: it's only asked about a new professional.
   const ownPlus = !!state.plan?.ownUntil && Date.parse(state.plan.ownUntil) > Date.now();
   return (
@@ -85,6 +103,7 @@ export function FamilyPlanEnded({ state }: { state: FamilyState }) {
       <Row style={{ flexWrap: 'wrap', gap: 8 }}>
         <Button small icon="compass" title={t('ended.find')} onPress={() => router.push('/tools/find-professional')} />
         {ownPlus ? null : <Button small kind="secondary" icon="star" title={t('ended.subscribe')} onPress={() => router.push('/tools/subscription')} />}
+        <Button small kind="ghost" title={t('common:actions.dismiss')} onPress={dismiss} />
       </Row>
     </Card>
   );

@@ -207,8 +207,8 @@ export default function FindProfessional() {
   const connectedTo = (orgId: string) => care.links.some((l) => l.orgId === orgId && l.kind !== 'crisis' && isLinkLive(l));
   const nameOf = (r: DirectoryRequest) => r.proName || known.current.get(r.staffId)?.name || care.staff.find((s) => s.id === r.staffId)?.name || null;
   const practiceOf = (r: DirectoryRequest) => r.orgName || known.current.get(r.staffId)?.orgName || orgName(care.orgs.find((o) => o.id === r.orgId)) || null;
-  // Waiting for an answer: a family can ask again once a request was answered (the server waits 30 days after a no).
-  const pendingTo = (staffId: string) => requests.find((r) => r.staffId === staffId && r.status === 'sent');
+  // Waiting for an answer, or already accepted: no second request to the same person (after a no the server waits 30 days).
+  const pendingTo = (staffId: string) => requests.find((r) => r.staffId === staffId && (r.status === 'sent' || r.status === 'accepted'));
   const liveOrgIds = care.links.filter((l) => l.kind !== 'crisis' && isLinkLive(l)).map((l) => l.orgId);
 
   const stepNo = (s: Step) => STEPS.indexOf(s as (typeof STEPS)[number]) + 1;
@@ -252,7 +252,7 @@ export default function FindProfessional() {
               connected={connectedTo(r.orgId)}
               canConnect={canDecide}
               onWithdraw={() => withdraw(r.id)}
-              mine={!!me && r.memberId === me.id}
+              mine={(!!me && r.memberId === me.id) || canDecide}
             />
           ))}
           {reqErr ? <Small style={{ color: colors.coralDeep }}>{reqErr}</Small> : null}

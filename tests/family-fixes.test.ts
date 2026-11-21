@@ -675,6 +675,7 @@ test('dialing: letters are keypad digits, an extension is cut, and words around 
 function subscription(over: { buy?: () => Promise<any>; restore?: () => Promise<any> }) {
   const state = family({ plan: {} });
   const h = mount('app/tools/subscription.tsx', {
+    '@/lib/chatRelease': { licensedPractice: () => null },
     'expo-router': { Stack: { Screen: 'S' }, router: {}, useLocalSearchParams: () => ({}) },
     '@expo/vector-icons': { Ionicons: 'I' },
     '@/lib/dates': { dayKey: () => 'd', fmtDay: () => '' }, '@/lib/legal': { PRIVACY_URL: 'p', TERMS_URL: 't' },

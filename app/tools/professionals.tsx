@@ -22,17 +22,18 @@ import type { Organization, Scopes } from '@/types';
 export default function Professionals() {
   const { t } = useTranslation('careTeam');
   const { care, canDecide, previewOrg, connect, defaultScopes } = useCare();
+  const { mode, me } = useFamily();
   // The directory's entry shows once someone is listed (unknown, e.g. offline or the demo: shown, and the screen says).
   const [listed, setListed] = useState<boolean | null>(null);
   useEffect(() => {
     let on = true;
-    void directoryHasListings().then((x) => on && setListed(x)).catch(() => {});
+    // Only a signed-in family asks the server; the demo shows the entry (as when it's unknown).
+    if (mode === 'synced') void directoryHasListings().then((x) => on && setListed(x)).catch(() => {});
     return () => {
       on = false;
     };
-  }, []);
+  }, [mode]);
   // The code saved from a link or at sign-up is for the real account, not the demo.
-  const { mode, me } = useFamily();
   const synced = mode === 'synced';
   const loaded = mode !== 'loading';
   // A code from sign-up or a provider's connect link arrives here ready to look up.

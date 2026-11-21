@@ -29,7 +29,7 @@ export default function ReplyCheck() {
     if (!mine.trim() || going.current) return;
     going.current = true;
     setTimeout(() => { going.current = false; }, 1500);
-    router.dismissTo({ pathname: '/coach', params: { ask: replyQuestion(t, whoName, theirs, mine), send: armAutoSend() } });
+    router.dismissTo({ pathname: '/coach', params: { send: armAutoSend(replyQuestion(t, whoName, theirs, mine)) } });
   };
   return (
     <Screen>

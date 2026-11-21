@@ -231,7 +231,7 @@ export default function Today() {
       <ChatReleasePrompt />
       <IntakePrompt />
       <AuthorizationPrompt />
-      <FamilyPlanEnded state={state} />
+      <FamilyPlanEnded state={state} isRecovery={me.role === 'recovery'} />
 
       {/* A family a parent started may have no one in recovery on the app yet: the count is still theirs. */}
       {counting ? (

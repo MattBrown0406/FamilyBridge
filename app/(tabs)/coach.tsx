@@ -106,17 +106,20 @@ export default function Coach() {
   }, [params.reword]);
   // A question started from another screen (e.g. "What's happening right now?"), ready to send or edit.
   // "Plan a talk", "How did it go?" and "Check my reply" send theirs straight away: the person already wrote it on that
-  // screen. Only with the one-time token those screens make; a link from outside only fills the composer.
+  // screen. The question comes from memory under the one-time token those screens make (never from the link).
   useEffect(() => {
-    if (params.ask) {
-      const now = takeAutoSend(params.send);
-      const q = clip(params.ask, now ? TALK_QUESTION_MAX : 1500);
-      router.setParams({ ask: undefined, send: undefined });
+    if (params.send) {
+      const q = takeAutoSend(params.send);
+      router.setParams({ send: undefined, ask: undefined });
+      if (!q) return;
       // Still answering an earlier question: this one waits in the composer instead of being dropped.
-      if (now && !busy && !sending.current) void send(q, 'screen');
-      else if (!composer.current.text.trim()) setText(q);
+      if (!busy && !sending.current) void send(clip(q, TALK_QUESTION_MAX), 'screen');
+      else if (!composer.current.text.trim()) setText(clip(q, TALK_QUESTION_MAX));
+    } else if (params.ask) {
+      setText(clip(params.ask, 1500));
+      router.setParams({ ask: undefined });
     }
-  }, [params.ask]);
+  }, [params.ask, params.send]);
 
   const days = daysInRecovery(state);
   // No relation typed: the role says it (this context is in English).

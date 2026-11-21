@@ -158,7 +158,7 @@ export default function TalkDebrief() {
       going.current = true;
       setTimeout(() => { going.current = false; }, 1500);
       const whoName = whoMember ? `${whoMember.name} (${memberRelation(whoMember, t)})` : t('live:someoneElse');
-      router.dismissTo({ pathname: '/coach', params: { ask: debriefQuestion(t, { who: whoName, channel, mood, help, story: text }, plan), send: armAutoSend() } });
+      router.dismissTo({ pathname: '/coach', params: { send: armAutoSend(debriefQuestion(t, { who: whoName, channel, mood, help, story: text }, plan)) } });
     }
   };
 

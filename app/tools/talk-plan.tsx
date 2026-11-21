@@ -35,7 +35,7 @@ export default function TalkPlan() {
     // The demo has no family id: the plan is kept under 'demo' (Live Coaching's sample reads the same).
     const plan = { familyId: state.familyId ?? 'demo', talkingTo: who, topic: topic.trim(), goal, worry: worry.trim(), at: Date.now() };
     await saveTalkPlan(session?.user.id ?? 'demo', plan);
-    router.dismissTo({ pathname: '/coach', params: { ask: planQuestion(t, plan, whoName), send: armAutoSend() } });
+    router.dismissTo({ pathname: '/coach', params: { send: armAutoSend(planQuestion(t, plan, whoName)) } });
     setTimeout(() => { going.current = false; }, 1500);
   };
 

@@ -109,7 +109,7 @@ test('demo and offline: an explanation instead of a server call; requests and re
 test('requests: withdraw while waiting; once accepted, the note and Connect with the code (parents and partners only)', () => {
   // Only the person who asked can take it back (the server holds to it).
   assert.match(screenSrc, /r\.status === 'sent' && mine \? \(\s+<ConfirmButton title=\{t\('requests\.withdraw'\)\}/);
-  assert.match(screenSrc, /mine=\{!!me && r\.memberId === me\.id\}/);
+  assert.match(screenSrc, /mine=\{\(!!me && r\.memberId === me\.id\) \|\| canDecide\}/);
   assert.match(screenSrc, /r\.connectCode && canConnect \?/);
   assert.match(screenSrc, /router\.push\(\{ pathname: '\/tools\/professionals', params: \{ code: r\.connectCode! \} \}\)/);
   assert.match(screenSrc, /canConnect=\{canDecide\}/);

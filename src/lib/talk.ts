@@ -13,18 +13,21 @@ import type { ConversationLog, LovedOneMood } from '@/types';
 /** The longest question these screens send to the Coach (the server takes 4000 per message). */
 export const TALK_QUESTION_MAX = 3000;
 
-// Only these screens may make the Coach send a question by itself: each navigation carries a one-time token made here,
-// so a link from outside (familybridge://coach?ask=…&send=…) can only fill the composer, never send or use an allowance.
-const armed = new Set<string>();
-export function armAutoSend(): string {
+// Only these screens may make the Coach send a question by itself. The question waits here, in memory, under a
+// one-time token that is all the navigation carries: a link from outside (familybridge://coach?send=…) can't send
+// anything, and on the web the person's words never sit in the address bar or the browser's history.
+const armed = new Map<string, string>();
+export function armAutoSend(question: string): string {
   const token = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
-  armed.add(token);
+  armed.set(token, question);
   return token;
 }
-export function takeAutoSend(token: string | undefined): boolean {
-  if (!token || !armed.has(token)) return false;
+/** The question waiting under this token (once), or null. */
+export function takeAutoSend(token: string | undefined): string | null {
+  if (!token || !armed.has(token)) return null;
+  const q = armed.get(token)!;
   armed.delete(token);
-  return true;
+  return q;
 }
 
 /** Keeps the start and the end of a long text (how a talk ended matters as much as how it began). */

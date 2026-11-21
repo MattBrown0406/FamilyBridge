@@ -138,3 +138,46 @@ create trigger audit_listing_decision after update of status, reviewed_at on pub
 drop trigger if exists audit_review_decision on public.pro_reviews;
 create trigger audit_review_decision after update of hidden, hidden_note on public.pro_reviews
   for each row execute function public.audit_review_decision();
+
+/* ---------- Reviews open for the people who actually worked with the family ---------- */
+-- Also the family's responsible person, and a professional who posted in the family chat (where a practice that pays
+-- for a family mostly works), not only an attended session or a care message.
+create or replace function public.reviewable_professionals(p_family uuid)
+returns table (staff_id uuid, staff_name text, staff_title text, org_id uuid, org_name text, review_id uuid, rating int, body text, state text)
+language sql stable security definer set search_path = public as $$
+  with me as (
+    select m.* from family_members m where m.id = my_member_id(p_family) and m.role not in ('recovery', 'professional')
+  ),
+  -- Connected two weeks (now, or for two weeks before it ended).
+  links as (
+    select l.* from family_links l, me
+     where l.family_id = p_family and coalesce(l.kind, 'ongoing') = 'ongoing'
+       and ((l.status = 'active' and coalesce(l.connected_at, l.created_at) <= now() - interval '14 days')
+            or (l.status = 'revoked' and l.revoked_at - coalesce(l.connected_at, l.created_at) >= interval '14 days'))
+  )
+  select s.id, s.name, s.title, o.id, coalesce(nullif(trim(o.brand_name), ''), o.name), r.id, r.rating, r.body, r.state
+    from links l
+    join org_staff s on s.org_id = l.org_id and s.user_id is not null
+    join organizations o on o.id = l.org_id
+    left join pro_reviews r on r.staff_id = s.id and r.member_id = (select id from me)
+   where not exists (select 1 from org_staff x where x.org_id = l.org_id and x.user_id = auth.uid())
+     and (l.lead_staff_id = s.id
+          or exists (select 1 from care_sessions c where c.family_id = p_family and c.staff_id = s.id and c.status = 'attended')
+          or exists (select 1 from care_messages m where m.family_id = p_family and m.sender_staff_id = s.id)
+          or exists (select 1 from chat_messages m where m.family_id = p_family and m.sender_staff_id = s.id))
+$$;
+revoke all on function public.reviewable_professionals(uuid) from public, anon;
+grant execute on function public.reviewable_professionals(uuid) to authenticated;
+
+/* ---------- A parent or partner can withdraw any of the family's waiting requests ---------- */
+-- So a request from someone who has since left the family doesn't hold one of its three waiting places forever.
+create or replace function public.withdraw_directory_request(p_request uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  update directory_requests set status = 'withdrawn', answered_at = now()
+   where id = p_request and status = 'sent'
+     and (member_id = my_member_id(family_id) or is_family_approver(family_id));
+  if not found then raise exception 'nothing to withdraw'; end if;
+end $$;
+revoke all on function public.withdraw_directory_request(uuid) from public, anon;
+grant execute on function public.withdraw_directory_request(uuid) to authenticated;
