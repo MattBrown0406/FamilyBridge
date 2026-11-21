@@ -109,5 +109,11 @@
       "state": "calm",
       "cue": "Muy bien: mantuviste el límite y ofreciste ayuda real. Dile “te quiero” y termina con calma."
     }
-  ]
+  ],
+  "ear": {
+    "label": "Decir las sugerencias en mis audífonos",
+    "hint": "La voz de tu iPhone dice cada sugerencia en pocas palabras, solo por audífonos. Sin ellos, tu teléfono vibra y la sugerencia queda en la pantalla.",
+    "on": "Las sugerencias se dicen en tus audífonos.",
+    "noEarbuds": "No hay audífonos conectados: tu teléfono vibra en su lugar. Conecta audífonos para escuchar las sugerencias."
+  }
 }

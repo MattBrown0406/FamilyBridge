@@ -8,7 +8,7 @@ import { useKeepAwake } from 'expo-keep-awake';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { Body, Button, Card, Chips, H2, Intro, Label, Row, Screen, Small } from '@/components/ui';
 import { looksLikeCrisis } from '@/lib/coach';
 import { clip, LIMITS } from '@/lib/limits';
@@ -16,6 +16,7 @@ import { askLive, demoScript, LiveError, type LiveCue, type LiveState } from '@/
 import { familyMembers } from '@/lib/scores';
 import i18n from '@/i18n';
 import { dayKey } from '@/lib/dates';
+import { canSpeakCues, deliverCue, stopCue, withoutSpoken, type Delivered } from '@/lib/earCue';
 import { forFamily } from '@/lib/familyGuard';
 import { uid } from '@/lib/id';
 import { memberRelation } from '@/lib/labels';
@@ -23,6 +24,10 @@ import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space, textColor } from '@/theme';
 
 const CONSENT_KEY = 'familybridge:liveConsent';
+/** "Speak cues in my earbuds" (this device only). */
+const EAR_KEY = 'familybridge:liveEar';
+/** How long after a spoken cue its words are dropped from what the microphone hears. */
+const SPOKEN_ECHO_MS = 10000;
 const SETTINGS = ['phone', 'in_person'] as const;
 type Setting = (typeof SETTINGS)[number];
 const STATE_COLOR: Record<LiveState, string> = { calm: colors.sage, tense: colors.sunrise, escalating: colors.coral, crisis: '#B42318' };
@@ -53,6 +58,10 @@ export default function LiveCoach() {
   const talkingTo = pickedTalkingTo === 'other' || people.some((p) => p.id === pickedTalkingTo) ? pickedTalkingTo : defaultTalkingTo;
   const [consent, setConsent] = useState(false);
   const [consentLoaded, setConsentLoaded] = useState(false);
+  const [speakCues, setSpeakCues] = useState(false);
+  const [delivery, setDelivery] = useState<Delivered['how'] | null>(null);
+  // The last cue spoken into the earbuds, so the microphone hearing it isn't taken for the conversation.
+  const lastSpoken = useRef<{ text: string; at: number } | null>(null);
   const [cue, setCue] = useState<LiveCue | null>(null);
   const [debrief, setDebrief] = useState<LiveCue | null>(null);
   const [busy, setBusy] = useState<'cue' | 'help' | 'debrief' | null>(null);
@@ -89,6 +98,21 @@ export default function LiveCoach() {
       .then((v) => setConsent(v === 'yes'))
       .catch(() => {})
       .finally(() => setConsentLoaded(true));
+    if (canSpeakCues) AsyncStorage.getItem(EAR_KEY).then((v) => setSpeakCues(v === 'yes')).catch(() => {});
+  }, []);
+
+  // A new cue: shown, and spoken into earbuds (or felt as a tap) when the person turned that on.
+  const speakRef = useRef(speakCues);
+  speakRef.current = speakCues;
+  const showCue = useCallback((next: LiveCue, whole = false) => {
+    setCue(next);
+    if (!listening.current) return;
+    const talk = talkNo.current;
+    void deliverCue(next, { speak: speakRef.current, language: i18n.language === 'es' ? 'es' : 'en', whole }).then((d) => {
+      if (talkNo.current !== talk) return;
+      setDelivery(d.how);
+      if (d.spoken) lastSpoken.current = { text: d.spoken, at: Date.now() };
+    });
   }, []);
 
   const talkingToMember = talkingTo === 'other' ? undefined : people.find((p) => p.id === talkingTo);
@@ -113,7 +137,7 @@ export default function LiveCoach() {
         const r = await askLive(kind, text, setting, talkingToName, state.familyId);
         if (talkNo.current !== talk) return false;
         if (kind === 'debrief') setDebrief(r);
-        else if (requestNo.current === mine) setCue(r);
+        else if (requestNo.current === mine) showCue(r, kind === 'help');
         lastCueWords.current = wordCount(text);
         return true;
       } catch (e) {
@@ -132,7 +156,7 @@ export default function LiveCoach() {
         }
       }
     },
-    [setting, talkingToName, t, state.familyId],
+    [setting, talkingToName, t, state.familyId, showCue],
   );
 
   const onText = useCallback(() => {
@@ -146,7 +170,9 @@ export default function LiveCoach() {
 
   // Speech recognition events (native + web).
   useSpeechRecognitionEvent('result', (e) => {
-    const best = e.results[0]?.transcript ?? '';
+    const heard = e.results[0]?.transcript ?? '';
+    const echo = lastSpoken.current && Date.now() - lastSpoken.current.at < SPOKEN_ECHO_MS ? lastSpoken.current.text : null;
+    const best = withoutSpoken(heard, echo);
     if (e.isFinal) {
       committed.current = `${committed.current} ${best}`.trim();
       interim.current = '';
@@ -197,6 +223,8 @@ export default function LiveCoach() {
     setDebrief(null);
     setError(null);
     setLocalCrisis(false);
+    setDelivery(null);
+    lastSpoken.current = null;
     crisisFrom.current = 0;
     setElapsed(0);
     startedAt.current = Date.now();
@@ -238,7 +266,7 @@ export default function LiveCoach() {
         if (!listening.current) return;
         committed.current = `${committed.current} ${step.line}`.trim();
         onText();
-        if (step.cue) setCue(step.cue);
+        if (step.cue) showCue(step.cue);
       }, 1800 * (i + 1)),
     );
   };
@@ -250,6 +278,7 @@ export default function LiveCoach() {
   // Ending: stop listening, then ask whether they want a coaching summary.
   const stop = () => {
     listening.current = false;
+    stopCue();
     clearSample();
     try {
       ExpoSpeechRecognitionModule.stop();
@@ -342,6 +371,7 @@ export default function LiveCoach() {
     return () => {
       mounted.current = false;
       listening.current = false;
+      stopCue();
       sampleTimers.current.forEach(clearTimeout);
       try {
         ExpoSpeechRecognitionModule.abort();
@@ -375,6 +405,22 @@ export default function LiveCoach() {
               onChange={setTalkingTo}
               labels={{ ...Object.fromEntries(people.map((p) => [p.id, p.name])), other: t('someoneElse') }}
             />
+            {canSpeakCues ? (
+              <Row style={{ justifyContent: 'space-between', gap: space(2) }}>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Body style={{ fontWeight: '700' }}>{t('ear.label')}</Body>
+                  <Small>{t('ear.hint')}</Small>
+                </View>
+                <Switch
+                  accessibilityLabel={t('ear.label')}
+                  value={speakCues}
+                  onValueChange={(v) => {
+                    setSpeakCues(v);
+                    AsyncStorage.setItem(EAR_KEY, v ? 'yes' : 'no').catch(() => {});
+                  }}
+                />
+              </Row>
+            ) : null}
           </Card>
 
           {consentLoaded && !consent ? (
@@ -448,6 +494,12 @@ export default function LiveCoach() {
             <Text style={styles.cueText}>{shown ? shown.cue : t('waitingCue')}</Text>
             {sample && cue ? <Text style={styles.sampleTag}>{t('sampleTag')}</Text> : null}
           </View>
+          {canSpeakCues && speakCues ? (
+            <Row style={{ gap: 6 }}>
+              <Ionicons name={delivery === 'tapped' ? 'phone-portrait-outline' : 'headset'} size={16} color={delivery === 'tapped' ? colors.coralDeep : colors.muted} />
+              <Small style={{ flex: 1, color: delivery === 'tapped' ? colors.coralDeep : colors.muted }}>{t(delivery === 'tapped' ? 'ear.noEarbuds' : 'ear.on')}</Small>
+            </Row>
+          ) : null}
 
           {localCrisis || shown?.state === 'crisis' ? (
             <Row style={{ gap: 8, flexWrap: 'wrap' }}>
@@ -458,7 +510,7 @@ export default function LiveCoach() {
             </Row>
           ) : null}
 
-          <Pressable accessibilityRole="button" onPress={() => (live && !sample ? request('help') : setCue({ state: 'tense', cue: t('sampleHelp') }))} disabled={busy === 'help'} style={({ pressed }) => [styles.helpBtn, { opacity: pressed || busy === 'help' ? 0.7 : 1 }]}>
+          <Pressable accessibilityRole="button" onPress={() => (live && !sample ? request('help') : showCue({ state: 'tense', cue: t('sampleHelp') }, true))} disabled={busy === 'help'} style={({ pressed }) => [styles.helpBtn, { opacity: pressed || busy === 'help' ? 0.7 : 1 }]}>
             {busy === 'help' ? <ActivityIndicator color={colors.plum} /> : <Ionicons name="hand-left" size={22} color={colors.plum} />}
             <Text style={styles.helpText}>{t('help')}</Text>
           </Pressable>

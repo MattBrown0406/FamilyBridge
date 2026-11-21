@@ -47,6 +47,7 @@ STATE: <calm|tense|escalating|crisis>
 
 Cue rules by request:
 - cue: at most 22 words, readable in one glance. Either a steadying reminder ("Slow down. Reflect what you hear: 'You're really stressed about rent.'") or, if nothing notable, one short encouragement.
+  For cue only, add a last line "EAR: <3 to 6 words>": the same cue cut to what can be whispered into an earbud mid-conversation ("Slow down. Reflect back.", "Stay calm. No cash.", "Call 911 now."). No quotes.
 - help: one line they can say right now, in quotes, then one short sentence of grounding. At most 40 words total.
 - debrief: a coaching summary after the conversation ended, under 170 words, using these short labeled parts:
   How it went: one or two sentences.
@@ -154,7 +155,22 @@ Deno.serve(async (req) => {
       await noAnswer();
       return json({ error: 'Live Coaching is unavailable right now.' }, 502);
     }
-    return json({ state: (m?.[1] ?? 'tense').toLowerCase(), cue: cue.trim() });
+    // A cue's last line may be its earbud version ("EAR: Slow down. Listen."): spoken by the app, not shown. Only a short
+    // one counts (6 words, with a little slack); otherwise the app speaks the cue's first sentence instead.
+    let shown = cue.trim();
+    let ear: string | undefined;
+    const earLine = shown.match(/(?:^|\n)[*_`>\s-]*EAR:\s*(.+?)\s*$/i);
+    if (earLine) {
+      shown = shown.slice(0, earLine.index).trim();
+      const words = earLine[1].replace(/[*_`"“”]/g, '').trim();
+      if (kind === 'cue' && words && words.split(/\s+/).length <= 8) ear = words;
+    }
+    if (!shown) {
+      console.error('live-coach empty answer', kind, 'only an EAR line');
+      await noAnswer();
+      return json({ error: 'Live Coaching is unavailable right now.' }, 502);
+    }
+    return json({ state: (m?.[1] ?? 'tense').toLowerCase(), cue: shown, ...(ear ? { ear } : {}) });
   } catch (error) {
     await noAnswer();
     // The AI provider is busy, not the person's daily limit (429, above): 503, which the app shows as a passing failure.

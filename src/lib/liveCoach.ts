@@ -5,6 +5,8 @@ export type LiveState = 'calm' | 'tense' | 'escalating' | 'crisis';
 export interface LiveCue {
   state: LiveState;
   cue: string;
+  /** A cue's 3–6-word version, for the earbuds (from the coach; absent from older servers, the demo and help/debrief). */
+  ear?: string;
 }
 
 export class LiveError extends Error {

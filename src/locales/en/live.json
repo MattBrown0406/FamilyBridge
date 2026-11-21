@@ -109,5 +109,11 @@
       "state": "calm",
       "cue": "Nice work — you held the boundary and offered real help. Say “I love you” and end calmly."
     }
-  ]
+  ],
+  "ear": {
+    "label": "Speak cues in my earbuds",
+    "hint": "Your iPhone's voice says each cue in a few words, only through earbuds or headphones. Without them, your phone taps instead and the cue stays on screen.",
+    "on": "Cues are spoken in your earbuds.",
+    "noEarbuds": "No earbuds connected: your phone taps instead. Connect earbuds or headphones to hear cues."
+  }
 }
