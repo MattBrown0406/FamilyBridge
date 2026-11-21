@@ -16,7 +16,7 @@ create policy checkins_read on public.check_ins for select using (
   and (
     not public.i_am_recovery(family_id)
     or member_id = public.my_member_id(family_id)
-    or coalesce(btrim(note), '') = ''
+    or coalesce(btrim(note, E' \t\r\n'), '') = ''
   ));
 
 /* ---------- Admins can see who is behind a listing or review ---------- */
@@ -48,8 +48,10 @@ returns boolean language sql stable security definer set search_path = public as
     where l.family_id = fid and l.org_id = oid and l.status = 'active' and (l.expires_at is null or l.expires_at > now())
       and s.user_id = auth.uid() and s.status = 'active'
       and (scope is null or scope_on(l.scopes, scope)
-           -- A practice on a paid plan with an ongoing link sees every family-wide area (its switches are saved off).
-           or (coalesce(l.kind, 'ongoing') = 'ongoing' and org_plan_active(l.org_id)))
+           -- A practice on a paid plan with an ongoing link sees every family-wide area (its switches are saved off); a
+           -- person's own things (chat, medications) stay with their release, as in pro_can_view.
+           or (scope in ('money', 'meetings', 'appointments', 'tests', 'plan', 'checkins')
+               and coalesce(l.kind, 'ongoing') = 'ongoing' and org_plan_active(l.org_id)))
   );
 $$;
 revoke all on function public.pro_org_can_view(uuid, uuid, text) from public, anon;
@@ -109,7 +111,8 @@ create or replace function public.audit_listing_decision()
 returns trigger language plpgsql security definer set search_path = public as $$
 declare who uuid := auth.uid();
 begin
-  if who is null or not is_app_admin() or new.status is not distinct from old.status then return new; end if;
+  -- An admin's review decision (review_listing sets reviewed_at), not an admin pausing or editing their own listing.
+  if who is null or not is_app_admin() or new.reviewed_at is null or new.reviewed_at is not distinct from old.reviewed_at then return new; end if;
   insert into admin_audit (admin_user_id, admin_email, action, target_type, target_id, detail)
   values (who, (select email from app_admins where user_id = who), 'listing.' || new.status, 'listing', new.id::text,
           jsonb_build_object('from', old.status, 'to', new.status, 'note', new.review_note));
@@ -121,7 +124,7 @@ create or replace function public.audit_review_decision()
 returns trigger language plpgsql security definer set search_path = public as $$
 declare who uuid := auth.uid();
 begin
-  if who is null or not is_app_admin() or new.hidden is not distinct from old.hidden then return new; end if;
+  if who is null or not is_app_admin() or (new.hidden is not distinct from old.hidden and new.hidden_note is not distinct from old.hidden_note) then return new; end if;
   insert into admin_audit (admin_user_id, admin_email, action, target_type, target_id, detail)
   values (who, (select email from app_admins where user_id = who), case when new.hidden then 'review.hide' else 'review.show' end,
           'review', new.id::text, jsonb_build_object('note', new.hidden_note));
@@ -130,8 +133,8 @@ end $$;
 revoke all on function public.audit_review_decision() from public, anon, authenticated;
 
 drop trigger if exists audit_listing_decision on public.pro_listings;
-create trigger audit_listing_decision after update of status on public.pro_listings
+create trigger audit_listing_decision after update of status, reviewed_at on public.pro_listings
   for each row execute function public.audit_listing_decision();
 drop trigger if exists audit_review_decision on public.pro_reviews;
-create trigger audit_review_decision after update of hidden on public.pro_reviews
+create trigger audit_review_decision after update of hidden, hidden_note on public.pro_reviews
   for each row execute function public.audit_review_decision();
