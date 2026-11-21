@@ -46,4 +46,5 @@ test('the password-reset redirect list has the web origin, for the record', () =
   const urls = JSON.parse(toml.match(/additional_redirect_urls = (\[.*\])/)![1]);
   assert.ok(urls.includes('familybridge://**'));
   assert.ok(urls.includes('https://familybridge-app.vercel.app/**'));
+  assert.ok(urls.includes('https://app.familybridgeapp.com/**'));
 });

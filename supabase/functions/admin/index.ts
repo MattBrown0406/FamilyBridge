@@ -458,7 +458,7 @@ Deno.serve(async (req) => {
         let redirectTo = Deno.env.get('PASSWORD_RESET_REDIRECT_URL');
         if (!redirectTo) {
           const { data: devices, error: devicesError } = await db.from('push_tokens').select('user_id').eq('user_id', body.id).limit(1);
-          redirectTo = !devicesError && devices?.length ? 'familybridge://reset-password' : 'https://familybridge-app.vercel.app/reset-password';
+          redirectTo = !devicesError && devices?.length ? 'familybridge://reset-password' : 'https://app.familybridgeapp.com/reset-password';
         }
         const { error } = await db.auth.resetPasswordForEmail(data.user.email, { redirectTo });
         if (error) return fail(error);
