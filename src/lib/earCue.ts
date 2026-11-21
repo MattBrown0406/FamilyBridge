@@ -141,7 +141,8 @@ export function withoutSpoken(text: string, spoken: readonly string[]): string {
   for (const cue of spoken) {
     const w = words(cue);
     if (w.length < 2) continue;
-    const pattern = new RegExp(w.map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join("[^\\p{L}\\p{N}']+"), 'giu');
+    // Whole words only: "stay calm" doesn't eat the start of "stay calmer".
+    const pattern = new RegExp(`(?<![\\p{L}\\p{N}'])${w.map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join("[^\\p{L}\\p{N}']+")}(?![\\p{L}\\p{N}'])`, 'giu');
     out = out.replace(pattern, ' ');
   }
   return out === text.replace(/[’‘]/g, "'") ? text : out.replace(/\s{2,}/g, ' ').trim();

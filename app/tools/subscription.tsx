@@ -33,7 +33,10 @@ export default function Subscription() {
   const ownActive = future(state.plan?.ownUntil) || (mode !== 'synced' && !!state.premium && !sponsored);
   // Ending only when it really is: a practice still connected and on a paid plan renews it (its date is always about a
   // month out), so "ends soon, subscribe" would show every month to families whose Family Plus is covered.
-  const sponsorEndsSoon = sponsored && new Date(state.plan!.sponsorUntil!).getTime() - serverNowMs() < 15 * 864e5 && !licensedPractice(state, state.plan?.sponsorOrgId);
+  // In its 3 days to renew the practice's plan has lapsed: that's when the family most needs to hear it may end.
+  const sponsorOrg = state.care?.orgs.find((o) => o.id === state.plan?.sponsorOrgId);
+  const sponsorRenews = !!licensedPractice(state, state.plan?.sponsorOrgId) && future(sponsorOrg?.planUntil);
+  const sponsorEndsSoon = sponsored && new Date(state.plan!.sponsorUntil!).getTime() - serverNowMs() < 15 * 864e5 && !sponsorRenews;
   // null while loading; loadFailed when the store couldn't be reached (a Retry, not "coming soon").
   const [pkgs, setPkgs] = useState<PurchasesPackage[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);

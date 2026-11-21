@@ -3,7 +3,7 @@
   "lines": {
     "poison": {
       "title": "Poison Control",
-      "sub": "1-800-222-1222 · if someone, a child or a pet may have taken it · 24/7"
+      "sub": "1-800-222-1222 · if someone may have swallowed, breathed in or touched something harmful · 24/7"
     },
     "call911": {
       "title": "Call 911",
@@ -84,5 +84,6 @@
     "filtered": "Not sent — the app’s respect filter stopped this wording. If anyone is in danger, call 911 now with the button at the top of this screen. To message your care team, try putting it another way.",
     "buyButtonNoPrice": "Buy another 24-hour session",
     "offline": "You’re offline, so messaging a care team or the crisis line isn’t available right now. The phone lines above still work."
-  }
+  },
+  "home": "Home"
 }

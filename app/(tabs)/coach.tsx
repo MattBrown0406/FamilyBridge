@@ -112,8 +112,9 @@ export default function Coach() {
       const now = takeAutoSend(params.send);
       const q = clip(params.ask, now ? TALK_QUESTION_MAX : 1500);
       router.setParams({ ask: undefined, send: undefined });
-      if (now) void send(q);
-      else setText(q);
+      // Still answering an earlier question: this one waits in the composer instead of being dropped.
+      if (now && !busy && !sending.current) void send(q, 'screen');
+      else if (!composer.current.text.trim()) setText(q);
     }
   }, [params.ask]);
 
@@ -159,8 +160,10 @@ export default function Coach() {
     return msg;
   };
 
-  const send = async (q = text) => {
-    const attached = shots;
+  // 'screen': a question written on Plan a talk / How did it go? / Check my reply. It goes alone (none of the composer's
+  // screenshots) and leaves whatever the person had typed or attached in the composer as it was.
+  const send = async (q = text, from: 'composer' | 'screen' = 'composer') => {
+    const attached = from === 'screen' ? [] : shots;
     const body = q.trim() || (attached.length ? t('live:shots.defaultQuestion') : '');
     if (!body || busy || sending.current) return;
     // Guard against a double tap while the allowance read, consent sheet or network call is pending.
@@ -182,16 +185,18 @@ export default function Coach() {
         if (!composer.current.text.trim()) setText(q);
         return;
       }
-      await ask(body, attached, q);
+      await ask(body, attached, q, from === 'composer');
     } finally {
       sending.current = false;
     }
   };
 
-  const ask = async (body: string, attached: typeof shots, typed = body) => {
-    setText('');
-    setShots([]);
-    composer.current = { text: '', shots: [] };
+  const ask = async (body: string, attached: typeof shots, typed = body, fromComposer = true) => {
+    if (fromComposer) {
+      setText('');
+      setShots([]);
+      composer.current = { text: '', shots: [] };
+    }
     if (looksLikeCrisis(body)) setCrisis(true);
     const fid = state.familyId;
     // Only a note about the screenshots is kept in history; the images themselves aren't stored.

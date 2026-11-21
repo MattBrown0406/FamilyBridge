@@ -40,10 +40,15 @@ test('crisis wording: the everyday emergency wording the November 20 audit found
     'I want to sleep and never wake up', "i don't want to wake up tomorrow", 'I just want to disappear forever', "he's going to jump", 'he is going to jump off the roof',
     "he's going to drive drunk with the kids", "I can't do this anymore",
     'creo que está muerto', 'intoxicación por alcohol', 'no quiero despertar', 'quiero desaparecer para siempre', 'ya no puedo más',
+    'my son passed out', 'my daughter passed out drunk', 'I think he might be dead', 'se va a saltar',
   ]) assert.equal(looksLikeCrisis(text), true, text);
   for (const text of [
     'we drove 20 kms', 'he passed out flyers at church', 'he passed out the papers', 'I never wake up early', "I don't want to wake up early",
     'he is going to jump in the pool', "he's dead tired", 'she wants to jump rope', 'no quiero despertar temprano', 'va a saltar la cuerda',
+    "I think he's dead tired", "I think they're dead set on it", "I'm worried she's dead serious", "I feel like he's dead to me",
+    "I don't want to wake up my husband", "I don't want to wake up the baby", 'no quiero despertar a mi hijo', 'creo que está muerta de cansancio',
+    'creo que está muerto de miedo', 'voy a saltar esa parte', 'teenagers never wake up', 'my kids never wake up happy', 'a few kms', 'two kms',
+    'the price is going to jump.', "I'm going to jump off this call", 'he passed out cookies', 'he passed out programs', "I'd never let him drive drunk",
   ]) assert.equal(looksLikeCrisis(text), false, text);
 });
 

@@ -3,7 +3,7 @@
   "lines": {
     "poison": {
       "title": "Control de Envenenamientos",
-      "sub": "1-800-222-1222 · si alguien, un niño o una mascota pudo haberlo tomado · 24/7"
+      "sub": "1-800-222-1222 · si alguien pudo haber tragado, inhalado o tocado algo dañino · 24/7"
     },
     "call911": {
       "title": "Llama al 911",
@@ -84,5 +84,6 @@
     "filtered": "No se envió: el filtro de respeto de la app detuvo estas palabras. Si alguien está en peligro, llama al 911 ahora con el botón de arriba en esta pantalla. Para escribirle a tu equipo de atención, intenta decirlo de otra forma.",
     "buyButtonNoPrice": "Comprar otra sesión de 24 horas",
     "offline": "Estás sin conexión, así que ahora no puedes escribir a tu equipo de atención ni a la línea de crisis. Las líneas telefónicas de arriba sí funcionan."
-  }
+  },
+  "home": "Inicio"
 }

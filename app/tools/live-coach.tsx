@@ -527,8 +527,8 @@ export default function LiveCoach() {
             <Card tint={colors.sunriseSoft} style={{ gap: space(2) }}>
               <Small style={{ color: colors.ink }}>{t('ear.askBody', { name: delivery.output.name })}</Small>
               <Row style={{ gap: 8, flexWrap: 'wrap' }}>
-                <Button small icon="headset" title={t('ear.yesMine')} onPress={() => { const uid = delivery.output!.uid; void saveEarbudAnswer(answers.current, uid, true).then((a) => { answers.current = a; }); setDelivery({ how: 'shown' }); }} />
-                <Button small kind="ghost" title={t('ear.notMine')} onPress={() => { const uid = delivery.output!.uid; void saveEarbudAnswer(answers.current, uid, false).then((a) => { answers.current = a; }); setDelivery({ how: 'tapped' }); }} />
+                <Button small icon="headset" title={t('ear.yesMine')} onPress={() => { const uid = delivery.output!.uid; answers.current = { ...answers.current, [uid]: true }; void saveEarbudAnswer(answers.current, uid, true); setDelivery({ how: 'shown' }); }} />
+                <Button small kind="ghost" title={t('ear.notMine')} onPress={() => { const uid = delivery.output!.uid; answers.current = { ...answers.current, [uid]: false }; void saveEarbudAnswer(answers.current, uid, false); setDelivery({ how: 'tapped' }); }} />
               </Row>
             </Card>
           ) : canSpeakCues && speakCues && (delivery?.how === 'spoke' || delivery?.how === 'tapped') ? (

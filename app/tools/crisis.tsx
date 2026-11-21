@@ -1,13 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Stack } from 'expo-router';
+import { Stack, router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { Pressable, Text, View } from 'react-native';
+import { Platform, Pressable, Text, View } from 'react-native';
 import { callNumber } from '@/components/callNumber';
 import { CrisisReach } from '@/components/care/CrisisReach';
 import { DEMO_FAMILY_ID } from '@/data/seed';
 import { CoachingAfterSosOffer } from '@/components/ServiceOffers';
 import { NaloxoneWhere } from '@/components/safety/SafetyBits';
-import { Body, Card, H2, Label, Screen, Section, Small } from '@/components/ui';
+import { Body, Button, Card, H2, Label, Screen, Section, Small } from '@/components/ui';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 
@@ -35,7 +35,8 @@ export default function Crisis() {
   const familyLoaded = !!state.familyId && state.familyId !== DEMO_FAMILY_ID;
   return (
     <Screen>
-      <Stack.Screen options={{ title: t('title') }} />
+      {/* Opened first (a link, or before signing in) there's nothing to go back to: a way home instead. */}
+      <Stack.Screen options={{ title: t('title'), ...(Platform.OS !== 'web' && !router.canGoBack() ? { headerLeft: () => <Button small kind="ghost" title={t('home')} onPress={() => router.replace('/')} /> } : {}) }} />
       {LINES.map((l) => (
         <Pressable key={l.id} accessibilityRole="button" onPress={() => callNumber(l.url)}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(3), backgroundColor: l.color, borderRadius: radius.md, padding: space(4) }}>

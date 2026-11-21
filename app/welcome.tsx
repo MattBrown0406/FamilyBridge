@@ -128,7 +128,7 @@ export default function Welcome() {
             {process.env.EXPO_PUBLIC_DEMO_ONLY === '1' && process.env.EXPO_PUBLIC_DEMO_SITE !== '1' ? <Button title={t('pro:welcome.demoAdmin')} kind="secondary" icon="shield-half" onPress={() => startDemo('admin')} /> : null}
           </Row>
           <View style={{ marginTop: 16 }}>
-            <EmergencyFooter />
+            <EmergencyFooter onDark />
           </View>
         </KeyboardAwareScrollView>
       </SafeAreaView>
