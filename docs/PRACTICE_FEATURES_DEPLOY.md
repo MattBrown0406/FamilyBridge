@@ -1,6 +1,6 @@
 # Practice features (November 20, 2026): what goes live, and in what order
 
-On the branch `feature/finder-location-vault-alerts`. Builds: 6.3.1 (2) has everything through the directory; 6.3.1 (3) adds the intake package and progress reports. Nothing below has been applied or deployed.
+On the branch `feature/finder-location-vault-alerts`. Builds: 6.3.1 (2) has everything through the directory; 6.3.1 (3) adds the intake package and progress reports. Steps 2 and 3 are done: the four migrations were applied and the four functions deployed on November 20, 2026.
 
 ## What's in it
 
