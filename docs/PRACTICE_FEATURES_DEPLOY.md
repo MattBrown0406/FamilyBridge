@@ -30,3 +30,21 @@ On the branch `feature/finder-location-vault-alerts`. Builds: 6.3.1 (2) has ever
    ```
 
 4. **Before relying on the release and the directory:** have an attorney read the release wording (`src/locales/en/careTeam.json` and `es`, under `release`) and look over the directory's no-kickback rule and listing terms against federal and state patient-brokering laws.
+
+
+## November 20, evening: practice plan rules and more (build 6.3.1 (4))
+
+- Migration `supabase/migrations/20261125000000_practice_rules.sql` (needs Matt's go): 3 days to renew a lapsed plan,
+  full practices' referrals paused, approved listings change without re-approval (admins emailed), reports visible
+  to the family's app users, blocking a reviewer, "Find a professional" only once someone is listed.
+- Functions to deploy (changed: notify, pro-assistant, coach, insights):
+
+  ```bash
+  cd ~/repos/FamilyBridge-next && supabase functions deploy notify pro-assistant coach insights --project-ref iqyjgieixvctpcfhugvn
+  ```
+
+- `PATTERN_SHIFT_ALERTS=on` was set on November 20.
+- Main's `supabase/migrations/20261117194432_lab_terminal_transition.sql` (from November 17, now merged into this
+  branch) is not applied; the lab-results function from main needs it before it's deployed.
+- App Store: privacy label answers in docs/APP_STORE_PRIVACY_LABEL.md; attorney packet in docs/ATTORNEY_REVIEW_PACKET.md;
+  playbook-driven AI changes for review in docs/AI_INSTRUCTION_CHANGES_FOR_REVIEW.md.
