@@ -56,11 +56,25 @@
       "phone": "por teléfono",
       "text": "por mensaje",
       "other": "de otra forma"
-    }
+    },
+    "reply": "Antes de enviarle un mensaje a {{who}}, revisa mi respuesta.{{theirs}} Mi respuesta: \"{{mine}}\" Señala lo que sermonee, discuta, rescate o vaya en contra del pacto de nuestra familia, y dame una versión más tranquila con mis propias palabras, en menos de 60 palabras.",
+    "replyTheirs": " Me escribió: \"{{theirs}}\"."
   },
   "live": {
     "usingPlan": "Usando tu plan: {{goal}}",
     "dropPlan": "No usarlo",
     "usePlan": "Usarlo"
+  },
+  "entryReplyTitle": "Revisar mi respuesta",
+  "reply": {
+    "title": "Revisar mi respuesta",
+    "intro": "¿Vas a contestar un mensaje de tu ser querido? Pega lo que te envió y lo que estás por enviar. El AI Coach te señala lo que podría causar una pelea o desviar el plan de tu familia, y te ofrece una versión más tranquila con tus propias palabras.",
+    "who": "¿Para quién es?",
+    "theirs": "Lo que te envió (opcional)",
+    "theirsPlaceholder": "Mantén presionado aquí y toca Pegar",
+    "mine": "Lo que estás por enviar",
+    "minePlaceholder": "Tu respuesta, antes de enviarla",
+    "check": "Revisarla",
+    "note": "Desde aquí no se envía nada a nadie. Tú envías tu respuesta, desde tu propio teléfono."
   }
 }

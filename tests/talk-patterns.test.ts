@@ -76,7 +76,7 @@ test('the Coach gets the plan and the debrief in the person\'s words; Live Coach
 
 test('the screens: helpers get Plan a talk and How did it go?; a debrief with the loved one becomes an Insights note', () => {
   const coach = readFileSync('app/(tabs)/coach.tsx', 'utf8');
-  assert.match(coach, /me\.role !== 'recovery' \? \(\s*<Row style=\{\{ gap: 8 \}\}>\s*<Button small kind="secondary" icon="map"/);
+  assert.match(coach, /me\.role !== 'recovery' \? \(\s*<Row style=\{\{ gap: 8, flexWrap: 'wrap' \}\}>\s*<Button small kind="secondary" icon="map"/);
   assert.match(coach, /const now = params\.send === '1';/);
   assert.match(coach, /me\.role !== 'recovery' \? patternsForCoach\(state\) : null/);
   const deb = readFileSync('app/tools/talk-debrief.tsx', 'utf8');

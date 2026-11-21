@@ -56,11 +56,25 @@
       "phone": "on the phone",
       "text": "by text",
       "other": "another way"
-    }
+    },
+    "reply": "Before I send a text to {{who}}, check my reply.{{theirs}} My reply: \"{{mine}}\" Point out anything that lectures, argues, rescues or goes against our family pact, then give me a calmer version in my own words, under 60 words.",
+    "replyTheirs": " They wrote: \"{{theirs}}\"."
   },
   "live": {
     "usingPlan": "Using your plan: {{goal}}",
     "dropPlan": "Don't use it",
     "usePlan": "Use it"
+  },
+  "entryReplyTitle": "Check my reply",
+  "reply": {
+    "title": "Check my reply",
+    "intro": "About to answer a text from your loved one? Paste what they sent and what you're about to send. The AI Coach points out anything that could start a fight or bend your family's plan, and offers a calmer version in your words.",
+    "who": "Who is it to?",
+    "theirs": "What they sent (optional)",
+    "theirsPlaceholder": "Long-press here and tap Paste",
+    "mine": "What you're about to send",
+    "minePlaceholder": "Your reply, before you send it",
+    "check": "Check it",
+    "note": "Nothing is sent to anyone from here. You send your reply yourself, from your own phone."
   }
 }

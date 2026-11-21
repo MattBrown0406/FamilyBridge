@@ -267,9 +267,10 @@ export default function Coach() {
           ) : null}
         </View>
         {me.role !== 'recovery' ? (
-          <Row style={{ gap: 8 }}>
-            <Button small kind="secondary" icon="map" title={t('talk:entryPlanTitle')} onPress={() => router.push('/tools/talk-plan')} style={{ flex: 1 }} />
-            <Button small kind="secondary" icon="chatbubble-ellipses" title={t('talk:entryDebriefTitle')} onPress={() => router.push('/tools/talk-debrief')} style={{ flex: 1 }} />
+          <Row style={{ gap: 8, flexWrap: 'wrap' }}>
+            <Button small kind="secondary" icon="map" title={t('talk:entryPlanTitle')} onPress={() => router.push('/tools/talk-plan')} />
+            <Button small kind="secondary" icon="chatbubble-ellipses" title={t('talk:entryDebriefTitle')} onPress={() => router.push('/tools/talk-debrief')} />
+            <Button small kind="secondary" icon="checkmark-done" title={t('talk:entryReplyTitle')} onPress={() => router.push('/tools/reply-check')} />
           </Row>
         ) : null}
         {!plus && free.usedUp ? <PlusUpsell feature="coach" usedUp={free.hadFree} /> : null}

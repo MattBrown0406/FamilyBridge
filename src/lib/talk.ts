@@ -89,3 +89,9 @@ export function debriefQuestion(t: TFunction, d: Debrief, plan: TalkPlan | null)
     1500,
   );
 }
+
+/** The question the AI Coach gets to check a reply before it's sent (the person sends it themselves). */
+export function replyQuestion(t: TFunction, who: string, theirs: string, mine: string): string {
+  const their = theirs.trim() ? t('talk:request.replyTheirs', { theirs: clip(theirs.trim(), 600) }) : '';
+  return clip(t('talk:request.reply', { who, theirs: their, mine: clip(mine.trim(), 600) }), 1500);
+}
