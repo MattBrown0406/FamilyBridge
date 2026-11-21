@@ -103,7 +103,9 @@ Deno.serve(async (req) => {
       }
 
       case 'families': {
-        let q = db.from('families').select('id, name, created_at, family_members(id, status, left_at), family_links(status, kind, expires_at, organizations(name)), family_subscriptions(active_until)').order('created_at', { ascending: false }).limit(LIST_CAP + 1);
+        // families.insights_enabled_by also points at family_members, so the join names the membership link (without it
+        // PostgREST answers 300 "more than one relationship" and the list fails). The accounts search does the same.
+        let q = db.from('families').select('id, name, created_at, family_members!family_members_family_id_fkey(id, status, left_at), family_links(status, kind, expires_at, organizations(name)), family_subscriptions(active_until)').order('created_at', { ascending: false }).limit(LIST_CAP + 1);
         if (body.q) q = q.ilike('name', `%${body.q}%`);
         const { data, error } = await q;
         if (error) return fail(error);
@@ -220,7 +222,7 @@ Deno.serve(async (req) => {
         if (truncated) console.error('admin account search stopped at the page bound', needle);
         const ids = users.map((x) => x.id);
         const [{ data: fm, error: fmError }, { data: st, error: stError }, { data: ad, error: adError }] = await Promise.all([
-          db.from('family_members').select('user_id, status, role, families(id, name)').in('user_id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000']),
+          db.from('family_members').select('user_id, status, role, families!family_members_family_id_fkey(id, name)').in('user_id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000']),
           db.from('org_staff').select('user_id, status, role, organizations(id, name)').in('user_id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000']),
           db.from('app_admins').select('user_id'),
         ]);
