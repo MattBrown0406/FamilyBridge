@@ -9,6 +9,7 @@ import { Body, Button, Card, Chips, Field, H1, Label, Small } from '@/components
 import { addDays, dayKey } from '@/lib/dates';
 import { clearPendingConnect, clearPendingInvite, markFreshFamily, readPendingConnect, readPendingInvite, savePendingConnect } from '@/lib/pendingConnect';
 import { takeEndedRequest } from '@/lib/pendingRequest';
+import { practiceNameForCode } from '@/lib/practiceCode';
 import { asksStage, createReady, MAX_DAYS, parseDays, stageFor } from '@/lib/onboardingForm';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
@@ -52,6 +53,8 @@ export default function Onboarding() {
   const [providerCode, setProviderCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  // A practice's code typed into "Join my family": moved to Start a new family, and this says why.
+  const [movedCode, setMovedCode] = useState<string | null>(null);
   // They were waiting to join a family and it ended without them: a declined request just disappears.
   const [ended, setEnded] = useState<{ family: string | null } | null>(null);
   const userId = session?.user.id;
@@ -65,9 +68,14 @@ export default function Onboarding() {
       setPath((p) => p ?? 'join');
       setCode((v) => v || c);
     });
-    // Opened from a practice's connect link: the provider code is already filled in.
+    // Opened from a practice's connect link: the provider code is already filled in, under Start a new family (a
+    // family invite link, read above, still chooses Join).
     void readPendingConnect().then((c) => {
-      if (c) setProviderCode((v) => v || c);
+      if (!c) return;
+      setProviderCode((v) => v || c);
+      void readPendingInvite().then((inv) => {
+        if (!inv) setPath((p) => p ?? 'create');
+      });
     });
   }, []);
 
@@ -75,6 +83,7 @@ export default function Onboarding() {
   const choosePath = (k: NonNullable<typeof path>) => {
     setPath(k);
     setErr(null);
+    setMovedCode(null);
   };
 
   const go = async () => {
@@ -99,6 +108,20 @@ export default function Onboarding() {
       : path === 'join' ? await joinFamily(code, you)
       : path === 'practice' ? await createOrg(orgName, orgKind, pro)
       : await joinOrg(staffCode, pro);
+    // "That code didn't match a family": it may be a practice's connect code (they look alike). Then this family hasn't
+    // been started: move the code to Start a new family, where it connects the family to the practice once it's made.
+    if (e && path === 'join' && e === t('onboarding.invalidCode')) {
+      const practice = await practiceNameForCode(code);
+      if (practice) {
+        setBusy(false);
+        setProviderCode(code.trim().toUpperCase());
+        setCode('');
+        setPath('create');
+        setErr(null);
+        setMovedCode(practice);
+        return;
+      }
+    }
     setBusy(false);
     // Joined, or made a family: the invite from the link is used up, and a family made here is marked fresh. Only on
     // the store's word (created): also when its start didn't save (an error) or its first read failed (this screen is
@@ -180,6 +203,12 @@ export default function Onboarding() {
           </Card>
         ) : path ? (
           <Card style={{ gap: space(3.5) }}>
+            {path === 'create' && movedCode ? (
+              <View accessibilityLiveRegion="polite" style={styles.moved}>
+                <Ionicons name="information-circle" size={20} color={colors.bridge} />
+                <Small style={{ flex: 1, color: colors.ink }}>{t(role === 'recovery' ? 'onboarding.practiceCodeMovedRecovery' : 'onboarding.practiceCodeMoved', { practice: movedCode })}</Small>
+              </View>
+            ) : null}
             {path === 'create' ? (
               <Field label={t('onboarding.familyName')} value={familyName} onChangeText={setFamilyName} placeholder={t('onboarding.familyNamePlaceholder')} />
             ) : (
@@ -251,5 +280,6 @@ const styles = StyleSheet.create({
   choice: { flexDirection: 'row', alignItems: 'center', gap: space(3), borderRadius: radius.md },
   choiceIcon: { width: 44, height: 44, borderRadius: 13, backgroundColor: colors.bridgeSoft, alignItems: 'center', justifyContent: 'center' },
   choiceTitle: { fontSize: 16, fontWeight: '800', color: colors.ink },
+  moved: { flexDirection: 'row', gap: space(2), padding: space(3), borderRadius: radius.md, backgroundColor: colors.bridgeSoft },
   stage: { flexDirection: 'row', alignItems: 'center', gap: space(3), padding: space(3), borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.card },
 });
