@@ -34,6 +34,9 @@ export default function ResetPassword() {
       const key = resetLinkKey(parsed);
       // This page is reached only from an emailed reset link. No link (or a link error) is invalid: never a new
       // password for the account already signed in here.
+      // Once this page has read a link, a later address without one is this page's own cleaned address (the browser
+      // reports it on any window message after the sign-in is taken out of it): keep what was read.
+      if (!key && !parsed.error && tried.current) return;
       if (parsed.error || !key) return !cancelled && setReady('invalid');
       // A link that didn't work is invalid too.
       if (tried.current?.key !== key) tried.current = { key, session: sessionFromResetLink(supabase!.auth, parsed) };
