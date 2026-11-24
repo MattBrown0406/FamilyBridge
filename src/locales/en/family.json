@@ -57,7 +57,7 @@
   },
   "startTodayConfirm": "This restarts the day count for the whole family, starting today. Continue?",
   "inviteHelpLink": "Share the link: it opens FamilyBridge with \"Join my family\" and your code filled in (or, without the app, a page with the code and the App Store). Each person creates their own account.",
-  "shareMessageLink": "Join our family on FamilyBridge: {{link}}\n\nOr use the FamilyBridge app: create an account, choose \"Join my family\" and enter our family invite code {{code}}.",
+  "shareMessageLink": "Join our family on FamilyBridge: {{link}}\n\nOr use the FamilyBridge app: create an account, choose \"Join my family\" and enter our family invite code {{code}}.\n\nPrefer bigger text? Turn on Easy view in FamilyBridge's Settings.",
   "next": {
     "label": "Next: invite your family",
     "body": "FamilyBridge works when two or more of you use it. Share this link with the others who help your loved one. Each person makes their own account.",

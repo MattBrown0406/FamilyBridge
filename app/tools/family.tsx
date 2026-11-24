@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Platform, Pressable, Text, View } from 'react-native';
 import { AdminEntry } from '@/components/admin/AdminEntry';
+import { EasyViewSwitch, useEasyView } from '@/components/EasyView';
 import { LanguagePicker } from '@/components/LanguagePicker';
 import { PendingApprovals } from '@/components/PendingApprovals';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
@@ -29,6 +30,10 @@ const ROLES: readonly Role[] = ['recovery', 'parent', 'spouse', 'sibling', 'chil
 export default function Family() {
   const { t } = useTranslation('family');
   const { state, me, mode, update, save, reset, signOut, leaveDemo, isAdmin, refresh } = useFamily();
+  // Easy view's switch is first on this screen while it's on (the way back to the full app), else beside the language.
+  // Where it was when the screen opened: flipping it doesn't move it out from under the person's finger.
+  const { on: easyNow } = useEasyView();
+  const [easy] = useState(easyNow);
   // Edit the start day as a draft; save it only when it's a real date that isn't in the future.
   const [startDraft, setStartDraft] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -145,6 +150,7 @@ export default function Family() {
   return (
     <Screen>
       <Stack.Screen options={{ title: t('title') }} />
+      {easy ? <EasyViewSwitch /> : null}
       {synced ? (
         <Card tint={colors.bridgeSoft} style={{ gap: space(2) }}>
           <Label>{t('inviteCode')}</Label>
@@ -217,6 +223,12 @@ export default function Family() {
       <Section title={t('languageTitle')}>
         <LanguagePicker />
       </Section>
+
+      {easy ? null : (
+        <View style={{ marginTop: space(6) }}>
+          <EasyViewSwitch />
+        </View>
+      )}
 
       <Section title="FamilyBridge Plus">
         <Pressable accessibilityRole="button" onPress={() => router.push('/tools/subscription')}>

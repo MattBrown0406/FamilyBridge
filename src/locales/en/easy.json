@@ -1,0 +1,63 @@
+{
+  "home": "Home",
+  "tabs": {
+    "home": "Home",
+    "family": "Family",
+    "help": "Help"
+  },
+  "greeting": {
+    "morning": "Good morning, {{name}}",
+    "afternoon": "Good afternoon, {{name}}",
+    "evening": "Good evening, {{name}}"
+  },
+  "readToMe": "Read to me",
+  "stopReading": "Stop reading",
+  "readButtons": "You can tap:",
+  "status": {
+    "title": "How {{name}} is doing",
+    "tolerance": "This is a riskier time for {{name}}. Make sure you know where the family keeps naloxone.",
+    "huddle": "The family has noticed some worrying signs this week. It's a good time to talk together.",
+    "askedForHelp": "{{name, cap}} asked for help in the last few days. Talk with the family before you answer.",
+    "trend": {
+      "improving": "Things look a little better than in the weeks before.",
+      "steady": "Things look about the same as in the weeks before.",
+      "softening": "A few things have changed lately. The family is keeping an eye on it.",
+      "slipping": "Several things have changed lately. It's a good time to talk with the family."
+    },
+    "days_one": "{{name, cap}} has {{count}} day in recovery.",
+    "days_other": "{{name, cap}} has {{count}} days in recovery.",
+    "neutral": "Nothing new to share today. Your family is in this together."
+  },
+  "buttons": {
+    "asked": "{{name, cap}} asked me for something",
+    "askedSub": "See what the family agreed to say",
+    "message": "Message the family",
+    "unread_one": "{{count}} new",
+    "unread_other": "{{count}} new",
+    "call": "Call someone",
+    "callSub": "People who help our family",
+    "callPerson": "Call {{name}}",
+    "help": "I need help now",
+    "helpSub": "Emergency numbers and what to do",
+    "checkIn": "My check-in",
+    "checkInSub": "How I'm doing today",
+    "meetings": "My meetings",
+    "meetingsSub": "Log a meeting or find one"
+  },
+  "settingsLink": "Settings",
+  "fullApp": "Switch to the full app",
+  "fullAppNote": "You can turn Easy view back on in Settings.",
+  "settings": {
+    "title": "Easy view",
+    "body": "Bigger text and just the essentials: Home, Family and Help. Turn it off anytime.",
+    "turnedOn": "Easy view is on.",
+    "turnedOff": "Easy view is off. Everything is back.",
+    "savedOnPhone": "Saved on this phone. It will be saved to your account when you're back online."
+  },
+  "setup": {
+    "question": "Use Easy view?",
+    "body": "Bigger text and just the essentials. You can change this anytime.",
+    "yes": "Yes, use Easy view",
+    "no": "No, the full app"
+  }
+}

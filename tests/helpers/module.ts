@@ -79,6 +79,9 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     if (!(name in deps) && name === '@/components/pro/DirectoryRequests') return { DirectoryRequests: 'DirectoryRequests' };
     if (!(name in deps) && name === '@/components/pro/ListingSection') return { ListingSection: 'ListingSection' };
     if (!(name in deps) && name === '@/components/admin/DirectoryAdmin') return { DirectoryAdmin: 'DirectoryAdmin' };
+    // Easy view (November 24): off unless a test turns it on (easy-view.test.ts tests it on its own).
+    if (!(name in deps) && name === '@/components/EasyView') return { useEasyView: () => ({ on: false, scale: 1, set: async () => null }), EasyViewProvider: ({ children }: any) => children, EasyViewSwitch: () => null, EasyHomeButton: () => null };
+    if (!(name in deps) && name === '@/lib/easyView') return loadModule('src/lib/easyView.ts', {});
     assert.ok(name in deps, `Missing dependency: ${name}`);
     return deps[name];
   }, exports, ...Object.values(globals));

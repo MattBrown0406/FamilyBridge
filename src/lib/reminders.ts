@@ -46,9 +46,11 @@ function enqueue(task: () => Promise<void>): Promise<void> {
  * on Today: their own, and those of a member with no account they look after (doses: whoever manages them;
  * appointments: a parent or partner). Naloxone kits follow Today's rule too (remindsKit). `who`: whether the family
  * is synced and whether this is the demo (in the offline demo nobody has an account, so only your own things).
+ * `easy`: the person uses Easy view, which keeps the phone quiet: only their own medication times and their own
+ * appointments are reminded (no one else's, no naloxone dates, no outreach days). Switching it off brings them back.
  * Rebuilt whenever those change; no server involved.
  */
-export async function syncReminders(state: FamilyState, memberId: string, text: ReminderText, who: { synced?: boolean; demo?: boolean } = {}): Promise<void> {
+export async function syncReminders(state: FamilyState, memberId: string, text: ReminderText, who: { synced?: boolean; demo?: boolean; easy?: boolean } = {}): Promise<void> {
   if (Platform.OS === 'web') return;
   const started = generation;
   return enqueue(async () => {
@@ -58,13 +60,14 @@ export async function syncReminders(state: FamilyState, memberId: string, text: 
     if (started !== generation) return;
     const synced = !!who.synced;
     const demo = !!who.demo;
+    const easy = !!who.easy;
     // The viewer's own member row (a parent or partner is reminded about more); without it, only their own things.
     const me = state.members.find((m) => m.id === memberId);
     const whose = (id: string) => (id === memberId ? undefined : (state.members.find((m) => m.id === id)?.name ?? ''));
-    const meds = state.medications.filter((m) => remindsDoses(state, memberId, synced, m));
+    const meds = state.medications.filter((m) => remindsDoses(state, memberId, synced, m) && (!easy || m.memberId === memberId));
     const now = Date.now();
-    const appts = state.appointments.filter((a) => (a.memberId === memberId || (!!me && remindsApptCheckIn(state, me, synced, demo, a))) && a.status === 'upcoming' && new Date(a.at).getTime() - 3600e3 > now);
-    const kits = (state.naloxoneKits ?? []).filter((k) => k.expiresOn && (me ? remindsKit(state, me, synced, demo, k) : k.holderId === memberId || (!k.holderId && k.createdBy === memberId)));
+    const appts = state.appointments.filter((a) => (a.memberId === memberId || (!easy && !!me && remindsApptCheckIn(state, me, synced, demo, a))) && a.status === 'upcoming' && new Date(a.at).getTime() - 3600e3 > now);
+    const kits = easy ? [] : (state.naloxoneKits ?? []).filter((k) => k.expiresOn && (me ? remindsKit(state, me, synced, demo, k) : k.holderId === memberId || (!k.holderId && k.createdBy === memberId)));
     // Naloxone: two weeks before it expires and on the day, at 10:00 (only dates still ahead).
     const kitAlerts = kits.flatMap((k) => {
       const exp = parseDay(k.expiresOn!);
@@ -72,9 +75,9 @@ export async function syncReminders(state: FamilyState, memberId: string, text: 
         .filter((x) => x.at.getTime() > now)
         .map((x) => ({ id: k.id, at: x.at, body: text.kitBody(k.location, dayKey(exp), x.today) }));
     });
-    const outreachDays = state.outreachRotation && state.members.some((m) => m.role === 'recovery' && !m.left) ? myDays(state, memberId) : [];
+    const outreachDays = !easy && state.outreachRotation && state.members.some((m) => m.role === 'recovery' && !m.left) ? myDays(state, memberId) : [];
     // Who is reminded is in it too (synced, demo, and each item with whose it is), so a change reschedules.
-    const signature = JSON.stringify([state.familyId, memberId, synced, demo,
+    const signature = JSON.stringify([state.familyId, memberId, synced, demo, easy,
       meds.map((m) => [m.id, m.memberId, text.doseTitle(m.name, whose(m.memberId)), text.doseBody(m.dose), m.times]),
       appts.map((a) => [a.id, a.memberId, a.at, text.apptTitle(a.title, a.kind, whose(a.memberId)), text.apptBody(a.provider)]),
       kitAlerts.map((k) => [k.id, k.at.toISOString(), k.body, text.kitTitle()]),

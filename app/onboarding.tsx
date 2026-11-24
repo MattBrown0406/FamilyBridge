@@ -1,5 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { AccountSection } from '@/components/AccountSection';
+import { useEasyView } from '@/components/EasyView';
+import { offersEasyView } from '@/lib/easyView';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
@@ -23,6 +25,7 @@ const ORG_KINDS = ['interventionist', 'treatment_center', 'outpatient', 'sober_l
 export default function Onboarding() {
   const { t } = useTranslation('auth');
   const { createFamily, joinFamily, createOrg, joinOrg, signOut, syncError, session, mode } = useFamily();
+  const easy = useEasyView();
   const ROLE_LABEL: Record<Role, string> = {
     recovery: t('onboarding.roleRecovery'),
     parent: t('common:roles.parent'),
@@ -46,6 +49,8 @@ export default function Onboarding() {
   const [rolePicked, setRolePicked] = useState(false);
   const [relation, setRelation] = useState('');
   const [days, setDays] = useState('');
+  // A grandparent is offered Easy view (on unless they say no). It is saved on their own account once they're in.
+  const [easyChoice, setEasyChoice] = useState<'yes' | 'no'>('yes');
   // Starting a family asks only what making it needs (family name, your name, your role). Where things are and what's
   // hardest are asked on Today right after (StartDetailsCard). A practice's code and a relationship stay one tap away,
   // and show open when they already hold something (a code from a connect link, or one moved here from Join).
@@ -130,6 +135,8 @@ export default function Onboarding() {
     // on its way to /offline), never for a family that already existed. A retry the store can't tell yet, it marks
     // itself after its next read. Both are safe to run twice.
     if (!e && path === 'join') void clearPendingInvite();
+    // Their own choice, on their own account: only once the family was made or the request to join went in.
+    if (offersEasyView(role) && easyChoice === 'yes' && (path === 'join' ? !e : made?.created)) void easy.set(true);
     if (made?.created) {
       void clearPendingInvite();
       // Marked fresh with no focus yet: Today asks it (StartDetailsCard), then shows the first step.
@@ -221,6 +228,13 @@ export default function Onboarding() {
             <Label>{t('onboarding.role')}</Label>
             <Chips options={ROLES} value={path === 'join' && !rolePicked ? null : role} onChange={(r) => { setRole(r); setRolePicked(true); }} labels={ROLE_LABEL} />
             {path === 'join' && !rolePicked ? <Small>{t('onboarding.pickRole')}</Small> : null}
+            {offersEasyView(role) && (path === 'create' || rolePicked) ? (
+              <View style={styles.easy}>
+                <Text style={styles.easyTitle}>{t('easy:setup.question')}</Text>
+                <Body>{t('easy:setup.body')}</Body>
+                <Chips options={['yes', 'no'] as const} value={easyChoice} onChange={setEasyChoice} labels={{ yes: t('easy:setup.yes'), no: t('easy:setup.no') }} />
+              </View>
+            ) : null}
             {/* Joining: the relationship shows with the rest. Starting a family: one tap away (the role label is saved without it). */}
             {path === 'join' || relationOpen || relation ? (
               <Field label={t('onboarding.relation')} value={relation} onChangeText={(v) => { setRelationOpen(true); setRelation(v); }} placeholder={t('onboarding.relationPlaceholder')} />
@@ -270,5 +284,7 @@ const styles = StyleSheet.create({
   choice: { flexDirection: 'row', alignItems: 'center', gap: space(3), borderRadius: radius.md },
   choiceIcon: { width: 44, height: 44, borderRadius: 13, backgroundColor: colors.bridgeSoft, alignItems: 'center', justifyContent: 'center' },
   choiceTitle: { fontSize: 16, fontWeight: '800', color: colors.ink },
+  easy: { gap: space(2), padding: space(4), borderRadius: radius.md, backgroundColor: colors.bridgeSoft },
+  easyTitle: { fontSize: 19, fontWeight: '800', color: colors.ink },
   moved: { flexDirection: 'row', gap: space(2), padding: space(3), borderRadius: radius.md, backgroundColor: colors.bridgeSoft },
 });

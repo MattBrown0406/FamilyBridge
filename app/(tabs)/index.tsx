@@ -6,6 +6,8 @@ import { AuthorizationPrompt } from '@/components/reports/ReportParts';
 import { FamilyPlanEnded } from '@/components/plan/PlanNotices';
 import { HandoffReview } from '@/components/care/HandoffReview';
 import { CoachingAfterSosOffer, ConsultOffer } from '@/components/ServiceOffers';
+import { EasyHome } from '@/components/EasyHome';
+import { useEasyView } from '@/components/EasyView';
 import { FirstStepCard } from '@/components/FirstStepCard';
 import { InviteNextCard } from '@/components/InviteNextCard';
 import { StartDetailsCard, useStartDetails } from '@/components/StartDetailsCard';
@@ -80,7 +82,13 @@ function InsightsCard() {
   );
 }
 
-export default function Today() {
+/** Home: Easy view's simpler Home while that is on, else Today as it always was (switching back restores everything). */
+export default function Home() {
+  return useEasyView().on ? <EasyHome /> : <Today />;
+}
+
+/** Today, the full app's home (also what the tests mount). */
+export function Today() {
   const plus = usePlus();
   const { t } = useTranslation('today');
   const { t: tt } = useTranslation('together');

@@ -11,6 +11,7 @@ import { uid } from '@/lib/id';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space, textColor } from '@/theme';
 import { ChoicePressable } from '@/components/ChoicePressable';
+import { useEasyView } from '@/components/EasyView';
 
 const MOODS = ['😞', '😕', '😐', '🙂', '😄'];
 // Stored values — saved in check-in data, so they must never change. Display labels come from the `checkin` namespace.
@@ -30,11 +31,14 @@ const SELF_CARE_KEYS: Record<string, string> = {
 
 function Scale({ value, onChange, max = 10, color, label }: { value: number; onChange: (n: number) => void; max?: number; color: string; label: string }) {
   const { t } = useTranslation('checkin');
+  // Easy view: bigger numbers to tap.
+  const { scale: z } = useEasyView();
+  const box = Math.round(32 * z);
   return (
     <Row style={{ gap: 4, flexWrap: 'wrap' }}>
       {Array.from({ length: max + 1 }, (_, n) => (
-        <ChoicePressable key={n} accessibilityRole="radio" aria-checked={n === value} accessibilityLabel={t('scaleA11y', { label, value: n })} onPress={() => onChange(n)} style={{ width: 32, height: 32, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: n === value ? textColor(color) : colors.card, borderWidth: 1, borderColor: n === value ? textColor(color) : colors.line }}>
-          <Text style={{ fontWeight: '700', color: n === value ? '#fff' : colors.ink }}>{n}</Text>
+        <ChoicePressable key={n} accessibilityRole="radio" aria-checked={n === value} accessibilityLabel={t('scaleA11y', { label, value: n })} onPress={() => onChange(n)} style={{ width: box, height: box, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: n === value ? textColor(color) : colors.card, borderWidth: 1, borderColor: n === value ? textColor(color) : colors.line }}>
+          <Text style={{ fontWeight: '700', fontSize: 14 * z, color: n === value ? '#fff' : colors.ink }}>{n}</Text>
         </ChoicePressable>
       ))}
     </Row>
@@ -45,6 +49,7 @@ export default function CheckIn() {
   const { t } = useTranslation('checkin');
   const selfCareLabel = (v: string) => (SELF_CARE_KEYS[v] ? t(`selfCare.${SELF_CARE_KEYS[v]}`) : v);
   const { state, me, member, save: saveFamily } = useFamily();
+  const { scale: z } = useEasyView();
   const today = dayKey();
   const existing = state.checkIns.find((c) => c.memberId === me.id && c.day === today);
   const [mood, setMoodRaw] = useState(existing?.mood ?? 3);
@@ -148,8 +153,8 @@ export default function CheckIn() {
             {SELF_CARE.map((c) => {
               const on = care.includes(c);
               return (
-                <ChoicePressable key={c} accessibilityRole="checkbox" aria-checked={on} onPress={() => setCare(on ? care.filter((x) => x !== c) : [...care, c])} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: on ? colors.sageDeep : colors.card, borderWidth: 1, borderColor: on ? colors.sageDeep : colors.line }}>
-                  <Text style={{ fontWeight: '600', color: on ? '#fff' : colors.ink, fontSize: 13 }}>{selfCareLabel(c)}</Text>
+                <ChoicePressable key={c} accessibilityRole="checkbox" aria-checked={on} onPress={() => setCare(on ? care.filter((x) => x !== c) : [...care, c])} style={{ paddingHorizontal: 12, paddingVertical: z > 1 ? 11 : 7, borderRadius: 999, backgroundColor: on ? colors.sageDeep : colors.card, borderWidth: 1, borderColor: on ? colors.sageDeep : colors.line }}>
+                  <Text style={{ fontWeight: '600', color: on ? '#fff' : colors.ink, fontSize: 13 * z }}>{selfCareLabel(c)}</Text>
                 </ChoicePressable>
               );
             })}

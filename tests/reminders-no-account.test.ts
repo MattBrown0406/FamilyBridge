@@ -78,7 +78,7 @@ test('a change in who is reminded reschedules (the signature follows it)', async
 
 test('the app passes synced, and en and es have the titles for someone else\'s dose and appointment', () => {
   const src = (p: string) => (process.env.AUDIT_BASELINE ? execFileSync('git', ['show', `${process.env.AUDIT_BASELINE}:${p}`], { encoding: 'utf8' }) : readFileSync(p, 'utf8'));
-  assert.match(src('app/_layout.tsx'), /\}, \{ synced: true, demo: false \}\)\.catch\(/);
+  assert.match(src('app/_layout.tsx'), /\}, \{ synced: true, demo: false(?:, easy)? \}\)\.catch\(/);
   for (const l of ['en', 'es']) {
     const r = JSON.parse(src(`src/locales/${l}/reminders.json`));
     // What it is stays off someone else's lock screen.
