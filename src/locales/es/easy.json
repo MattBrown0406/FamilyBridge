@@ -29,6 +29,11 @@
     "neutral": "Nada nuevo por hoy. Tu familia está unida en esto."
   },
   "buttons": {
+    "wantsToJoin": "{{name, cap}} quiere unirse a la familia",
+    "wantsToJoinSub": "Toca para decir sí o no",
+    "moneyVote": "{{name, cap}} pidió {{amount}}",
+    "moneyVoteSub": "La familia espera tu voto",
+    "someone": "Alguien",
     "asked": "{{name, cap}} me pidió algo",
     "askedSub": "Mira lo que la familia acordó decir",
     "message": "Escribir a la familia",
@@ -49,7 +54,7 @@
   "fullAppNote": "Puedes volver a activar la Vista fácil en Ajustes.",
   "settings": {
     "title": "Vista fácil",
-    "body": "Letra más grande y solo lo esencial: Inicio, Familia y Ayuda. Puedes desactivarla cuando quieras.",
+    "body": "Letra más grande y solo lo esencial: Inicio, Familia y Ayuda. Menos recordatorios: solo los tuyos y los de quienes cuidas. Puedes desactivarla cuando quieras.",
     "turnedOn": "La Vista fácil está activada.",
     "turnedOff": "La Vista fácil está desactivada. Todo está como antes.",
     "savedOnPhone": "Guardado en este teléfono. Se guardará en tu cuenta cuando vuelvas a tener conexión."

@@ -199,7 +199,7 @@ test('a grandparent who says no gets the full app; anyone else is not asked at s
 
 const chatSeen = (seen: string | null) => loadModule('src/lib/chatSeen.ts', { '@react-native-async-storage/async-storage': storage(seen ? { 'familybridge:chatSeen:fam:gran': seen } : {}).mod });
 
-function easyHome(opts: { me?: any; careTeam?: any[]; status?: any[]; chat?: any[]; seen?: string | null; voice?: Promise<string>; startPending?: boolean } = {}) {
+function easyHome(opts: { me?: any; careTeam?: any[]; status?: any[]; chat?: any[]; seen?: string | null; voice?: Promise<string>; startPending?: boolean; state?: any; manager?: boolean } = {}) {
   const h = hooks();
   const pushed: any[] = [];
   const called: string[] = [];
@@ -210,8 +210,11 @@ function easyHome(opts: { me?: any; careTeam?: any[]; status?: any[]; chat?: any
   const me = opts.me ?? { id: 'gran', name: 'Rose Lee', role: 'grandparent' };
   const state = {
     familyId: 'fam', familyName: 'The Lees', chat: opts.chat ?? [], careTeam: opts.careTeam ?? [],
-    members: [me, { id: 'jordan', name: 'Jordan', role: 'recovery' }],
+    members: [me, { id: 'jordan', name: 'Jordan', role: 'recovery' }, { id: 'dana', name: 'Dana', role: 'parent', userId: 'u2' }],
+    pendingMembers: [] as any[], financeRequests: [] as any[], care: undefined as any,
+    ...opts.state,
   };
+  const manager = opts.manager ?? me.role !== 'recovery';
   const { EasyHome } = loadModule('src/components/EasyHome.tsx', {
     '@expo/vector-icons': { Ionicons: 'I' }, 'expo-speech': { stop() { speech.stops++; }, speak: (text: string, o: any) => spoken.push({ text, o }) },
     'expo-router': { router: { push: (r: any) => pushed.push(r) }, useFocusEffect: (fn: () => any) => { leave = fn(); } }, react: h.react,
@@ -225,8 +228,13 @@ function easyHome(opts: { me?: any; careTeam?: any[]; status?: any[]; chat?: any
     '@/components/intake/IntakeParts': { IntakePrompt: 'IntakePrompt' }, '@/components/reports/ReportParts': { AuthorizationPrompt: 'AuthorizationPrompt' },
     '@/components/StartDetailsCard': { StartDetailsCard: 'StartDetailsCard', useStartDetails: (helper: boolean) => ({ pending: !!opts.startPending && helper, finish() {} }) },
     '@/lib/easyStatus': { easyStatus: () => opts.status ?? [{ key: 'neutral' }] }, '@/lib/easyView': easyLib,
-    '@/lib/scores': { recoveryMember: (s: any) => s.members.find((m: any) => m.role === 'recovery') },
-    '@/store/FamilyStore': { useFamily: () => ({ state, me }) }, '@/theme': { colors: {}, radius: {}, space: () => 0 },
+    '@/lib/scores': {
+      recoveryMember: (s: any) => s.members.find((m: any) => m.role === 'recovery'),
+      canManageFamily: (m: any) => m.id === me.id && manager, moneyApprovers: (members: any[]) => members.filter((m) => (m.id === me.id ? manager : m.role === 'parent')),
+    },
+    '@/lib/dates': { money: (n: number) => `$${n}` }, '@/components/care/HandoffReview': { HandoffReview: 'HandoffReview' },
+    '@/lib/handoffs': { familyPendingHandoffs: (handoffs: any[] | undefined) => (handoffs ?? []).filter((h: any) => h.status === 'pending') },
+    '@/store/FamilyStore': { useFamily: () => ({ state, me, mode: 'synced', member: (id: string) => state.members.find((m: any) => m.id === id) }) }, '@/theme': { colors: {}, radius: {}, space: () => 0 },
   });
   const render = () => h.run(() => EasyHome());
   const buttons = () => all(render()).filter((n) => n.type === 'P');
@@ -304,7 +312,7 @@ test('Easy Home always shows a way out: Settings, and "Switch to the full app" w
 
 test('the settings screen has the switch: first on the screen in Easy view, beside the language otherwise', () => {
   const src = readFileSync('app/tools/family.tsx', 'utf8');
-  assert.match(src, /<Stack\.Screen options=\{\{ title: t\('title'\) \}\} \/>\s*\{easy \? <EasyViewSwitch \/> : null\}/);
+  assert.match(src, /<Stack\.Screen options=\{\{ title: t\('title'\) \}\} \/>[^\n]*\n[^\n]*\n\s*\{easy \? <PendingApprovals \/> : null\}\s*\{easy \? <EasyViewSwitch \/> : null\}/);
   assert.match(src, /<LanguagePicker \/>\s*<\/Section>\s*\{easy \? null : \(\s*<View[^>]*>\s*<EasyViewSwitch \/>/);
 });
 
@@ -366,7 +374,7 @@ test('Home is Easy Home while it is on and Today exactly as before when it is of
   assert.equal(mod.default().type, mod.Today, 'the full Today, untouched');
 });
 
-test('fewer reminders in Easy view (only their own doses and appointments); off, every reminder is back', async () => {
+test('fewer reminders in Easy view (their own and the doses they look after; no one else\'s appointments, shared kits or outreach); off, every reminder is back', async () => {
   const scheduled: any[] = [];
   const dayKeys = loadModule('src/lib/dayKeys.ts', {});
   const R = loadModule('src/lib/reminders.ts', {
@@ -398,7 +406,7 @@ test('fewer reminders in Easy view (only their own doses and appointments); off,
   };
   const routes = () => scheduled.map((n) => `${n.content.data.route}:${n.content.title}`).sort();
   await R.syncReminders(state, 'mom', text, { synced: true, demo: false, easy: true });
-  assert.deepEqual(routes(), ['/tools/appointments:Mine', '/tools/medications:Mine']);
+  assert.deepEqual(routes(), ['/tools/appointments:Mine', '/tools/medications:Grans', '/tools/medications:Mine']);
   await R.syncReminders(state, 'mom', text, { synced: true, demo: false, easy: false });
   assert.deepEqual(routes(), ['/tools/appointments:Grans', '/tools/appointments:Mine', '/tools/medications:Grans', '/tools/medications:Mine', '/tools/naloxone:kit', '/tools/naloxone:kit', '/tools/outreach:outreach']);
 });
@@ -528,4 +536,101 @@ test('audit 6: on the website\'s demo, Easy view isn\'t kept for the next visit'
     if (was === undefined) delete process.env.EXPO_PUBLIC_DEMO_SITE;
     else process.env.EXPO_PUBLIC_DEMO_SITE = was;
   }
+});
+
+/* ---------- Audit round 2 ---------- */
+
+test('round 2, 1: Easy Home shows what an approver must answer: someone asking to join, a money vote, a practice referral', () => {
+  const state = {
+    pendingMembers: [{ id: 'p1', name: 'Ann' }],
+    financeRequests: [
+      { id: 'f1', requesterId: 'dana', amount: 40, status: 'pending', votes: {} },
+      { id: 'f2', requesterId: 'dana', amount: 50, status: 'pending', votes: { gran: 'yes' } },
+      { id: 'f3', requesterId: 'gran', amount: 60, status: 'pending', votes: {} },
+      { id: 'f4', requesterId: 'dana', amount: 70, status: 'approved', votes: {} },
+    ],
+    care: { handoffs: [{ id: 'h1', status: 'pending' }, { id: 'h2', status: 'accepted' }], links: [] },
+  };
+  const m = easyHome({ state });
+  const tree = all(m.render());
+  m.titled('buttons.wantsToJoin:Ann').props.onPress();
+  m.titled('buttons.moneyVote:Dana').props.onPress();
+  assert.deepEqual(m.pushed, ['/tools/family', '/tools/finances']);
+  assert.equal(m.buttons().filter((b) => texts(b).some((w) => w.startsWith('buttons.moneyVote'))).length, 1, 'only a pending request by someone else, not yet voted on');
+  assert.deepEqual(tree.filter((n) => n.type === 'HandoffReview').map((n) => [n.props.h.id, n.props.compact]), [['h1', true]]);
+  const first = tree.findIndex((n) => n.type === 'P' && texts(n).includes('buttons.wantsToJoin:Ann'));
+  const message = tree.findIndex((n) => n.type === 'P' && texts(n).includes('buttons.message'));
+  assert.ok(first >= 0 && first < message, 'above the everyday buttons');
+  // Someone who can't approve sees no "wants to join" and no vote.
+  const not = easyHome({ state, manager: false });
+  assert.ok(!texts(not.render()).some((w) => w.startsWith('buttons.wantsToJoin') || w.startsWith('buttons.moneyVote')));
+  // Family Members puts the approvals first in Easy view.
+  assert.match(readFileSync('app/tools/family.tsx', 'utf8'), /\{easy \? <PendingApprovals \/> : null\}\s*\{easy \? <EasyViewSwitch \/> : null\}[\s\S]*\{easy \? null : <PendingApprovals \/>\}/);
+  for (const lang of ['en', 'es']) {
+    const b = JSON.parse(readFileSync(`src/locales/${lang}/easy.json`, 'utf8')).buttons;
+    for (const k of ['wantsToJoin', 'wantsToJoinSub', 'moneyVote', 'moneyVoteSub', 'someone']) assert.ok(b[k], `${lang} ${k}`);
+  }
+});
+
+test('round 2, 2: the Help tab is Crisis & Safety for the gate: open while offline, and never under the sync banner', () => {
+  const R = loadModule('src/lib/offlineRoutes.ts', {});
+  assert.equal(R.openWhileOffline(['(tabs)', 'help']), true);
+  assert.equal(R.openWhileOffline(['tools', 'crisis']), true);
+  assert.equal(R.openWhileOffline(['(tabs)', 'chat']), false);
+  assert.equal(R.isCrisisScreen(['(tabs)', 'help']), true);
+  assert.equal(R.isCrisisScreen(['(tabs)']), false);
+  assert.match(readFileSync('app/_layout.tsx', 'utf8'), /if \(syncError && mode !== 'offline' && !isCrisisScreen\(seg\)\) \{/);
+});
+
+test('round 2, 3: Easy view keeps the safety reminders: doses of everyone whose medications they manage, and kits they hold', async () => {
+  const scheduled: any[] = [];
+  const dayKeys = loadModule('src/lib/dayKeys.ts', {});
+  const R = loadModule('src/lib/reminders.ts', {
+    'expo-notifications': {
+      getPermissionsAsync: async () => ({ granted: true }), cancelAllScheduledNotificationsAsync: async () => { scheduled.length = 0; },
+      scheduleNotificationAsync: async (n: any) => { scheduled.push(n); }, SchedulableTriggerInputTypes: { DAILY: 'daily', DATE: 'date', WEEKLY: 'weekly' },
+    },
+    'react-native': { Platform: { OS: 'ios' } }, '@/lib/dates': { ...dayKeys, daysBetween: () => 0 }, '@/lib/safety': { myDays: () => [2] },
+    '@/lib/todayReminders': todayReminders(),
+  });
+  const exp = dayKeys.dayKey(new Date(Date.now() + 30 * 864e5));
+  const state: any = {
+    familyId: 'f2', outreachRotation: true,
+    members: [{ id: 'mom', name: 'Mom', role: 'parent', userId: 'u1' }, { id: 'gran', name: 'Gran', role: 'grandparent' }, { id: 'sib', name: 'Sib', role: 'sibling', userId: 'u3' }, { id: 'son', name: 'Son', role: 'recovery', userId: 'u2' }],
+    medications: [
+      { id: 'own', memberId: 'mom', name: 'Mine', dose: '1', times: ['08:00'], shareWithFamily: false },
+      { id: 'cared', memberId: 'gran', name: 'Grans', dose: '1', times: ['09:00'], shareWithFamily: false },
+      { id: 'sibs', memberId: 'sib', name: 'Sibs', dose: '1', times: ['10:00'], shareWithFamily: true },
+    ],
+    appointments: [],
+    naloxoneKits: [
+      { id: 'held', location: 'my bag', kind: 'nasal', createdAt: '', expiresOn: exp, holderId: 'mom' },
+      { id: 'shared', location: 'kitchen', kind: 'nasal', createdAt: '', expiresOn: exp, createdBy: 'mom' },
+    ],
+  };
+  const text = {
+    doseTitle: (m: string) => m, doseBody: () => '', apptTitle: (t: string) => t, apptBody: () => '', forSomeoneBody: () => '',
+    kitTitle: () => 'kit', kitBody: (w: string) => w, outreachTitle: () => 'outreach', outreachBody: () => '',
+  };
+  await R.syncReminders(state, 'mom', text, { synced: true, demo: false, easy: true });
+  const got = scheduled.map((n) => `${n.content.data.route}:${n.content.title}`).sort();
+  assert.deepEqual(got, ['/tools/medications:Grans', '/tools/medications:Mine', '/tools/naloxone:kit', '/tools/naloxone:kit']);
+  assert.ok(scheduled.filter((n) => n.content.data.route === '/tools/naloxone').every((n) => n.content.body === 'my bag'), 'only the kit they hold');
+  for (const lang of ['en', 'es']) {
+    const body = JSON.parse(readFileSync(`src/locales/${lang}/easy.json`, 'utf8')).settings.body;
+    assert.match(body, lang === 'en' ? /Fewer reminders: only your own and the ones you look after\./ : /Menos recordatorios: solo los tuyos y los de quienes cuidas\./);
+  }
+});
+
+test('round 2, 4: the Home button goes back to the tabs already open (no second copy stacked)', () => {
+  const calls: any[] = [];
+  const mod = loadModule('src/components/EasyView.tsx', {
+    '@react-native-async-storage/async-storage': storage().mod, '@expo/vector-icons': { Ionicons: 'I' },
+    'expo-router': { router: { replace: (r: any) => calls.push(['replace', r]), dismissTo: (r: any) => calls.push(['dismissTo', r]) } },
+    react: hooks().react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' }, 'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
+    'react-native': { Pressable: 'P', Switch: 'Switch', Text: 'T', View: 'V' }, '@/lib/easyView': easyLib, '@/lib/supabase': { supabase: null },
+    '@/store/FamilyStore': { useFamily: () => ({ mode: 'synced' }) }, '@/theme': { colors: {}, radius: {}, space: () => 0 },
+  });
+  mod.EasyHomeButton().props.onPress();
+  assert.deepEqual(calls, [['dismissTo', '/']]);
 });

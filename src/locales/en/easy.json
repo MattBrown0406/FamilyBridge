@@ -29,6 +29,11 @@
     "neutral": "Nothing new to share today. Your family is in this together."
   },
   "buttons": {
+    "wantsToJoin": "{{name, cap}} wants to join the family",
+    "wantsToJoinSub": "Tap to say yes or no",
+    "moneyVote": "{{name, cap}} asked for {{amount}}",
+    "moneyVoteSub": "The family is waiting for your vote",
+    "someone": "Someone",
     "asked": "{{name, cap}} asked me for something",
     "askedSub": "See what the family agreed to say",
     "message": "Message the family",
@@ -49,7 +54,7 @@
   "fullAppNote": "You can turn Easy view back on in Settings.",
   "settings": {
     "title": "Easy view",
-    "body": "Bigger text and just the essentials: Home, Family and Help. Turn it off anytime.",
+    "body": "Bigger text and just the essentials: Home, Family and Help. Fewer reminders: only your own and the ones you look after. Turn it off anytime.",
     "turnedOn": "Easy view is on.",
     "turnedOff": "Easy view is off. Everything is back.",
     "savedOnPhone": "Saved on this phone. It will be saved to your account when you're back online."

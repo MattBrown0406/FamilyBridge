@@ -146,14 +146,17 @@ export function EasyViewSwitch() {
   );
 }
 
-/** In Easy view, a screen opened from a notification or a link (outside the three tabs) gets a big way back Home. */
+/**
+ * In Easy view, a screen opened from a notification or a link (outside the three tabs) gets a big way back Home: back to
+ * the tabs already open underneath (a replace would stack a second copy of them).
+ */
 export function EasyHomeButton() {
   const { t } = useTranslation('easy');
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={t('home')}
-      onPress={() => router.replace('/')}
+      onPress={() => router.dismissTo('/')}
       hitSlop={8}
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 14, marginRight: 8, borderRadius: radius.pill, backgroundColor: colors.bridge, opacity: pressed ? 0.8 : 1 })}
     >

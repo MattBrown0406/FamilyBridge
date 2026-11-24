@@ -9,7 +9,7 @@ import { WebHomeButton } from '@/components/WebHomeButton';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { apptName } from '@/lib/labels';
-import { openWhileOffline } from '@/lib/offlineRoutes';
+import { isCrisisScreen, openWhileOffline } from '@/lib/offlineRoutes';
 import { doseBodyText, syncReminders } from '@/lib/reminders';
 import { recoveryMember } from '@/lib/scores';
 import { FamilyProvider, useFamily } from '@/store/FamilyStore';
@@ -123,7 +123,7 @@ function Gate() {
   }
   // The offline screen says it itself, and the banner would sit over its heading.
   // Nor over Crisis & Safety, where it would hide "Call 911". It can be dismissed, as it sits over the screen below.
-  if (syncError && mode !== 'offline' && !seg.includes('crisis')) {
+  if (syncError && mode !== 'offline' && !isCrisisScreen(seg)) {
     return (
       <Pressable style={styles.banner} accessibilityRole="button" accessibilityHint={t('actions.dismiss')} onPress={dismissSyncError}>
         {/* Only a failed save gets "Couldn't save": this is also where a failed read says so. */}

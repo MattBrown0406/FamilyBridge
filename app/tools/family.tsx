@@ -150,6 +150,8 @@ export default function Family() {
   return (
     <Screen>
       <Stack.Screen options={{ title: t('title') }} />
+      {/* Easy view: someone asking to join comes first (Easy Home's "wants to join" opens this screen), then the switch. */}
+      {easy ? <PendingApprovals /> : null}
       {easy ? <EasyViewSwitch /> : null}
       {synced ? (
         <Card tint={colors.bridgeSoft} style={{ gap: space(2) }}>
@@ -169,7 +171,7 @@ export default function Family() {
           {t('demoIntro')}
         </Intro>
       )}
-      <PendingApprovals />
+      {easy ? null : <PendingApprovals />}
       <Section title={state.familyName}>
         {/* People who were removed keep their history but aren't in the family any more. */}
         {state.members.filter((m) => !m.left).map((m) => (

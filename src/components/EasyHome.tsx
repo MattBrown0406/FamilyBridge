@@ -4,6 +4,7 @@ import { router, useFocusEffect, type Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { HandoffReview } from '@/components/care/HandoffReview';
 import { callNumber } from '@/components/callNumber';
 import { useEasyView } from '@/components/EasyView';
 import { FirstStepCard } from '@/components/FirstStepCard';
@@ -13,10 +14,12 @@ import { AuthorizationPrompt } from '@/components/reports/ReportParts';
 import { StartDetailsCard, useStartDetails } from '@/components/StartDetailsCard';
 import { Screen } from '@/components/ui';
 import { readChatSeen, unreadCount } from '@/lib/chatSeen';
+import { money } from '@/lib/dates';
 import { bestVoice } from '@/lib/earCue';
 import { easyStatus, type EasyStatusLine } from '@/lib/easyStatus';
 import { callableContacts } from '@/lib/easyView';
-import { recoveryMember } from '@/lib/scores';
+import { familyPendingHandoffs } from '@/lib/handoffs';
+import { canManageFamily, moneyApprovers, recoveryMember } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 import type { IconName } from '@/components/ui';
@@ -35,7 +38,7 @@ type Big = { key: string; icon: IconName; title: string; sub?: string; badge?: s
  */
 export function EasyHome() {
   const { t, i18n } = useTranslation('easy');
-  const { state, me } = useFamily();
+  const { state, me, member, mode } = useFamily();
   const easy = useEasyView();
   const helper = me.role !== 'recovery' && me.role !== 'professional';
   const loved = recoveryMember(state);
@@ -80,8 +83,20 @@ export function EasyHome() {
     l.key === 'trend' ? t(`status.trend.${l.trend}`) : l.key === 'days' ? t('status.days', { count: l.count, name: lovedName }) : t(`status.${l.key}`, { name: lovedName });
   const status = helper && loved ? easyStatus(state, new Date()).map(statusLine) : [];
 
+  // What waits for this person's answer, as on Today: someone asking to join (for whoever can approve), and a money
+  // request waiting for their vote. Each opens the screen where it is answered.
+  const joining: Big[] = canManageFamily(me, state.members, mode === 'demo')
+    ? (state.pendingMembers ?? []).map((p) => ({ key: `join-${p.id}`, icon: 'person-add', title: t('buttons.wantsToJoin', { name: p.name }), sub: t('buttons.wantsToJoinSub'), href: '/tools/family' }))
+    : [];
+  const canVote = moneyApprovers(state.members, mode !== 'synced').some((m) => m.id === me.id);
+  const votes: Big[] = canVote
+    ? state.financeRequests
+        .filter((r) => r.status === 'pending' && r.requesterId !== me.id && !r.votes[me.id])
+        .map((r) => ({ key: `vote-${r.id}`, icon: 'wallet', title: t('buttons.moneyVote', { name: member(r.requesterId)?.name ?? t('buttons.someone'), amount: money(r.amount) }), sub: t('buttons.moneyVoteSub'), href: '/tools/finances' }))
+    : [];
+
   const contacts = callableContacts(state.careTeam);
-  const buttons: Big[] = helper
+  const everyday: Big[] = helper
     ? [
         { key: 'asked', icon: 'hand-left', title: t('buttons.asked', { name: lovedName }), sub: t('buttons.askedSub'), href: '/tools/ask' },
         { key: 'message', icon: 'chatbubbles', title: t('buttons.message'), badge: unread ? t('buttons.unread', { count: unread }) : undefined, href: '/chat' },
@@ -98,6 +113,7 @@ export function EasyHome() {
         { key: 'message', icon: 'chatbubbles', title: t('buttons.message'), badge: unread ? t('buttons.unread', { count: unread }) : undefined, href: '/chat' },
         { key: 'help', icon: 'medkit', title: t('buttons.help'), sub: t('buttons.helpSub'), href: '/tools/crisis', danger: true },
       ];
+  const buttons = [...joining, ...votes, ...everyday];
 
   const read = async () => {
     if (reading) return hush();
@@ -159,6 +175,10 @@ export function EasyHome() {
       <InviteNextCard />
       {details.pending ? <StartDetailsCard onDone={details.finish} /> : null}
       <FirstStepCard helper={helper} hold={details.pending} />
+      {/* A practice's referral or invitation waiting for the family's review (as on Today). */}
+      {familyPendingHandoffs(state.care?.handoffs, state.care?.links).map((h) => (
+        <HandoffReview key={h.id} h={h} compact />
+      ))}
 
       <View style={{ gap: space(3), marginTop: space(2) }}>
         {buttons.map((b) => (
