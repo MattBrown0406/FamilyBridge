@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Text } from 'react-native';
+import { useEasyView } from '@/components/EasyView';
 import { Button, Card, H2, Label, Row, Small } from '@/components/ui';
 import { inviteLink } from '@/lib/links';
 import { dismissInviteCard, inviteCardDismissed } from '@/lib/pendingConnect';
@@ -20,6 +21,7 @@ export const aloneInFamily = (members: { id: string; userId?: string; left?: boo
 export function InviteNextCard() {
   const { t } = useTranslation('family');
   const { state, me, mode } = useFamily();
+  const { on: easy } = useEasyView();
   const familyId = state.familyId;
   // Unknown until read: nothing shows rather than a card that blinks away.
   const [dismissed, setDismissed] = useState<boolean | null>(null);
@@ -55,7 +57,8 @@ export function InviteNextCard() {
       <Small style={{ color: colors.ink, fontWeight: '700' }}>{t('inviteCode')}</Small>
       <H2 style={{ fontSize: 28, letterSpacing: 4, color: colors.bridgeDeep }}>{code}</H2>
       <Text selectable style={{ color: colors.bridgeDeep, fontWeight: '700', fontSize: 13 }}>{link}</Text>
-      <Small>{t('next.relativesOnly')}</Small>
+      {/* Easy view has no Tools tab: Our Professionals is at the bottom of its Home. */}
+      <Small>{t(easy ? 'next.relativesOnlyEasy' : 'next.relativesOnly')}</Small>
       <Row style={{ gap: space(2), flexWrap: 'wrap' }}>
         <Button small icon="share-outline" title={t('shareInvite')} onPress={share} />
         <Button small kind="ghost" title={t('next.later')} onPress={later} />

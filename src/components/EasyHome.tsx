@@ -19,6 +19,8 @@ import { bestVoice } from '@/lib/earCue';
 import { easyStatus, type EasyStatusLine } from '@/lib/easyStatus';
 import { callableContacts } from '@/lib/easyView';
 import { familyPendingHandoffs } from '@/lib/handoffs';
+import { waitingFor } from '@/lib/locationRules';
+import { serverNowMs } from '@/lib/serverClock';
 import { canManageFamily, moneyApprovers, recoveryMember } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
@@ -88,6 +90,15 @@ export function EasyHome() {
   const joining: Big[] = canManageFamily(me, state.members, mode === 'demo')
     ? (state.pendingMembers ?? []).map((p) => ({ key: `join-${p.id}`, icon: 'person-add', title: t('buttons.wantsToJoin', { name: p.name }), sub: t('buttons.wantsToJoinSub'), href: '/tools/family' }))
     : [];
+  // Someone asked where this person is, and an answer to what they asked (for two hours), as on Today (by the server's
+  // clock: the one a request lapses by).
+  const serverNow = serverNowMs(Date.now());
+  const located: Big[] = [
+    ...waitingFor(state, me.id, serverNow).map((req) => ({ key: `where-${req.id}`, icon: 'location', title: t('location:today.asked', { name: member(req.requesterId)?.name ?? t('location:someone') }), sub: t('location:today.askedSub'), href: '/tools/location' }) as Big),
+    ...state.locationRequests
+      .filter((req) => req.requesterId === me.id && req.status === 'shared' && !!req.respondedAt && serverNow - new Date(req.respondedAt).getTime() < 2 * 3600e3)
+      .map((req) => ({ key: `answered-${req.id}`, icon: 'location', title: t('location:today.answered', { name: member(req.targetId)?.name ?? t('location:someone') }), sub: t('location:today.answeredSub'), href: '/tools/location' }) as Big),
+  ];
   const canVote = moneyApprovers(state.members, mode !== 'synced').some((m) => m.id === me.id);
   const votes: Big[] = canVote
     ? state.financeRequests
@@ -113,7 +124,7 @@ export function EasyHome() {
         { key: 'message', icon: 'chatbubbles', title: t('buttons.message'), badge: unread ? t('buttons.unread', { count: unread }) : undefined, href: '/chat' },
         { key: 'help', icon: 'medkit', title: t('buttons.help'), sub: t('buttons.helpSub'), href: '/tools/crisis', danger: true },
       ];
-  const buttons = [...joining, ...votes, ...everyday];
+  const buttons = [...located, ...joining, ...votes, ...everyday];
 
   const read = async () => {
     if (reading) return hush();
@@ -223,6 +234,11 @@ export function EasyHome() {
         <Pressable accessibilityRole="button" onPress={() => go('/tools/family')} style={({ pressed }) => [styles.plain, pressed && { opacity: 0.8 }]}>
           <Ionicons name="settings-outline" size={24} color={colors.bridgeDeep} />
           <Text style={styles.plainText}>{t('settingsLink')}</Text>
+        </Pressable>
+        {/* Easy view has no Tools tab: a practice's code is entered here (what the invite card and practices' messages say). */}
+        <Pressable accessibilityRole="button" onPress={() => go('/tools/professionals')} style={({ pressed }) => [styles.plain, pressed && { opacity: 0.8 }]}>
+          <Ionicons name="briefcase-outline" size={24} color={colors.bridgeDeep} />
+          <Text style={styles.plainText}>{t('careTeam:title')}</Text>
         </Pressable>
         <Pressable accessibilityRole="button" disabled={switching} onPress={() => void fullApp()} style={({ pressed }) => [styles.plain, pressed && { opacity: 0.8 }]}>
           <Ionicons name="apps-outline" size={24} color={colors.bridgeDeep} />

@@ -211,7 +211,7 @@ function easyHome(opts: { me?: any; careTeam?: any[]; status?: any[]; chat?: any
   const state = {
     familyId: 'fam', familyName: 'The Lees', chat: opts.chat ?? [], careTeam: opts.careTeam ?? [],
     members: [me, { id: 'jordan', name: 'Jordan', role: 'recovery' }, { id: 'dana', name: 'Dana', role: 'parent', userId: 'u2' }],
-    pendingMembers: [] as any[], financeRequests: [] as any[], care: undefined as any,
+    pendingMembers: [] as any[], financeRequests: [] as any[], care: undefined as any, locationRequests: [] as any[],
     ...opts.state,
   };
   const manager = opts.manager ?? me.role !== 'recovery';
@@ -233,6 +233,7 @@ function easyHome(opts: { me?: any; careTeam?: any[]; status?: any[]; chat?: any
       canManageFamily: (m: any) => m.id === me.id && manager, moneyApprovers: (members: any[]) => members.filter((m) => (m.id === me.id ? manager : m.role === 'parent')),
     },
     '@/lib/dates': { money: (n: number) => `$${n}` }, '@/components/care/HandoffReview': { HandoffReview: 'HandoffReview' },
+    '@/lib/serverClock': { serverNowMs: (ms: number) => ms },
     '@/lib/handoffs': { familyPendingHandoffs: (handoffs: any[] | undefined) => (handoffs ?? []).filter((h: any) => h.status === 'pending') },
     '@/store/FamilyStore': { useFamily: () => ({ state, me, mode: 'synced', member: (id: string) => state.members.find((m: any) => m.id === id) }) }, '@/theme': { colors: {}, radius: {}, space: () => 0 },
   });
@@ -374,7 +375,7 @@ test('Home is Easy Home while it is on and Today exactly as before when it is of
   assert.equal(mod.default().type, mod.Today, 'the full Today, untouched');
 });
 
-test('fewer reminders in Easy view (their own and the doses they look after; no one else\'s appointments, shared kits or outreach); off, every reminder is back', async () => {
+test('fewer reminders in Easy view (their own and the ones they look after: no outreach days); off, every reminder is back', async () => {
   const scheduled: any[] = [];
   const dayKeys = loadModule('src/lib/dayKeys.ts', {});
   const R = loadModule('src/lib/reminders.ts', {
@@ -406,7 +407,7 @@ test('fewer reminders in Easy view (their own and the doses they look after; no 
   };
   const routes = () => scheduled.map((n) => `${n.content.data.route}:${n.content.title}`).sort();
   await R.syncReminders(state, 'mom', text, { synced: true, demo: false, easy: true });
-  assert.deepEqual(routes(), ['/tools/appointments:Mine', '/tools/medications:Grans', '/tools/medications:Mine']);
+  assert.deepEqual(routes(), ['/tools/appointments:Grans', '/tools/appointments:Mine', '/tools/medications:Grans', '/tools/medications:Mine', '/tools/naloxone:kit', '/tools/naloxone:kit']);
   await R.syncReminders(state, 'mom', text, { synced: true, demo: false, easy: false });
   assert.deepEqual(routes(), ['/tools/appointments:Grans', '/tools/appointments:Mine', '/tools/medications:Grans', '/tools/medications:Mine', '/tools/naloxone:kit', '/tools/naloxone:kit', '/tools/outreach:outreach']);
 });
@@ -582,7 +583,7 @@ test('round 2, 2: the Help tab is Crisis & Safety for the gate: open while offli
   assert.match(readFileSync('app/_layout.tsx', 'utf8'), /if \(syncError && mode !== 'offline' && !isCrisisScreen\(seg\)\) \{/);
 });
 
-test('round 2, 3: Easy view keeps the safety reminders: doses of everyone whose medications they manage, and kits they hold', async () => {
+test('round 2, 3 / round 3, 1: Easy view keeps the safety reminders: doses they manage, and every naloxone kit that falls to them', async () => {
   const scheduled: any[] = [];
   const dayKeys = loadModule('src/lib/dayKeys.ts', {});
   const R = loadModule('src/lib/reminders.ts', {
@@ -614,8 +615,8 @@ test('round 2, 3: Easy view keeps the safety reminders: doses of everyone whose 
   };
   await R.syncReminders(state, 'mom', text, { synced: true, demo: false, easy: true });
   const got = scheduled.map((n) => `${n.content.data.route}:${n.content.title}`).sort();
-  assert.deepEqual(got, ['/tools/medications:Grans', '/tools/medications:Mine', '/tools/naloxone:kit', '/tools/naloxone:kit']);
-  assert.ok(scheduled.filter((n) => n.content.data.route === '/tools/naloxone').every((n) => n.content.body === 'my bag'), 'only the kit they hold');
+  assert.deepEqual(got, ['/tools/medications:Grans', '/tools/medications:Mine', '/tools/naloxone:kit', '/tools/naloxone:kit', '/tools/naloxone:kit', '/tools/naloxone:kit']);
+  assert.deepEqual(scheduled.filter((n) => n.content.data.route === '/tools/naloxone').map((n) => n.content.body).sort(), ['kitchen', 'kitchen', 'my bag', 'my bag'], 'the kit they hold, and the shared kit that falls to them');
   for (const lang of ['en', 'es']) {
     const body = JSON.parse(readFileSync(`src/locales/${lang}/easy.json`, 'utf8')).settings.body;
     assert.match(body, lang === 'en' ? /Fewer reminders: only your own and the ones you look after\./ : /Menos recordatorios: solo los tuyos y los de quienes cuidas\./);
@@ -633,4 +634,77 @@ test('round 2, 4: the Home button goes back to the tabs already open (no second 
   });
   mod.EasyHomeButton().props.onPress();
   assert.deepEqual(calls, [['dismissTo', '/']]);
+});
+
+/* ---------- Audit round 3 ---------- */
+
+test('round 3, 1: a shared kit whose reminder falls to an Easy view grandparent still reaches someone in the family', async () => {
+  const scheduled: any[] = [];
+  const dayKeys = loadModule('src/lib/dayKeys.ts', {});
+  const R = loadModule('src/lib/reminders.ts', {
+    'expo-notifications': {
+      getPermissionsAsync: async () => ({ granted: true }), cancelAllScheduledNotificationsAsync: async () => { scheduled.length = 0; },
+      scheduleNotificationAsync: async (n: any) => { scheduled.push(n); }, SchedulableTriggerInputTypes: { DAILY: 'daily', DATE: 'date', WEEKLY: 'weekly' },
+    },
+    'react-native': { Platform: { OS: 'ios' } }, '@/lib/dates': { ...dayKeys, daysBetween: () => 0 }, '@/lib/safety': { myDays: () => [] },
+    '@/lib/todayReminders': todayReminders(),
+  });
+  const exp = dayKeys.dayKey(new Date(Date.now() + 30 * 864e5));
+  const soon = new Date(Date.now() + 5 * 3600e3).toISOString();
+  const state: any = {
+    familyId: 'f',
+    members: [{ id: 'gran', name: 'Gran', role: 'grandparent', userId: 'u0' }, { id: 'mom', name: 'Mom', role: 'parent', userId: 'u1' }, { id: 'sib', name: 'Sib', role: 'sibling', userId: 'u3' }, { id: 'son', name: 'Son', role: 'recovery', userId: 'u2' }, { id: 'pop', name: 'Pop', role: 'grandparent' }],
+    medications: [],
+    // Pop has no account: Gran (who can manage the family) is reminded of his appointment, Easy view or not.
+    appointments: [
+      { id: 'a1', memberId: 'pop', kind: 'medical', title: 'Pops', provider: '', status: 'upcoming', at: soon },
+      { id: 'a2', memberId: 'mom', kind: 'medical', title: 'Moms', provider: '', status: 'upcoming', at: soon },
+    ],
+    naloxoneKits: [{ id: 'shared', location: 'kitchen', kind: 'nasal', createdAt: '', expiresOn: exp, createdBy: 'gran' }],
+  };
+  const text = { doseTitle: (m: string) => m, doseBody: () => '', apptTitle: (t: string) => t, apptBody: () => '', forSomeoneBody: () => '', kitTitle: () => 'kit', kitBody: (w: string) => w, outreachTitle: () => 'o', outreachBody: () => '' };
+  const kits: Record<string, number> = {};
+  const appts: Record<string, string[]> = {};
+  for (const [id, easy] of [['gran', true], ['mom', false], ['sib', false], ['son', false]] as const) {
+    await R.syncReminders({ ...state, familyId: `f${id}` }, id, text, { synced: true, demo: false, easy });
+    kits[id] = scheduled.filter((n) => n.content.title === 'kit').length;
+    appts[id] = scheduled.filter((n) => n.content.data.route === '/tools/appointments').map((n) => n.content.title);
+  }
+  assert.ok(Object.values(kits).reduce((a, b) => a + b, 0) > 0, `someone is reminded: ${JSON.stringify(kits)}`);
+  assert.equal(kits.gran, 2, 'the grandparent it falls to, in Easy view');
+  // round 3, 2: the appointment of someone she looks after stays; another account holder's doesn't come to her.
+  assert.deepEqual(appts.gran, ['Pops']);
+});
+
+test('round 3, 3: Easy Home shows "someone is asking where you are" and an answer to what they asked, like Today', () => {
+  const now = Date.now();
+  const state = {
+    locationRequests: [
+      { id: 'r1', requesterId: 'dana', targetId: 'gran', status: 'pending', createdAt: new Date(now - 60e3).toISOString(), expiresAt: new Date(now + 3600e3).toISOString() },
+      { id: 'r2', requesterId: 'dana', targetId: 'gran', status: 'pending', createdAt: new Date(now - 7200e3).toISOString(), expiresAt: new Date(now - 60e3).toISOString() },
+      { id: 'r3', requesterId: 'gran', targetId: 'dana', status: 'shared', respondedAt: new Date(now - 600e3).toISOString(), createdAt: '', expiresAt: '' },
+      { id: 'r4', requesterId: 'gran', targetId: 'jordan', status: 'shared', respondedAt: new Date(now - 3 * 3600e3).toISOString(), createdAt: '', expiresAt: '' },
+    ],
+  };
+  const m = easyHome({ state });
+  const asked = m.buttons().filter((b) => texts(b).includes('location:today.asked:Dana'));
+  assert.equal(asked.length, 1, 'only the request still waiting');
+  asked[0].props.onPress();
+  m.titled('location:today.answered:Dana').props.onPress();
+  assert.deepEqual(m.pushed, ['/tools/location', '/tools/location']);
+  assert.equal(m.titled('location:today.answered:Jordan'), undefined, 'an answer older than two hours');
+  m.titled('readToMe').props.onPress();
+  return settle().then(() => assert.match(m.spoken[0].text, /location:today\.asked:Dana/));
+});
+
+test('round 3, 4: Easy view reaches Our Professionals (no Tools tab), and the invite card says where it is', () => {
+  const m = easyHome();
+  m.titled('careTeam:title').props.onPress();
+  assert.deepEqual(m.pushed, ['/tools/professionals']);
+  assert.match(readFileSync('src/components/InviteNextCard.tsx', 'utf8'), /t\(easy \? 'next\.relativesOnlyEasy' : 'next\.relativesOnly'\)/);
+  for (const lang of ['en', 'es']) {
+    const fam = JSON.parse(readFileSync(`src/locales/${lang}/family.json`, 'utf8')).next;
+    assert.doesNotMatch(fam.relativesOnlyEasy, /Tools|Recursos/);
+    assert.match(fam.relativesOnlyEasy, lang === 'en' ? /Our Professionals, at the bottom of Home/ : /Nuestros profesionales, al final de Inicio/);
+  }
 });
