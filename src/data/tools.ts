@@ -33,6 +33,39 @@ export function toolsFor(role: string, stage: FamilyStage | undefined, showAll =
   return { shown, hidden: mine.length - shown.length };
 }
 
+/**
+ * The tools that matter most at each stage, most useful first. The Tools tab lists them first ("Start with these") and
+ * sorts each group by them; it only reorders, never hides (the stage filter above is separate). Keys a person doesn't
+ * have (a helper's tool, for the person in recovery) are skipped.
+ */
+export const STAGE_FIRST: Record<FamilyStage, readonly ToolKey[]> = {
+  // Still using: one voice on asks, hard moments, and getting ready for the talk.
+  active: ['ask', 'rightNow', 'alignment', 'rehearse', 'outreach', 'boundaries', 'treatment', 'letters', 'naloxone'],
+  // In treatment: the family's own work while they're away, and getting ready for when they come home.
+  treatment: ['program', 'meeting', 'aftercare', 'professionals', 'appointments', 'boundaries', 'ask', 'rehearse'],
+  // Early recovery: rebuilding trust, a plan for a slip, and everyday check-ins.
+  recovery: ['trust', 'relapse', 'checkin', 'radar', 'meetings', 'appointments', 'tests', 'meeting'],
+};
+
+/** How many of the stage's tools go in "Start with these" at the top of Tools. */
+export const STAGE_FIRST_COUNT = 4;
+
+/**
+ * Orders tools for a stage: `first` is up to STAGE_FIRST_COUNT of the stage's tools (in its order), `rest` is every other
+ * tool, its stage tools first and the rest in their usual order. Together they are exactly the tools given.
+ */
+export function orderForStage<T extends { key: ToolKey }>(tools: readonly T[], stage: FamilyStage | undefined): { first: T[]; rest: T[] } {
+  if (!stage) return { first: [], rest: [...tools] };
+  const order = STAGE_FIRST[stage];
+  const rank = (k: ToolKey) => {
+    const i = order.indexOf(k);
+    return i < 0 ? order.length : i;
+  };
+  const sorted = tools.map((x, i) => ({ x, i })).sort((a, b) => rank(a.x.key) - rank(b.x.key) || a.i - b.i).map((e) => e.x);
+  const first = sorted.filter((x) => order.includes(x.key)).slice(0, STAGE_FIRST_COUNT);
+  return { first, rest: sorted.filter((x) => !first.includes(x)) };
+}
+
 export const TOOLS: ToolDef[] = [
   { key: 'finances', icon: 'wallet', color: colors.sage, href: '/tools/finances', group: 'accountability' },
   { key: 'meetings', icon: 'people', color: colors.bridge, href: '/tools/meetings', group: 'accountability' },

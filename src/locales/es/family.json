@@ -3,7 +3,7 @@
   "inviteCode": "Código de invitación familiar",
   "inviteHelp": "Cada persona descarga FamilyBridge, crea su propia cuenta, toca \"Unirme a mi familia\" e ingresa este código.",
   "shareInvite": "Compartir invitación",
-  "shareMessage": "Únete a nuestra familia en FamilyBridge. Descarga la app, crea una cuenta, elige \"Unirme a mi familia\" e ingresa el código {{code}}",
+  "shareMessage": "Únete a nuestra familia en FamilyBridge. Descarga la app, crea una cuenta, elige \"Unirme a mi familia\" e ingresa nuestro código de invitación familiar {{code}}",
   "copyFailed": "No se pudo copiar. Copia el enlace de invitación de arriba.",
   "copiedTitle": "Copiado",
   "copiedBody": "El mensaje de invitación se copió al portapapeles.",
@@ -57,5 +57,11 @@
   },
   "startTodayConfirm": "Esto reinicia el conteo de días para toda la familia desde hoy. ¿Continuar?",
   "inviteHelpLink": "Comparte el enlace: abre FamilyBridge con \"Unirme a mi familia\" y tu código ya escrito (o, sin la app, una página con el código y la App Store). Cada persona crea su propia cuenta.",
-  "shareMessageLink": "Únete a nuestra familia en FamilyBridge: {{link}}\n\nO usa la app FamilyBridge: crea una cuenta, elige \"Unirme a mi familia\" y escribe el código {{code}}."
+  "shareMessageLink": "Únete a nuestra familia en FamilyBridge: {{link}}\n\nO usa la app FamilyBridge: crea una cuenta, elige \"Unirme a mi familia\" y escribe nuestro código de invitación familiar {{code}}.",
+  "next": {
+    "label": "Siguiente: invita a tu familia",
+    "body": "FamilyBridge funciona cuando lo usan dos o más personas de la familia. Comparte este enlace con quienes ayudan a tu ser querido. Cada persona crea su propia cuenta.",
+    "relativesOnly": "Este código es para tus familiares. El código de un profesional es distinto: es un código de la consulta y va en Recursos → Nuestros profesionales.",
+    "later": "Ahora no"
+  }
 }

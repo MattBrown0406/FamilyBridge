@@ -33,7 +33,7 @@
   "overdueStrip_other": "{{count}} tasks are overdue",
   "emptyTitle": "No families here",
   "emptyFiltered": "No families match this filter.",
-  "emptyBody": "Give families your connect code ({{code}}). When a parent or partner enters it and chooses what to share, they appear here.",
+  "emptyBody": "Give families your practice code ({{code}}). When a parent or partner enters it and chooses what to share, they appear here.",
   "lovedOneDays_one": "{{name}} · {{count}} day in recovery",
   "lovedOneDays_other": "{{name}} · {{count}} days in recovery",
   "noLovedOne": "No one in recovery listed",
@@ -248,11 +248,11 @@
   },
   "familiesCount_one": "{{count}} family",
   "familiesCount_other": "{{count}} families",
-  "connectCodeLabel": "Family connect code",
-  "connectCodeBody": "Families enter this in FamilyBridge → Our Professionals. A parent or partner chooses what to share, and can change it or disconnect anytime.",
-  "connectShare": "Connect with {{name}} on FamilyBridge: open Tools → Our Professionals and enter code {{code}}.",
-  "staffCodeLabel": "Staff code",
-  "staffCodeBody": "For your team only. New staff join with this code and wait for your approval before they see any family.",
+  "connectCodeLabel": "Practice code (for families)",
+  "connectCodeBody": "Give this to a family who's starting out: they create an account, choose Start our family and enter it as their practice code. A family already on FamilyBridge enters it in Tools → Our Professionals. A parent or partner chooses what to share, and can change it or disconnect anytime. It isn't a family invite code, so it doesn't work under Join my family.",
+  "connectShare": "Connect with {{name}} on FamilyBridge. New to FamilyBridge? Create an account, choose \"Start our family\" and enter practice code {{code}}. Already using it? Open Tools → Our Professionals and enter the code.",
+  "staffCodeLabel": "Staff code: for your team only",
+  "staffCodeBody": "New staff join with this code and wait for your approval before they see any family. Don't give it to families: they use the practice code above.",
   "staffNewCode": {
     "button": "New code",
     "confirmTitle": "Make a new code",
@@ -261,7 +261,7 @@
     "failed": "Couldn't make a new staff code. Check your connection and try again.",
     "notOwner": "Only the practice owner can change the staff code."
   },
-  "staffShare": "Join {{name}} on FamilyBridge: create an account, choose \"Join my practice's team\" and enter code {{code}}.",
+  "staffShare": "Join {{name}} on FamilyBridge: create an account, choose \"Join my practice's team\" and enter staff code {{code}}.",
   "shareCode": "Share code",
   "copied": "Copied",
   "pendingStaff_one": "{{count}} staff request",
@@ -305,13 +305,13 @@
     "orgNamePlaceholder": "e.g. Harbor Recovery Partners",
     "orgKind": "Type of practice",
     "staffCode": "Staff code",
-    "staffCodePlaceholder": "8 characters",
+    "staffCodePlaceholder": "8 characters, from your practice owner",
     "yourName": "Your name",
     "yourTitle": "Your title (optional)",
     "titlePlaceholder": "e.g. Family therapist, CIP, Case manager",
     "createPractice": "Create my practice",
     "joinPractice": "Ask to join",
-    "invalidStaffCode": "That staff code didn't match a practice. Check it with your practice owner."
+    "invalidStaffCode": "That staff code didn't match a practice. Check it with your practice owner: it's on their Practice screen, under Staff code. A practice code for families won't work here."
   },
   "sessionInPast": "Pick a time in the future.",
   "scheduleAt": "Schedule · {{when}}",
@@ -377,7 +377,7 @@
     "earlierMessages_one": "{{count}} earlier message with previous providers is part of this family's history.",
     "earlierMessages_other": "{{count}} earlier messages with previous providers are part of this family's history.",
     "referBody": "Hand this family on to the next provider — a treatment center, sober living, IOP or therapist. The family approves it and chooses what the new provider can see.",
-    "theirCode": "The other practice's family connect code",
+    "theirCode": "The other practice's practice code",
     "demoCodes": "Demo: try PATHWAYS or SERENITY.",
     "notYourself": "That's your own practice's code.",
     "note": "Handoff note",
@@ -545,7 +545,7 @@
   "declineConfirm": "Decline {{name}}’s request to join your practice?",
   "connectFamilies": {
     "title": "Connect link and QR code",
-    "body": "Put the QR code on intake packets, discharge papers or a waiting-room sign. Scanning it opens FamilyBridge on their iPhone if they have it, or a page with your code and the App Store link.",
+    "body": "Put the QR code on intake packets, discharge papers or a waiting-room sign. Scanning it opens FamilyBridge on their iPhone if they have it, or a page with your practice code and the App Store link.",
     "shareLink": "Share the link",
     "bulk": "Invite a list of families",
     "bulkBody": "Paste one family per line, as a name or a name and email. You'll get a personal message for each with your link. They go out from your own email or phone; FamilyBridge doesn't send anything.",
@@ -560,8 +560,8 @@
     "share": "Share",
     "subject": "Stay connected with {{practice}} on FamilyBridge",
     "greeting": "Hi {{name}},\n\n",
-    "message": "{{greeting}}{{practice}} uses FamilyBridge to stay in touch with families between sessions. Tap this link to connect with us: {{link}}\n\nOr open FamilyBridge, go to Tools, then Our Professionals, and enter code {{code}}. You choose what we can see, and you can change it or disconnect anytime.",
-    "messagePaid": "{{greeting}}{{practice}} provides FamilyBridge to the families we work with, including Family Plus. Tap this link to connect with us: {{link}}\n\nOr open FamilyBridge, go to Tools, then Our Professionals, and enter code {{code}}. Once you're connected, we see your family's shared areas, like the plan, money requests, appointments and daily check-ins. Each person's own messages, location check-ins, medications and private documents reach us only if that person signs our release. Everyone decides for themselves."
+    "message": "{{greeting}}{{practice}} uses FamilyBridge to stay in touch with families between sessions. Tap this link to connect with us: {{link}}\n\nNew to FamilyBridge? Create an account, choose \"Start our family\" and enter our practice code {{code}}. Already using it? Go to Tools, then Our Professionals, and enter the code. You choose what we can see, and you can change it or disconnect anytime.",
+    "messagePaid": "{{greeting}}{{practice}} provides FamilyBridge to the families we work with, including Family Plus. Tap this link to connect with us: {{link}}\n\nNew to FamilyBridge? Create an account, choose \"Start our family\" and enter our practice code {{code}}. Already using it? Go to Tools, then Our Professionals, and enter the code. Once you're connected, we see your family's shared areas, like the plan, money requests, appointments and daily check-ins. Each person's own messages, location check-ins, medications and private documents reach us only if that person signs our release. Everyone decides for themselves."
   },
   "report": {
     "open": "Monthly outcomes report",
@@ -647,6 +647,6 @@
     "staff": "Your practice owner can choose a plan."
   },
   "leadNotActive": "That person isn't active at your practice.",
-  "connectCodeBodyPaid": "Families enter this in FamilyBridge → Our Professionals. Your plan gives their family Family Plus. You see their family-wide areas, like money requests, the plan, meetings, appointments, drug tests and daily check-ins. Each person's own messages, location check-ins, medications and private documents reach you only with that person's signed release.",
-  "connectSharePaid": "{{name}} provides FamilyBridge to the families it works with. To connect, open Tools → Our Professionals and enter code {{code}}."
+  "connectCodeBodyPaid": "Give this to a family who's starting out: they create an account, choose Start our family and enter it as their practice code. A family already on FamilyBridge enters it in Tools → Our Professionals. Your plan gives their family Family Plus. You see their family-wide areas, like money requests, the plan, meetings, appointments, drug tests and daily check-ins. Each person's own messages, location check-ins, medications and private documents reach you only with that person's signed release.",
+  "connectSharePaid": "{{name}} provides FamilyBridge to the families it works with. New to FamilyBridge? Create an account, choose \"Start our family\" and enter practice code {{code}}. Already using it? Open Tools → Our Professionals and enter the code."
 }

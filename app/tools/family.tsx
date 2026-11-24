@@ -2,7 +2,7 @@ import { Stack, router } from 'expo-router';
 import { AccountSection } from '@/components/AccountSection';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Platform, Pressable, Share, Text, View } from 'react-native';
+import { Alert, Platform, Pressable, Text, View } from 'react-native';
 import { AdminEntry } from '@/components/admin/AdminEntry';
 import { LanguagePicker } from '@/components/LanguagePicker';
 import { PendingApprovals } from '@/components/PendingApprovals';
@@ -20,6 +20,7 @@ import { canManageFamily } from '@/lib/scores';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { StagePicker } from '@/components/together/StagePicker';
 import { inviteLink } from '@/lib/links';
+import { shareText } from '@/lib/shareText';
 import { savedStartDay } from '@/lib/recoveryDays';
 import { removeMemberErrorKey } from '@/lib/removeErrors';
 
@@ -125,15 +126,11 @@ export default function Family() {
   const shareInvite = () => {
     // One tap for the relative: the link opens FamilyBridge with "Join my family" and the code filled in.
     const message = t('shareMessageLink', { code: inviteCode, link: inviteLink(inviteCode ?? '') });
-    if (Platform.OS === 'web') {
-      const nav = globalThis.navigator as Navigator | undefined;
-      if (nav?.share) nav.share({ text: message }).catch(() => {});
-      // Alert does nothing on the web, so confirm the copy on the page itself.
-      else if (nav?.clipboard) nav.clipboard.writeText(message).then(() => { setCopied(true); setCopyFailed(false); }).catch(() => { setCopied(false); setCopyFailed(true); });
-      else setCopyFailed(true);
-    } else {
-      Share.share({ message }).catch(() => {});
-    }
+    // On the web without a share sheet it's copied, and the page itself says so (Alert does nothing there).
+    void shareText(message).then((r) => {
+      if (r === 'copied') { setCopied(true); setCopyFailed(false); }
+      else if (r === 'failed') { setCopied(false); setCopyFailed(true); }
+    });
   };
 
   const resetDemo = () => {

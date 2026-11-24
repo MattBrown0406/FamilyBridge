@@ -782,6 +782,7 @@ function today(over: any, me: any = { id: 'dana', name: 'Dana', role: 'parent', 
     '@/lib/safety': { kitStatus: () => 'ok', lowerTolerance: () => null, onDuty: () => undefined, radar: () => ({ level: 'calm', signs: [] }) },
     '@/store/FamilyStore': { useFamily: () => ({ state, me, member: () => undefined, mode: 'synced' }) },
     'expo-router': { router: {} }, 'expo-linear-gradient': { LinearGradient: 'LG' },
+    '@/components/StartDetailsCard': { StartDetailsCard: () => null, useStartDetails: () => ({ pending: false, finish() {} }) },
   });
 }
 

@@ -33,7 +33,7 @@
   "overdueStrip_other": "{{count}} tareas están vencidas",
   "emptyTitle": "No hay familias aquí",
   "emptyFiltered": "Ninguna familia coincide con este filtro.",
-  "emptyBody": "Comparte tu código de conexión ({{code}}) con las familias. Cuando un padre, una madre o una pareja lo ingrese y elija qué compartir, la familia aparecerá aquí.",
+  "emptyBody": "Comparte tu código de la consulta ({{code}}) con las familias. Cuando un padre, una madre o una pareja lo ingrese y elija qué compartir, la familia aparecerá aquí.",
   "lovedOneDays_one": "{{name}} · {{count}} día en recuperación",
   "lovedOneDays_other": "{{name}} · {{count}} días en recuperación",
   "noLovedOne": "No hay una persona en recuperación registrada",
@@ -248,11 +248,11 @@
   },
   "familiesCount_one": "{{count}} familia",
   "familiesCount_other": "{{count}} familias",
-  "connectCodeLabel": "Código de conexión para familias",
-  "connectCodeBody": "Las familias lo ingresan en FamilyBridge → Nuestros profesionales. Un padre, una madre o una pareja elige qué compartir, y puede cambiarlo o desconectarse cuando quiera.",
-  "connectShare": "Conéctate con {{name}} en FamilyBridge: abre Recursos → Nuestros profesionales e ingresa el código {{code}}.",
-  "staffCodeLabel": "Código de equipo",
-  "staffCodeBody": "Solo para tu equipo. El nuevo personal se une con este código y espera tu aprobación antes de ver a cualquier familia.",
+  "connectCodeLabel": "Código de la consulta (para familias)",
+  "connectCodeBody": "Dáselo a una familia que está empezando: crea una cuenta, elige Crear nuestra familia y lo escribe como código de la consulta. Una familia que ya usa FamilyBridge lo ingresa en Recursos → Nuestros profesionales. Un padre, una madre o una pareja elige qué compartir, y puede cambiarlo o desconectarse cuando quiera. No es un código de invitación familiar, así que no sirve en Unirme a mi familia.",
+  "connectShare": "Conéctate con {{name}} en FamilyBridge. ¿Es tu primera vez en FamilyBridge? Crea una cuenta, elige \"Crear nuestra familia\" e ingresa el código de la consulta {{code}}. ¿Ya lo usas? Abre Recursos → Nuestros profesionales e ingresa el código.",
+  "staffCodeLabel": "Código de equipo: solo para tu equipo",
+  "staffCodeBody": "El nuevo personal se une con este código y espera tu aprobación antes de ver a cualquier familia. No se lo des a las familias: ellas usan el código de la consulta de arriba.",
   "staffNewCode": {
     "button": "Nuevo código",
     "confirmTitle": "Crear nuevo código",
@@ -261,7 +261,7 @@
     "failed": "No se pudo crear un nuevo código de equipo. Revisa tu conexión e inténtalo de nuevo.",
     "notOwner": "Solo el propietario de la práctica puede cambiar el código de equipo."
   },
-  "staffShare": "Únete a {{name}} en FamilyBridge: crea una cuenta, elige \"Unirme al equipo de mi consulta\" e ingresa el código {{code}}.",
+  "staffShare": "Únete a {{name}} en FamilyBridge: crea una cuenta, elige \"Unirme al equipo de mi consulta\" e ingresa el código de equipo {{code}}.",
   "shareCode": "Compartir código",
   "copied": "Copiado",
   "pendingStaff_one": "{{count}} solicitud de equipo",
@@ -305,13 +305,13 @@
     "orgNamePlaceholder": "p. ej., Harbor Recovery Partners",
     "orgKind": "Tipo de consulta",
     "staffCode": "Código de equipo",
-    "staffCodePlaceholder": "8 caracteres",
+    "staffCodePlaceholder": "8 caracteres, de la persona titular de tu consulta",
     "yourName": "Tu nombre",
     "yourTitle": "Tu cargo (opcional)",
     "titlePlaceholder": "p. ej., Terapeuta familiar, CIP, Gestor/a de casos",
     "createPractice": "Crear mi consulta",
     "joinPractice": "Pedir unirme",
-    "invalidStaffCode": "Ese código de equipo no coincide con ninguna consulta. Verifícalo con la persona titular de tu consulta."
+    "invalidStaffCode": "Ese código de equipo no coincide con ninguna consulta. Verifícalo con la persona titular de tu consulta: está en su pantalla de la consulta, en Código de equipo. Un código de la consulta para familias no sirve aquí."
   },
   "sessionInPast": "Elige una fecha y hora futuras.",
   "scheduleAt": "Agendar · {{when}}",
@@ -377,7 +377,7 @@
     "earlierMessages_one": "{{count}} mensaje con proveedores anteriores forma parte del historial de esta familia.",
     "earlierMessages_other": "{{count}} mensajes con proveedores anteriores forman parte del historial de esta familia.",
     "referBody": "Transfiere a esta familia al siguiente proveedor: un centro de tratamiento, vivienda sobria, IOP o terapeuta. La familia lo aprueba y elige qué puede ver el nuevo proveedor.",
-    "theirCode": "El código de conexión familiar de la otra práctica",
+    "theirCode": "El código de la consulta de la otra práctica",
     "demoCodes": "Demo: prueba PATHWAYS o SERENITY.",
     "notYourself": "Ese es el código de tu propia práctica.",
     "note": "Nota de transferencia",
@@ -545,7 +545,7 @@
   "declineConfirm": "¿Rechazar la solicitud de {{name}} para unirse a tu práctica?",
   "connectFamilies": {
     "title": "Enlace de conexión y código QR",
-    "body": "Pon el código QR en los paquetes de admisión, los papeles de alta o un cartel en la sala de espera. Al escanearlo, se abre FamilyBridge en su iPhone si ya lo tiene, o una página con tu código y el enlace a la App Store.",
+    "body": "Pon el código QR en los paquetes de admisión, los papeles de alta o un cartel en la sala de espera. Al escanearlo, se abre FamilyBridge en su iPhone si ya lo tiene, o una página con tu código de la consulta y el enlace a la App Store.",
     "shareLink": "Compartir el enlace",
     "bulk": "Invitar a una lista de familias",
     "bulkBody": "Pega una familia por línea, con un nombre o un nombre y un correo. Recibirás un mensaje personal para cada una con tu enlace. Se envían desde tu propio correo o teléfono; FamilyBridge no envía nada.",
@@ -560,8 +560,8 @@
     "share": "Compartir",
     "subject": "Mantente en contacto con {{practice}} en FamilyBridge",
     "greeting": "Hola, {{name}}:\n\n",
-    "message": "{{greeting}}{{practice}} usa FamilyBridge para mantenerse en contacto con las familias entre sesiones. Toca este enlace para conectarte con nosotros: {{link}}\n\nO abre FamilyBridge, ve a Recursos, luego a Nuestros profesionales, e ingresa el código {{code}}. Tú eliges lo que podemos ver, y puedes cambiarlo o desconectarte cuando quieras.",
-    "messagePaid": "{{greeting}}{{practice}} ofrece FamilyBridge a las familias con las que trabajamos, con Family Plus incluido. Toca este enlace para conectarte con nosotros: {{link}}\n\nO abre FamilyBridge, ve a Recursos, luego a Nuestros profesionales, e ingresa el código {{code}}. Una vez conectada tu familia, vemos las áreas que comparte toda la familia, como el plan, las solicitudes de dinero, las citas y los registros diarios. Los mensajes de cada persona, sus registros de ubicación, sus medicamentos y sus documentos privados nos llegan solo si esa persona firma nuestra autorización. Cada persona decide por sí misma."
+    "message": "{{greeting}}{{practice}} usa FamilyBridge para mantenerse en contacto con las familias entre sesiones. Toca este enlace para conectarte con nosotros: {{link}}\n\n¿Es tu primera vez en FamilyBridge? Crea una cuenta, elige \"Crear nuestra familia\" e ingresa nuestro código de la consulta {{code}}. ¿Ya lo usas? Ve a Recursos, luego a Nuestros profesionales, e ingresa el código. Tú eliges lo que podemos ver, y puedes cambiarlo o desconectarte cuando quieras.",
+    "messagePaid": "{{greeting}}{{practice}} ofrece FamilyBridge a las familias con las que trabajamos, con Family Plus incluido. Toca este enlace para conectarte con nosotros: {{link}}\n\n¿Es tu primera vez en FamilyBridge? Crea una cuenta, elige \"Crear nuestra familia\" e ingresa nuestro código de la consulta {{code}}. ¿Ya lo usas? Ve a Recursos, luego a Nuestros profesionales, e ingresa el código. Una vez conectada tu familia, vemos las áreas que comparte toda la familia, como el plan, las solicitudes de dinero, las citas y los registros diarios. Los mensajes de cada persona, sus registros de ubicación, sus medicamentos y sus documentos privados nos llegan solo si esa persona firma nuestra autorización. Cada persona decide por sí misma."
   },
   "report": {
     "open": "Informe mensual de resultados",
@@ -647,6 +647,6 @@
     "staff": "La persona dueña de tu práctica puede elegir un plan."
   },
   "leadNotActive": "Esa persona no está activa en tu práctica.",
-  "connectCodeBodyPaid": "Las familias lo ingresan en FamilyBridge → Nuestros profesionales. Tu plan le da Family Plus a su familia. Ves las áreas de toda la familia, como las solicitudes de dinero, el plan, las reuniones, las citas, las pruebas de drogas y los registros diarios. Los mensajes de cada persona, sus registros de ubicación, sus medicamentos y sus documentos privados te llegan solo con la autorización firmada de esa persona.",
-  "connectSharePaid": "{{name}} ofrece FamilyBridge a las familias con las que trabaja. Para conectarte, abre Recursos → Nuestros profesionales e ingresa el código {{code}}."
+  "connectCodeBodyPaid": "Dáselo a una familia que está empezando: crea una cuenta, elige Crear nuestra familia y lo escribe como código de la consulta. Una familia que ya usa FamilyBridge lo ingresa en Recursos → Nuestros profesionales. Tu plan le da Family Plus a su familia. Ves las áreas de toda la familia, como las solicitudes de dinero, el plan, las reuniones, las citas, las pruebas de drogas y los registros diarios. Los mensajes de cada persona, sus registros de ubicación, sus medicamentos y sus documentos privados te llegan solo con la autorización firmada de esa persona.",
+  "connectSharePaid": "{{name}} ofrece FamilyBridge a las familias con las que trabaja. ¿Es tu primera vez en FamilyBridge? Crea una cuenta, elige \"Crear nuestra familia\" e ingresa el código de la consulta {{code}}. ¿Ya lo usas? Abre Recursos → Nuestros profesionales e ingresa el código."
 }

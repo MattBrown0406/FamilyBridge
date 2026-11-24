@@ -18,7 +18,7 @@ import { FAMILY_FOCUSES, type FamilyFocus } from '@/types';
  * (or connecting to their provider, if they entered a code). Shown to family helpers until someone starts or
  * dismisses it. Families that signed up before this (no focus, no code, not just created here) don't see it.
  */
-export function FirstStepCard({ helper }: { helper: boolean }) {
+export function FirstStepCard({ helper, hold }: { helper: boolean; hold?: boolean }) {
   const { t } = useTranslation('auth');
   const { state, update, mode, me } = useFamily();
   const [code, setCode] = useState<string | null>(null);
@@ -38,6 +38,9 @@ export function FirstStepCard({ helper }: { helper: boolean }) {
   );
   // Only someone who can connect the family gets the provider step; for anyone else the code stays saved for them.
   const usableCode = code && canManageFamily(me, state.members) ? code : null;
+  // Today is still asking where things are (StartDetailsCard): the family's own first step waits for that answer, so it
+  // fits it. A provider's code doesn't wait (connecting comes first either way).
+  if (hold && !usableCode) return null;
   const savedFocus = FAMILY_FOCUSES.includes(fresh as FamilyFocus) ? (fresh as FamilyFocus) : undefined;
   const focus = state.focus ?? savedFocus;
   // Not in the demo: a code saved from a real link stays for when they sign up.
