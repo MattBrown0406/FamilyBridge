@@ -3,14 +3,23 @@ import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import ts from 'typescript';
 
+// Each file's JavaScript, by its source text: a test that builds many harnesses loads the same files again and again,
+// and transpiling them each time made some files take most of a minute on a loaded machine (enough to hit a runner's
+// per-file timeout). The output depends only on the source, so a cached copy is the same module.
+const transpiled = new Map<string, string>();
+
 /** Actual TS module, injected platform/IO boundaries, optional read-only baseline. */
 export function loadModule(path: string, deps: Record<string, any>, globals: Record<string, any> = {}) {
   const source = process.env.AUDIT_BASELINE
     ? execFileSync('git', ['show', `${process.env.AUDIT_BASELINE}:${path}`], { encoding: 'utf8' })
     : readFileSync(path, 'utf8');
-  const code = ts.transpileModule(source, { compilerOptions: {
-    module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true,
-  } }).outputText;
+  let code = transpiled.get(source);
+  if (code === undefined) {
+    code = ts.transpileModule(source, { compilerOptions: {
+      module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true,
+    } }).outputText;
+    transpiled.set(source, code);
+  }
   const exports: any = {};
   new Function('require', 'exports', ...Object.keys(globals), code)((name: string) => {
     // The edge functions' shared body reader (no imports of its own) is the real one unless a test passes its own.
