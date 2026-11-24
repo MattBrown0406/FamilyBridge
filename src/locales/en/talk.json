@@ -77,6 +77,11 @@
     "mine": "What you're about to send",
     "minePlaceholder": "Your reply, before you send it",
     "check": "Check it",
-    "note": "Nothing is sent to anyone from here. You send your reply yourself, from your own phone."
+    "note": "Nothing is sent to anyone from here. You send your reply yourself, from your own phone.",
+    "sampleTheirs": "can u send me $60 for gas?? I get paid friday I'll pay u back I swear",
+    "sampleMine": "No. You never pay me back and I'm tired of being your ATM.",
+    "sampleTitle": "What the AI Coach would say",
+    "sampleTag": "Sample — in the app, the AI Coach reads your real messages",
+    "sampleFeedback": "What works: you said no clearly, and fast. That's the hardest part.\nWhat to change: “never” and “ATM” turn a boundary into a fight. Jordan will answer the insult instead of the no.\nTry sending: “I love you. I'm not sending money. If you need a ride to work before Friday, I can drive you.”\nBefore you send: it matches what your family agreed in Before you say yes — no cash, help with the real need."
   }
 }
