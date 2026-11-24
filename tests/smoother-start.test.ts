@@ -26,10 +26,11 @@ function hooks() {
 
 /* ---------- 1. Shorter setup ---------- */
 
-function onboarding(opts: { pendingConnect?: string | null } = {}) {
+function onboarding(opts: { pendingConnect?: string | null; check?: any } = {}) {
   const h = hooks();
   const made: any[] = [];
   const saved: string[] = [];
+  const checked: string[] = [];
   const { default: Onboarding } = loadModule('app/onboarding.tsx', { 'react-native-keyboard-controller': { KeyboardAwareScrollView: 'KASV' },
     '@expo/vector-icons': { Ionicons: 'I' }, '@/components/AccountSection': { AccountSection: 'AS' }, react: h.react,
     'react-native': { StyleSheet: { create: (s: any) => s }, Text: 'Text', View: 'View' },
@@ -39,6 +40,7 @@ function onboarding(opts: { pendingConnect?: string | null } = {}) {
     '@/lib/pendingRequest': { takeEndedRequest: async () => null },
     '@/lib/pendingConnect': { clearPendingConnect: async () => { saved.push('cleared'); }, clearPendingInvite: async () => {}, markFreshFamily: async () => {}, readPendingConnect: async () => opts.pendingConnect ?? null, readPendingInvite: async () => null, savePendingConnect: async (c: string) => { saved.push(c); } },
     '@/lib/onboardingForm': loadModule('src/lib/onboardingForm.ts', {}),
+    '@/lib/practiceCode': { practiceNameForCode: async () => null, checkPracticeCode: async (c: string) => { checked.push(c); return opts.check ?? { found: true, name: 'Freedom Interventions' }; } },
     '@/store/FamilyStore': { useFamily: () => ({ syncError: null, mode: 'noFamily', createFamily: async (...a: any[]) => { made.push(a); return { error: null, created: true, familyId: 'fam' }; }, joinFamily: async () => null, createOrg: async () => null, joinOrg: async () => null }) },
     '@/theme': { colors: {}, radius: {}, space: () => 0 },
     '@/components/ChoicePressable': { ChoicePressable: 'CP' },
@@ -46,7 +48,7 @@ function onboarding(opts: { pendingConnect?: string | null } = {}) {
   const render = () => h.run(() => all(Onboarding()));
   const field = (label: string) => render().find((n) => n.type === 'Field' && n.props.label === label);
   const button = (title: string) => render().find((n) => n.type === 'Button' && n.props.title === title);
-  return { render, field, button, made, saved };
+  return { render, field, button, made, saved, checked };
 }
 
 test('Start our family asks three things: family name, your name, your role', async () => {
@@ -108,6 +110,87 @@ test('a practice code from a connect link shows open and filled in, and is kept 
   m.field('onboarding.firstName').props.onChangeText('Ana');
   await m.button('onboarding.createSubmit').props.onPress();
   assert.deepEqual(m.saved, ['FREE1234']);
+});
+
+/* ---------- 1 (audit round 1). The practice code is checked before the family is made ---------- */
+
+async function startWithCode(check: any, code = 'AB12CD34') {
+  const m = onboarding({ check });
+  m.render().filter((n) => n.type === 'CP')[0].props.onPress();
+  m.field('onboarding.familyName').props.onChangeText('The Lees');
+  m.field('onboarding.firstName').props.onChangeText('Ana');
+  m.button('onboarding.haveCode').props.onPress();
+  m.field('onboarding.providerCode').props.onChangeText(code.toLowerCase());
+  await m.button('onboarding.createSubmit').props.onPress();
+  return m;
+}
+const says = (nodes: any[], s: string) => nodes.some((n) => n.props?.children === s);
+
+test('a code no practice has (a relative\'s family invite code, a typo): no family is made, and it says why', async () => {
+  const m = await startWithCode({ found: false });
+  assert.deepEqual(m.checked, ['AB12CD34']);
+  assert.equal(m.made.length, 0, 'no second family');
+  assert.deepEqual(m.saved, [], 'nothing kept for the connect step');
+  assert.ok(says(m.render(), 'onboarding.codeNotPractice'));
+  assert.equal(m.button('onboarding.createSubmit').props.disabled, false, 'they can fix it and try again');
+  // Editing the code clears the message.
+  m.field('onboarding.providerCode').props.onChangeText('AB12CD35');
+  assert.equal(says(m.render(), 'onboarding.codeNotPractice'), false);
+});
+
+test('one tap moves that code to Join my family, in the family invite code field', async () => {
+  const m = await startWithCode({ found: false });
+  m.button('onboarding.codeToJoin').props.onPress();
+  const nodes = m.render();
+  assert.equal(m.field('onboarding.inviteCode')?.props.value, 'AB12CD34');
+  assert.equal(m.field('onboarding.familyName'), undefined, 'now on Join my family');
+  assert.ok(says(nodes, 'onboarding.codeMovedToJoin'));
+  assert.equal(m.made.length, 0);
+  // Back on Start our family the code is gone from the practice box and the note goes.
+  m.render().filter((n) => n.type === 'CP')[0].props.onPress();
+  assert.equal(m.field('onboarding.providerCode'), undefined);
+  assert.equal(says(m.render(), 'onboarding.codeMovedToJoin'), false);
+});
+
+test('a practice\'s code: it says whose, the family is made and the code kept for connecting', async () => {
+  const m = await startWithCode({ found: true, name: 'Freedom Interventions' });
+  assert.equal(m.made.length, 1);
+  assert.deepEqual(m.saved, ['AB12CD34']);
+  assert.ok(says(m.render(), 'onboarding.codeConnectsTo'));
+});
+
+test('the lookup can\'t be made (offline): the family is still made and the code kept, as before', async () => {
+  const m = await startWithCode('failed');
+  assert.equal(m.made.length, 1);
+  assert.deepEqual(m.saved, ['AB12CD34']);
+  assert.equal(says(m.render(), 'onboarding.codeNotPractice'), false);
+});
+
+test('no code typed: nothing is looked up', async () => {
+  const m = onboarding();
+  m.render().filter((n) => n.type === 'CP')[0].props.onPress();
+  m.field('onboarding.familyName').props.onChangeText('The Lees');
+  m.field('onboarding.firstName').props.onChangeText('Ana');
+  await m.button('onboarding.createSubmit').props.onPress();
+  assert.deepEqual(m.checked, []);
+  assert.equal(m.made.length, 1);
+});
+
+test('checkPracticeCode tells "no practice has it" apart from "couldn\'t ask"', async () => {
+  const lib = (rpc: any, sb = true) => loadModule('src/lib/practiceCode.ts', { '@/lib/supabase': { supabase: sb ? { rpc } : null } });
+  assert.deepEqual(await lib(async () => ({ data: [{ name: ' Harbor ' }], error: null })).checkPracticeCode(' ab12-cd34 '), { found: true, name: 'Harbor' });
+  assert.deepEqual(await lib(async () => ({ data: [], error: null })).checkPracticeCode('AB12CD34'), { found: false });
+  assert.equal(await lib(async () => ({ data: null, error: { message: 'Network request failed' } })).checkPracticeCode('AB12CD34'), 'failed');
+  assert.equal(await lib(async () => { throw new Error('offline'); }).checkPracticeCode('AB12CD34'), 'failed');
+  assert.equal(await lib(null, false).checkPracticeCode('AB12CD34'), 'failed', 'no backend');
+  // The older helper still answers a name or null.
+  assert.equal(await lib(async () => ({ data: [{ name: 'Harbor' }], error: null })).practiceNameForCode('AB12CD34'), 'Harbor');
+  assert.equal(await lib(async () => ({ data: [], error: null })).practiceNameForCode('AB12CD34'), null);
+  for (const lang of ['en', 'es']) {
+    const o = JSON.parse(readFileSync(`src/locales/${lang}/auth.json`, 'utf8')).onboarding;
+    for (const k of ['codeConnectsTo', 'codeNotPractice', 'codeToJoin', 'codeMovedToJoin']) assert.ok(o[k], `${lang} ${k}`);
+    assert.match(o.codeConnectsTo, /\{\{practice\}\}/);
+  }
 });
 
 /* ---------- 1 (cont.). Where things are, asked on Today ---------- */

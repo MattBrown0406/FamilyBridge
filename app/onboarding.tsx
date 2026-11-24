@@ -9,7 +9,7 @@ import { Body, Button, Card, Chips, Field, H1, Label, Small } from '@/components
 import { addDays, dayKey } from '@/lib/dates';
 import { clearPendingConnect, clearPendingInvite, markFreshFamily, readPendingConnect, readPendingInvite, savePendingConnect } from '@/lib/pendingConnect';
 import { takeEndedRequest } from '@/lib/pendingRequest';
-import { practiceNameForCode } from '@/lib/practiceCode';
+import { checkPracticeCode, practiceNameForCode } from '@/lib/practiceCode';
 import { asksStage, createReady, MAX_DAYS, parseDays } from '@/lib/onboardingForm';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
@@ -56,6 +56,11 @@ export default function Onboarding() {
   const [err, setErr] = useState<string | null>(null);
   // A practice's code typed into "Join my family": moved to Start a new family, and this says why.
   const [movedCode, setMovedCode] = useState<string | null>(null);
+  // The code under "Have a code from a professional?", checked before the family is made: whose practice it is, or that
+  // no practice has it (then the family isn't made: it may be a family's invite code, which goes under Join).
+  const [codeCheck, setCodeCheck] = useState<{ code: string; practice: string } | { code: string; none: true } | null>(null);
+  // The other way round: a code that matched no practice, moved to Join my family with one tap, and this says so.
+  const [movedToJoin, setMovedToJoin] = useState(false);
   // They were waiting to join a family and it ended without them: a declined request just disappears.
   const [ended, setEnded] = useState<{ family: string | null } | null>(null);
   const userId = session?.user.id;
@@ -85,6 +90,20 @@ export default function Onboarding() {
     setPath(k);
     setErr(null);
     setMovedCode(null);
+    setCodeCheck(null);
+    setMovedToJoin(false);
+  };
+
+  // "That's a code from my family": Join my family, with it in the family invite code field.
+  const moveCodeToJoin = () => {
+    setCode(providerCode.trim().toUpperCase());
+    setProviderCode('');
+    setCodeOpen(false);
+    setPath('join');
+    setErr(null);
+    setMovedCode(null);
+    setCodeCheck(null);
+    setMovedToJoin(true);
   };
 
   const go = async () => {
@@ -101,8 +120,21 @@ export default function Onboarding() {
     const you = { name, role, relation: relation.trim() || ROLE_LABEL[role] };
     const start = typeof n === 'number' ? dayKey(addDays(new Date(), -n)) : undefined;
     const pro = { name, title };
+    const typed = path === 'create' && helper ? providerCode.trim().toUpperCase() : '';
+    // A practice's code is checked before the family is made. No practice has it: nothing is made (it may be a family
+    // invite code a relative sent, which would make a second family instead of a request to join theirs). A lookup that
+    // couldn't be made (offline) doesn't hold them up: the code is kept, and the connect step afterwards checks it again.
+    if (typed) {
+      const found = await checkPracticeCode(typed);
+      if (found !== 'failed' && !found.found) {
+        setBusy(false);
+        setCodeCheck({ code: typed, none: true });
+        return;
+      }
+      setCodeCheck(found !== 'failed' && found.found ? { code: typed, practice: found.name } : null);
+    }
     // A code they cleared from the field is forgotten, so Today doesn't offer it back.
-    if (path === 'create' && role !== 'recovery') await (providerCode.trim() ? savePendingConnect(providerCode) : clearPendingConnect());
+    if (path === 'create' && role !== 'recovery') await (typed ? savePendingConnect(typed) : clearPendingConnect());
     // A helper's family is saved as "still using" (no start day): without a stage the store would start the count today.
     const made = path === 'create' ? await createFamily(familyName, you, start, helper ? { stage: 'active' } : undefined) : null;
     const e =
@@ -212,6 +244,12 @@ export default function Onboarding() {
                 <Small style={{ flex: 1, color: colors.ink }}>{t(role === 'recovery' ? 'onboarding.practiceCodeMovedRecovery' : 'onboarding.practiceCodeMoved', { practice: movedCode })}</Small>
               </View>
             ) : null}
+            {path === 'join' && movedToJoin ? (
+              <View accessibilityLiveRegion="polite" style={styles.moved}>
+                <Ionicons name="information-circle" size={20} color={colors.bridge} />
+                <Small style={{ flex: 1, color: colors.ink }}>{t('onboarding.codeMovedToJoin')}</Small>
+              </View>
+            ) : null}
             {path === 'create' ? (
               <Field label={t('onboarding.familyName')} value={familyName} onChangeText={setFamilyName} placeholder={t('onboarding.familyNamePlaceholder')} />
             ) : (
@@ -238,11 +276,24 @@ export default function Onboarding() {
                   <Field
                     label={t('onboarding.providerCode')}
                     value={providerCode}
-                    onChangeText={(v) => { setCodeOpen(true); setProviderCode(v.toUpperCase()); }}
+                    onChangeText={(v) => { setCodeOpen(true); setCodeCheck(null); setProviderCode(v.toUpperCase()); }}
                     autoCapitalize="characters"
                     placeholder={t('onboarding.providerCodePlaceholder')}
                   />
-                  <Small>{t('onboarding.providerCodeHint')}</Small>
+                  {codeCheck && codeCheck.code === providerCode.trim().toUpperCase() ? (
+                    'none' in codeCheck ? (
+                      <View accessibilityLiveRegion="polite" style={{ gap: space(2) }}>
+                        <Small style={{ color: colors.coralDeep }}>{t('onboarding.codeNotPractice')}</Small>
+                        <Button small kind="secondary" icon="key" title={t('onboarding.codeToJoin')} onPress={moveCodeToJoin} style={{ alignSelf: 'flex-start' }} />
+                      </View>
+                    ) : codeCheck.practice ? (
+                      <View accessibilityLiveRegion="polite">
+                        <Small style={{ color: colors.bridgeDeep, fontWeight: '700' }}>{t('onboarding.codeConnectsTo', { practice: codeCheck.practice })}</Small>
+                      </View>
+                    ) : null
+                  ) : (
+                    <Small>{t('onboarding.providerCodeHint')}</Small>
+                  )}
                 </>
               ) : (
                 <Button small kind="ghost" icon="key-outline" title={t('onboarding.haveCode')} onPress={() => setCodeOpen(true)} style={{ alignSelf: 'flex-start' }} />
