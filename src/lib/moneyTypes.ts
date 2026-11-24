@@ -1,0 +1,69 @@
+import { MONEY_TYPES, MONEY_TYPE_RULES, moneyType, needsBillProof, receiptScreenshotOk } from '../../supabase/functions/_shared/moneyTypes';
+import type { FinanceRequest, FinanceRules, ReceiptSource } from '../types';
+
+// The kinds of help and what each takes come from one list, shared with the server (see that file). The rules below
+// mirror the database's (guard_finance_request and money_receipt_owing in 20261127000000_money_proof.sql), so the app
+// says what the server will do; the server enforces it either way.
+export { MONEY_TYPES, MONEY_TYPE_RULES, moneyType, needsBillProof, receiptScreenshotOk };
+
+/** "Receipt required" (on unless turned off). */
+export const receiptsOn = (rules: Partial<FinanceRules> | null | undefined) => rules?.requireReceipt !== false;
+/** "Proof required for bills" (on unless turned off). */
+export const proofForBillsOn = (rules: Partial<FinanceRules> | null | undefined) => rules?.proofForBills !== false;
+
+/** Whether this kind of request needs the bill before it can be sent, with the family's rules. */
+export const proofRequired = (category: string | null | undefined, rules: Partial<FinanceRules> | null | undefined) =>
+  !!category && needsBillProof(category) && proofForBillsOn(rules);
+
+/** Where the bill may come from: always the camera, a photo or screenshot, or a file (bills arrive by email). */
+export const PROOF_SOURCES: readonly ReceiptSource[] = ['camera', 'library', 'file'];
+/** Where the receipt may come from: a live photo only for in-person purchases; a bill's may be a screenshot or file. */
+export const receiptSources = (category: string | null | undefined): readonly ReceiptSource[] =>
+  receiptScreenshotOk(category) ? PROOF_SOURCES : ['camera'];
+
+/**
+ * Where a request's receipt stands.
+ * none: nothing owed (approved before proof for money requests began, or with "Receipt required" off then);
+ * owed: none sent yet; retake: a parent asked for a new photo; checking: sent, the AI's check not back yet;
+ * looks_ok: the AI found nothing to look at; needs_look: the AI flagged something; not_checked: the AI didn't look;
+ * accepted: a parent accepted it; unlocked: a parent let it go (new requests unlocked).
+ */
+export type ReceiptState = 'none' | 'owed' | 'retake' | 'checking' | 'looks_ok' | 'needs_look' | 'not_checked' | 'accepted' | 'unlocked';
+
+export function receiptState(r: FinanceRequest): ReceiptState {
+  if (r.status !== 'approved') return 'none';
+  if (r.receiptAcceptedAt) return 'accepted';
+  if (r.receiptWaivedAt) return 'unlocked';
+  if (!r.receiptOwed) return 'none';
+  if (!r.receiptPath) return 'owed';
+  if (r.receiptRetakeAt) return 'retake';
+  const c = r.receiptCheck;
+  // A check of an earlier file says nothing about this one (the demo's sample has no path).
+  if (!c || (c.path && c.path !== r.receiptPath)) return 'checking';
+  return c.verdict === 'looks_ok' ? 'looks_ok' : c.verdict === 'needs_review' ? 'needs_look' : 'not_checked';
+}
+
+/** Whether this request keeps its requester from asking again (the database's money_receipt_owing). */
+export const locksNewRequests = (r: FinanceRequest, rules: Partial<FinanceRules> | null | undefined) =>
+  receiptsOn(rules) && ['owed', 'retake', 'checking', 'needs_look', 'not_checked'].includes(receiptState(r));
+
+/**
+ * The receipt that keeps a member from asking again, or undefined. One they can do something about (none sent yet, or a
+ * new photo asked for) comes first, so the message says what to send; then one waiting on a parent. Oldest first in each.
+ */
+export function owingRequest(requests: FinanceRequest[], memberId: string, rules: Partial<FinanceRules> | null | undefined): FinanceRequest | undefined {
+  const theirs = (r: FinanceRequest) => (['owed', 'retake'].includes(receiptState(r)) ? 0 : 1);
+  return requests
+    .filter((r) => r.requesterId === memberId && locksNewRequests(r, rules))
+    .sort((a, b) => theirs(a) - theirs(b) || (a.decidedAt ?? a.createdAt).localeCompare(b.decidedAt ?? b.createdAt) || a.id.localeCompare(b.id))[0];
+}
+
+/** Whether the person whose request it is must act (send a receipt), rather than wait for a parent. */
+export const requesterMustAct = (r: FinanceRequest) => ['owed', 'retake'].includes(receiptState(r));
+
+/** A file shown as a document, not a photo: a stored PDF, or (in the demo) a picked one. */
+export const isPdf = (path: string | undefined) => !!path && (/\.pdf$/i.test(path) || path.startsWith('data:application/pdf'));
+
+/** The amount the AI read compared with the request: how much more (+) or less (−), for the reason's wording. */
+export const amountGap = (r: Pick<FinanceRequest, 'amount'>, seenTotal: number | null | undefined) =>
+  typeof seenTotal === 'number' ? Math.round((seenTotal - r.amount) * 100) / 100 : null;

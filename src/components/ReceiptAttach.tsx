@@ -1,124 +1,187 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Image, Linking, Platform, Pressable, View } from 'react-native';
-import { Button, Pill, Row, Small } from '@/components/ui';
+import { Platform, View } from 'react-native';
+import { MoneyCheckNote } from '@/components/MoneyCheckNote';
+import { MoneyFile } from '@/components/MoneyFile';
+import { Body, Button, Field, Pill, Row, Small } from '@/components/ui';
+import { dayKey } from '@/lib/dates';
+import { friendlyError } from '@/lib/errors';
 import { forFamily } from '@/lib/familyGuard';
-import { pickReceipt, receiptShown, receiptUrl, uploadReceipt } from '@/lib/receipts';
+import { locksNewRequests, receiptScreenshotOk, receiptSources, receiptState } from '@/lib/moneyTypes';
+import { pickMoneyFile, requestMoneyCheck, uploadReceipt } from '@/lib/receipts';
+import { moneyApprovers } from '@/lib/scores';
+import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
-import { colors, radius } from '@/theme';
-import type { FinanceRequest } from '@/types';
+import { colors } from '@/theme';
+import type { FamilyState, FinanceRequest, MoneyCheck, ReceiptSource } from '@/types';
 
-/** Attach a photo of the receipt / proof of payment to an approved request. */
+/** A parent's decision on a receipt (the server's money_receipt_action). */
+export type ReceiptAction = 'accept' | 'retake' | 'unlock';
+
+/**
+ * The demo's stand-in for the AI: a made-up "looks OK", marked as a sample. Nothing in the demo is uploaded or read by
+ * the AI.
+ */
+export const sampleCheck = (r: Pick<FinanceRequest, 'amount'>, now = new Date()): MoneyCheck =>
+  ({ verdict: 'looks_ok', reasons: [], seen: { total: r.amount, date: dayKey(now), business: null }, sample: true });
+
+/** A parent's decision, done on the phone (the demo): what money_receipt_action does on the server. */
+export function decideLocally(s: FamilyState, requestId: string, action: ReceiptAction, by: string, note: string | undefined, now = new Date().toISOString()): FamilyState {
+  const r = s.financeRequests.find((x) => x.id === requestId);
+  if (!r || r.status !== 'approved') return s;
+  const financeRequests = s.financeRequests.map((x) => {
+    if (action === 'accept' && x.id === requestId && !x.receiptAcceptedAt) {
+      return { ...x, receiptAcceptedBy: by, receiptAcceptedAt: now, receiptConfirmed: true, receiptRetakeBy: undefined, receiptRetakeAt: undefined };
+    }
+    if (action === 'retake' && x.id === requestId && x.receiptPath && !x.receiptAcceptedAt) return { ...x, receiptRetakeBy: by, receiptRetakeAt: now };
+    // Unlock: every receipt this person owes now is let go, and this one.
+    if (action === 'unlock' && x.requesterId === r.requesterId && !x.receiptWaivedAt && !x.receiptAcceptedAt && (x.id === requestId || locksNewRequests(x, s.financeRules))) {
+      return { ...x, receiptWaivedBy: by, receiptWaivedAt: now, receiptWaiveNote: note?.trim().slice(0, 300) || undefined };
+    }
+    return x;
+  });
+  return { ...s, financeRequests };
+}
+
+/**
+ * The receipt for an approved request: what is owed, what was sent and what the AI's check says, the buttons to send it
+ * (a live camera photo for in-person purchases; a bill's may also be a screenshot or file), and, for a parent or partner
+ * who didn't ask, Accept receipt / Ask for a new photo / Unlock new requests. The person who asked can never accept
+ * their own receipt or unlock themselves (the server refuses it too).
+ */
 export function ReceiptAttach({ request }: { request: FinanceRequest }) {
   const { t } = useTranslation('receipts');
-  const { state, mode, update } = useFamily();
-  const [url, setUrl] = useState<string | null>(null);
+  const { state, me, member, mode, update, save, poll } = useFamily();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  // The family open now: a photo is only uploaded while the family it was picked for is still the open one.
+  const [unlocking, setUnlocking] = useState(false);
+  const [note, setNote] = useState('');
+  // The family open now: a file is only uploaded while the family it was picked for is still the open one.
   const familyNow = useRef(state.familyId);
   familyNow.current = state.familyId;
   const stillOpen = (fid: string | undefined) => () => familyNow.current === fid;
 
-  // Only a path in this family's receipts folder (or, in the demo, a photo picked on this device) is a receipt: an
-  // outside address saved in receipt_path is neither shown nor opened.
-  const where = { demo: mode === 'demo', familyId: state.familyId };
-  const photo = receiptShown(request.receiptPath, where) ? request.receiptPath : undefined;
-  // When the signed address was made: it lasts an hour, and the screen can stay open longer.
-  const urlAt = useRef(0);
-  useEffect(() => {
-    let live = true;
-    setUrl(null);
-    if (photo) receiptUrl(photo, where).then((u) => { if (live) { urlAt.current = Date.now(); setUrl(u); } }, () => {});
-    return () => {
-      live = false;
-    };
-  }, [photo, mode, state.familyId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const synced = mode === 'synced';
+  const approvers = moneyApprovers(state.members, !synced);
+  const iDecide = approvers.some((a) => a.id === me.id) && me.id !== request.requesterId;
+  const asker = member(request.requesterId);
+  // The person who asked sends it; so may a parent (who may have paid the bill), or anyone for a member with no account.
+  const canSend = me.id === request.requesterId || approvers.some((a) => a.id === me.id) || (!!asker && !asker.userId && me.role !== 'recovery');
+  const st = receiptState(request);
+  const legacy = st === 'none';
+  const final = st === 'accepted' || st === 'unlocked';
+  const name = (id: string | undefined) => member(id ?? '')?.name;
 
-  const attach = async (source: 'camera' | 'library') => {
-    // The family the request is in: a photo picked or uploaded after a move to another family is not stored there.
+  // The web can't promise a live photo: a receipt that must be one is sent from the phone app.
+  const sources = receiptSources(request.category).filter((s) => s !== 'camera' || Platform.OS !== 'web');
+  const cameraOnlyOnWeb = sources.length === 0;
+
+  const attach = async (source: ReceiptSource) => {
+    // The family the request is in: a file picked or uploaded after a move to another family is not stored there.
     const fid = state.familyId;
     setErr(null);
-    // A file that isn't a photo the receipts take (on the web), or the camera not allowed, says so instead of nothing happening.
-    const uri = await pickReceipt(source).catch((e) => {
+    // A file that isn't one the receipts take, one too big, or the camera not allowed says so instead of nothing happening.
+    const picked = await pickMoneyFile(source).catch((e) => {
       const m = e instanceof Error ? e.message : '';
-      if (m === 'unsupported') setErr(t('common:errors.imageOnly'));
+      if (m === 'unsupported') setErr(t('fileOnly'));
+      else if (m === 'too-large') setErr(t('tooLarge'));
       else if (m === 'camera-denied') setErr(t('cameraDenied'));
       return null;
     });
-    if (!uri || !stillOpen(fid)()) return;
+    if (!picked || !stillOpen(fid)()) return;
+    if (!synced) {
+      // The demo: the picked file is shown as it is, with a sample verdict. Nothing is uploaded or sent to the AI.
+      update(forFamily(fid, (s) => ({ ...s, financeRequests: s.financeRequests.map((r) => (r.id === request.id ? { ...r, receiptPath: picked.uri, receiptSource: picked.source, receiptRetakeBy: undefined, receiptRetakeAt: undefined, receiptCheck: r.receiptOwed ? sampleCheck(r) : undefined } : r)) })));
+      return;
+    }
     setBusy(true);
     try {
-      // Checked again inside, after the photo is read and right before the upload. A move during the upload itself
+      // Checked again inside, after the file is read and right before the upload. A move during the upload itself
       // still uploads; the write below is then dropped (a known, narrow window).
-      const path = mode === 'synced' && fid ? await uploadReceipt(fid, request.id, uri, stillOpen(fid)) : uri;
+      const path = fid ? await uploadReceipt(fid, request.id, picked.uri, stillOpen(fid), { ext: picked.ext, contentType: picked.contentType }) : null;
       if (path === null) return;
-      update(forFamily(fid, (s) => ({ ...s, financeRequests: s.financeRequests.map((r) => (r.id === request.id ? { ...r, receiptPath: path, receiptConfirmed: true } : r)) })));
-    } catch {
-      setErr(t('uploadFailed'));
+      const refused = await save(forFamily(fid, (s) => ({ ...s, financeRequests: s.financeRequests.map((r) => (r.id === request.id ? { ...r, receiptPath: path, receiptSource: picked.source } : r)) })));
+      if (refused) return setErr(friendlyError(refused));
+      // The AI's check is saved on the request; it shows with the next read (a failure stays "not checked by AI").
+      if (request.receiptOwed) void requestMoneyCheck(request.id, 'receipt').then(() => poll({ afterWrite: true }));
+    } catch (e) {
+      setErr(e instanceof Error && e.message === 'too-large' ? t('tooLarge') : t('uploadFailed'));
     } finally {
       setBusy(false);
     }
   };
 
-  const confirmWithoutPhoto = () => update((s) => ({ ...s, financeRequests: s.financeRequests.map((r) => (r.id === request.id ? { ...r, receiptConfirmed: true } : r)) }));
-
-  // An address older than 50 minutes (or none yet, when the first one failed) is made again before opening. On the
-  // web a window opened after that wait is outside the tap and a browser blocks it, so a blank one is opened in the
-  // tap itself and sent to the new address once it is made (closed again if that fails).
-  const openPhoto = async () => {
-    if (!photo) return;
+  const decide = async (action: ReceiptAction) => {
     setErr(null);
-    if (url && Date.now() - urlAt.current < 50 * 60e3) return void Linking.openURL(url).catch(() => {});
-    let win: Window | null = null;
-    if (Platform.OS === 'web' && typeof window !== 'undefined') {
-      try {
-        win = window.open('', '_blank');
-        if (win) win.opener = null;
-      } catch {
-        win = null;
-      }
+    const text = action === 'unlock' ? note : undefined;
+    if (!synced) {
+      update((s) => decideLocally(s, request.id, action, me.id, text));
+      setUnlocking(false);
+      setNote('');
+      return;
     }
-    const fresh = await receiptUrl(photo, where).catch(() => null);
-    if (!fresh) {
-      win?.close();
-      return setErr(t('openFailed'));
-    }
-    urlAt.current = Date.now();
-    setUrl(fresh);
-    if (win) win.location.href = fresh;
-    else Linking.openURL(fresh).catch(() => {});
+    if (!supabase) return;
+    setBusy(true);
+    const { error } = await supabase
+      .rpc('money_receipt_action', { p_request: request.id, p_action: action, p_note: text?.trim() || null })
+      .then((r) => r, (e: unknown) => ({ error: { message: String(e) } }));
+    setBusy(false);
+    if (error) return setErr(friendlyError(error.message));
+    setUnlocking(false);
+    setNote('');
+    await poll({ afterWrite: true });
   };
 
-  if (photo) {
-    return (
-      <View style={{ gap: 6 }}>
-      <Row style={{ alignItems: 'flex-start' }}>
-        {url ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={t('openPhoto')} onPress={openPhoto}>
-            <Image source={{ uri: url }} style={{ width: 64, height: 64, borderRadius: radius.sm, backgroundColor: colors.line }} />
-          </Pressable>
-        ) : (
-          // Not signed yet, or the first signing failed: a tap signs it again (and says so if that fails too).
-          <Pressable accessibilityRole="button" accessibilityLabel={t('openPhoto')} onPress={openPhoto}>
-            <View style={{ width: 64, height: 64, borderRadius: radius.sm, backgroundColor: colors.line }} />
-          </Pressable>
-        )}
-        <Pill text={t('photoAttached')} color={colors.sage} icon="receipt" />
-      </Row>
-      {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
-      </View>
-    );
-  }
-  if (request.receiptConfirmed) return <Pill text={t('confirmedNoPhoto')} color={colors.sage} icon="checkmark-circle" />;
+  const statePill =
+    st === 'accepted' ? { text: name(request.receiptAcceptedBy) ? t('state.accepted', { name: name(request.receiptAcceptedBy) }) : t('state.acceptedSomeone'), color: colors.sage }
+    : st === 'unlocked' ? { text: name(request.receiptWaivedBy) ? t('state.unlocked', { name: name(request.receiptWaivedBy) }) : t('state.unlockedSomeone'), color: colors.bridge }
+    : st === 'owed' ? { text: t('state.owed'), color: colors.coral }
+    : st === 'retake' ? { text: t('state.retake'), color: colors.coral }
+    : st === 'looks_ok' ? { text: t('state.looks_ok'), color: colors.sage }
+    : st === 'needs_look' ? { text: t('state.needs_look'), color: colors.sunrise }
+    : st === 'not_checked' ? { text: t('state.not_checked'), color: colors.muted }
+    : st === 'checking' ? { text: t('state.checking'), color: colors.muted }
+    : request.receiptPath ? { text: t('photoAttached'), color: colors.sage }
+    : request.receiptConfirmed ? { text: t('confirmedNoPhoto'), color: colors.sage }
+    : null;
+  const showSend = canSend && !final && (!legacy || !request.receiptPath);
+  const label = (s: ReceiptSource) => (busy ? t('uploading') : s === 'camera' ? (request.receiptPath ? t('sendNew') : t('takePhoto')) : s === 'library' ? t('chooseScreenshot') : t('chooseFile'));
 
   return (
     <View style={{ gap: 6 }}>
-      <Row style={{ flexWrap: 'wrap', gap: 8 }}>
-        {Platform.OS !== 'web' ? <Button small kind="secondary" icon="camera" title={busy ? t('uploading') : t('takePhoto')} disabled={busy} onPress={() => attach('camera')} /> : null}
-        <Button small kind="secondary" icon="image" title={busy ? t('uploading') : t('choosePhoto')} disabled={busy} onPress={() => attach('library')} />
-        <Button small kind="ghost" title={t('confirmNoPhoto')} onPress={confirmWithoutPhoto} />
-      </Row>
+      {request.receiptPath ? <MoneyFile path={request.receiptPath} label={t('openPhoto')} pill={statePill ?? undefined} /> : statePill ? <Pill text={statePill.text} color={statePill.color} icon="receipt" /> : null}
+      {request.receiptPath && !legacy && st !== 'retake' ? <MoneyCheckNote request={request} check={request.receiptCheck} kind="receipt" /> : null}
+      {st === 'retake' ? <Small>{name(request.receiptRetakeBy) ? t('retakeAsked', { name: name(request.receiptRetakeBy) }) : t('retakeAskedSomeone')}</Small> : null}
+      {st === 'unlocked' && request.receiptWaiveNote ? <Small>{t('waivedNote', { note: request.receiptWaiveNote })}</Small> : null}
+      {showSend ? (
+        <>
+          {!legacy && st === 'owed' ? <Small>{t('owedHint')}</Small> : null}
+          <Small>{cameraOnlyOnWeb ? t('webCameraOnly') : receiptScreenshotOk(request.category) ? t('screenshotOk') : t('liveOnly')}</Small>
+          <Row style={{ flexWrap: 'wrap', gap: 8 }}>
+            {sources.map((s) => (
+              <Button key={s} small kind="secondary" icon={s === 'camera' ? 'camera' : s === 'library' ? 'image' : 'document'} title={label(s)} disabled={busy} onPress={() => attach(s)} />
+            ))}
+          </Row>
+        </>
+      ) : null}
+      {iDecide && !final && (!legacy || (!request.receiptPath && !request.receiptConfirmed)) ? (
+        unlocking ? (
+          <View style={{ gap: 6 }}>
+            <Body>{t('unlockConfirm', { name: asker?.name ?? '' })}</Body>
+            <Field label={t('unlockNote')} value={note} onChangeText={setNote} placeholder={t('unlockNotePlaceholder')} maxLength={300} />
+            <Row style={{ flexWrap: 'wrap', gap: 8 }}>
+              <Button small kind="primary" icon="lock-open" title={t('unlock')} disabled={busy} onPress={() => decide('unlock')} />
+              <Button small kind="ghost" title={t('cancel')} disabled={busy} onPress={() => { setUnlocking(false); setNote(''); }} />
+            </Row>
+          </View>
+        ) : (
+          <Row style={{ flexWrap: 'wrap', gap: 8 }}>
+            <Button small kind="success" icon="checkmark" title={request.receiptPath ? t('accept') : t('acceptNoReceipt')} disabled={busy} onPress={() => decide('accept')} />
+            {request.receiptPath && st !== 'retake' && !legacy ? <Button small kind="secondary" icon="camera-reverse" title={t('retake')} disabled={busy} onPress={() => decide('retake')} /> : null}
+            {!legacy ? <Button small kind="ghost" icon="lock-open" title={t('unlock')} disabled={busy} onPress={() => setUnlocking(true)} /> : null}
+          </Row>
+        )
+      ) : null}
       {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
     </View>
   );

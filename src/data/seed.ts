@@ -1,6 +1,7 @@
 import { addDays, dayKey } from '@/lib/dates';
 import { uid } from '@/lib/id';
 import { DEMO_LOGO } from '@/data/demoLogo';
+import { DEMO_BILL_IMAGE, DEMO_PAID_IMAGE, DEMO_RECEIPT_IMAGE } from '@/data/demoMoney';
 import { emptyDocuments } from '@/lib/documentRules';
 import { emptyLocation } from '@/lib/locationRules';
 import { emptySafety } from '@/lib/safety';
@@ -49,10 +50,23 @@ export function seedFamily(now: Date = new Date()): FamilyState {
       { id: mike, name: 'Mike', role: 'parent', relation: 'Dad', color: '#3E6FB0' },
       { id: sam, name: 'Sam', role: 'sibling', relation: 'Sister', color: '#7A5C99' },
     ],
-    financeRules: { monthlyCap: 600, noCash: true, requireReceipt: true, approvalsNeeded: 2 },
+    financeRules: { monthlyCap: 600, noCash: true, requireReceipt: true, approvalsNeeded: 2, proofForBills: true },
+    // Proof for money requests, one request in each state (the website tour shows them; demoMoney.ts has the images,
+    // and every AI note here is a sample: nothing in the demo is read by the AI).
     financeRequests: [
+      // Waiting on Mike's vote (the tour's bus pass).
       { id: uid(), requesterId: jordan, amount: 85, purpose: 'Monthly bus pass to get to IOP and work', category: 'transport', payTo: 'vendor', status: 'pending', votes: { [dana]: 'yes' }, receiptConfirmed: false, createdAt: at(0, 9, 5) },
-      { id: uid(), requesterId: jordan, amount: 350, purpose: 'Sober living rent — week 1 & 2', category: 'rent', payTo: 'vendor', status: 'approved', votes: { [dana]: 'yes', [mike]: 'yes' }, receiptConfirmed: true, createdAt: at(-9, 10), decidedAt: at(-9, 14) },
+      // A bill sent with its proof; the AI's (sample) note says it fits.
+      { id: uid(), requesterId: jordan, amount: 96.4, purpose: 'Electric and water bill', category: 'utility', payTo: 'vendor', status: 'pending', votes: {}, receiptConfirmed: false, createdAt: at(-1, 19, 20),
+        proofPath: DEMO_BILL_IMAGE, proofCheck: { verdict: 'looks_ok', reasons: [], seen: { total: 96.4, date: d(-6), business: 'Sample Utility Co.' }, sample: true } },
+      // Approved this morning: the pump receipt is owed, so Jordan can't ask for more until he sends it.
+      { id: uid(), requesterId: jordan, amount: 60, purpose: 'Gas to get to work this week', category: 'fuel', payTo: 'reimburse', status: 'approved', votes: { [dana]: 'yes', [mike]: 'yes' }, receiptConfirmed: false, createdAt: at(-1, 8), decidedAt: at(0, 10, 30), receiptOwed: true },
+      // Groceries: the receipt came back $40 over (a gift card on it); the AI's (sample) note flags it for a parent.
+      { id: uid(), requesterId: jordan, amount: 60, purpose: 'Groceries for the week', category: 'food', payTo: 'reimburse', status: 'approved', votes: { [dana]: 'yes', [mike]: 'yes' }, receiptConfirmed: false, createdAt: at(-4, 11), decidedAt: at(-4, 13),
+        receiptOwed: true, receiptPath: DEMO_RECEIPT_IMAGE, receiptSource: 'camera', receiptCheck: { verdict: 'needs_review', reasons: ['amount_higher', 'items_to_look_at'], seen: { total: 100, date: d(-3), business: 'Corner Market' }, sample: true } },
+      // Rent, paid online: the confirmation screenshot was accepted by Mike.
+      { id: uid(), requesterId: jordan, amount: 350, purpose: 'Sober living rent — week 1 & 2', category: 'rent', payTo: 'vendor', status: 'approved', votes: { [dana]: 'yes', [mike]: 'yes' }, receiptConfirmed: true, createdAt: at(-9, 10), decidedAt: at(-9, 14),
+        receiptOwed: true, receiptPath: DEMO_PAID_IMAGE, receiptSource: 'library', receiptCheck: { verdict: 'looks_ok', reasons: [], seen: { total: 350, date: d(-9), business: 'Sample Sober Living' }, sample: true }, receiptAcceptedBy: mike, receiptAcceptedAt: at(-8, 9) },
       { id: uid(), requesterId: jordan, amount: 120, purpose: 'Cash for "some stuff I need"', category: 'other', payTo: 'cash', status: 'declined', votes: { [dana]: 'no', [mike]: 'no' }, receiptConfirmed: false, createdAt: at(-14, 18), decidedAt: at(-14, 19) },
     ],
     meetingGoals: { [jordan]: 5, [dana]: 2, [mike]: 1, [sam]: 1 },

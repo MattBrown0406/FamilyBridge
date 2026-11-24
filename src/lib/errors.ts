@@ -14,6 +14,12 @@ const KNOWN: [RegExp, string][] = [
   [/location_expired\b/, 'location:errors.expired'],
   [/location_late\b/, 'location:errors.late'],
   [/release_dates\b/, 'documents:errors.releaseDates'],
+  // Proof for money requests (guard_finance_request, money_receipt_action in 20261127000000_money_proof.sql).
+  [/receipt owed:/i, 'finances:errors.receiptOwed'],
+  [/proof needed:/i, 'finances:errors.proofNeeded'],
+  [/must be a photo taken with the camera/i, 'receipts:errors.cameraOnly'],
+  [/this receipt was already accepted/i, 'common:errors.alreadyHandled'],
+  [/only the person who did not ask can decide/i, 'receipts:errors.notOwn'],
   [/failed to fetch|network request failed|networkerror|timed? ?out|offline|load failed/i, 'auth:errors.network'],
   [/not authenticated|jwt|sign in first|please sign in/i, 'auth:errors.signInFirst'],
   [/already a member of a family/i, 'auth:errors.alreadyInFamily'],

@@ -17,18 +17,55 @@ export type PayMethod = 'vendor' | 'reimburse' | 'cash';
 export type RequestStatus = 'pending' | 'approved' | 'declined';
 export type Vote = 'yes' | 'no';
 
+/** The kinds of help (supabase/functions/_shared/moneyTypes.ts MONEY_TYPES: the one list of what each takes). */
+export type MoneyCategory = 'utility' | 'rent' | 'phone' | 'medical' | 'legal' | 'fuel' | 'food' | 'transport' | 'other';
+/** How a receipt was taken: a live photo in the app, a photo or screenshot from the library, or a file. */
+export type ReceiptSource = 'camera' | 'library' | 'file';
+
+/**
+ * The AI's check of a bill or receipt (set by the server only: functions/money-proof). It flags things for a parent to
+ * look at; it never decides. reasons are codes (supabase/functions/_shared/moneyCheck.ts), shown in kind words.
+ */
+export interface MoneyCheck {
+  verdict: 'looks_ok' | 'needs_review' | 'not_checked';
+  reasons: string[];
+  /** What the AI read off it. */
+  seen?: { total: number | null; date: string | null; business: string | null };
+  /** The file this check is for: a newer file waits for its own. */
+  path?: string;
+  checkedAt?: string;
+  /** The demo's made-up verdict: no AI read anything. */
+  sample?: boolean;
+}
+
 export interface FinanceRequest {
   id: string;
   requesterId: string;
   amount: number;
   purpose: string;
-  category: 'rent' | 'transport' | 'phone' | 'food' | 'medical' | 'legal' | 'other';
+  category: MoneyCategory;
   payTo: PayMethod;
   status: RequestStatus;
   votes: Record<string, Vote>;
+  /** A parent confirmed the payment (with or without a receipt). Set by the server only (money_receipt_action). */
   receiptConfirmed: boolean;
-  /** Storage path (synced) or local file URI (demo) of the receipt photo. */
+  /** Storage path (synced) or local file URI (demo) of the receipt photo or file. */
   receiptPath?: string;
+  receiptSource?: ReceiptSource;
+  /** Storage path (synced) or local file URI (demo) of the bill sent with the request. */
+  proofPath?: string;
+  /** Server-set from here down. */
+  proofCheck?: MoneyCheck;
+  receiptCheck?: MoneyCheck;
+  /** Approved while "Receipt required" was on (after proof for money requests began): a receipt is owed. */
+  receiptOwed?: boolean;
+  receiptAcceptedBy?: string;
+  receiptAcceptedAt?: string;
+  receiptRetakeBy?: string;
+  receiptRetakeAt?: string;
+  receiptWaivedBy?: string;
+  receiptWaivedAt?: string;
+  receiptWaiveNote?: string;
   createdAt: string;
   decidedAt?: string;
 }
@@ -38,6 +75,8 @@ export interface FinanceRules {
   noCash: boolean;
   requireReceipt: boolean;
   approvalsNeeded: number;
+  /** "Proof required for bills": a bill's kinds need the bill before sending. Missing means on. */
+  proofForBills?: boolean;
 }
 
 export type MeetingType = 'AA' | 'NA' | 'SMART' | 'Celebrate Recovery' | 'Al-Anon' | 'Nar-Anon' | 'CRAFT group' | 'Family Squares' | 'Other';

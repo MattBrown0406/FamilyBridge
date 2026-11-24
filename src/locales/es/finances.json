@@ -7,12 +7,14 @@
   "intro": "El dinero es uno de los lugares donde más fácil se esconde la adicción. Las solicitudes llegan a toda la familia, los padres deciden juntos y cada dólar tiene un propósito y un recibo.",
   "categories": {
     "rent": "Renta",
-    "transport": "Transporte",
-    "phone": "Teléfono",
-    "food": "Comida",
+    "transport": "Viaje / transporte",
+    "phone": "Factura del teléfono",
+    "food": "Despensa / comida",
     "medical": "Médico",
-    "legal": "Legal",
-    "other": "Otro"
+    "legal": "Legal / multas",
+    "other": "Otro",
+    "utility": "Servicios (luz, agua)",
+    "fuel": "Gasolina"
   },
   "pay": {
     "vendor": "Pagar directo al proveedor",
@@ -65,12 +67,30 @@
     "amount": "Monto",
     "purpose": "¿Para qué es?",
     "purposePlaceholder": "Sé específica — p. ej., factura del teléfono, junio",
-    "category": "Categoría",
+    "category": "¿Qué tipo de ayuda?",
     "howPaid": "¿Cómo se pagará?",
     "noCashSuggested": "Ojo: la regla sugerida es no dar efectivo. Pagarle directamente al proveedor protege a todos.",
-    "pickCategory": "Elige una categoría.",
+    "pickCategory": "Elige qué tipo de ayuda es.",
     "noCashWarning": "Ojo: tu familia acordó no usar efectivo. Pagarle directo al proveedor mantiene a todos a salvo.",
-    "send": "Enviar a la familia"
+    "send": "Enviar a la familia",
+    "proof": {
+      "title": "Agrega la factura",
+      "body": "Este tipo de solicitud necesita la factura antes de enviarse: una foto, una captura de pantalla o el PDF de tu correo.",
+      "camera": "Tomar una foto",
+      "library": "Foto o captura",
+      "file": "Elegir un archivo (PDF)",
+      "added": "Factura agregada",
+      "pdf": "Factura (PDF)",
+      "change": "Elegir otra",
+      "missing": "Primero agrega la factura.",
+      "uploadFailed": "No se pudo subir la factura. Revisa tu conexión e inténtalo de nuevo.",
+      "aiOff": "La revisión con IA está apagada hasta que actives las funciones de IA en Ajustes. Los padres verán la factura marcada como “no revisada por la IA”."
+    },
+    "receiptLater": {
+      "camera": "No hace falta factura. Cuando esté pagado, tomarás una foto del recibo con la cámara aquí.",
+      "screenshot": "Cuando esté pagado, enviarás el recibo: una foto o una captura de la confirmación del pago."
+    },
+    "lockedHere": "Todavía no se puede enviar una nueva solicitud para esta persona."
   },
   "rules": {
     "invalidApprovals": "Escribe un número entero del 1 al {{max}}.",
@@ -78,6 +98,57 @@
     "monthlyLimit": "Límite mensual ($)",
     "approvalsNeeded": "Aprobaciones necesarias",
     "noCash": "Sin efectivo — pagar directo a los proveedores",
-    "requireReceipt": "Recibo obligatorio en cada pago"
+    "requireReceipt": "Recibo obligatorio en cada pago",
+    "proofForBills": "Factura requerida para pagos de cuentas (servicios, renta, teléfono, médico, legal)"
+  },
+  "lock": {
+    "mine": "Primero envía el recibo de {{amount}} de {{type}} del {{date}}. Si se perdió, avísale a uno de tus padres.",
+    "mineWaiting": "Tu recibo de {{amount}} de {{type}} del {{date}} está esperando que uno de tus padres lo revise. Podrás pedir de nuevo cuando lo acepten.",
+    "other": "{{name}} no puede pedir más hasta que llegue el recibo de {{amount}} de {{type}} del {{date}}.",
+    "otherWaiting": "{{name}} podrá pedir de nuevo cuando uno de los padres acepte el recibo de {{amount}} de {{type}} del {{date}}."
+  },
+  "proofOnRequest": "La factura",
+  "check": {
+    "looksOkProof": "Se ve bien: el monto y la fecha coinciden con la factura.",
+    "looksOkReceipt": "Se ve bien: el monto y la fecha coinciden con la solicitud.",
+    "needsLook": "Vale la pena revisarlo",
+    "notChecked": "No revisado por la IA",
+    "checking": "La revisión de la IA todavía no llega.",
+    "read": "La IA leyó: {{what}}",
+    "sample": "Ejemplo: en la app, la IA revisa la imagen real.",
+    "aiFlags": "La IA solo señala cosas. Decide uno de los padres.",
+    "reasons": {
+      "unreadable": "La IA no pudo leerlo con claridad.",
+      "not_a_bill": "No parece una factura.",
+      "not_a_receipt": "No parece un recibo ni una confirmación de pago.",
+      "looks_edited": "Algunas partes podrían haber cambiado. Vale la pena mirarlo de cerca.",
+      "looks_made": "Podría no ser de un negocio real. Vale la pena mirarlo de cerca.",
+      "screen_not_paper": "Parece una pantalla, no un recibo en papel.",
+      "not_live_photo": "No se tomó con la cámara de la app.",
+      "amount_unclear": "La IA no encontró el total.",
+      "amount_higher": "El total es {{gap}} más que la solicitud.",
+      "amount_lower": "El total es {{gap}} menos que la solicitud.",
+      "asks_more_than_bill": "La solicitud es por más de lo que se debe en la factura.",
+      "date_unclear": "La IA no encontró una fecha.",
+      "date_before_approval": "La fecha es anterior a la aprobación de la solicitud.",
+      "date_too_early": "La fecha es bastante anterior a la solicitud.",
+      "date_future": "La fecha está en el futuro.",
+      "date_after_request": "La fecha de la factura es posterior a la solicitud.",
+      "bill_old": "La factura tiene varios meses.",
+      "business_fit": "El negocio no parece coincidir con lo que se pidió.",
+      "items_to_look_at": "Incluye cosas que uno de los padres quizá quiera revisar (como alcohol, tarjetas de regalo o retiro de efectivo).",
+      "same_as_earlier": "Esta misma imagen ya se había enviado.",
+      "other": "Hay algo que vale la pena revisar."
+    },
+    "notCheckedWhy": {
+      "no_consent": "Las funciones de IA están apagadas, así que lo revisa uno de los padres.",
+      "ai_unavailable": "La IA no estaba disponible, así que lo revisa uno de los padres.",
+      "daily_limit": "Las revisiones con IA de la familia por hoy ya se usaron, así que lo revisa uno de los padres.",
+      "file_unreadable": "La IA no pudo abrir el archivo, así que lo revisa uno de los padres."
+    }
+  },
+  "errors": {
+    "receiptOwed": "Todavía falta el recibo de una solicitud anterior. Envíalo primero o pídele a uno de los padres que desbloquee nuevas solicitudes.",
+    "proofNeeded": "Primero agrega la factura: una foto, una captura o un PDF."
   }
 }

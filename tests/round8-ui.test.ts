@@ -991,14 +991,14 @@ test('round 26: a receipt photo is not uploaded once another family is open', as
   assert.equal(uploads.length, 2);
 
   const src = readFileSync('src/components/ReceiptAttach.tsx', 'utf8');
-  const attach = src.slice(src.indexOf('const attach = async'), src.indexOf('const confirmWithoutPhoto'));
+  const attach = src.slice(src.indexOf('const attach = async'), src.indexOf('const decide = async'));
   assert.match(src, /familyNow\.current = state\.familyId;/);
   // Checked once the picker returns, before anything else happens…
-  assert.ok(attach.indexOf('if (!uri || !stillOpen(fid)()) return;') > attach.indexOf('await pickReceipt'));
-  assert.ok(attach.indexOf('if (!uri || !stillOpen(fid)()) return;') < attach.indexOf('setBusy(true)'));
+  assert.ok(attach.indexOf('if (!picked || !stillOpen(fid)()) return;') > attach.indexOf('await pickMoneyFile'));
+  assert.ok(attach.indexOf('if (!picked || !stillOpen(fid)()) return;') < attach.indexOf('setBusy(true)'));
   // …and handed to the upload, which checks again right before it sends; a skipped upload writes nothing.
-  assert.match(attach, /uploadReceipt\(fid, request\.id, uri, stillOpen\(fid\)\)/);
-  assert.ok(attach.indexOf('if (path === null) return;') < attach.indexOf('update(forFamily(fid,'));
+  assert.match(attach, /uploadReceipt\(fid, request\.id, picked\.uri, stillOpen\(fid\)/);
+  assert.ok(attach.indexOf('if (path === null) return;') < attach.indexOf('save(forFamily(fid,'));
 });
 
 test('round 26: Get feedback and a suggestion never take a letter past 20,000 characters', async () => {

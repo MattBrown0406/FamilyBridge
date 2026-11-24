@@ -75,6 +75,18 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     if (!(name in deps) && name === '@/components/pro/DirectoryRequests') return { DirectoryRequests: 'DirectoryRequests' };
     if (!(name in deps) && name === '@/components/pro/ListingSection') return { ListingSection: 'ListingSection' };
     if (!(name in deps) && name === '@/components/admin/DirectoryAdmin') return { DirectoryAdmin: 'DirectoryAdmin' };
+    // Proof for money requests (November 27): the kinds' list and rules are plain functions (the real ones); the money
+    // screen's new parts are stand-ins unless a test gives its own (money-proof.test.ts tests them).
+    if (!(name in deps) && (name === '@/lib/moneyTypes' || name === '../lib/moneyTypes')) return loadModule('src/lib/moneyTypes.ts', {});
+    if (!(name in deps) && /(^|\/)_shared\/moneyTypes(\.ts)?$/.test(name)) return loadModule('supabase/functions/_shared/moneyTypes.ts', {});
+    if (!(name in deps) && name === '@/data/demoMoney') return loadModule('src/data/demoMoney.ts', {});
+    if (!(name in deps) && name === 'expo-document-picker' && path === 'src/lib/receipts.ts') return { getDocumentAsync: async () => ({ canceled: true, assets: [] }) };
+    if (!(name in deps) && path === 'app/tools/finances.tsx') {
+      if (name === '@/components/AiConsent') return { useAiConsent: () => ({ granted: true, request: async () => true }) };
+      if (name === '@/components/MoneyCheckNote') return { MoneyCheckNote: 'MoneyCheckNote' };
+      if (name === '@/components/MoneyFile') return { MoneyFile: 'MoneyFile' };
+      if (name === '@/lib/receipts') return { pickMoneyFile: async () => null, requestMoneyCheck: async () => true, uploadReceipt: async () => null };
+    }
     assert.ok(name in deps, `Missing dependency: ${name}`);
     return deps[name];
   }, exports, ...Object.values(globals));
