@@ -8,6 +8,7 @@ import { demoIsStale } from '@/lib/demoAge';
 import { notifyFamily } from '@/lib/notify';
 import { clearFreshFamily, clearPendingCodes, clearPendingInvite, markFreshFamily } from '@/lib/pendingConnect';
 import { friendlyAuthError, CONFIRM_EMAIL } from '@/lib/authErrors';
+import { CONFIRM_REDIRECT } from '@/lib/confirmLink';
 import { alreadySetUp, friendlyError } from '@/lib/errors';
 import { configurePurchases, logOutPurchases } from '@/lib/purchases';
 import { AppState } from 'react-native';
@@ -1102,7 +1103,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       if (signingOut.current) return i18n.t('auth:errors.generic');
       signedOut.current = null;
       const started = epoch.current;
-      const { data, error } = await supabase.auth.signUp({ email: email.trim(), password });
+      const { data, error } = await supabase.auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: CONFIRM_REDIRECT } });
       if (error) return friendlyAuthError(error.message);
       if (!data.session) return CONFIRM_EMAIL;
       if (epoch.current !== started && identity.current !== data.session.user.id) return i18n.t('auth:errors.generic');

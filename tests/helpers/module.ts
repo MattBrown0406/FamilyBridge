@@ -53,6 +53,7 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     if (!(name in deps) && name === '@/components/WebSignOut') return { WebSignOut: () => null };
     if (!(name in deps) && name === '@/components/safety/EmergencyFooter') return { EmergencyFooter: () => null };
     if (!(name in deps) && name === '@/lib/practiceCode') return { practiceNameForCode: async () => null };
+    if (!(name in deps) && name === '@/lib/confirmLink') return { CONFIRM_REDIRECT: 'https://app.familybridgeapp.com/email-confirmed', confirmResult: () => 'ok' };
     // The Coach tab's one-time send token and the earbud check's native piece (November 20 audit).
     if (!(name in deps) && name === '@/lib/talk' && path === 'app/(tabs)/coach.tsx') return { takeAutoSend: () => null, TALK_QUESTION_MAX: 3000 };
     if (!(name in deps) && name === '../../modules/audio-route') return { onRouteLost: () => () => {}, currentOutputs: () => [] };

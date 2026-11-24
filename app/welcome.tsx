@@ -10,6 +10,7 @@ import { PRIVACY_URL, TERMS_URL } from '@/lib/legal';
 import { APP_STORE_URL } from '@/lib/links';
 import { readPendingConnect, readPendingInvite } from '@/lib/pendingConnect';
 import { CONFIRM_EMAIL, friendlyAuthError } from '@/lib/authErrors';
+import { CONFIRM_REDIRECT } from '@/lib/confirmLink';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
@@ -32,6 +33,8 @@ export default function Welcome() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  // The email waiting for its confirmation link (just signed up, or a sign-in the server refused until it's confirmed).
+  const [unconfirmed, setUnconfirmed] = useState<string | null>(null);
   // Opened from a family invite link: say so, and that the code is saved for after sign-up.
   const [invite, setInvite] = useState<string | null>(null);
   // Or a practice's connect link. Either way, on the web, offer the phone app they were probably sent here to get.
@@ -53,6 +56,17 @@ export default function Welcome() {
     else setNote(t('welcome.forgotSent', { email: email.trim() }));
   };
 
+  // A new confirmation link, when the first didn't come (spam, a slow mail server) or expired. The newest link works.
+  const resend = async () => {
+    if (!supabase || !unconfirmed || busy) return;
+    setBusy(true);
+    setMsg(null);
+    const { error } = await supabase.auth.resend({ type: 'signup', email: unconfirmed, options: { emailRedirectTo: CONFIRM_REDIRECT } });
+    setBusy(false);
+    if (error) setMsg(friendlyAuthError(error.message));
+    else setNote(t('welcome.resent', { email: unconfirmed }));
+  };
+
   // The button's own checks, also for Enter in the password field (which bypassed them): one request at a time, and
   // only with an email and a long enough password. The ref also holds off a second Enter before the re-render.
   const submitting = useRef(false);
@@ -64,8 +78,13 @@ export default function Welcome() {
     setMsg(null);
     try {
       const err = tab === 'signup' ? await signUp(email, password) : await signIn(email, password);
-      if (err === CONFIRM_EMAIL) setNote(t('welcome.confirmEmail'));
-      else if (err) setMsg(err);
+      if (err === CONFIRM_EMAIL) {
+        setUnconfirmed(email.trim());
+        setNote(t('welcome.confirmEmail', { email: email.trim() }));
+      } else if (err) {
+        setMsg(err);
+        if (err === t('errors.emailNotConfirmed')) setUnconfirmed(email.trim());
+      }
     } finally {
       submitting.current = false;
       setBusy(false);
@@ -111,6 +130,7 @@ export default function Welcome() {
             {msg ? <Small style={{ color: colors.coralDeep }}>{msg}</Small> : null}
             {note ? <Small style={{ color: colors.sageDeep }}>{note}</Small> : null}
             <Button title={busy ? t('common:actions.oneMoment') : tab === 'signup' ? t('welcome.createAccount') : t('welcome.signIn')} onPress={submit} disabled={busy || !canSubmit} />
+            {unconfirmed && unconfirmed === email.trim() ? <Button small kind="secondary" icon="mail" title={t('welcome.resend')} onPress={resend} disabled={busy} /> : null}
             {tab === 'signin' ? <Button small kind="ghost" title={t('welcome.forgot')} onPress={forgot} disabled={busy} /> : null}
             <Small style={{ textAlign: 'center' }}>
               {t('welcome.agree')}{' '}
