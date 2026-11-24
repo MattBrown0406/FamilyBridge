@@ -41,7 +41,7 @@ test('nothing in the app checks `instanceof Response` any more', () => {
 });
 
 test('a dropped connection on iPhone (Expo fetch) reads as "check your connection", in any phone language', () => {
-  const { friendlyError } = loadModule('src/lib/errors.ts', { '@/i18n': { default: { t: (k: string) => k } } });
+  const { friendlyError } = loadModule('src/lib/errors.ts', { '@/i18n': { t: (k: string) => k } });
   for (const m of [
     'Error: fetch failed: The network connection was lost.',
     'fetch failed: Could not connect to the server.',
