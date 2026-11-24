@@ -6,9 +6,9 @@ import { orgName } from '@/lib/orgName';
 import { isLinkLive } from '@/store/careMap';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { useHeaderHeight } from '@react-navigation/elements';
+import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { CrisisNotice } from '@/components/safety/CrisisNotice';
 import { patternsForCoach } from '@/components/insights/FamilyPatternsCard';
@@ -78,7 +78,7 @@ export default function Coach() {
     setShots((prev) => [...prev, ...picked].slice(0, 3));
   };
   const [crisis, setCrisis] = useState(false);
-  const scroll = useRef<ScrollView>(null);
+  const scroll = useRef<ScrollViewInstance>(null);
   const sending = useRef(false);
   // Where the conversation is scrolled (offset, visible height, content height): a reply doesn't pull someone down who
   // scrolled up to read while the Coach was thinking.

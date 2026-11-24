@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { useHeaderHeight } from '@react-navigation/elements';
+import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useTranslation } from 'react-i18next';
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Avatar, Body, Button, Chips, Field, Row, Sheet, Small } from '@/components/ui';
@@ -213,7 +213,7 @@ export default function Chat() {
         data={newestFirst}
         keyExtractor={(m) => m.id}
         contentContainerStyle={styles.listContent}
-        ListFooterComponent={messages.length > shown.length ? <Button small kind="ghost" title={t('showEarlier')} onPress={() => setShowing((n) => n + CHAT_PAGE)} /> : null}
+        ListFooterComponent={messages.length > shown.length ? <Button small kind="ghost" title={t('showEarlier')} onPress={() => setShowing((n) => n + CHAT_PAGE)} /> : undefined}
         renderItem={({ item, index }) => {
           const prev = newestFirst[index + 1];
           const showDay = !prev || dayKey(new Date(prev.at)) !== dayKey(new Date(item.at));

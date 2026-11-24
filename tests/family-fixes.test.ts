@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { loadModule, tick } from './helpers/module';
 import * as dayKeys from '../src/lib/dayKeys';
 
@@ -370,7 +371,7 @@ test('leaving with unsaved work asks: confirm on the web, an Alert on a phone', 
   const load = (os: string, globals = {}) => {
     const alerts: any[] = [];
     const m = loadModule('src/components/unsavedChanges.ts', {
-      '@react-navigation/native': { usePreventRemove() {} }, 'expo-router': { useNavigation: () => ({}) }, react: { useEffect() {}, useRef: (current: any) => ({ current }) },
+      'expo-router': { usePreventRemove() {} }, react: { useEffect() {}, useRef: (current: any) => ({ current }) },
       'react-native': { Alert: { alert: (...a: any[]) => alerts.push(a) }, Platform: { OS: os } }, '@/i18n': { __esModule: true, default: { t: (k: string) => k } },
     }, globals);
     return { m, alerts };
@@ -426,10 +427,40 @@ test('treatment plan: an option or bag item is unsaved until Save, and leaving i
   assert.match(source, /flight\.clean = flight\.edits;/);
 });
 
-test('package.json declares the navigation package the guard imports (the lock file agrees)', () => {
+test('leaving with unsaved work: "leave" lets the held back go through (repeat), "stay" keeps the screen', async () => {
+  let held: ((e: { data: { action: unknown }; repeat: () => void }) => void) | undefined;
+  let prevent: boolean | undefined;
+  let answer = true;
+  const m = loadModule('src/components/unsavedChanges.ts', {
+    'expo-router': { usePreventRemove(on: boolean, cb: typeof held) { prevent = on; held = cb; } },
+    react: { useEffect() {}, useRef: (current: any) => ({ current }) },
+    'react-native': { Alert: { alert: (_q: string, _m: unknown, buttons: any[]) => buttons.find((b) => (answer ? b.style === 'destructive' : b.style === 'cancel')).onPress() }, Platform: { OS: 'ios' } },
+    '@/i18n': { __esModule: true, default: { t: (k: string) => k } },
+  });
+  m.useUnsavedGuard(true);
+  assert.equal(prevent, true);
+  let repeated = 0;
+  held!({ data: { action: { type: 'GO_BACK' } }, repeat: () => { repeated += 1; } });
+  await new Promise<void>((r) => setImmediate(r));
+  assert.equal(repeated, 1, 'leaving replays the back that was held');
+  answer = false;
+  held!({ data: { action: { type: 'GO_BACK' } }, repeat: () => { repeated += 1; } });
+  await new Promise<void>((r) => setImmediate(r));
+  assert.equal(repeated, 1, 'staying keeps the screen');
+  m.useUnsavedGuard(false);
+  assert.equal(prevent, false);
+});
+
+test('package.json declares the router the guard imports (the lock file agrees); app code imports no @react-navigation package', () => {
   const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
   const lock = JSON.parse(readFileSync('package-lock.json', 'utf8'));
-  assert.equal(pkg.dependencies['@react-navigation/native'], lock.packages[''].dependencies['@react-navigation/native']);
+  assert.equal(pkg.dependencies['expo-router'], lock.packages[''].dependencies['expo-router']);
+  assert.match(readFileSync('src/components/unsavedChanges.ts', 'utf8'), /import \{ usePreventRemove \} from 'expo-router';/);
+  // Since Expo SDK 56 the router carries its own navigation core: a direct @react-navigation import is a second,
+  // unconnected copy (its hooks would find no navigator).
+  const files = execFileSync('git', ['ls-files', 'app', 'src'], { encoding: 'utf8' }).split('\n').filter((f) => /\.tsx?$/.test(f));
+  for (const f of files) assert.doesNotMatch(readFileSync(f, 'utf8'), /from '@react-navigation\//, f);
+  assert.equal(pkg.dependencies['@react-navigation/native'], undefined);
 });
 
 /* ---------- 9. Outreach ---------- */

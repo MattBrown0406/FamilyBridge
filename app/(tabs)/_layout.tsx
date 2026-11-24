@@ -5,9 +5,10 @@ import { BrandTitle } from '@/components/BrandTitle';
 import { HeaderMe } from '@/components/HeaderMe';
 import { colors } from '@/theme';
 import type { IconName } from '@/components/ui';
+import type { ColorValue } from 'react-native';
 
 const tab = (icon: IconName, iconOn: IconName) => ({
-  tabBarIcon: ({ focused, color }: { focused: boolean; color: string }) => <Ionicons name={focused ? iconOn : icon} size={23} color={color} />,
+  tabBarIcon: ({ focused, color }: { focused: boolean; color: ColorValue }) => <Ionicons name={focused ? iconOn : icon} size={23} color={color as string} />,
 });
 
 export default function TabsLayout() {
