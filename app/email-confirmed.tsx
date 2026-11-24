@@ -1,5 +1,6 @@
 import * as Linking from 'expo-linking';
 import { router, Stack } from 'expo-router';
+import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Platform } from 'react-native';
 import { Body, Button, Card, H2, Screen } from '@/components/ui';
@@ -15,6 +16,13 @@ export default function EmailConfirmed() {
   const { t } = useTranslation('auth');
   const url = Linking.useLinkingURL();
   const result = confirmResult(url);
+  // The link arrives with a sign-in in the address (#access_token=…&refresh_token=…). This page uses none of it: take it
+  // out of the address bar and the browser's history, so nobody using this browser later finds a working sign-in there.
+  useEffect(() => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && (window.location.hash || window.location.search)) {
+      window.history.replaceState(window.history.state, '', window.location.pathname);
+    }
+  }, [result]);
   const web = Platform.OS === 'web';
   return (
     <Screen>

@@ -1105,6 +1105,9 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       const started = epoch.current;
       const { data, error } = await supabase.auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: CONFIRM_REDIRECT } });
       if (error) return friendlyAuthError(error.message);
+      // With email confirmation on, signing up again with an address that already has a confirmed account returns a
+      // stand-in user with no identities, no error and no email: say the account exists instead of "check your email".
+      if (!data.session && data.user && (data.user.identities?.length ?? 1) === 0) return friendlyAuthError('User already registered');
       if (!data.session) return CONFIRM_EMAIL;
       if (epoch.current !== started && identity.current !== data.session.user.id) return i18n.t('auth:errors.generic');
       AsyncStorage.removeItem(MODE_KEY).catch(() => {});

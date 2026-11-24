@@ -16,3 +16,18 @@ test('a confirmed link and a failed one', () => {
   assert.equal(confirmResult('https://app.familybridgeapp.com/email-confirmed#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid'), 'expired');
   assert.equal(confirmResult('https://app.familybridgeapp.com/email-confirmed?error_code=otp_expired'), 'expired');
 });
+
+test('signing up again with a confirmed address says the account exists, not "check your email"', () => {
+  const src = require('node:fs').readFileSync('src/store/FamilyStore.tsx', 'utf8') as string;
+  const at = src.indexOf('const { data, error } = await supabase.auth.signUp(');
+  const block = src.slice(at, at + 900);
+  assert.match(block, /identities\?\.length \?\? 1\) === 0\) return friendlyAuthError\('User already registered'\)/);
+  assert.ok(block.indexOf('identities') < block.indexOf('return CONFIRM_EMAIL'), 'checked before "check your email"');
+});
+
+test('the confirmation and web reset pages take the sign-in out of the address bar', () => {
+  const fs = require('node:fs');
+  for (const f of ['app/email-confirmed.tsx', 'app/reset-password.tsx']) {
+    assert.match(fs.readFileSync(f, 'utf8'), /history\.replaceState\(window\.history\.state, '', window\.location\.pathname\)/, f);
+  }
+});
