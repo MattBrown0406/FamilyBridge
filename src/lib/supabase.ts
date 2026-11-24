@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
+import { isResponseLike } from '@/lib/responseLike';
 
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const key = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
@@ -33,7 +34,7 @@ const isRead = (href: string, method: string) => {
 /** An answer with a body to read: a real Response, not one of the statuses or methods that never carry one. */
 const NULL_BODY = new Set([101, 103, 204, 205, 304]);
 const isBodied = (r: Response, method: string): boolean =>
-  typeof Response !== 'undefined' && r instanceof Response && method !== 'HEAD' && !NULL_BODY.has(r.status) && r.body !== null;
+  isResponseLike(r) && method !== 'HEAD' && !NULL_BODY.has(r.status) && r.body !== null;
 
 /** The failure a request that timed out gives: named AbortError so the client doesn't retry it (one deadline per
  *  request), with the message a dropped connection gives so it reads as one (see friendlyError). */

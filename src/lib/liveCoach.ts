@@ -1,5 +1,6 @@
 import i18n from '@/i18n';
 import { supabase } from '@/lib/supabase';
+import { isResponseLike } from '@/lib/responseLike';
 
 export type LiveState = 'calm' | 'tense' | 'escalating' | 'crisis';
 export interface LiveCue {
@@ -25,11 +26,11 @@ export async function askLive(kind: 'cue' | 'help' | 'debrief', transcript: stri
   if (error) {
     // An HTTP error carries the Response; a network failure carries the fetch error instead.
     const ctx = (error as { context?: unknown }).context;
-    const b = ctx instanceof Response ? ((await ctx.json().catch(() => null)) as { error?: string; code?: string } | null) : null;
-    const status = ctx instanceof Response ? ctx.status : 0;
+    const b = isResponseLike(ctx) ? ((await ctx.json().catch(() => null)) as { error?: string; code?: string } | null) : null;
+    const status = isResponseLike(ctx) ? ctx.status : 0;
     // Codes the screen translates; the Family Plus message already comes back in the person's language.
     if (b?.code === 'plus_required' && b.error) throw new LiveError('plus_required', b.error);
-    throw new LiveError(!ctx || !(ctx instanceof Response) ? 'offline' : b?.error === 'ai_consent_required' ? 'consent' : status === 429 ? 'limit' : 'generic');
+    throw new LiveError(!ctx || !isResponseLike(ctx) ? 'offline' : b?.error === 'ai_consent_required' ? 'consent' : status === 429 ? 'limit' : 'generic');
   }
   return data as LiveCue;
 }

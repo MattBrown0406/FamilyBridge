@@ -1,4 +1,5 @@
 import i18n from '@/i18n';
+import { isResponseLike } from '@/lib/responseLike';
 
 /** LIMITS.message (src/lib/limits.ts), kept here so this module needs nothing but i18n; a test checks they agree. */
 export const MESSAGE_MAX = 4000;
@@ -119,7 +120,7 @@ export interface FunctionFailure {
 /** Why an edge function call failed. An HTTP error carries the Response; a network failure carries the fetch error instead. */
 export async function functionFailure(error: unknown): Promise<FunctionFailure> {
   const ctx = (error as { context?: unknown } | null)?.context;
-  if (!(ctx instanceof Response)) return { status: 0, error: null, code: null };
+  if (!isResponseLike(ctx)) return { status: 0, error: null, code: null };
   const b = (await ctx.json().catch(() => null)) as { error?: unknown; code?: unknown; reason?: unknown } | null;
   return {
     status: ctx.status,
