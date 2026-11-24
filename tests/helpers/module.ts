@@ -52,7 +52,7 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     // Patterns across the family (November 20): screens that show or pass them on get none unless a test gives some.
     if (!(name in deps) && name === '@/components/WebSignOut') return { WebSignOut: () => null };
     if (!(name in deps) && name === '@/components/safety/EmergencyFooter') return { EmergencyFooter: () => null };
-    if (!(name in deps) && name === '@/lib/practiceCode') return { practiceNameForCode: async () => null };
+    if (!(name in deps) && name === '@/lib/practiceCode') return { practiceNameForCode: async () => null, checkPracticeCode: async () => 'failed' };
     // Smoother start (November 24): the share sheet, and Today's start cards (tests of their own: smoother-start.test.ts).
     if (!(name in deps) && name === '@/lib/shareText') return { shareText: async () => 'shared' };
     if (!(name in deps) && name === '@/components/InviteNextCard') return { InviteNextCard: () => null };
