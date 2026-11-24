@@ -15,7 +15,9 @@ const KNOWN: [RegExp, string][] = [
   [/location_expired\b/, 'location:errors.expired'],
   [/location_late\b/, 'location:errors.late'],
   [/release_dates\b/, 'documents:errors.releaseDates'],
-  [/failed to fetch|network request failed|networkerror|timed? ?out|offline|load failed/i, 'auth:errors.network'],
+  // Since Expo SDK 56 the iPhone's fetch rejects with "fetch failed: <the phone's own words>" (in the phone's language):
+  // the English prefix is what's always there.
+  [/failed to fetch|fetch failed|network request failed|networkerror|network connection was lost|could not connect to the server|timed? ?out|offline|load failed/i, 'auth:errors.network'],
   [/not authenticated|jwt|sign in first|please sign in/i, 'auth:errors.signInFirst'],
   [/already a member of a family/i, 'auth:errors.alreadyInFamily'],
   [/already on a practice team/i, 'auth:errors.alreadyOnTeam'],

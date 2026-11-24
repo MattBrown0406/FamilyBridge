@@ -39,3 +39,15 @@ test('nothing in the app checks `instanceof Response` any more', () => {
   const hits = [...walk('src'), ...walk('app')].filter((f) => !f.endsWith('responseLike.ts') && /instanceof Response\b/.test(readFileSync(f, 'utf8')));
   assert.deepEqual(hits, []);
 });
+
+test('a dropped connection on iPhone (Expo fetch) reads as "check your connection", in any phone language', () => {
+  const { friendlyError } = loadModule('src/lib/errors.ts', { '@/i18n': { default: { t: (k: string) => k } } });
+  for (const m of [
+    'Error: fetch failed: The network connection was lost.',
+    'fetch failed: Could not connect to the server.',
+    'TypeError: fetch failed: A server with the specified hostname could not be found.',
+    'Error: fetch failed: Se perdió la conexión de red.',
+    'fetch failed: An SSL error has occurred and a secure connection to the server cannot be made.',
+    'Network request failed',
+  ]) assert.equal(friendlyError(m), 'auth:errors.network', m);
+});
