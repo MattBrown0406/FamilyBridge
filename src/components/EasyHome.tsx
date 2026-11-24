@@ -6,6 +6,11 @@ import { useTranslation } from 'react-i18next';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { callNumber } from '@/components/callNumber';
 import { useEasyView } from '@/components/EasyView';
+import { FirstStepCard } from '@/components/FirstStepCard';
+import { IntakePrompt } from '@/components/intake/IntakeParts';
+import { InviteNextCard } from '@/components/InviteNextCard';
+import { AuthorizationPrompt } from '@/components/reports/ReportParts';
+import { StartDetailsCard, useStartDetails } from '@/components/StartDetailsCard';
 import { Screen } from '@/components/ui';
 import { readChatSeen, unreadCount } from '@/lib/chatSeen';
 import { bestVoice } from '@/lib/earCue';
@@ -24,6 +29,9 @@ type Big = { key: string; icon: IconName; title: string; sub?: string; badge?: s
 /**
  * Easy view's Home: a simplified Today. A greeting, "Read to me", how the loved one is doing (helpers only, from what
  * Today already works out), four big buttons, and a plain way back to the full app. Nothing here is new data.
+ * What Today must never skip shows here too, under the same conditions as on Today: a practice's request waiting for an
+ * answer (intake, a report authorization), and a new family's invite link, its two questions and its first step
+ * (connecting the practice whose code was given at setup).
  */
 export function EasyHome() {
   const { t, i18n } = useTranslation('easy');
@@ -40,17 +48,32 @@ export function EasyHome() {
   const [reading, setReading] = useState(false);
   const [switching, setSwitching] = useState(false);
   const [seenAt, setSeenAt] = useState<string | null>(null);
+  const details = useStartDetails(helper);
   const live = useRef(true);
+  // Each reading has its own number: a reading stopped (or Home left) while the voice was being found never speaks.
+  const readNo = useRef(0);
+  const hush = () => {
+    readNo.current += 1;
+    if (canRead) Speech.stop();
+    if (live.current) setReading(false);
+  };
   useEffect(() => () => {
     live.current = false;
+    readNo.current += 1;
     if (canRead) Speech.stop();
   }, []);
-  // Read again whenever Home shows: the chat may have been opened meanwhile.
+  // Read again whenever Home shows: the chat may have been opened meanwhile. Leaving Home (another tab, a screen on
+  // top) stops the reading: tabs keep Home open underneath.
   useFocusEffect(
     useCallback(() => {
       void readChatSeen(state.familyId, me.id).then((v) => live.current && setSeenAt(v));
-    }, [state.familyId, me.id]),
+      return hush;
+    }, [state.familyId, me.id]), // eslint-disable-line react-hooks/exhaustive-deps
   );
+  const go = (href: Href) => {
+    hush();
+    router.push(href);
+  };
   const unread = unreadCount(state.chat, me.id, seenAt);
 
   const statusLine = (l: EasyStatusLine) =>
@@ -77,19 +100,16 @@ export function EasyHome() {
       ];
 
   const read = async () => {
-    if (reading) {
-      Speech.stop();
-      setReading(false);
-      return;
-    }
+    if (reading) return hush();
     const lang = i18n.language === 'es' ? 'es' : 'en';
     const text = [greeting, ...(status.length ? [t('status.title', { name: lovedName }), ...status] : []), t('readButtons'), ...buttons.map((b) => b.title)].join('. ');
+    const mine = ++readNo.current;
     setReading(true);
     const voice = await bestVoice(lang).catch(() => undefined);
-    if (!live.current) return;
+    if (!live.current || mine !== readNo.current) return;
     Speech.stop();
     const done = () => {
-      if (live.current) setReading(false);
+      if (live.current && mine === readNo.current) setReading(false);
     };
     Speech.speak(text, { language: lang === 'es' ? 'es-US' : 'en-US', voice, rate: 0.9, onDone: done, onStopped: done, onError: done });
   };
@@ -97,7 +117,7 @@ export function EasyHome() {
   const fullApp = async () => {
     if (switching) return;
     setSwitching(true);
-    if (canRead) Speech.stop();
+    hush();
     await easy.set(false);
     if (live.current) setSwitching(false);
   };
@@ -110,6 +130,10 @@ export function EasyHome() {
           {greeting}
         </Text>
       </View>
+
+      {/* A practice's request waiting for this person's answer (each shows only to whom it is for, as on Today). */}
+      <IntakePrompt />
+      <AuthorizationPrompt />
 
       {canRead ? (
         <Pressable accessibilityRole="button" onPress={() => void read()} style={({ pressed }) => [styles.read, pressed && { opacity: 0.8 }]}>
@@ -131,13 +155,18 @@ export function EasyHome() {
         </View>
       ) : null}
 
+      {/* A family just started here: the invite link, where things are, then the first step (as on Today). */}
+      <InviteNextCard />
+      {details.pending ? <StartDetailsCard onDone={details.finish} /> : null}
+      <FirstStepCard helper={helper} hold={details.pending} />
+
       <View style={{ gap: space(3), marginTop: space(2) }}>
         {buttons.map((b) => (
           <View key={b.key} style={{ gap: space(2) }}>
             <Pressable
               accessibilityRole="button"
               aria-expanded={b.key === 'call' ? callOpen : undefined}
-              onPress={() => (b.onPress ? b.onPress() : b.href && router.push(b.href))}
+              onPress={() => (b.onPress ? b.onPress() : b.href && go(b.href))}
               style={({ pressed }) => [styles.big, b.danger && styles.bigDanger, pressed && { opacity: 0.85 }]}
             >
               <Ionicons name={b.icon} size={30} color={b.danger ? '#fff' : colors.bridgeDeep} />
@@ -154,7 +183,10 @@ export function EasyHome() {
             </Pressable>
             {b.key === 'call' && callOpen
               ? contacts.map((c) => (
-                  <Pressable key={c.id} accessibilityRole="button" onPress={() => callNumber(c.phone ?? '')} style={({ pressed }) => [styles.call, pressed && { opacity: 0.85 }]}>
+                  <Pressable key={c.id} accessibilityRole="button" onPress={() => {
+                      hush();
+                      callNumber(c.phone ?? '');
+                    }} style={({ pressed }) => [styles.call, pressed && { opacity: 0.85 }]}>
                     <Ionicons name="call" size={26} color="#fff" />
                     <View style={{ flex: 1, gap: 2 }}>
                       <Text style={styles.callTitle}>{t('buttons.callPerson', { name: c.name })}</Text>
@@ -168,7 +200,7 @@ export function EasyHome() {
       </View>
 
       <View style={{ gap: space(3), marginTop: space(6) }}>
-        <Pressable accessibilityRole="button" onPress={() => router.push('/tools/family')} style={({ pressed }) => [styles.plain, pressed && { opacity: 0.8 }]}>
+        <Pressable accessibilityRole="button" onPress={() => go('/tools/family')} style={({ pressed }) => [styles.plain, pressed && { opacity: 0.8 }]}>
           <Ionicons name="settings-outline" size={24} color={colors.bridgeDeep} />
           <Text style={styles.plainText}>{t('settingsLink')}</Text>
         </Pressable>

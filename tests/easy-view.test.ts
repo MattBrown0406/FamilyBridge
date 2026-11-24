@@ -4,6 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import ts from 'typescript';
 import { loadModule } from './helpers/module';
 import { todayReminders } from './helpers/todayReminders';
 
@@ -198,26 +199,31 @@ test('a grandparent who says no gets the full app; anyone else is not asked at s
 
 const chatSeen = (seen: string | null) => loadModule('src/lib/chatSeen.ts', { '@react-native-async-storage/async-storage': storage(seen ? { 'familybridge:chatSeen:fam:gran': seen } : {}).mod });
 
-function easyHome(opts: { me?: any; careTeam?: any[]; status?: any[]; chat?: any[]; seen?: string | null } = {}) {
+function easyHome(opts: { me?: any; careTeam?: any[]; status?: any[]; chat?: any[]; seen?: string | null; voice?: Promise<string>; startPending?: boolean } = {}) {
   const h = hooks();
   const pushed: any[] = [];
   const called: string[] = [];
   const sets: boolean[] = [];
   const spoken: any[] = [];
+  const speech = { stops: 0 };
+  let leave: (() => void) | undefined;
   const me = opts.me ?? { id: 'gran', name: 'Rose Lee', role: 'grandparent' };
   const state = {
     familyId: 'fam', familyName: 'The Lees', chat: opts.chat ?? [], careTeam: opts.careTeam ?? [],
     members: [me, { id: 'jordan', name: 'Jordan', role: 'recovery' }],
   };
   const { EasyHome } = loadModule('src/components/EasyHome.tsx', {
-    '@expo/vector-icons': { Ionicons: 'I' }, 'expo-speech': { stop() {}, speak: (text: string, o: any) => spoken.push({ text, o }) },
-    'expo-router': { router: { push: (r: any) => pushed.push(r) }, useFocusEffect: (fn: () => void) => fn() }, react: h.react,
+    '@expo/vector-icons': { Ionicons: 'I' }, 'expo-speech': { stop() { speech.stops++; }, speak: (text: string, o: any) => spoken.push({ text, o }) },
+    'expo-router': { router: { push: (r: any) => pushed.push(r) }, useFocusEffect: (fn: () => any) => { leave = fn(); } }, react: h.react,
     'react-i18next': { useTranslation: () => ({ t: (k: string, o?: any) => (o?.name ? `${k}:${o.name}` : o?.count !== undefined ? `${k}:${o.count}` : k), i18n: { language: 'es' } }) },
     'react-native': { Platform: { OS: 'ios' }, Pressable: 'P', StyleSheet: { create: (s: any) => s }, Text: 'T', View: 'V' },
     'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' },
     '@/components/callNumber': { callNumber: (n: string) => called.push(n) },
     '@/components/EasyView': { useEasyView: () => ({ on: true, scale: 1.25, set: async (v: boolean) => { sets.push(v); return null; } }) },
-    '@/components/ui': ui, '@/lib/chatSeen': chatSeen(opts.seen ?? null), '@/lib/earCue': { bestVoice: async () => 'voice' },
+    '@/components/ui': ui, '@/lib/chatSeen': chatSeen(opts.seen ?? null), '@/lib/earCue': { bestVoice: () => opts.voice ?? Promise.resolve('voice') },
+    '@/components/FirstStepCard': { FirstStepCard: 'FirstStepCard' }, '@/components/InviteNextCard': { InviteNextCard: 'InviteNextCard' },
+    '@/components/intake/IntakeParts': { IntakePrompt: 'IntakePrompt' }, '@/components/reports/ReportParts': { AuthorizationPrompt: 'AuthorizationPrompt' },
+    '@/components/StartDetailsCard': { StartDetailsCard: 'StartDetailsCard', useStartDetails: (helper: boolean) => ({ pending: !!opts.startPending && helper, finish() {} }) },
     '@/lib/easyStatus': { easyStatus: () => opts.status ?? [{ key: 'neutral' }] }, '@/lib/easyView': easyLib,
     '@/lib/scores': { recoveryMember: (s: any) => s.members.find((m: any) => m.role === 'recovery') },
     '@/store/FamilyStore': { useFamily: () => ({ state, me }) }, '@/theme': { colors: {}, radius: {}, space: () => 0 },
@@ -225,7 +231,7 @@ function easyHome(opts: { me?: any; careTeam?: any[]; status?: any[]; chat?: any
   const render = () => h.run(() => EasyHome());
   const buttons = () => all(render()).filter((n) => n.type === 'P');
   const titled = (title: string) => buttons().find((b) => texts(b).includes(title));
-  return { render, buttons, titled, pushed, called, sets, spoken };
+  return { render, buttons, titled, pushed, called, sets, spoken, speech, leave: () => leave?.() };
 }
 
 test('Easy Home for a helper: a greeting by first name, how the loved one is doing, and the big buttons', () => {
@@ -424,4 +430,102 @@ test('every Easy view string is in English and Spanish (tú), with no jargon and
   assert.doesNotMatch(JSON.stringify(en) + esText, /Alignment|Insights|doctor|médico/i);
   assert.match(readFileSync('src/i18n/index.ts', 'utf8'), /'talk', 'easy'\] as const/);
   for (const lang of ['en', 'es']) assert.match(JSON.parse(readFileSync(`src/locales/${lang}/family.json`, 'utf8')).shareMessageLink, lang === 'en' ? /Easy view/ : /Vista fácil/);
+});
+
+/* ---------- Audit round 1 ---------- */
+
+test('audit 1: a choice made offline wins over the account\'s older answer on the next launch, and is sent', async () => {
+  // Easy view was on (the account says so); offline she switched to the full app: the phone holds it, not yet sent.
+  const off = provider({ meta: { easy_view: true }, cache: { 'familybridge:easyView:u1': JSON.stringify({ on: false, pending: true }) } });
+  for (let i = 0; i < 3; i++) { off.value(); await settle(); }
+  assert.equal(off.value().on, false, 'her offline choice holds');
+  assert.deepEqual(off.sent, [{ easy_view: false }], 'and goes to the account');
+  assert.deepEqual(JSON.parse(off.store.get('familybridge:easyView:u1')!), { on: false, pending: false });
+  // And the other way round.
+  const on = provider({ meta: { easy_view: false }, cache: { 'familybridge:easyView:u1': JSON.stringify({ on: true, pending: true }) } });
+  for (let i = 0; i < 3; i++) { on.value(); await settle(); }
+  assert.equal(on.value().on, true);
+  assert.deepEqual(on.sent, [{ easy_view: true }]);
+  // A copy that was already sent gives way to the account (changed on another phone).
+  const other = provider({ meta: { easy_view: false }, cache: { 'familybridge:easyView:u1': JSON.stringify({ on: true, pending: false }) } });
+  for (let i = 0; i < 3; i++) { other.value(); await settle(); }
+  assert.equal(other.value().on, false);
+  assert.deepEqual(other.sent, []);
+});
+
+test('audit 2 and 7: Easy Home shows a practice\'s waiting request, and a new family\'s invite, questions and first step, above the buttons', () => {
+  const m = easyHome({ startPending: true });
+  const tree = all(m.render());
+  const at = (type: string) => tree.findIndex((n) => n.type === type);
+  for (const type of ['IntakePrompt', 'AuthorizationPrompt', 'InviteNextCard', 'StartDetailsCard', 'FirstStepCard']) assert.ok(at(type) >= 0, type);
+  const firstButton = tree.findIndex((n) => n.type === 'P' && texts(n).includes('buttons.message'));
+  assert.ok(at('FirstStepCard') < firstButton && at('InviteNextCard') < firstButton, 'above the four buttons');
+  assert.deepEqual(tree.find((n) => n.type === 'FirstStepCard').props, { helper: true, hold: true }, 'the first step waits for the questions, as on Today');
+  // Not pending: no questions card, and the first step isn't held.
+  const later = all(easyHome().render());
+  assert.equal(later.some((n) => n.type === 'StartDetailsCard'), false);
+  assert.deepEqual(later.find((n) => n.type === 'FirstStepCard').props, { helper: true, hold: false });
+  // The person in recovery: their authorization prompt shows too (each prompt decides for whom).
+  assert.ok(all(easyHome({ me: { id: 'jordan', name: 'Jordan', role: 'recovery' } }).render()).some((n) => n.type === 'AuthorizationPrompt'));
+});
+
+test('audit 3: "Read to me" stops when Home is left or another screen opens, and a Stop while the voice loads never speaks', async () => {
+  const left = easyHome();
+  left.titled('readToMe').props.onPress();
+  await settle();
+  assert.equal(left.spoken.length, 1);
+  const before = left.speech.stops;
+  left.leave();
+  assert.ok(left.speech.stops > before, 'leaving Home (tabs keep it open) stops the voice');
+  const nav = easyHome();
+  const stops = nav.speech.stops;
+  nav.titled('buttons.message').props.onPress();
+  assert.ok(nav.speech.stops > stops, 'opening another screen stops it');
+  let resolve!: (v: string) => void;
+  const slow = easyHome({ voice: new Promise<string>((r) => { resolve = r; }) });
+  slow.titled('readToMe').props.onPress();
+  await settle();
+  slow.titled('stopReading').props.onPress();
+  resolve('voice');
+  await settle();
+  assert.deepEqual(slow.spoken, [], 'stopped before it started: never speaks');
+});
+
+test('audit 4: a new family\'s empty chat is marked when opened, so its first messages are counted', async () => {
+  const store = storage();
+  const C = loadModule('src/lib/chatSeen.ts', { '@react-native-async-storage/async-storage': store.mod });
+  const at = await C.markChatSeen('fam', 'gran', [], new Date('2026-11-24T10:00:00Z'));
+  assert.equal(at, '2026-11-24T10:00:00.000Z');
+  const seen = await C.readChatSeen('fam', 'gran');
+  assert.equal(C.unreadCount([{ id: '1', memberId: 'dana', text: 'hi', at: '2026-11-24T11:00:00Z' }], 'gran', seen), 1);
+});
+
+test('audit 5: signing out and forgetting (or deleting the account) removes Easy view\'s marks from the phone', () => {
+  const src = readFileSync('src/store/FamilyStore.tsx', 'utf8');
+  const fn = src.match(/export function privateKeysToForget[\s\S]*?\n}\n/)![0];
+  const js = ts.transpileModule(fn.replace('export ', ''), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+  const forget = new Function('localKey', `${js}; return privateKeysToForget;`)((uid: string) => `familybridge:local:${uid}`);
+  const keys = ['familybridge:chatSeen:fam:gran', 'familybridge:chatSeen:fam:dana', 'familybridge:other'];
+  const out = forget(keys, 'u1', 'gran', 'fam');
+  assert.ok(out.includes('familybridge:easyView:u1'));
+  assert.ok(out.includes('familybridge:chatSeen:fam:gran'));
+  assert.ok(!out.includes('familybridge:chatSeen:fam:dana'), 'someone else\'s mark stays');
+  assert.ok(forget(keys, 'u1').includes('familybridge:chatSeen:fam:dana'), 'whose unknown: every mark goes');
+});
+
+test('audit 6: on the website\'s demo, Easy view isn\'t kept for the next visit', async () => {
+  const was = process.env.EXPO_PUBLIC_DEMO_SITE;
+  process.env.EXPO_PUBLIC_DEMO_SITE = '1';
+  try {
+    const demo = provider({ mode: 'demo', signedOut: true, cache: { 'familybridge:easyView:demo': JSON.stringify({ on: true, pending: false }) } });
+    demo.value();
+    await settle();
+    assert.equal(demo.value().on, false, 'an earlier visit\'s choice is not read back');
+    await demo.value().set(true);
+    assert.equal(demo.value().on, true, 'still works during the visit');
+    assert.equal(demo.store.get('familybridge:easyView:demo'), JSON.stringify({ on: true, pending: false }), 'and nothing new is written');
+  } finally {
+    if (was === undefined) delete process.env.EXPO_PUBLIC_DEMO_SITE;
+    else process.env.EXPO_PUBLIC_DEMO_SITE = was;
+  }
 });

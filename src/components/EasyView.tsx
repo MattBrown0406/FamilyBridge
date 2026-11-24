@@ -37,31 +37,46 @@ export function EasyViewProvider({ children }: { children: ReactNode }) {
   const who = uid ?? 'demo';
   const meta = easyFromMeta(session?.user.user_metadata);
   const [local, setLocal] = useState<Local | null>(null);
+  // Whose copy on this phone has been read: until then the account's answer waits (a choice made here offline, not
+  // yet sent, must win over the account's older answer, and be sent).
+  const [readFor, setReadFor] = useState<string | null>(null);
+  // The website's demo: a visit's choice isn't kept, so a later visit starts as the tour shows it.
+  const keep = !!uid || process.env.EXPO_PUBLIC_DEMO_SITE !== '1';
+  const remember = (key: string, v: { on: boolean; pending: boolean }) => {
+    if (keep) AsyncStorage.setItem(key, JSON.stringify(v)).catch(() => {});
+  };
 
   // This phone's copy, read once per person.
   useEffect(() => {
     let live = true;
+    if (!keep) {
+      setReadFor(who);
+      return;
+    }
     AsyncStorage.getItem(keyFor(who))
       .then((raw) => {
         const v = raw ? (JSON.parse(raw) as { on?: unknown; pending?: unknown }) : null;
         if (live && v && typeof v.on === 'boolean') setLocal((cur) => (cur?.who === who ? cur : { who, on: v.on as boolean, pending: v.pending === true }));
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (live) setReadFor(who);
+      });
     return () => {
       live = false;
     };
-  }, [who]);
+  }, [who]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const mine = local?.who === who ? local : null;
 
   // The account's answer once the session shows it (a save from here, or a change made on another phone).
   useEffect(() => {
-    if (!uid || meta === undefined || mine?.pending) return;
+    if (!uid || readFor !== uid || meta === undefined || mine?.pending) return;
     if (mine?.waiting && meta !== mine.on) return;
     if (mine && mine.on === meta && !mine.waiting) return;
     setLocal({ who: uid, on: meta, pending: false });
-    AsyncStorage.setItem(keyFor(uid), JSON.stringify({ on: meta, pending: false })).catch(() => {});
-  }, [uid, meta, mine?.on, mine?.pending, mine?.waiting]); // eslint-disable-line react-hooks/exhaustive-deps
+    remember(keyFor(uid), { on: meta, pending: false });
+  }, [uid, readFor, meta, mine?.on, mine?.pending, mine?.waiting]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const send = useCallback(
     async (on: boolean): Promise<null | 'offline'> => {
@@ -73,7 +88,7 @@ export function EasyViewProvider({ children }: { children: ReactNode }) {
         return 'offline';
       }
       setLocal((cur) => (cur?.who === uid && cur.on === on ? { who: uid, on, pending: false, waiting: true } : cur));
-      await AsyncStorage.setItem(keyFor(uid), JSON.stringify({ on, pending: false })).catch(() => {});
+      remember(keyFor(uid), { on, pending: false });
       await supabase.auth.refreshSession().catch(() => {});
       return null;
     },
@@ -89,10 +104,10 @@ export function EasyViewProvider({ children }: { children: ReactNode }) {
     async (on: boolean) => {
       // Shown at once, and kept on this phone first: a lost connection never undoes the person's choice.
       setLocal({ who, on, pending: !!uid });
-      await AsyncStorage.setItem(keyFor(who), JSON.stringify({ on, pending: !!uid })).catch(() => {});
+      remember(keyFor(who), { on, pending: !!uid });
       return send(on);
     },
-    [who, uid, send],
+    [who, uid, send, keep], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const chosen = mine && (mine.pending || mine.waiting || meta === undefined) ? mine.on : (meta ?? mine?.on ?? false);

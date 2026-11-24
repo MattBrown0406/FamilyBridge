@@ -13,11 +13,13 @@ export async function readChatSeen(familyId: string | undefined, memberId: strin
   return AsyncStorage.getItem(keyFor(familyId, memberId)).catch(() => null);
 }
 
-/** Opened the chat: everything up to its newest message counts as seen. */
-export async function markChatSeen(familyId: string | undefined, memberId: string, chat: readonly ChatMessage[]): Promise<string | null> {
+/**
+ * Opened the chat: everything up to its newest message counts as seen. An empty chat (a new family) marks now, so the
+ * first messages that come in are counted.
+ */
+export async function markChatSeen(familyId: string | undefined, memberId: string, chat: readonly ChatMessage[], now: Date = new Date()): Promise<string | null> {
   if (!familyId) return null;
-  const newest = chat.reduce<string | null>((x, m) => (!x || m.at > x ? m.at : x), null);
-  if (!newest) return null;
+  const newest = chat.reduce<string | null>((x, m) => (!x || m.at > x ? m.at : x), null) ?? now.toISOString();
   await AsyncStorage.setItem(keyFor(familyId, memberId), newest).catch(() => {});
   return newest;
 }
