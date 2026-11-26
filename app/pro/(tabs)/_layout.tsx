@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import type { IconName } from '@/components/ui';
+import type { ColorValue } from 'react-native';
 import { useBrand } from '@/components/BrandProvider';
 import { useCaseload } from '@/store/useCaseload';
 import { View } from 'react-native';
@@ -9,7 +10,7 @@ import { WebSignOut } from '@/components/WebSignOut';
 import { colors } from '@/theme';
 
 const icon = (off: IconName, on: IconName) => ({
-  tabBarIcon: ({ focused, color }: { focused: boolean; color: string }) => <Ionicons name={focused ? on : off} size={23} color={color} />,
+  tabBarIcon: ({ focused, color }: { focused: boolean; color: ColorValue }) => <Ionicons name={focused ? on : off} size={23} color={color as string} />,
 });
 
 export default function ProTabs() {

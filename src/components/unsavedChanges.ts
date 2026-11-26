@@ -1,5 +1,4 @@
-import { usePreventRemove } from '@react-navigation/native';
-import { useNavigation } from 'expo-router';
+import { usePreventRemove } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { Alert, Platform } from 'react-native';
 import i18n from '@/i18n';
@@ -23,7 +22,6 @@ export function confirmLeave(): Promise<boolean> {
 
 /** While `dirty`, the header back button and the back swipe ask first (usePreventRemove also holds iOS's native back). */
 export function useUnsavedGuard(dirty: boolean) {
-  const navigation = useNavigation();
   // A browser's Back has already moved the address bar by the time this asks: staying puts it back, or a refresh would
   // open the screen behind and lose the edits.
   const here = useRef<string | null>(null);
@@ -31,9 +29,10 @@ export function useUnsavedGuard(dirty: boolean) {
     if (dirty && Platform.OS === 'web' && typeof location !== 'undefined') here.current = location.href;
   }, [dirty]);
   // The website's demo is steered by the tour beside it, and nothing typed there is anyone's real work: it doesn't ask.
-  usePreventRemove(dirty && process.env.EXPO_PUBLIC_DEMO_SITE !== '1', ({ data }) => {
+  // repeat() lifts the hold and replays the blocked back: since SDK 58 a plain dispatch of the action would be held again.
+  usePreventRemove(dirty && process.env.EXPO_PUBLIC_DEMO_SITE !== '1', ({ repeat }) => {
     void confirmLeave().then((leave) => {
-      if (leave) navigation.dispatch(data.action);
+      if (leave) repeat();
       else if (Platform.OS === 'web' && here.current && location.href !== here.current) history.forward();
     });
   });

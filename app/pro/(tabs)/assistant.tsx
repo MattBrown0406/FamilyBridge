@@ -2,9 +2,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAiConsent } from '@/components/AiConsent';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { useHeaderHeight } from '@react-navigation/elements';
+import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Body, Button, Card, Chips, H2, Label, Row, Small } from '@/components/ui';
 import { buildBrief } from '@/lib/brief';
 import { uid } from '@/lib/id';
@@ -31,7 +31,7 @@ export default function Assistant() {
   const [familyId, setFamilyId] = useState<string>(params.family ?? rows[0]?.c.link.familyId ?? '');
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
-  const scroll = useRef<ScrollView>(null);
+  const scroll = useRef<ScrollViewInstance>(null);
   const live = mode === 'pro';
   // The AI Assistant is included with paid practice plans (the demo shows it).
   // With the 3 days to renew after a lapse, as the server counts it.

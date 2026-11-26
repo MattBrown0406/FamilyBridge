@@ -51,7 +51,7 @@ function mount(load: () => any, extra: Record<string, unknown>) {
   const deps = {
     '@expo/vector-icons': { Ionicons: 'Ionicons' }, 'expo-router': { router: { push: () => {} }, useLocalSearchParams: () => ({}) },
     react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'Fragment' },
-    '@react-navigation/elements': { useHeaderHeight: () => 0 },
+    'expo-router/react-navigation': { useHeaderHeight: () => 0 },
     'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
     'react-native': { FlatList: 'FlatList', KeyboardAvoidingView: 'KAV', Platform: { OS: 'web' }, Pressable: 'Pressable', StyleSheet: { create: (s: any) => s }, Text: 'Text', TextInput: 'TextInput', View: 'View' },
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),

@@ -83,7 +83,7 @@ const coachDeps = (h: ReturnType<typeof hooks>, files: Row[], asked: unknown[][]
       '@/store/careMap': { isLinkLive: () => false },
       'expo-router': { router: { setParams: () => {}, push: () => {} }, useLocalSearchParams: () => ({}) },
       react: h.react, 'react/jsx-runtime': jsx,
-      '@react-navigation/elements': { useHeaderHeight: () => 0 },
+      'expo-router/react-navigation': { useHeaderHeight: () => 0 },
       'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
       'react-native': new Proxy({ Platform: { OS: 'web' }, StyleSheet: { create: (s: unknown) => s } }, { get: (o: Row, k) => (k in o ? o[k as string] : String(k)) }),
       '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),

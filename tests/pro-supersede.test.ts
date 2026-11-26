@@ -4,6 +4,7 @@ import * as serverClock from '../src/lib/serverClock';
 import { createClient } from '@supabase/supabase-js';
 import * as careMap from '../src/store/careMap';
 import { loadModule } from './helpers/module';
+import { virtualClock } from './helpers/virtualClock';
 
 // Whole-app audit round 11: the Pro Hub under a steady stream of live changes. The real ProStore, loadPractice,
 // loadFamily, withRestTimeout queue and supabase-js run against a fetch double that answers each request after LAT.
@@ -11,6 +12,9 @@ import { loadModule } from './helpers/module';
 // for every change (dropping the one running) never shows anything new, and keeps every dropped read's requests going.
 // Round 12: the same for the Chat tab's 20-second re-read, which used the explicit refresh() and so did the same. Its
 // timer now reads only its own family.
+// Every timer here (the fetch double's answers, the client's request deadlines, the store's debounce and poll, the
+// test's own waits and change stream) runs on one virtual clock (tests/helpers/virtualClock.ts): the same sequence on
+// a loaded machine as on an idle one. Times below are that clock's milliseconds, 1:100 of the app's.
 
 const SCALE = 100;
 const TIMEOUT = 20_000 / SCALE;
@@ -18,18 +22,21 @@ const LAT = 200 / SCALE;
 const EVERY = 40; // seconds between live changes
 const RUN = 400; // seconds of changes
 
-const supa = loadModule('src/lib/supabase.ts', { '@react-native-async-storage/async-storage': {}, '@supabase/supabase-js': { createClient: () => null } }, { process: { env: {} } });
 const syncModule = loadModule('src/store/sync.ts', { '@/lib/dates': { dayKey: () => '2026-10-31' }, '@/store/careMap': careMap });
 const realProSync = loadModule('src/store/proSync.ts', { '@/store/careMap': careMap, '@/store/sync': syncModule });
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** The real Pro Hub over a caseload of `FAMILIES`; counters on the returned object. */
 function practiceHarness(FAMILIES: number) {
-  const h = { version: 0, sent: 0, running: 0, peakRunning: 0, started: 0, onChange: () => {}, render: null as any, unmount: null as any };
+  const clock = virtualClock();
+  const h = { version: 0, sent: 0, running: 0, peakRunning: 0, started: 0, onChange: () => {}, render: null as any, unmount: null as any, clock };
+  // The real request queue and deadlines, on the virtual clock.
+  const supa = loadModule('src/lib/supabase.ts', { '@react-native-async-storage/async-storage': {}, '@supabase/supabase-js': { createClient: () => null } }, {
+    process: { env: {} }, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout,
+  });
   const fetchDouble = (input: any, init: any) => new Promise<Response>((resolve, reject) => {
     h.sent++;
     const url = String(input);
-    setTimeout(() => {
+    clock.setTimeout(() => {
       if (init?.signal?.aborted) return reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
       const path = new URL(url).pathname;
       let body: any = [];
@@ -76,8 +83,8 @@ function practiceHarness(FAMILIES: number) {
     '@/store/FamilyStore': { useFamily: () => ({ mode: 'pro', session: { user: { id: 'u' } }, refresh: async () => {} }) },
     '@/store/proSync': proSync,
   }, {
-    setInterval: (cb: any, ms: number) => setInterval(cb, ms / SCALE), clearInterval,
-    setTimeout: (cb: any, ms: number) => setTimeout(cb, ms / SCALE), clearTimeout,
+    setInterval: (cb: any, ms: number) => clock.setInterval(cb, ms / SCALE), clearInterval: clock.clearInterval,
+    setTimeout: (cb: any, ms: number) => clock.setTimeout(cb, ms / SCALE), clearTimeout: clock.clearTimeout,
   });
   const Scoped = mod.ProProvider({ children: null }).type;
   const render = () => { cursor = 0; const v = Scoped({ children: null }).props.value; effects.splice(0).forEach((f) => f()); return v; };
@@ -90,24 +97,25 @@ function practiceHarness(FAMILIES: number) {
 test('round 11 M: with live changes coming faster than a caseload reads, reads still finish and show, one at a time, and stop at sign-out', async () => {
   const h = practiceHarness(30);
   h.render();
-  let changes: ReturnType<typeof setInterval> | undefined;
+  let changes: number | undefined;
   try {
-  const t0 = Date.now();
-  const now = () => (Date.now() - t0) * SCALE / 1000;
+  const wait = h.clock.sleep;
+  const t0 = h.clock.now();
+  const now = () => (h.clock.now() - t0) * SCALE / 1000;
   while (!h.render().pro) {
     assert.ok(now() < 300, 'first read shown');
     await wait(5);
   }
   let lastShown = h.render().pro;
   let shown = 0;
-  changes = setInterval(() => { h.version++; h.onChange(); }, EVERY * 1000 / SCALE);
+  changes = h.clock.setInterval(() => { h.version++; h.onChange(); }, EVERY * 1000 / SCALE);
   const end = now() + RUN;
   while (now() < end) {
     await wait(5);
     const p = h.render().pro;
     if (p !== lastShown) { lastShown = p; shown++; }
   }
-  clearInterval(changes);
+  h.clock.clearInterval(changes);
   console.log(`${shown} shown over ${RUN} s, ${h.version} changes, ${h.started} reads started, peak at once ${h.peakRunning}`);
   assert.ok(shown >= 2, `fresh reads are shown while changes keep coming (${shown} shown over ${RUN} s, ${h.version} changes)`);
   // Once the changes stop, the read queued for the last one shows it.
@@ -117,22 +125,31 @@ test('round 11 M: with live changes coming faster than a caseload reads, reads s
   assert.equal(shownVersion(), h.version, 'the last change is shown once changes stop');
   assert.equal(h.peakRunning, 1, 'one caseload read at a time');
 
-  // Sign out in the middle of a read: it starts no more families, so the requests stop within the families already
-  // being read (FAMILIES_AT_ONCE of them, about 36 requests each), not after the whole caseload (over 1,000).
-  h.version++; h.onChange();
-  while (h.running === 0) await wait(1);
-  await wait(30); // well into the read
-  h.unmount();
-  const atSignOut = h.sent;
-  await wait(800);
-  const after = h.sent - atSignOut;
-  console.log(`requests sent after sign-out: ${after}`);
-  assert.ok(after <= 150, `requests sent after sign-out: ${after}`);
-  assert.equal(h.running, 0, 'the read ended');
   assert.ok(h.started >= shown);
+
+  // Sign out in the middle of a read of the whole caseload: it starts no more families, so the requests stop within
+  // the families already being read (FAMILIES_AT_ONCE of them, about 36 requests each), not after the whole caseload
+  // (over 1,000). On the virtual clock a live change's read (only the families it names) is over within a few
+  // milliseconds, so the read signed out of is a full one: a second sign-in's first read.
+  const s = practiceHarness(30);
+  try {
+    s.render();
+    while (s.running === 0) await s.clock.sleep(1);
+    await s.clock.sleep(30); // well into the read
+    assert.equal(s.running, 1, 'signed out in the middle of a read');
+    s.unmount();
+    const atSignOut = s.sent;
+    await s.clock.sleep(800);
+    const after = s.sent - atSignOut;
+    console.log(`requests sent before sign-out: ${atSignOut}, after: ${after}`);
+    assert.ok(after <= 150, `requests sent after sign-out: ${after}`);
+    assert.equal(s.running, 0, 'the read ended');
+  } finally {
+    s.unmount();
+  }
   } finally {
     // A failed assertion must not leave the poll and the change stream running.
-    if (changes) clearInterval(changes);
+    if (changes) h.clock.clearInterval(changes);
     h.unmount();
   }
 });
@@ -140,10 +157,11 @@ test('round 11 M: with live changes coming faster than a caseload reads, reads s
 test('round 12 M: with the Chat tab open (a re-read every 20 s) on a caseload that reads slower than that, reads finish and show, one at a time', async () => {
   const h = practiceHarness(15);
   h.render();
-  let chat: ReturnType<typeof setInterval> | undefined;
+  let chat: number | undefined;
   try {
-    const t0 = Date.now();
-    const now = () => (Date.now() - t0) * SCALE / 1000;
+    const wait = h.clock.sleep;
+    const t0 = h.clock.now();
+    const now = () => (h.clock.now() - t0) * SCALE / 1000;
     while (!h.render().pro) {
       assert.ok(now() < 300, 'first read shown');
       await wait(5);
@@ -152,26 +170,27 @@ test('round 12 M: with the Chat tab open (a re-read every 20 s) on a caseload th
     let lastShown = h.render().pro;
     let shown = 0;
     // What ProChat's timer does while the tab is open; no live changes at all.
-    chat = setInterval(() => { h.version++; h.render().poll('f0'); }, 20 * 1000 / SCALE);
+    chat = h.clock.setInterval(() => { h.version++; h.render().poll('f0'); }, 20 * 1000 / SCALE);
     const end = now() + RUN;
     while (now() < end) {
       await wait(5);
       const p = h.render().pro;
       if (p !== lastShown) { lastShown = p; shown++; }
     }
-    clearInterval(chat);
+    h.clock.clearInterval(chat);
     console.log(`chat: ${shown} shown over ${RUN} s, ${h.version} re-reads asked, ${h.started - startedBefore} reads started, peak at once ${h.peakRunning}`);
     assert.ok(shown >= 2, `fresh reads are shown while the Chat tab is open (${shown} shown over ${RUN} s)`);
     assert.equal(h.peakRunning, 1, 'one caseload read at a time');
     assert.ok(h.started - startedBefore < h.version, 'the timer reads its family, not the practice each time');
   } finally {
-    if (chat) clearInterval(chat);
+    if (chat) h.clock.clearInterval(chat);
     h.unmount();
   }
 });
 
 test('round 13 L: poll keeps its identity across a local edit, so the Chat tab\'s 20 s timer is not restarted by every post', async () => {
   const h = practiceHarness(3);
+  const wait = h.clock.sleep;
   h.render();
   try {
     for (let i = 0; i < 400 && !h.render().pro; i++) await wait(5);

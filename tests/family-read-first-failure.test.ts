@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { createClient } from '@supabase/supabase-js';
 import * as careMap from '../src/store/careMap';
 import { loadModule, tick } from './helpers/module';
+import { virtualClock } from './helpers/virtualClock';
 
 // Year-end audit: supabase-js answers a failed request with { error }, so a Promise.all over a family's 38 reads waited
 // for all of them before noticing the first failure: about 206 s on a dead connection, holding the write queue when it
@@ -69,12 +70,22 @@ test('year-end: a read with a deadline gives up like a dropped connection when n
 
 test('year-end: on the real client a dead connection fails the read after one timeout, and the queued requests are never sent', async () => {
   const TIMEOUT = 60;
+  // The client's deadlines run on a virtual clock (tests/helpers/virtualClock.ts): on real timers a loaded machine
+  // stretched one timeout's worth past the bound below.
+  const clock = virtualClock();
+  const timers = { setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout };
+  const timedSupa = loadModule('src/lib/supabase.ts', { '@react-native-async-storage/async-storage': {}, '@supabase/supabase-js': { createClient: () => null } }, { process: { env: {} }, ...timers });
+  const timedSync = loadModule('src/store/sync.ts', { '@/lib/dates': { dayKey: () => '2026-10-31' }, '@/store/careMap': careMap }, timers);
   let sent = 0;
   const hang = (_input: any, init: any) => { sent++; return new Promise<Response>((_, reject) => init?.signal?.addEventListener('abort', () => reject(abortError()))); };
-  const sb = createClient('https://x.supabase.co', 'k', { global: { fetch: supa.withRestTimeout(hang, TIMEOUT) }, auth: { persistSession: false, autoRefreshToken: false } });
-  const t0 = Date.now();
-  await assert.rejects(sync.loadFamily(sb, 'f', 'u', local), (e: any) => /Network request failed/.test(e.message));
-  assert.ok(Date.now() - t0 < TIMEOUT * 4, `failed in ${Date.now() - t0} ms, one timeout's worth`);
-  await new Promise((r) => setTimeout(r, TIMEOUT * 2));
+  const sb = createClient('https://x.supabase.co', 'k', { global: { fetch: timedSupa.withRestTimeout(hang, TIMEOUT) }, auth: { persistSession: false, autoRefreshToken: false } });
+  let failure: unknown;
+  let done = false;
+  timedSync.loadFamily(sb, 'f', 'u', local).then(() => { done = true; }, (e: unknown) => { failure = e; done = true; });
+  for (let t = 0; !done && t < TIMEOUT * 20; t++) await clock.sleep(1);
+  assert.ok(done, 'the read ended');
+  assert.match(String((failure as any)?.message), /Network request failed/);
+  assert.ok(clock.now() < TIMEOUT * 4, `failed in ${clock.now()} ms, one timeout's worth`);
+  await clock.sleep(TIMEOUT * 2);
   assert.ok(sent <= supa.REST_MAX_IN_FLIGHT * 2, `requests sent: ${sent} of about 45`);
 });

@@ -113,7 +113,7 @@ function assistant(o: { aiAllowed: boolean; mode?: string; ask?: () => Promise<s
   const { default: Assistant } = loadModule('app/pro/(tabs)/assistant.tsx', {
     '@expo/vector-icons': { Ionicons: 'I' }, '@/components/AiConsent': { useAiConsent: () => ({ request: async () => { consent++; return true; } }) },
     'expo-router': { router: { setParams: () => {}, push: () => {} }, useLocalSearchParams: () => ({}) },
-    react: m.react, '@react-navigation/elements': { useHeaderHeight: () => 0 }, 'react/jsx-runtime': { jsx: m.jsx, jsxs: m.jsx, Fragment: 'F' },
+    react: m.react, 'expo-router/react-navigation': { useHeaderHeight: () => 0 }, 'react/jsx-runtime': { jsx: m.jsx, jsxs: m.jsx, Fragment: 'F' },
     'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
     'react-native': { ActivityIndicator: 'AI', KeyboardAvoidingView: 'K', Platform: { OS: 'ios' }, Pressable: 'P', ScrollView: 'SV', StyleSheet: { create: (x: any) => x }, Text: 'T', TextInput: 'TI', View: 'V' },
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }), '@/lib/brief': { buildBrief: () => '' }, '@/lib/id': { uid: () => Math.random().toString() }, '@/lib/serverClock': { serverNowMs: () => Date.now() },

@@ -1,5 +1,6 @@
 import i18n from '@/i18n';
 import { supabase } from '@/lib/supabase';
+import { isResponseLike } from '@/lib/responseLike';
 
 export interface OutreachSuggestion {
   /** The draft or their message sounds like an emergency: call before texting. */
@@ -16,7 +17,7 @@ export async function suggestTexts(body: { action: 'rewrite' | 'reply'; familyId
   if (error) {
     // An HTTP error carries the Response; a network failure carries the fetch error instead.
     const ctx = (error as { context?: unknown }).context;
-    const b = ctx instanceof Response ? ((await ctx.json().catch(() => null)) as { error?: string; code?: string; reason?: string } | null) : null;
+    const b = isResponseLike(ctx) ? ((await ctx.json().catch(() => null)) as { error?: string; code?: string; reason?: string } | null) : null;
     // The free rewrites ran out: same upgrade screen as plus_required, but the screen says they come back tomorrow.
     throw new Error(b?.code === 'plus_required' && b.reason === 'free_limit' ? 'free_limit' : (b?.code ?? b?.error ?? 'offline'));
   }

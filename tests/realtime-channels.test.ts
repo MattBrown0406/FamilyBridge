@@ -24,6 +24,8 @@ function fakeServer(published: Set<string>) {
   let sock: any;
   // Per topic: each binding's table by id, and the ids that were set up.
   const topics = new Map<string, { tables: Map<number, string>; live: Set<number> }>();
+  // Topics whose bindings the server has finished setting up (its "system" answer is sent).
+  const setUp = new Set<string>();
   let nextId = 1000;
   class FakeWS {
     static OPEN = 1;
@@ -39,11 +41,12 @@ function fakeServer(published: Set<string>) {
         const t = { tables: new Map<number, string>(pcs.map((p: any) => [p.id, p.table])), live: new Set<number>() };
         topics.set(topic, t);
         reply('phx_reply', { status: 'ok', response: { postgres_changes: pcs } }, ref);
-        if (!pcs.length) return;
+        if (!pcs.length) return void setUp.add(topic);
         setTimeout(() => {
           const ok = pcs.every((p: any) => published.has(p.table));
           if (ok) pcs.forEach((p: any) => t.live.add(p.id));
           reply('system', { extension: 'postgres_changes', status: ok ? 'ok' : 'error', message: ok ? 'Subscribed to PostgreSQL' : 'Unable to subscribe to changes with given parameters' });
+          setUp.add(topic);
         }, 5);
       } else if (event === 'heartbeat' || event === 'phx_leave') reply('phx_reply', { status: 'ok', response: {} }, ref);
     }
@@ -57,7 +60,7 @@ function fakeServer(published: Set<string>) {
       sock.onmessage?.({ data: JSON.stringify({ join_ref: null, ref: null, topic, event: 'postgres_changes', payload: { ids, data: { schema: 'public', table, type: 'INSERT', commit_timestamp: '', columns: [], record: { id: 'x' } } } }) });
     }
   };
-  return { FakeWS, change, topics };
+  return { FakeWS, change, topics, setUp };
 }
 
 async function run(published: Set<string>) {
@@ -67,7 +70,9 @@ async function run(published: Set<string>) {
   const changes: string[] = [];
   let table = '';
   sync.subscribeFamily({ channel: (n: string) => client.channel(n) } as any, 'fam', () => changes.push(table), (s: string) => statuses.push(s));
-  await wait(40);
+  // Changes are sent once both channels are joined and the server has set up their bindings (a fixed wait here
+  // was too short on a loaded machine, and the first change went out before anything was listening).
+  for (let i = 0; i < 5000 && !(srv.topics.size === 2 && srv.setUp.size === 2 && statuses.length); i++) await wait(1);
   for (table of ['chat_messages', 'dose_logs', 'family_change_events']) { srv.change(table); await wait(5); }
   const seen = { statuses: [...statuses], changes, topics: [...srv.topics.keys()] };
   for (const ch of [...client.getChannels()]) await client.removeChannel(ch);

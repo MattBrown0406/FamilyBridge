@@ -5,7 +5,7 @@ Pod::Spec.new do |s|
   s.description    = 'Live Coaching speaks a cue only when it can reach the listener alone.'
   s.author         = ''
   s.homepage       = 'https://familybridgeapp.com'
-  s.platforms      = { :ios => '15.1' }
+  s.platforms      = { :ios => '16.4' }
   s.source         = { git: '' }
   s.static_framework = true
   s.dependency 'ExpoModulesCore'

@@ -3,31 +3,53 @@ import { test } from 'node:test';
 import { createClient } from '@supabase/supabase-js';
 import * as careMap from '../src/store/careMap';
 import { loadModule, tick } from './helpers/module';
+import { virtualClock } from './helpers/virtualClock';
 
 // Whole-app audit round 10: database requests from a large caseload. The real withRestTimeout, supabase-js,
 // loadPractice and loadFamily run against a fetch double modelled on React Native's on Android (OkHttp runs at most 5
 // calls per host; the rest wait in its queue after JS has called fetch). Time is scaled 1:100: a 200 ms timeout
-// stands for 20 s, 2.5 ms per request for 250 ms.
+// stands for 20 s, 2.5 ms per request for 250 ms. Those tests run on a virtual clock (tests/helpers/virtualClock.ts):
+// the platform's answers, the client's request deadlines and the store's own timers all wait on it, so a loaded
+// machine runs the same sequence as an idle one (on real timers a slow turn let a request pass its 200 ms deadline,
+// and a family went unread).
 
 const SCALE = 100;
 const TIMEOUT = 20_000 / SCALE;
 const LAT = 250 / SCALE;
 
 const supa = loadModule('src/lib/supabase.ts', { '@react-native-async-storage/async-storage': {}, '@supabase/supabase-js': { createClient: () => null } }, { process: { env: {} } });
-const syncModule = loadModule('src/store/sync.ts', { '@/lib/dates': { dayKey: () => '2026-10-31' }, '@/store/careMap': careMap });
-const proSync = loadModule('src/store/proSync.ts', { '@/store/careMap': careMap, '@/store/sync': syncModule });
+
+/** The real client queue, family reads and caseload read, with every timer on one virtual clock. */
+function rig() {
+  const clock = virtualClock();
+  const timers = { setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout };
+  const supa = loadModule('src/lib/supabase.ts', { '@react-native-async-storage/async-storage': {}, '@supabase/supabase-js': { createClient: () => null } }, { process: { env: {} }, ...timers });
+  const syncModule = loadModule('src/store/sync.ts', { '@/lib/dates': { dayKey: () => '2026-10-31' }, '@/store/careMap': careMap }, timers);
+  const proSync = loadModule('src/store/proSync.ts', { '@/store/careMap': careMap, '@/store/sync': syncModule }, timers);
+  const client = (fetch: any) => createClient('https://x.supabase.co', 'k', { global: { fetch: supa.withRestTimeout(fetch, TIMEOUT) }, auth: { persistSession: false, autoRefreshToken: false } });
+  /** Moves the clock on until `work` settles (at most `limit` virtual ms), then gives its result. */
+  const finish = async <T,>(work: PromiseLike<T>, limit = 60_000): Promise<T> => {
+    let done = false;
+    const p = Promise.resolve(work);
+    p.then(() => { done = true; }, () => { done = true; });
+    for (let t = 0; !done && t < limit; t++) await clock.sleep(1);
+    assert.ok(done, `still running after ${limit} virtual ms`);
+    return p;
+  };
+  return { clock, supa, proSync, client, finish };
+}
 const membership = { orgId: 'o1', staffId: 's1', status: 'active' };
 const abortError = () => Object.assign(new Error('aborted'), { name: 'AbortError' });
 
 /** A platform fetch that sends at most `perHost` requests at once and queues the rest, like OkHttp's dispatcher. */
-function platformFetch(families: number, perHost = 5) {
+function platformFetch(clock: ReturnType<typeof virtualClock>, families: number, perHost = 5) {
   const stats = { sent: 0, maxRunning: 0 };
   let running = 0;
   const queue: (() => void)[] = [];
   const next = () => { while (running < perHost && queue.length) { running++; stats.maxRunning = Math.max(stats.maxRunning, running); queue.shift()!(); } };
   const fetch = (input: any, init: any) => new Promise<Response>((resolve, reject) => {
     stats.sent++;
-    const run = () => setTimeout(() => {
+    const run = () => clock.setTimeout(() => {
       running--;
       next();
       if (init?.signal?.aborted) return reject(abortError());
@@ -44,12 +66,12 @@ function platformFetch(families: number, perHost = 5) {
   });
   return { fetch, stats };
 }
-const client = (fetch: any) => createClient('https://x.supabase.co', 'k', { global: { fetch: supa.withRestTimeout(fetch, TIMEOUT) }, auth: { persistSession: false, autoRefreshToken: false } });
 
 test('round 10 H: a 50-family caseload loads in full when the phone queues requests per host', async () => {
-  const platform = platformFetch(50);
+  const { clock, supa, proSync, client, finish } = rig();
+  const platform = platformFetch(clock, 50);
   let unreadable: string[] = [];
-  const practice = await proSync.loadPractice(client(platform.fetch), membership, 'u1', { assistant: [] }, { prev: null, onUnreadable: (ids: string[]) => { unreadable = ids; } });
+  const practice: any = await finish(proSync.loadPractice(client(platform.fetch), membership, 'u1', { assistant: [] }, { prev: null, onUnreadable: (ids: string[]) => { unreadable = ids; } }));
   assert.equal(practice.cases.length, 50);
   assert.deepEqual(unreadable, []);
   assert.ok(platform.stats.maxRunning <= supa.REST_MAX_IN_FLIGHT, 'never more requests out than the client allows');
@@ -59,7 +81,8 @@ test('round 10 H: a save made during a caseload read lands promptly, ahead of th
   // Measured in requests, not milliseconds (a loaded machine stretches every timer): what the client sends between
   // the save being made and the save going out. Ahead of the queue, that is no read at all; behind it, every read
   // still waiting.
-  const platform = platformFetch(15);
+  const { clock, supa, proSync, finish } = rig();
+  const platform = platformFetch(clock, 15);
   const log: string[] = [];
   let made = 0;
   let sent = 0;
@@ -72,29 +95,31 @@ test('round 10 H: a save made during a caseload read lands promptly, ahead of th
   const sb = createClient('https://x.supabase.co', 'k', { global: { fetch: (input: any, init: any) => { made++; return wrapped(input, init); } }, auth: { persistSession: false, autoRefreshToken: false } });
   const load = proSync.loadPractice(sb, membership, 'u1', { assistant: [] }, { prev: null });
   // Into the read: wait until reads are waiting in the client's queue, more than it sends at once.
-  for (let i = 0; i < 2000 && made - sent <= supa.REST_MAX_IN_FLIGHT; i++) await new Promise((r) => setTimeout(r, 1));
+  for (let i = 0; i < 2000 && made - sent <= supa.REST_MAX_IN_FLIGHT; i++) await clock.sleep(1);
   const waiting = made - sent;
   assert.ok(waiting > supa.REST_MAX_IN_FLIGHT, `reads waiting when the save is made: ${waiting}`);
   const from = log.length;
-  const { error } = await sb.from('care_messages').insert({ id: 'm1', family_id: 'f1', org_id: 'o1', text: 'hi' });
+  const { error } = await finish(sb.from('care_messages').insert({ id: 'm1', family_id: 'f1', org_id: 'o1', text: 'hi' }));
   assert.equal(error, null);
   const after = log.slice(from);
   const saveAt = after.indexOf('send POST /rest/v1/care_messages');
   assert.ok(saveAt >= 0, 'the save was sent');
   assert.deepEqual(after.slice(0, saveAt), [], `the save went out before any waiting read (${waiting} waiting)`);
-  const practice = await load;
+  const practice: any = await finish(load);
   assert.equal(practice.cases.length, 15);
 });
 
 test('round 10 L: a read that never answers fails once after the timeout, without the client retrying it', async () => {
   const calls: string[] = [];
   const hang = (input: any, init: any) => { calls.push(`${init?.method} ${new URL(String(input)).pathname}`); return new Promise<Response>((_, reject) => init?.signal?.addEventListener('abort', () => reject(abortError()))); };
+  const { clock, client, finish } = rig();
   const sb = client(hang);
-  const t0 = Date.now();
-  const r = await sb.from('org_staff').select('*');
+  const t0 = clock.now();
+  const r = await finish(sb.from('org_staff').select('*'));
   assert.match(r.error?.message ?? '', /Network request failed/, 'still reads as a dropped connection');
   assert.equal(calls.length, 1, 'not retried');
-  assert.ok(Date.now() - t0 < TIMEOUT * 2);
+  assert.ok(clock.now() - t0 < TIMEOUT * 2, `failed after ${clock.now() - t0} virtual ms`);
+  assert.ok(clock.now() - t0 >= TIMEOUT, 'not before the timeout');
 });
 
 // ---------- the queue itself, with fake timers ----------

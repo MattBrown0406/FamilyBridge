@@ -20,7 +20,7 @@ function mount() {
     '@expo/vector-icons': { Ionicons: 'I' },
     '@/components/AiConsent': { useAiConsent: () => ({ request: async () => true }) },
     'expo-router': { router: { setParams: (p: any) => { params = { ...params, ...p }; }, push: () => {} }, useLocalSearchParams: () => params },
-    react, '@react-navigation/elements': { useHeaderHeight: () => 0 },
+    react, 'expo-router/react-navigation': { useHeaderHeight: () => 0 },
     'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' },
     'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
     'react-native': { ActivityIndicator: 'AI', KeyboardAvoidingView: 'K', Platform: { OS: 'ios' }, Pressable: 'P', ScrollView: 'SV', StyleSheet: { create: (x: any) => x }, Text: 'T', TextInput: 'TI', View: 'V' },

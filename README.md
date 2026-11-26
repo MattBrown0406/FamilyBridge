@@ -1,7 +1,7 @@
 # FamilyBridge (v2 — rebuilt from scratch)
 
 Accountability, alignment and support for families affected by addiction.
-Expo SDK 54 + TypeScript + expo-router. Runs on iOS and web.
+Expo SDK 58 + TypeScript + expo-router. Runs on iOS (16.4 and later) and web.
 
 > This is a new codebase. The previous FamilyBridge (Vite/Capacitor) lives at
 > `~/repos/FamilyBridgeApp` and is untouched.
@@ -115,7 +115,7 @@ First launch shows **Create account / Sign in / Explore with a demo family**.
 ## Live Coaching and screenshot coaching
 
 - **Live Coaching** (`app/tools/live-coach.tsx`, `functions/live-coach`): on-device speech-to-text
-  (`expo-speech-recognition` 3.1.3, pinned for SDK 54) during an in-person talk or a call on speaker on another phone.
+  (`expo-speech-recognition` 58.0.1, whose version follows the Expo SDK) during an in-person talk or a call on speaker on another phone.
   Every ~18 new words (max every 15s) the latest ~3,500 characters go to Claude Sonnet 5 (low effort, ~2–3s) for a
   state (calm/tense/escalating/crisis) + a glanceable cue; "Help me say something" and an end-of-conversation debrief.
   Follows the family's professional guidance. No audio or transcript is stored. 150 cues/person/day.

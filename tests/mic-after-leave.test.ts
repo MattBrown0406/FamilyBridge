@@ -86,7 +86,7 @@ test('practice: leaving while the mic prompt is open does not start dictation af
   const s = speech();
   const { default: Rehearse } = loadModule('app/tools/rehearse.tsx', {
     ...common, ...s.deps, react: r.react,
-    '@react-navigation/elements': { useHeaderHeight: () => 0 },
+    'expo-router/react-navigation': { useHeaderHeight: () => 0 },
     'expo-router': { Stack: { Screen: 'S' }, router: { push: () => {} }, useFocusEffect: r.useFocusEffect, useLocalSearchParams: () => ({}) },
     'react-native': { ActivityIndicator: 'AI', KeyboardAvoidingView: 'K', Platform: { OS: 'ios' }, Pressable: 'P', ScrollView: 'SV', StyleSheet: { create: (x: any) => x }, Switch: 'Sw', Text: 'T', TextInput: 'TI', View: 'V' },
     '@/lib/limits': { clip: (x: string) => x }, '@/lib/practiceVoice': { playMp3: async () => {}, speakWithDevice: () => {}, stopVoice: () => {} },

@@ -1,4 +1,5 @@
 import i18n from '@/i18n';
+import { isResponseLike } from '@/lib/responseLike';
 
 /** LIMITS.message (src/lib/limits.ts), kept here so this module needs nothing but i18n; a test checks they agree. */
 export const MESSAGE_MAX = 4000;
@@ -25,7 +26,9 @@ const KNOWN: [RegExp, string][] = [
   [/must be a photo taken with the camera/i, 'receipts:errors.cameraOnly'],
   [/this receipt was already accepted/i, 'common:errors.alreadyHandled'],
   [/only the person who did not ask can decide/i, 'receipts:errors.notOwn'],
-  [/failed to fetch|network request failed|networkerror|timed? ?out|offline|load failed/i, 'auth:errors.network'],
+  // Since Expo SDK 56 the iPhone's fetch rejects with "fetch failed: <the phone's own words>" (in the phone's language):
+  // the English prefix is what's always there.
+  [/failed to fetch|fetch failed|network request failed|networkerror|network connection was lost|could not connect to the server|timed? ?out|offline|load failed/i, 'auth:errors.network'],
   [/not authenticated|jwt|sign in first|please sign in/i, 'auth:errors.signInFirst'],
   [/already a member of a family/i, 'auth:errors.alreadyInFamily'],
   [/already on a practice team/i, 'auth:errors.alreadyOnTeam'],
@@ -130,7 +133,7 @@ export interface FunctionFailure {
 /** Why an edge function call failed. An HTTP error carries the Response; a network failure carries the fetch error instead. */
 export async function functionFailure(error: unknown): Promise<FunctionFailure> {
   const ctx = (error as { context?: unknown } | null)?.context;
-  if (!(ctx instanceof Response)) return { status: 0, error: null, code: null };
+  if (!isResponseLike(ctx)) return { status: 0, error: null, code: null };
   const b = (await ctx.json().catch(() => null)) as { error?: unknown; code?: unknown; reason?: unknown } | null;
   return {
     status: ctx.status,

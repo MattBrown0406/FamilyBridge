@@ -9,9 +9,10 @@ import { tabShown } from '@/lib/easyView';
 import { useFamily } from '@/store/FamilyStore';
 import { colors } from '@/theme';
 import type { IconName } from '@/components/ui';
+import type { ColorValue } from 'react-native';
 
 const tab = (icon: IconName, iconOn: IconName, size = 23) => ({
-  tabBarIcon: ({ focused, color }: { focused: boolean; color: string }) => <Ionicons name={focused ? iconOn : icon} size={size} color={color} />,
+  tabBarIcon: ({ focused, color }: { focused: boolean; color: ColorValue }) => <Ionicons name={focused ? iconOn : icon} size={size} color={color as string} />,
 });
 
 export default function TabsLayout() {

@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabase';
 import type { BillingPeriod, PracticePlan } from '@/types';
+import { isResponseLike } from '@/lib/responseLike';
 
 export interface PracticeBillingStatus {
   plan: PracticePlan;
@@ -24,7 +25,7 @@ async function call<T>(body: Record<string, unknown>): Promise<T> {
   if (error) {
     // An HTTP error carries the Response; a network failure carries the fetch error instead.
     const ctx = (error as { context?: unknown }).context;
-    const msg = ctx instanceof Response ? ((await ctx.json().catch(() => null)) as { error?: string } | null)?.error : null;
+    const msg = isResponseLike(ctx) ? ((await ctx.json().catch(() => null)) as { error?: string } | null)?.error : null;
     throw new Error(msg ?? 'offline');
   }
   return data as T;
