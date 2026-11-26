@@ -7,7 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { Button, Card, Field, Row, Small } from '@/components/ui';
 import { PRIVACY_URL, TERMS_URL } from '@/lib/legal';
-import { APP_STORE_URL } from '@/lib/links';
+import { APP_STORE_URL, APP_WEB_URL } from '@/lib/links';
 import { readPendingConnect, readPendingInvite } from '@/lib/pendingConnect';
 import { CONFIRM_EMAIL, friendlyAuthError } from '@/lib/authErrors';
 import { CONFIRM_REDIRECT } from '@/lib/confirmLink';
@@ -50,7 +50,9 @@ export default function Welcome() {
     setMsg(null);
     if (!email.includes('@')) return setMsg(t('welcome.forgotNeedsEmail'));
     setBusy(true);
-    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: Linking.createURL('/reset-password') });
+    // The web reset page on every platform (Nov 26): an app-only address (familybridge://) fails in mail apps' built-in
+    // browsers and on computers; the web page works in any browser, and the new password works in the app.
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${APP_WEB_URL}/reset-password` });
     setBusy(false);
     if (error) setMsg(friendlyAuthError(error.message));
     else setNote(t('welcome.forgotSent', { email: email.trim() }));
