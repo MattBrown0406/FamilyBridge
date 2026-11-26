@@ -20,7 +20,7 @@ export type Vote = 'yes' | 'no';
 /** The kinds of help (supabase/functions/_shared/moneyTypes.ts MONEY_TYPES: the one list of what each takes). */
 export type MoneyCategory = 'utility' | 'rent' | 'phone' | 'medical' | 'legal' | 'fuel' | 'food' | 'transport' | 'other';
 /** How a receipt was taken: a live photo in the app, a photo or screenshot from the library, or a file. */
-export type ReceiptSource = 'camera' | 'library' | 'file';
+export type ReceiptSource = 'camera' | 'library' | 'file' | 'web_photo';
 
 /**
  * The AI's check of a bill or receipt (set by the server only: functions/money-proof). It flags things for a parent to

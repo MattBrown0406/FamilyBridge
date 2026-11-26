@@ -122,8 +122,9 @@ async function handle(req: Request, onFail: { fallback?: () => Promise<Response>
   // anyone in the family for a member with no account.
   const { data: me } = await admin.from('family_members').select('id').eq('family_id', r.family_id).eq('user_id', u.user.id).eq('status', 'active').maybeSingle();
   const { data: approver } = await sb.rpc('is_family_approver', { fid: r.family_id });
-  const { data: requester } = await admin.from('family_members').select('user_id').eq('id', r.requester_id).maybeSingle();
-  const forNoAccount = !!requester && !requester.user_id;
+  const { data: requester } = await admin.from('family_members').select('user_id, left_at').eq('id', r.requester_id).maybeSingle();
+  // (Someone who left isn't a member with no account: only they or a parent send their receipt.)
+  const forNoAccount = !!requester && !requester.user_id && !requester.left_at;
   if (!me || (me.id !== r.requester_id && approver !== true && !forNoAccount)) {
     // Not theirs to ask about. A file with no check at all still gets "not checked by AI", so it doesn't wait forever.
     await admin.rpc('record_money_check', { p_request: r.id, p_kind: kind, p_path: path, p_check: notChecked('ai_unavailable'), p_only_if_none: true }).then(() => {}, () => {});
