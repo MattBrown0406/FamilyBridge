@@ -398,7 +398,8 @@
     "completeConfirm": "Complete care",
     "crisisOnly": "This is a 24-hour SOS session, so referring or completing care isn’t available. To keep working with this family, use “Invite to become a client” above.",
     "notOngoing": "This family isn’t one of your ongoing clients, so this can’t be done for them.",
-    "crisisPending": "An invitation to continue with your practice is waiting for the family. Refer and Complete care become available once a parent or partner accepts."
+    "crisisPending": "An invitation to continue with your practice is waiting for the family. Refer and Complete care become available once a parent or partner accepts.",
+    "codeNotFound": "No practice has that code. Check it with the other practice: it's their practice code (for families)."
   },
   "plan": {
     "title": "Your plan",

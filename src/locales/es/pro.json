@@ -398,7 +398,8 @@
     "completeConfirm": "Completar el cuidado",
     "crisisOnly": "Esta es una sesión SOS de 24 horas, así que no se puede referir ni completar el cuidado. Para seguir trabajando con esta familia, usa «Invitar a ser cliente» arriba.",
     "notOngoing": "Esta familia no es una de tus familias en seguimiento, así que no se puede hacer esto.",
-    "crisisPending": "Una invitación para continuar con tu práctica está esperando a la familia. Podrás referir y completar el cuidado cuando un padre, madre o pareja la acepte."
+    "crisisPending": "Una invitación para continuar con tu práctica está esperando a la familia. Podrás referir y completar el cuidado cuando un padre, madre o pareja la acepte.",
+    "codeNotFound": "Ninguna práctica tiene ese código. Confírmalo con la otra práctica: es su código de práctica (para familias)."
   },
   "plan": {
     "title": "Tu plan",

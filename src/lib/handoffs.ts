@@ -10,6 +10,8 @@ export function handoffError(e: unknown): string {
   if (message?.includes('already pending')) return i18n.t('pro:journey.alreadyPending');
   // create_handoff / complete_care work only on an ongoing link (not a 24-hour SOS session, or a link that ended).
   if (message?.trim() === 'not your family') return i18n.t('pro:journey.notOngoing');
+  // A practice code that changed between Look up and Send: the practice-facing words, not the family-facing ones.
+  if (message && /invalid connect code/i.test(message)) return i18n.t('pro:journey.codeNotFound');
   return friendlyError(message);
 }
 
@@ -216,7 +218,8 @@ export function previewOutcome(
 ): { target: Organization | null; err: string | null } {
   if (error) return { target: null, err: friendlyError(error.message) };
   const r = (data as { id: string; name: string; kind: Organization['kind'] }[] | null)?.[0];
-  if (!r) return { target: null, err: i18n.t('careTeam:connect.notFound') };
+  // The practice-facing words (the family-facing ones talk about a relative's invite code and "your professional").
+  if (!r) return { target: null, err: i18n.t('pro:journey.codeNotFound') };
   if (r.id === ownOrgId) return { target: null, err: i18n.t('pro:journey.notYourself') };
   return { target: { id: r.id, name: r.name, kind: r.kind }, err: null };
 }
