@@ -397,6 +397,55 @@ test('Tools puts the stage\'s tools first and never drops one', async () => {
   for (const list of Object.values(STAGE_FIRST)) for (const k of list) assert.ok(TOOLS.some((x) => x.key === k), k);
 });
 
+test('round 3: "Start with these" only for a stage the family chose, and only for family helpers', async () => {
+  const { chosenStage, toolsView, toolsFor, TOOLS } = await import('../src/data/tools');
+  const keys = (l: { key: string }[]) => l.map((x) => x.key);
+  // The starting "still using" isn't a choice (families from before stage-first setup, "Not now" on Today).
+  assert.equal(chosenStage({ stage: 'active' }), undefined);
+  assert.equal(chosenStage({ stage: 'active', focus: null }), undefined);
+  assert.equal(chosenStage({ stage: 'active', focus: 'money' }), 'active');
+  assert.equal(chosenStage({ stage: 'treatment' }), 'treatment');
+  // No chosen stage: no section, the usual order.
+  const none = toolsView('parent', undefined);
+  assert.deepEqual(none.first, []);
+  assert.deepEqual(keys(none.rest), keys(TOOLS));
+  assert.equal(none.filters, false);
+  // A helper with a chosen stage gets the section.
+  assert.deepEqual(keys(toolsView('spouse', 'recovery').first), ['trust', 'relapse', 'checkin', 'radar']);
+  // The person in recovery and a professional: no section (it says "change it in Family Members", which they can't),
+  // their usual order, no stage filter, and no family-helper tools.
+  for (const role of ['recovery', 'professional']) {
+    for (const stage of [undefined, 'active', 'treatment', 'recovery'] as const) {
+      const v = toolsView(role, stage);
+      assert.deepEqual(v.first, [], `${role} ${stage}`);
+      assert.equal(v.filters, false, `${role} ${stage}`);
+      assert.deepEqual(keys(v.rest), keys(TOOLS.filter((x) => !x.helpersOnly)), `${role} ${stage}`);
+    }
+  }
+  for (const k of ['ask', 'rightNow', 'alignment', 'program', 'rehearse', 'outreach']) {
+    assert.ok(!keys(toolsFor('professional', 'active', true).shown).includes(k), k);
+  }
+  // Every tool a view leaves out of the list is one "Show all tools" brings back.
+  const v = toolsView('parent', 'active');
+  assert.equal(v.first.length + v.rest.length + v.hidden, TOOLS.length);
+  const tab = readFileSync('app/(tabs)/tools.tsx', 'utf8');
+  assert.match(tab, /chosenStage\(state\)/, 'the tab orders by the chosen stage, not state.stage');
+  assert.doesNotMatch(tab, /orderForStage\(shown, state\.stage\)/);
+});
+
+test('round 3: practice share messages tell a relative whose family already started to join it instead', () => {
+  for (const lang of ['en', 'es']) {
+    const pro = read(lang, 'pro');
+    const join = lang === 'en' ? /ask them for your family invite code and choose Join my family instead/ : /pídele el código de invitación familiar y elige Unirme a mi familia/;
+    for (const k of ['connectShare', 'connectSharePaid', 'connectFamilies.message', 'connectFamilies.messagePaid']) {
+      assert.match(at(pro, k), join, `${lang} ${k}`);
+      assert.ok(at(pro, k).includes('{{code}}'), `${lang} ${k}`);
+    }
+    // Short enough for a text message.
+    assert.ok(at(pro, 'connectShare').length < 400, lang);
+  }
+});
+
 /* ---------- 3 + 5. Code labels and errors that say what to do ---------- */
 
 const read = (lang: string, ns: string) => JSON.parse(readFileSync(`src/locales/${lang}/${ns}.json`, 'utf8'));
