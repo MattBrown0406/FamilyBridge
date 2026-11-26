@@ -22,6 +22,8 @@ export default function ResetPassword() {
   const [pw2, setPw2] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  // On the web (where the emailed link opens, Nov 26) the new password is for the phone app too: say so once it's saved.
+  const [done, setDone] = useState(false);
   // The link's sign-in, tried once: this effect runs again when another URL arrives, and a code can't be exchanged twice.
   const tried = useRef<{ key: string; session: ReturnType<typeof sessionFromResetLink> } | null>(null);
 
@@ -78,6 +80,7 @@ export default function ResetPassword() {
       }
       const e = await signIn(email, pw);
       if (e) return setErr(e);
+      if (Platform.OS === 'web') return setDone(true);
       router.replace('/');
     } finally {
       saving.current = false;
@@ -90,6 +93,13 @@ export default function ResetPassword() {
       <Stack.Screen options={{ title: t('reset.title') }} />
       {ready === 'checking' ? (
         <ActivityIndicator color={colors.bridge} style={{ marginTop: space(10) }} />
+      ) : done ? (
+        <Card style={{ gap: space(3) }}>
+          <H2>{t('reset.doneTitle')}</H2>
+          <Body>{t('reset.doneBody', { email })}</Body>
+          <Button icon="phone-portrait" title={t('confirmed.openApp')} onPress={() => void Linking.openURL('familybridge://').catch(() => {})} />
+          <Button kind="secondary" title={t('reset.doneHere')} onPress={() => router.replace('/')} />
+        </Card>
       ) : ready === 'invalid' ? (
         <Card style={{ gap: space(3) }}>
           <H2>{t('reset.invalidTitle')}</H2>
