@@ -29,6 +29,8 @@ function mount(path: string, given: Record<string, any>, globals: Record<string,
     '@/theme': { colors: names(), radius: names(), space: (n: number) => n * 4, textColor: (c: string) => c },
     'react-native': new Proxy({ Platform: { OS: 'ios' }, StyleSheet: { create: (x: any) => x, absoluteFill: {} }, Linking: { openURL() {} } } as any, { get: (o, k) => (k in o ? o[k] : String(k)) }),
     '@/lib/locationRules': loadModule('src/lib/locationRules.ts', {}),
+    // Proof for money requests: the receipt rules are plain functions (the real ones).
+    '@/lib/moneyTypes': loadModule('src/lib/moneyTypes.ts', {}),
     '@/lib/serverClock': { serverNowMs: (ms: number = Date.now()) => ms },
     '@/components/useBusy': { useOncePerRender: () => (fn: any) => fn, useBusy: () => ({ busy: false, isBusy: () => false, guard: (fn: any) => fn() }) },
     '@/lib/shifts': { familyShifts: () => ({ shifts: [], trajectory: 'unknown', enough: false }), shiftsToRaise: () => [] },

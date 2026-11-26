@@ -47,7 +47,15 @@
     "checkIn": "My check-in",
     "checkInSub": "How I'm doing today",
     "meetings": "My meetings",
-    "meetingsSub": "Log a meeting or find one"
+    "meetingsSub": "Log a meeting or find one",
+    "receiptLook": "{{name, cap}}’s receipt needs your look",
+    "receiptLookSub": "Tap to see it and decide",
+    "sendReceipt": "Send the receipt for {{amount}}",
+    "sendReceiptSub": "Take the photo in Money",
+    "receiptWaiting": "My receipt is waiting for a parent",
+    "receiptWaitingSub": "I can ask for money again once it’s accepted",
+    "money": "Money",
+    "moneySub": "Ask for help with a bill, see my requests"
   },
   "settingsLink": "Settings",
   "fullApp": "Switch to the full app",

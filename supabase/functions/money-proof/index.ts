@@ -75,7 +75,19 @@ async function sha256(bytes: Uint8Array<ArrayBuffer>) {
   return Array.from(d, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+// Anything that fails unexpectedly once the request is known still leaves a "not checked by AI" for the parents, never a
+// check that stays "isn't back yet".
 Deno.serve(async (req) => {
+  const onFail: { fallback?: () => Promise<Response> } = {};
+  try {
+    return await handle(req, onFail);
+  } catch (e) {
+    console.error('money-proof', e);
+    return onFail.fallback ? onFail.fallback() : json({ error: 'Try again in a minute.' }, 503);
+  }
+});
+
+async function handle(req: Request, onFail: { fallback?: () => Promise<Response> }): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   const auth = req.headers.get('Authorization') ?? '';
   const url = Deno.env.get('SUPABASE_URL')!;
@@ -96,7 +108,7 @@ Deno.serve(async (req) => {
 
   const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
   const { data: r, error: rowErr } = await admin.from('finance_requests')
-    .select('id, family_id, requester_id, amount, category, pay_to, status, created_at, decided_at, proof_path, receipt_path, receipt_source, proof_check, receipt_check')
+    .select('id, family_id, requester_id, amount, category, pay_to, status, created_at, decided_at, proof_path, receipt_path, receipt_source, proof_check, receipt_check, receipt_checks')
     .eq('id', body.requestId).maybeSingle();
   if (rowErr || !r) return json({ error: 'Try again in a minute.' }, 503);
   const path: string | null = kind === 'proof' ? r.proof_path : r.receipt_path;
@@ -112,13 +124,28 @@ Deno.serve(async (req) => {
   const { data: approver } = await sb.rpc('is_family_approver', { fid: r.family_id });
   const { data: requester } = await admin.from('family_members').select('user_id').eq('id', r.requester_id).maybeSingle();
   const forNoAccount = !!requester && !requester.user_id;
-  if (!me || (me.id !== r.requester_id && approver !== true && !forNoAccount)) return json({ error: 'Only the person who asked or a parent can do this.' }, 403);
+  if (!me || (me.id !== r.requester_id && approver !== true && !forNoAccount)) {
+    // Not theirs to ask about. A file with no check at all still gets "not checked by AI", so it doesn't wait forever.
+    if (existing?.path !== path) await admin.rpc('record_money_check', { p_request: r.id, p_kind: kind, p_path: path, p_check: notChecked('ai_unavailable') }).then(() => {}, () => {});
+    return json({ error: 'Only the person who asked or a parent can do this.' }, 403);
+  }
 
   const record = async (check: MoneyCheck) => {
     const { error } = await admin.rpc('record_money_check', { p_request: r.id, p_kind: kind, p_path: path, p_check: check });
     if (error) console.error('money-proof record', error.message);
+    // A receipt a parent must now look at (flagged, not checked, or advice only): they hear it, as the sender would.
+    const parentLooks = check.verdict !== 'looks_ok' || r.receipt_source !== 'camera' || hadFlag;
+    if (!error && kind === 'receipt' && parentLooks) {
+      await fetch(`${url}/functions/v1/notify`, {
+        method: 'POST',
+        headers: { Authorization: auth, apikey: Deno.env.get('SUPABASE_ANON_KEY') ?? '', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ event: 'finance_receipt', id: r.id }),
+      }).catch((e) => console.error('money-proof notify', e));
+    }
     return json({ check: { ...check, path } });
   };
+  onFail.fallback = () => record(notChecked('ai_unavailable'));
+  const hadFlag = Array.isArray(r.receipt_checks) && r.receipt_checks.some((c: { verdict?: string }) => c?.verdict === 'needs_review');
 
   // The file, and whether this family has sent the very same file before for another request. (Per family: the same
   // receipt sent in two different families isn't caught.)
@@ -195,7 +222,7 @@ Deno.serve(async (req) => {
     console.error('money-proof ai', error instanceof Anthropic.APIError ? error.status : error);
     return record(notChecked(error instanceof Anthropic.BadRequestError ? 'file_unreadable' : 'ai_unavailable', duplicate));
   }
-});
+}
 
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });

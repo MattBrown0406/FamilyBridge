@@ -89,6 +89,20 @@ export async function uploadReceipt(familyId: string, requestId: string, uri: st
   return path;
 }
 
+/** Files whose check this app asked for already (this session): each file is asked about once. */
+const asked = new Set<string>();
+
+/**
+ * Ask for the AI check of one file once per session (after sending it, or when the money screen finds a file with no
+ * check: a check that never came back). Answers whether it asked now.
+ */
+export async function checkOnce(requestId: string, kind: 'proof' | 'receipt', path: string): Promise<boolean> {
+  const key = `${requestId}:${kind}:${path}`;
+  if (asked.has(key)) return false;
+  asked.add(key);
+  return requestMoneyCheck(requestId, kind);
+}
+
 /**
  * Ask the server's AI to check a request's bill ('proof') or receipt. Never in the demo. The answer is saved on the
  * request (and comes back with the family's next read); a failure here leaves it "not checked by AI" for parents.

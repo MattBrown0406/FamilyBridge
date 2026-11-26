@@ -52,7 +52,7 @@ function receiptAttach(request: any, io: { pick: () => Promise<any> }) {
     'react-native': { Platform: { OS: 'ios' }, View: 'View' }, '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
     '@/components/MoneyCheckNote': { MoneyCheckNote: 'MoneyCheckNote' }, '@/components/MoneyFile': { MoneyFile: 'MoneyFile' },
     '@/lib/dates': { dayKey: () => '2026-11-02' }, '@/lib/errors': { friendlyError: (m: string) => m }, '@/lib/familyGuard': { forFamily: (_f: any, fn: any) => fn },
-    '@/lib/receipts': { pickMoneyFile: io.pick, requestMoneyCheck: async () => true, uploadReceipt: async () => 'p' }, '@/lib/scores': { moneyApprovers: () => [] }, '@/lib/supabase': { supabase: null },
+    '@/lib/receipts': { pickMoneyFile: io.pick, requestMoneyCheck: async () => true, checkOnce: async () => true, uploadReceipt: async () => 'p' }, '@/lib/scores': { moneyApprovers: () => [] }, '@/lib/supabase': { supabase: null },
     '@/store/FamilyStore': { useFamily: () => ({ state: { familyId: 'f1', members: [me], financeRequests: [request], financeRules: {} }, me, member: () => me, mode: 'synced', update: () => {}, save: async () => null, poll: async () => {} }) },
     '@/theme': { colors: {} },
   });

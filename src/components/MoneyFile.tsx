@@ -12,14 +12,15 @@ import { colors, radius } from '@/theme';
  * receipts folder (or, in the demo, a file picked on this device or a bundled sample) is shown: an outside address
  * saved on a request is neither shown nor opened.
  */
-export function MoneyFile({ path, label, pill }: { path: string | undefined; label: string; pill?: { text: string; color: string; icon?: 'receipt' | 'document-text' } }) {
+export function MoneyFile({ path, label, pill, type }: { path: string | undefined; label: string; pill?: { text: string; color: string; icon?: 'receipt' | 'document-text' }; type?: string }) {
   const { t } = useTranslation('receipts');
   const { state, mode } = useFamily();
   const [url, setUrl] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const where = { demo: mode === 'demo', familyId: state.familyId };
   const file = receiptShown(path, where) ? path : undefined;
-  const pdf = isPdf(file);
+  // A PDF picked in a browser comes as a "blob:" address: its type, kept when it was picked, says it is one.
+  const pdf = isPdf(file, type);
   // When the signed address was made: it lasts an hour, and the screen can stay open longer.
   const urlAt = useRef(0);
   useEffect(() => {

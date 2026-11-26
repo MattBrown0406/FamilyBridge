@@ -22,6 +22,7 @@ import { familyPendingHandoffs } from '@/lib/handoffs';
 import { waitingFor } from '@/lib/locationRules';
 import { serverNowMs } from '@/lib/serverClock';
 import { canManageFamily, moneyApprovers, recoveryMember } from '@/lib/scores';
+import { owingRequest, receiptsToLookAt, requesterMustAct } from '@/lib/moneyTypes';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 import type { IconName } from '@/components/ui';
@@ -106,6 +107,20 @@ export function EasyHome() {
         .map((r) => ({ key: `vote-${r.id}`, icon: 'wallet', title: t('buttons.moneyVote', { name: member(r.requesterId)?.name ?? t('buttons.someone'), amount: money(r.amount) }), sub: t('buttons.moneyVoteSub'), href: '/tools/finances' }))
     : [];
 
+  // Receipts (proof for money requests), as on Today: one waiting for this person to look at it (they decide and didn't
+  // ask), and this person's own receipt that keeps them from asking again. Titles only (read aloud too): never what the
+  // money was for, nor what is on the file.
+  const approverIds = moneyApprovers(state.members, mode !== 'synced').map((m) => m.id);
+  const receipts: Big[] = receiptsToLookAt(state.financeRequests, me.id, approverIds, state.financeRules).map((r) => ({
+    key: `receipt-${r.id}`, icon: 'receipt', title: t('buttons.receiptLook', { name: member(r.requesterId)?.name ?? t('buttons.someone') }), sub: t('buttons.receiptLookSub'), href: '/tools/finances',
+  }));
+  const owed = owingRequest(state.financeRequests, me.id, state.financeRules);
+  const myReceipt: Big[] = owed
+    ? [requesterMustAct(owed)
+        ? { key: 'my-receipt', icon: 'camera', title: t('buttons.sendReceipt', { amount: money(owed.amount) }), sub: t('buttons.sendReceiptSub'), href: '/tools/finances' }
+        : { key: 'my-receipt', icon: 'hourglass', title: t('buttons.receiptWaiting'), sub: t('buttons.receiptWaitingSub'), href: '/tools/finances' }]
+    : [];
+
   const contacts = callableContacts(state.careTeam);
   const everyday: Big[] = helper
     ? [
@@ -119,12 +134,13 @@ export function EasyHome() {
           ? [
               { key: 'checkIn', icon: 'heart', title: t('buttons.checkIn'), sub: t('buttons.checkInSub'), href: '/tools/check-in' } as Big,
               { key: 'meetings', icon: 'people', title: t('buttons.meetings'), sub: t('buttons.meetingsSub'), href: '/tools/meetings' } as Big,
+              { key: 'money', icon: 'wallet', title: t('buttons.money'), sub: t('buttons.moneySub'), href: '/tools/finances' } as Big,
             ]
           : []),
         { key: 'message', icon: 'chatbubbles', title: t('buttons.message'), badge: unread ? t('buttons.unread', { count: unread }) : undefined, href: '/chat' },
         { key: 'help', icon: 'medkit', title: t('buttons.help'), sub: t('buttons.helpSub'), href: '/tools/crisis', danger: true },
       ];
-  const buttons = [...located, ...joining, ...votes, ...everyday];
+  const buttons = [...located, ...joining, ...myReceipt, ...receipts, ...votes, ...everyday];
 
   const read = async () => {
     if (reading) return hush();

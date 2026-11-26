@@ -34,6 +34,7 @@ const FAMILY_ROUTES: Record<string, Href> = {
   member_pending: '/tools/family',
   finance_request: '/tools/finances',
   finance_vote: '/tools/finances',
+  finance_receipt: '/tools/finances',
   pause: '/chat',
   pro_chat: '/chat',
   appointment_missed: '/tools/appointments',

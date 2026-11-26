@@ -54,6 +54,9 @@ export interface FinanceRequest {
   receiptSource?: ReceiptSource;
   /** Storage path (synced) or local file URI (demo) of the bill sent with the request. */
   proofPath?: string;
+  /** The picked file's type, on this phone only (a web "blob:" address doesn't say it is a PDF). */
+  proofFileType?: string;
+  receiptFileType?: string;
   /** Server-set from here down. Who logged it (when someone logged it for another member). */
   loggedBy?: string;
   proofCheck?: MoneyCheck;

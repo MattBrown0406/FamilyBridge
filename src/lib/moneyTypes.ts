@@ -69,7 +69,8 @@ export function owingRequest(requests: FinanceRequest[], memberId: string, rules
 export const requesterMustAct = (r: FinanceRequest) => ['owed', 'retake'].includes(receiptState(r));
 
 /** A file shown as a document, not a photo: a stored PDF, or (in the demo) a picked one. */
-export const isPdf = (path: string | undefined) => !!path && (/\.pdf$/i.test(path) || path.startsWith('data:application/pdf'));
+export const isPdf = (path: string | undefined, type?: string) =>
+  !!path && (type === 'application/pdf' || /\.pdf$/i.test(path) || path.startsWith('data:application/pdf'));
 
 /** The amount the AI read compared with the request: how much more (+) or less (−), for the reason's wording. */
 export const amountGap = (r: Pick<FinanceRequest, 'amount'>, seenTotal: number | null | undefined) =>
@@ -77,3 +78,12 @@ export const amountGap = (r: Pick<FinanceRequest, 'amount'>, seenTotal: number |
 
 /** The person who asked may send a receipt: none sent yet, or a parent asked for a new photo (or nothing is owed). */
 export const requesterCanSend = (r: FinanceRequest) => !r.receiptOwed || !r.receiptPath || !!r.receiptRetakeAt;
+
+/**
+ * Receipts waiting for this person to look at them: they decide on money (an approver) and didn't ask. The lock's
+ * states, minus those where the person who asked must act (none sent yet, or a new photo asked for).
+ */
+export function receiptsToLookAt(requests: FinanceRequest[], meId: string, approverIds: string[], rules: Partial<FinanceRules> | null | undefined): FinanceRequest[] {
+  if (!approverIds.includes(meId)) return [];
+  return requests.filter((r) => r.requesterId !== meId && locksNewRequests(r, rules) && !requesterMustAct(r));
+}

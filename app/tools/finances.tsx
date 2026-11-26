@@ -1,5 +1,5 @@
 import { router, Stack } from 'expo-router';
-import { useState, useRef } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Platform, Switch, View } from 'react-native';
 import { parseAmount } from '@/components/amount';
@@ -16,7 +16,7 @@ import { DEFAULT_FINANCE_RULES, approvalsNeeded, MAX_APPROVALS, neededWith, pars
 import { uid } from '@/lib/id';
 import { centsAmount } from '@/lib/limits';
 import { MONEY_TYPES, PROOF_SOURCES, locksNewRequests, owingRequest, proofRequired, receiptScreenshotOk, receiptsOn, requesterMustAct } from '@/lib/moneyTypes';
-import { pickMoneyFile, requestMoneyCheck, uploadReceipt, type PickedFile } from '@/lib/receipts';
+import { checkOnce, pickMoneyFile, uploadReceipt, type PickedFile } from '@/lib/receipts';
 import { canManageFamily, moneyApprovers, moneyThisMonth, recoveryMember } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
@@ -141,7 +141,7 @@ export default function Finances() {
       id, requesterId: requester, amount: n, purpose: purpose.trim(), category: cat, payTo: pay, status: 'pending', votes: {}, receiptConfirmed: false, createdAt: new Date().toISOString(),
       // Who logged it (the server sets this itself; kept here for the demo and until the next read).
       loggedBy: me.id,
-      ...(proofPath ? { proofPath } : {}),
+      ...(proofPath ? { proofPath, proofFileType: proof?.contentType } : {}),
       // The demo's stand-in for the AI's check of the bill: a sample, marked as one.
       ...(proofPath && mode !== 'synced' ? { proofCheck: sampleCheck({ amount: n }) } : {}),
     };
@@ -154,7 +154,7 @@ export default function Finances() {
       if (refused) return setSendFailed(friendlyError(refused));
       requestId.current = null;
       // The AI reads the bill on the server; its note shows with the next read ("not checked by AI" if it can't).
-      if (proofPath && mode === 'synced') void requestMoneyCheck(id, 'proof').then(() => poll({ afterWrite: true }));
+      if (proofPath && mode === 'synced') void checkOnce(id, 'proof', proofPath).then((asked) => { if (asked) void poll({ afterWrite: true }); });
       setOpen(false);
       setAmount('');
       setPurpose('');
@@ -182,6 +182,22 @@ export default function Finances() {
     const o = lockValues(r);
     return mine ? t(requesterMustAct(r) ? 'lock.mine' : 'lock.mineWaiting', o) : t(requesterMustAct(r) ? 'lock.other' : 'lock.otherWaiting', o);
   };
+  // A bill or receipt whose AI check never came back (the app closed, no signal, the function failed before saving
+  // "not checked"): asked for again, once per file per session, by someone who may send it, a few at a time.
+  const unchecked = mode !== 'synced' ? [] : state.financeRequests.flatMap((r) => {
+    const mine = r.requesterId === me.id || approvers.some((a) => a.id === me.id) || noAccount(r.requesterId);
+    if (!mine) return [];
+    const out: { id: string; kind: 'proof' | 'receipt'; path: string }[] = [];
+    if (r.proofPath && (!r.proofCheck || (r.proofCheck.path && r.proofCheck.path !== r.proofPath))) out.push({ id: r.id, kind: 'proof', path: r.proofPath });
+    if (r.status === 'approved' && r.receiptOwed && r.receiptPath && (!r.receiptCheck || (r.receiptCheck.path && r.receiptCheck.path !== r.receiptPath))) out.push({ id: r.id, kind: 'receipt', path: r.receiptPath });
+    return out;
+  }).slice(0, 5);
+  const uncheckedKey = unchecked.map((u) => `${u.id}:${u.kind}:${u.path}`).join('|');
+  useEffect(() => {
+    if (!unchecked.length) return;
+    void Promise.all(unchecked.map((u) => checkOnce(u.id, u.kind, u.path))).then((asked) => { if (asked.some(Boolean)) void poll({ afterWrite: true }); });
+  }, [uncheckedKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Who can't ask again yet: me, and (for a parent) anyone else in the family.
   const iApprove = approvers.some((a) => a.id === me.id);
   const locked = state.members
@@ -292,7 +308,7 @@ export default function Finances() {
               {stillOwed && canVote ? <Small style={{ color: colors.coralDeep }}>{t('lock.voteWarning', lockValues(stillOwed))}</Small> : null}
               {r.proofPath ? (
                 <>
-                  <MoneyFile path={r.proofPath} label={t('receipts:openBill')} pill={{ text: t('proofOnRequest'), color: colors.bridge, icon: 'document-text' }} />
+                  <MoneyFile path={r.proofPath} type={r.proofFileType} label={t('receipts:openBill')} pill={{ text: t('proofOnRequest'), color: colors.bridge, icon: 'document-text' }} />
                   <MoneyCheckNote request={r} check={r.proofCheck} kind="proof" />
                 </>
               ) : null}
@@ -343,7 +359,7 @@ export default function Finances() {
               {r.purpose} · {member(r.requesterId)?.name} · {relTime(r.createdAt)}
               {r.loggedBy && r.loggedBy !== r.requesterId && member(r.loggedBy) ? ` · ${t('loggedBy', { name: member(r.loggedBy)?.name })}` : ''}
             </Small>
-            {r.status === 'approved' && r.proofPath ? <MoneyFile path={r.proofPath} label={t('receipts:openBill')} pill={{ text: t('proofOnRequest'), color: colors.bridge, icon: 'document-text' }} /> : null}
+            {r.status === 'approved' && r.proofPath ? <MoneyFile path={r.proofPath} type={r.proofFileType} label={t('receipts:openBill')} pill={{ text: t('proofOnRequest'), color: colors.bridge, icon: 'document-text' }} /> : null}
             {r.status === 'approved' && rules.requireReceipt ? <ReceiptAttach request={r} /> : null}
           </Card>
         ))}

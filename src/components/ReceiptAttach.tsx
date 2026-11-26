@@ -8,7 +8,7 @@ import { dayKey } from '@/lib/dates';
 import { friendlyError } from '@/lib/errors';
 import { forFamily } from '@/lib/familyGuard';
 import { locksNewRequests, receiptScreenshotOk, receiptSources, receiptState, requesterCanSend } from '@/lib/moneyTypes';
-import { pickMoneyFile, requestMoneyCheck, uploadReceipt } from '@/lib/receipts';
+import { checkOnce, pickMoneyFile, uploadReceipt } from '@/lib/receipts';
 import { moneyApprovers } from '@/lib/scores';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
@@ -93,7 +93,7 @@ export function ReceiptAttach({ request }: { request: FinanceRequest }) {
     if (!picked || !stillOpen(fid)()) return;
     if (!synced) {
       // The demo: the picked file is shown as it is, with a sample verdict. Nothing is uploaded or sent to the AI.
-      update(forFamily(fid, (s) => ({ ...s, financeRequests: s.financeRequests.map((r) => (r.id === request.id ? { ...r, receiptPath: picked.uri, receiptSource: picked.source, receiptRetakeBy: undefined, receiptRetakeAt: undefined, receiptCheck: r.receiptOwed ? sampleCheck(r) : undefined } : r)) })));
+      update(forFamily(fid, (s) => ({ ...s, financeRequests: s.financeRequests.map((r) => (r.id === request.id ? { ...r, receiptPath: picked.uri, receiptFileType: picked.contentType, receiptSource: picked.source, receiptRetakeBy: undefined, receiptRetakeAt: undefined, receiptCheck: r.receiptOwed ? sampleCheck(r) : undefined } : r)) })));
       return;
     }
     setBusy(true);
@@ -105,7 +105,7 @@ export function ReceiptAttach({ request }: { request: FinanceRequest }) {
       const refused = await save(forFamily(fid, (s) => ({ ...s, financeRequests: s.financeRequests.map((r) => (r.id === request.id ? { ...r, receiptPath: path, receiptSource: picked.source } : r)) })));
       if (refused) return setErr(friendlyError(refused));
       // The AI's check is saved on the request; it shows with the next read (a failure stays "not checked by AI").
-      if (request.receiptOwed) void requestMoneyCheck(request.id, 'receipt').then(() => poll({ afterWrite: true }));
+      if (request.receiptOwed) void checkOnce(request.id, 'receipt', path).then((asked) => { if (asked) void poll({ afterWrite: true }); });
     } catch (e) {
       setErr(e instanceof Error && e.message === 'too-large' ? t('tooLarge') : t('uploadFailed'));
     } finally {
@@ -162,7 +162,7 @@ export function ReceiptAttach({ request }: { request: FinanceRequest }) {
 
   return (
     <View style={{ gap: 6 }}>
-      {request.receiptPath ? <MoneyFile path={request.receiptPath} label={t('openPhoto')} pill={statePill ?? undefined} /> : statePill ? <Pill text={statePill.text} color={statePill.color} icon="receipt" /> : null}
+      {request.receiptPath ? <MoneyFile path={request.receiptPath} type={request.receiptFileType} label={t('openPhoto')} pill={statePill ?? undefined} /> : statePill ? <Pill text={statePill.text} color={statePill.color} icon="receipt" /> : null}
       {request.receiptPath && !legacy && st !== 'retake' ? <MoneyCheckNote request={request} check={currentCheck} kind="receipt" /> : null}
       {earlier.map((c, i) => (
         <Small key={`${c.path ?? ''}-${i}`}>{earlierLine(c)}</Small>

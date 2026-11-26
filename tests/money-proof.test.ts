@@ -224,13 +224,14 @@ test('the check note: "This needs a look" with the reasons, the amount gap in do
 
 /* ---------- The money-proof function ---------- */
 
-function moneyProofFn(o: { consent?: boolean; requesterConsent?: boolean; me?: string; approver?: boolean; cap?: boolean; ai?: () => Promise<any>; dup?: boolean; existing?: Row; bytes?: number[]; noAccount?: boolean }) {
+function moneyProofFn(o: { source?: string | null; throwOnHash?: boolean; consent?: boolean; requesterConsent?: boolean; me?: string; approver?: boolean; cap?: boolean; ai?: () => Promise<any>; dup?: boolean; existing?: Row; bytes?: number[]; noAccount?: boolean }) {
   const recorded: Row[] = [];
   const neqs: [string, unknown][] = [];
+  const pushes: Row[] = [];
   const hashes: Row[] = [];
   const rpcs: string[] = [];
   let aiCalls = 0;
-  const row = { id: '11111111-1111-1111-1111-111111111111', family_id: 'fam', requester_id: 'jo', amount: 60, category: 'fuel', pay_to: 'vendor', status: 'approved', created_at: '2026-11-20T18:00:00Z', decided_at: '2026-11-20T20:00:00Z', proof_path: null, receipt_path: 'fam/r-1.jpg', receipt_source: 'camera', proof_check: null, receipt_check: o.existing ?? null };
+  const row = { id: '11111111-1111-1111-1111-111111111111', family_id: 'fam', requester_id: 'jo', amount: 60, category: 'fuel', pay_to: 'vendor', status: 'approved', created_at: '2026-11-20T18:00:00Z', decided_at: '2026-11-20T20:00:00Z', proof_path: null, receipt_path: 'fam/r-1.jpg', receipt_source: o.source === undefined ? 'camera' : o.source, proof_check: null, receipt_check: o.existing ?? null, receipt_checks: [] };
   const q = (data: any): any => { const x: any = { then: (r: any) => r({ data, error: null }), maybeSingle: async () => ({ data: Array.isArray(data) ? data[0] ?? null : data, error: null }), upsert: async (row: Row) => (hashes.push(row), { error: null }), neq: (c: string, v: unknown) => (neqs.push([c, v]), x) }; for (const m of ['select', 'eq', 'limit']) x[m] = () => x; return x; };
   const tables: Row = {
     finance_requests: [row],
@@ -257,12 +258,13 @@ function moneyProofFn(o: { consent?: boolean; requesterConsent?: boolean; me?: s
   loadModule('supabase/functions/money-proof/index.ts', {
     'npm:@anthropic-ai/sdk@0.137.0': { __esModule: true, default: Anthropic }, 'npm:@supabase/supabase-js@2': { createClient: () => sb },
     '../_shared/moneyCheck.ts': check, '../_shared/moneyTypes.ts': shared,
-  }, { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } }, console: { ...console, error: () => {} } });
+  }, { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } }, console: { ...console, error: () => {} },
+    fetch: async (u: string, init: Row) => (pushes.push({ url: u, body: JSON.parse(init.body), auth: init.headers.Authorization }), new Response('{}')) });
   const call = async (body: Row = { requestId: row.id, kind: 'receipt' }) => {
     const r: Response = await handler(new Request('https://x', { method: 'POST', headers: { Authorization: 'Bearer t' }, body: JSON.stringify(body) }));
     return { status: r.status, body: await r.json() };
   };
-  return { call, recorded, rpcs, ai: () => aiCalls, neqs, hashes };
+  return { call, recorded, rpcs, ai: () => aiCalls, neqs, hashes, pushes };
 }
 
 test('money-proof: a fitting receipt is saved as looks OK, without using the family\'s AI allowance', async () => {
@@ -343,7 +345,7 @@ function receiptCard(request: Row, meId: string, opts: { os?: string; mode?: str
     'react-native': { Platform: { OS: opts.os ?? 'ios' }, View: 'View' }, '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
     '@/components/MoneyCheckNote': { MoneyCheckNote: 'MoneyCheckNote', moneyCheckLines: realCheckNote().moneyCheckLines }, '@/components/MoneyFile': { MoneyFile: 'MoneyFile' },
     '@/lib/dates': { dayKey: () => '2026-11-22' }, '@/lib/errors': { friendlyError: (m: string) => m }, '@/lib/familyGuard': { forFamily: (_f: any, fn: any) => fn },
-    '@/lib/receipts': { pickMoneyFile: async () => ({ uri: 'file://r.jpg', ext: 'jpg', contentType: 'image/jpeg', source: 'camera' }), requestMoneyCheck: async () => true, uploadReceipt: async () => 'fam/r1-1.jpg' },
+    '@/lib/receipts': { pickMoneyFile: async () => ({ uri: 'file://r.jpg', ext: 'jpg', contentType: 'image/jpeg', source: 'camera' }), requestMoneyCheck: async () => true, checkOnce: async () => true, uploadReceipt: async () => 'fam/r1-1.jpg' },
     '@/lib/scores': { moneyApprovers: (ms: Row[]) => ms.filter((m) => m.role === 'parent') },
     '@/lib/supabase': { supabase: { rpc: async (name: string, args: Row) => (rpc.push({ name, ...args }), { error: null }) } },
     '@/store/FamilyStore': { useFamily: () => ({ state, me: members.find((m) => m.id === meId), member: (id: string) => members.find((m) => m.id === id), mode: opts.mode ?? 'synced', update: (fn: any) => { state = fn(state); }, save: async (fn: any) => { state = fn(state); return null; }, poll: async () => {} }) },
@@ -444,6 +446,7 @@ test('demo: a receipt sent shows the picked photo with a sample verdict, labelle
 function moneyScreen(state: Row, meId: string, mode = 'synced') {
   const { react, jsx, render } = miniReact();
   const saves: Row[] = [];
+  const checks: string[][] = [];
   const screen = loadModule('app/tools/finances.tsx', {
     'expo-router': { Stack: { Screen: 'StackScreen' }, router: { push: () => {} } }, react, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
     'react-i18next': { useTranslation: (ns: string) => ({ t: translator(ns), i18n: { language: 'en' } }) }, 'react-native': { View: 'View', Switch: 'Switch', Platform: { OS: 'ios' } },
@@ -452,11 +455,11 @@ function moneyScreen(state: Row, meId: string, mode = 'synced') {
     '@/lib/errors': { friendlyError: (m: string) => m }, '@/lib/id': { uid: () => 'new-id' }, '@/lib/limits': loadModule('src/lib/limits.ts', {}), '@/lib/newRow': loadModule('src/lib/newRow.ts', {}),
     '@/lib/financeRules': loadModule('src/lib/financeRules.ts', {}), '@/lib/dates': { money: (n: number) => `$${n}`, relTime: () => 'now' },
     '@/lib/scores': { canManageFamily: () => true, moneyApprovers: (ms: Row[]) => ms.filter((m) => m.role === 'parent'), moneyThisMonth: () => 0, recoveryMember: (s: Row) => s.members.find((m: Row) => m.role === 'recovery') },
-    '@/lib/receipts': { pickMoneyFile: async () => ({ uri: 'file://bill.pdf', ext: 'pdf', contentType: 'application/pdf', source: 'file' }), requestMoneyCheck: async () => true, uploadReceipt: async () => 'fam/new-id-proof-1.pdf' },
+    '@/lib/receipts': { pickMoneyFile: async () => ({ uri: 'file://bill.pdf', ext: 'pdf', contentType: 'application/pdf', source: 'file' }), requestMoneyCheck: async () => true, checkOnce: async (id: string, kind: string, path: string) => (checks.push([id, kind, path]), true), uploadReceipt: async () => 'fam/new-id-proof-1.pdf' },
     '@/theme': { colors: {}, space: Number }, '@/store/FamilyStore': { useFamily: () => ({ me: state.members.find((m: Row) => m.id === meId), state, member: (id: string) => state.members.find((m: Row) => m.id === id), mode, update: () => {}, save: async (fn: any) => { saves.push(fn(state)); return null; }, poll: async () => {} }) },
   }).default;
   const view = () => nodes(render(screen));
-  return { view, texts: () => texts(render(screen)), saves, button: (title: string) => view().find((n) => n.type === 'Button' && n.props.title === title) };
+  return { view, texts: () => texts(render(screen)), saves, checks, button: (title: string) => view().find((n) => n.type === 'Button' && n.props.title === title) };
 }
 const members = [{ id: 'mom', name: 'Dana', role: 'parent', userId: 'u1' }, { id: 'dad', name: 'Mike', role: 'parent', userId: 'u2' }, { id: 'jo', name: 'Jordan', role: 'recovery', userId: 'u3' }];
 
@@ -596,4 +599,87 @@ test('demo: Jordan\'s side shows the lock; Dana\'s shows the bill with its sampl
   assert.equal(asJordan.button('Send to family').props.disabled, true);
   const asDana = moneyScreen(s, dana, 'demo');
   assert.ok(asDana.view().some((n) => n.type === 'MoneyCheckNote' && n.props.kind === 'proof' && n.props.check.sample));
+});
+
+/* ---------- Round 4: no receipt left "checking" forever, parents hear about receipts, PDFs on the web ---------- */
+
+test('money-proof: parents get a push when a receipt needs them (flagged, not checked, or a screenshot), not for a clean live photo', async () => {
+  const clean = moneyProofFn({});
+  await clean.call();
+  assert.equal(clean.pushes.length, 0);
+  for (const o of [{ ai: async () => { throw new Error('down'); } }, { source: 'library' }, { ai: async () => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(reading({ total: 100 })) }] }) }]) {
+    const f = moneyProofFn(o as Row);
+    await f.call();
+    assert.deepEqual(f.pushes.map((p) => [p.url, p.body.event, p.auth]), [['x/functions/v1/notify', 'finance_receipt', 'Bearer t']], JSON.stringify(o));
+  }
+  // The bill before a request: no receipt push.
+  const notify = readFileSync('supabase/functions/notify/index.ts', 'utf8');
+  assert.match(notify, /event === 'finance_receipt'/);
+  assert.match(notify, /finance_receipt: 'finance_requests'/);
+  assert.doesNotMatch(notify.slice(notify.indexOf("event === 'finance_receipt'"), notify.indexOf("event === 'pause'")), /row\.(purpose|amount)/, 'no purpose or amount on a lock screen');
+});
+
+test('money-proof: someone it refuses still leaves "not checked by AI" on a file with no check (no "checking" forever)', async () => {
+  const sibling = moneyProofFn({ me: 'sam', approver: false });
+  assert.equal((await sibling.call()).status, 403);
+  assert.deepEqual(sibling.recorded.map((r) => r.p_check.verdict), ['not_checked']);
+  const src = readFileSync('supabase/functions/money-proof/index.ts', 'utf8');
+  assert.match(src, /onFail\.fallback = \(\) => record\(notChecked\('ai_unavailable'\)\)/);
+});
+
+test('sync: sending a receipt tells the parents (finance_receipt)', async () => {
+  const sync = loadModule('src/store/sync.ts', { '@/lib/dates': { dayKey: () => '2026-11-01' }, '@/store/careMap': {} });
+  const sb = { from: () => ({ update: () => { const q: any = { eq: () => q, select: () => Promise.resolve({ error: null, data: [{ id: 'r1' }] }), then: (r: any) => r({ error: null }) }; return q; } }) };
+  const base = { familyId: 'fam', members: [], meetingGoals: {}, financeRules: {} } as Row;
+  for (const k of ['meetings', 'appointments', 'medications', 'doseLogs', 'chat', 'boundaries', 'goals', 'agenda', 'wins', 'checkIns', 'careTeam', 'drugTests', 'letters', 'conversations', 'alignment', 'asks', 'pacts', 'signatures', 'scripts', 'treatmentPlans', 'trustSteps', 'progress', 'familyMeetings', 'moments', 'outreach', 'observations', 'naloxoneKits', 'training', 'locationSharing', 'locationRequests', 'locationCheckins', 'documents', 'releases']) base[k] = [];
+  const before = { ...base, financeRequests: [req()] };
+  const r = await sync.pushDiff(sb, before, { ...base, financeRequests: [req({ receiptPath: 'fam/r1-1.jpg', receiptSource: 'camera' })] });
+  assert.deepEqual(r.events, [{ event: 'finance_receipt', id: 'r1' }]);
+});
+
+test('money screen: a bill or receipt with no check is asked about again (once per file), by someone who may send it', async () => {
+  const sent = req({ receiptPath: 'fam/r1-1.jpg', receiptSource: 'camera' });
+  const bill = req({ id: 'b1', status: 'pending', category: 'utility', proofPath: 'fam/b1-proof-1.pdf', receiptOwed: false, decidedAt: undefined });
+  const s = moneyScreen({ familyId: 'fam', members, financeRules: {}, financeRequests: [sent, bill] }, 'jo');
+  s.view();
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(s.checks, [['r1', 'receipt', 'fam/r1-1.jpg'], ['b1', 'proof', 'fam/b1-proof-1.pdf']]);
+  // The demo never asks.
+  const demo = moneyScreen({ familyId: 'fam', members, financeRules: {}, financeRequests: [sent] }, 'jo', 'demo');
+  demo.view();
+  assert.deepEqual(demo.checks, []);
+  // checkOnce asks once per file per session.
+  const asked: string[] = [];
+  const receipts = loadModule('src/lib/receipts.ts', {
+    'expo-image-picker': { UIImagePickerPreferredAssetRepresentationMode: { Compatible: 'c' } }, 'react-native': { Platform: { OS: 'ios' } }, '@/lib/webImagePick': {},
+    '@/lib/supabase': { supabase: { functions: { invoke: async (_n: string, o: Row) => (asked.push(o.body.requestId), { error: null }) } } },
+  });
+  assert.equal(await receipts.checkOnce('r1', 'receipt', 'p1'), true);
+  assert.equal(await receipts.checkOnce('r1', 'receipt', 'p1'), false);
+  assert.equal(await receipts.checkOnce('r1', 'receipt', 'p2'), true, 'a new file is a new check');
+  assert.deepEqual(asked, ['r1', 'r1']);
+});
+
+test('a PDF picked in a browser (a blob: address) shows as a PDF, by the type kept when it was picked', () => {
+  assert.equal(mt.isPdf('blob:https://x/1', 'application/pdf'), true);
+  assert.equal(mt.isPdf('blob:https://x/1', 'image/png'), false);
+  assert.equal(mt.isPdf('fam/r1-proof-1.pdf'), true);
+  assert.match(readFileSync('app/tools/finances.tsx', 'utf8'), /proofFileType: proof\?\.contentType/);
+  assert.match(readFileSync('src/components/ReceiptAttach.tsx', 'utf8'), /type=\{request\.receiptFileType\}/);
+});
+
+test('Today: a receipt waiting for a parent, and the asker\'s own receipt, as to-dos (no purpose)', () => {
+  const rules = {};
+  const p = 'f/r1-1.jpg';
+  const waiting = req({ receiptPath: p, receiptSource: 'library', receiptCheck: { verdict: 'looks_ok', reasons: [], path: p } });
+  assert.deepEqual(mt.receiptsToLookAt([waiting, req({ id: 'r2' })], 'mom', ['mom', 'dad'], rules).map((r: Row) => r.id), ['r1'], 'owed (nothing sent yet) is the asker\'s to do');
+  assert.deepEqual(mt.receiptsToLookAt([waiting], 'jo', ['mom'], rules), [], 'not for someone who doesn\'t decide');
+  assert.deepEqual(mt.receiptsToLookAt([{ ...waiting, requesterId: 'mom' }], 'mom', ['mom'], rules), [], 'not on your own request');
+  const today = readFileSync('app/(tabs)/index.tsx', 'utf8');
+  assert.match(today, /receiptsToLookAt\(state\.financeRequests, me\.id, approverIds, state\.financeRules\)/);
+  assert.doesNotMatch(today.slice(today.indexOf('receipt-${req.id}'), today.indexOf("key: 'my-receipt'") + 400), /purpose/);
+  for (const lang of ['en', 'es']) {
+    const todo = json(`src/locales/${lang}/today.json`).todo;
+    for (const k of ['receiptLook', 'receiptLookSub', 'sendReceipt', 'sendReceiptSub', 'receiptWaiting', 'receiptWaitingSub']) assert.ok(todo[k], `${lang} ${k}`);
+  }
 });

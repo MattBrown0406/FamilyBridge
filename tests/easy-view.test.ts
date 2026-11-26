@@ -708,3 +708,32 @@ test('round 3, 4: Easy view reaches Our Professionals (no Tools tab), and the in
     assert.match(fam.relativesOnlyEasy, lang === 'en' ? /Our Professionals, at the bottom of Home/ : /Nuestros profesionales, al final de Inicio/);
   }
 });
+
+// Proof for money requests on Easy Home (round 4): a receipt waiting for a grandparent who decides, the person's own
+// receipt that keeps them from asking, and a Money button for the person in recovery. Titles only are read aloud.
+test('Easy Home: a receipt waiting for whoever decides, and the asker\'s own receipt; never the purpose', async () => {
+  const p = 'fam/r1-1.jpg';
+  const flagged = { id: 'r1', requesterId: 'jordan', amount: 60, purpose: 'SECRET PURPOSE', category: 'fuel', status: 'approved', votes: {}, receiptOwed: true, receiptPath: p, receiptSource: 'camera', receiptCheck: { verdict: 'needs_review', reasons: ['amount_higher'], path: p }, decidedAt: '2026-11-20T12:00:00Z' };
+  const gran = easyHome({ manager: true, state: { financeRequests: [flagged], financeRules: { requireReceipt: true } } });
+  gran.titled('buttons.receiptLook:Jordan').props.onPress();
+  assert.deepEqual(gran.pushed, ['/tools/finances']);
+  gran.titled('readToMe').props.onPress();
+  await settle();
+  assert.match(gran.spoken[0].text, /buttons\.receiptLook:Jordan/);
+  assert.doesNotMatch(gran.spoken[0].text, /SECRET PURPOSE/);
+  // Once accepted, nothing waits.
+  assert.equal(easyHome({ manager: true, state: { financeRequests: [{ ...flagged, receiptAcceptedAt: 'x' }] } }).titled('buttons.receiptLook:Jordan'), undefined);
+  // Jordan: no receipt yet → send it; sent and waiting → the lock line; and a Money button.
+  const jordan = { id: 'jordan', name: 'Jordan', role: 'recovery', userId: 'u3' };
+  const owed = { ...flagged, receiptPath: undefined, receiptCheck: undefined };
+  const j1 = easyHome({ me: jordan, state: { financeRequests: [owed] } });
+  assert.ok(j1.titled('buttons.sendReceipt'));
+  assert.ok(j1.titled('buttons.money'));
+  j1.titled('buttons.money').props.onPress();
+  assert.deepEqual(j1.pushed, ['/tools/finances']);
+  assert.ok(easyHome({ me: jordan, state: { financeRequests: [flagged] } }).titled('buttons.receiptWaiting'));
+  for (const lang of ['en', 'es']) {
+    const b = JSON.parse(readFileSync(`src/locales/${lang}/easy.json`, 'utf8')).buttons;
+    for (const k of ['receiptLook', 'receiptLookSub', 'sendReceipt', 'sendReceiptSub', 'receiptWaiting', 'receiptWaitingSub', 'money', 'moneySub']) assert.ok(b[k], `${lang} ${k}`);
+  }
+});

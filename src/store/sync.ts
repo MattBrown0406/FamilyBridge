@@ -340,6 +340,7 @@ export type NotifyEvent =
   | 'member_pending'
   | 'finance_request'
   | 'finance_vote'
+  | 'finance_receipt'
   | 'pause'
   | 'appointment_missed'
   | 'win'
@@ -691,7 +692,8 @@ const changedColumns = (before: Row, after: Row): Row => Object.fromEntries(
 function eventsFor(k: CollKey, old: unknown, x: unknown): NotifyEvent | null {
   const o = old as Row | undefined;
   const n = x as Row;
-  if (k === 'financeRequests') return !o ? 'finance_request' : !same(o.votes, n.votes) ? 'finance_vote' : null;
+  // A receipt sent (or a new one after a parent asked): the parents hear it is there to look at.
+  if (k === 'financeRequests') return !o ? 'finance_request' : !same(o.votes, n.votes) ? 'finance_vote' : n.receiptPath && o.receiptPath !== n.receiptPath ? 'finance_receipt' : null;
   if (k === 'chat') return !o && n.kind === 'pause' ? 'pause' : null;
   if (k === 'appointments') return o && o.status !== 'missed' && n.status === 'missed' ? 'appointment_missed' : null;
   if (k === 'wins') return !o ? 'win' : null;
