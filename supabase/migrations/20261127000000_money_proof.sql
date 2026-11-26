@@ -128,7 +128,9 @@ create trigger keep_former_account after update of user_id on public.family_memb
 -- Every member row of the same person in this family: the row itself, and rows with (or that had) the same account.
 create or replace function public.money_person_rows(p_family uuid, p_member uuid)
 returns setof uuid language sql stable security definer set search_path = public as $$
-  with me as (select user_id from family_members where id = p_member)
+  -- The row's account, or the one it had before leaving (remove_member clears it from the row).
+  with me as (select coalesce(m.user_id, (select a.user_id from money_former_accounts a where a.member_id = m.id)) as user_id
+                from family_members m where m.id = p_member)
   select p_member
   union
   select m.id from family_members m, me
@@ -166,7 +168,10 @@ revoke all on function public.money_receipt_owing(uuid, uuid, boolean) from publ
 -- who logged it for them owes one: by a new yes, or by a recount (fewer approvals needed, an approver left).
 create or replace function public.money_approval_blocked(p_family uuid, p_requester uuid, p_logged_by uuid)
 returns boolean language sql stable security definer set search_path = public as $$
-  select money_receipt_owing(p_family, p_requester, true) is not null
+  -- (A parent or partner's own request isn't held by a receipt they logged for someone with no account: they're exempt
+  -- from that part of the lock when they ask, too.)
+  select money_receipt_owing(p_family, p_requester,
+           not exists (select 1 from family_approver_ids(p_family) a(id) where a.id = p_requester)) is not null
       or (p_logged_by is not null and p_logged_by <> p_requester
           and not exists (select 1 from family_approver_ids(p_family) a(id) where a.id = p_logged_by)
           and money_receipt_owing(p_family, p_logged_by, true) is not null);
@@ -326,7 +331,8 @@ begin
   -- (Two parents voting at once from stale copies then both count, instead of one being rejected.)
   if (old.votes -> me::text) is distinct from (new.votes -> me::text) then
     if me is null then raise exception 'you can only cast your own vote'; end if;
-    if me = old.requester_id then raise exception 'you cannot vote on your own request'; end if;
+    -- Any row of the same person (one who left and joined again, perhaps as a parent) is still them.
+    if me in (select money_person_rows(old.family_id, old.requester_id)) then raise exception 'you cannot vote on your own request'; end if;
     if not is_approver then
       raise exception 'only parents or partners vote on money';
     end if;
@@ -391,7 +397,8 @@ begin
   if me is null or not exists (select 1 from family_approver_ids(r.family_id) a(id) where a.id = me) then
     raise exception 'only a parent or partner can decide on a receipt';
   end if;
-  if me = r.requester_id then raise exception 'only the person who did not ask can decide on this receipt'; end if;
+  -- Any row of the same person (one who left and joined again, perhaps as a parent) is still them.
+  if me in (select money_person_rows(r.family_id, r.requester_id)) then raise exception 'only the person who did not ask can decide on this receipt'; end if;
   if r.status <> 'approved' then raise exception 'a receipt is for an approved request'; end if;
   if p_action not in ('accept', 'retake', 'unlock') then raise exception 'unknown receipt action'; end if;
   if p_action in ('accept', 'retake') and p_path is distinct from r.receipt_path then

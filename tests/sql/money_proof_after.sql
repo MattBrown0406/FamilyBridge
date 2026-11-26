@@ -344,6 +344,61 @@ select t.expect_error(format('insert into public.finance_requests (id, family_id
 commit;
 select t.ok((select count(*) = 0 from public.money_owed_by_joining('f0000000-0000-0000-0000-000000000001')), 'nothing pending now');
 
+
+-- 13) Third security review (November 25). Each ATTACK failed on the previous version of the migration.
+-- ATTACK (p3): Jordan's new member row owes; a request his old row filed before leaving can't be approved.
+begin; set local role authenticated; select t.who(1);
+select public.money_receipt_action('b0000000-0000-0000-0000-000000000021', 'unlock');
+select t.who(3);
+do $$ begin execute format('insert into public.finance_requests (id, family_id, requester_id, amount, purpose, category, pay_to) values (%L, %L, %L, 40, %L, %L, %L)',
+  'b0000000-0000-0000-0000-000000000024', 'f0000000-0000-0000-0000-000000000001', (select id from public.family_members where user_id = '00000000-0000-0000-0000-000000000003'), 'Gas', 'fuel', 'vendor'); end $$;
+select t.who(1);
+update public.finance_requests set votes = jsonb_build_object('a0000000-0000-0000-0000-000000000001', 'yes') where id = 'b0000000-0000-0000-0000-000000000024';
+select t.who(2);
+select t.expect_error($$update public.finance_requests set votes = '{"a0000000-0000-0000-0000-000000000002":"yes"}' where id = 'b0000000-0000-0000-0000-000000000022'$$, 'receipt still owed');
+commit;
+-- ATTACK (p2 — a parent's own request held by a receipt she logged for Grandpa): not held.
+begin; set local role authenticated; select t.who(2);
+select public.money_receipt_action('b0000000-0000-0000-0000-000000000005', 'accept', null, t.receipt('b0000000-0000-0000-0000-000000000005', 1));
+select t.who(1);
+do $$ begin execute t.ins('b0000000-0000-0000-0000-000000000025', 'a0000000-0000-0000-0000-000000000009', 'food'); end $$;
+select t.who(2);
+update public.finance_requests set votes = jsonb_build_object('a0000000-0000-0000-0000-000000000002', 'yes') where id = 'b0000000-0000-0000-0000-000000000025';
+select t.who(1);
+do $$ begin execute t.ins('b0000000-0000-0000-0000-000000000026', 'a0000000-0000-0000-0000-000000000001', 'food'); end $$;
+select t.who(2);
+update public.finance_requests set votes = jsonb_build_object('a0000000-0000-0000-0000-000000000002', 'yes') where id = 'b0000000-0000-0000-0000-000000000026';
+commit;
+select t.ok((select status = 'approved' from public.finance_requests where id = 'b0000000-0000-0000-0000-000000000026'), 'a parent''s own request isn''t held by what she logged for Grandpa');
+-- ATTACK (p1): Sam leaves and joins again as a parent: still the same person. He can't vote on his own old request,
+-- nor (once a receipt of his is owed) unlock or accept it himself.
+begin; set local role authenticated; select t.who(4);
+do $$ begin execute t.ins('b0000000-0000-0000-0000-000000000027', 'a0000000-0000-0000-0000-000000000004', 'fuel'); end $$;
+do $$ begin execute t.ins('b0000000-0000-0000-0000-000000000028', 'a0000000-0000-0000-0000-000000000004', 'food'); end $$;
+commit;
+update public.families set invite_code = 'MONEY2' where id = :'F';
+begin; set local role authenticated; select t.who(4);
+select public.remove_member(:'SAM');
+select public.join_family('MONEY2', 'Sam', 'parent', 'brother');
+select t.who(1);
+select public.approve_member((select id from public.family_members where user_id = '00000000-0000-0000-0000-000000000004'), true);
+commit;
+begin; set local role authenticated; select t.who(4);
+select t.expect_error(format('update public.finance_requests set votes = %L where id = %L',
+  jsonb_build_object((select id from public.family_members where user_id = '00000000-0000-0000-0000-000000000004'), 'yes'), 'b0000000-0000-0000-0000-000000000028'), 'your own request');
+commit;
+begin; set local role authenticated; select t.who(2);
+update public.finance_requests set votes = jsonb_build_object('a0000000-0000-0000-0000-000000000002', 'yes') where id = 'b0000000-0000-0000-0000-000000000027';
+commit;
+select t.ok((select status = 'approved' and receipt_owed from public.finance_requests where id = 'b0000000-0000-0000-0000-000000000027'), 'Sam''s old request owes a receipt');
+begin; set local role authenticated; select t.who(4);
+select t.expect_error($$select public.money_receipt_action('b0000000-0000-0000-0000-000000000027', 'unlock', 'lost it')$$, 'did not ask');
+commit;
+begin; set local role authenticated; select t.who(4);
+select t.expect_error($$select public.money_receipt_action('b0000000-0000-0000-0000-000000000027', 'accept')$$, 'did not ask');
+commit;
+select t.ok((select receipt_waived_at is null and receipt_accepted_at is null from public.finance_requests where id = 'b0000000-0000-0000-0000-000000000027'), 'Sam''s debt still stands');
+
 -- Clean up.
 delete from storage.objects where bucket_id = 'receipts' and name like 'f0000000-0000-0000-0000-000000000001/%';
 delete from public.families where id = :'F';
