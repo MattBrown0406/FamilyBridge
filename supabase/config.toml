@@ -474,3 +474,6 @@ verify_jwt = false
 
 [functions.purge-documents]
 verify_jwt = false
+
+[functions.money-proof]
+verify_jwt = false

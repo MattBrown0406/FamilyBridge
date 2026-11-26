@@ -1,0 +1,76 @@
+{
+  "home": "Inicio",
+  "tabs": {
+    "home": "Inicio",
+    "family": "Familia",
+    "help": "Ayuda"
+  },
+  "greeting": {
+    "morning": "Buenos días, {{name}}",
+    "afternoon": "Buenas tardes, {{name}}",
+    "evening": "Buenas noches, {{name}}"
+  },
+  "readToMe": "Léemelo en voz alta",
+  "stopReading": "Dejar de leer",
+  "readButtons": "Puedes tocar:",
+  "status": {
+    "title": "Cómo está {{name}}",
+    "tolerance": "Es un momento de más riesgo para {{name}}. Asegúrate de saber dónde guarda la familia la naloxona.",
+    "huddle": "La familia notó algunas señales preocupantes esta semana. Es buen momento para hablar en familia.",
+    "askedForHelp": "{{name, cap}} pidió ayuda en los últimos días. Habla con la familia antes de responder.",
+    "trend": {
+      "improving": "Las cosas se ven un poco mejor que en las semanas anteriores.",
+      "steady": "Las cosas se ven más o menos igual que en las semanas anteriores.",
+      "softening": "Algunas cosas cambiaron últimamente. La familia está pendiente.",
+      "slipping": "Varias cosas cambiaron últimamente. Es buen momento para hablar en familia."
+    },
+    "days_one": "{{name, cap}} lleva {{count}} día en recuperación.",
+    "days_other": "{{name, cap}} lleva {{count}} días en recuperación.",
+    "neutral": "Nada nuevo por hoy. Tu familia está unida en esto."
+  },
+  "buttons": {
+    "wantsToJoin": "{{name, cap}} quiere unirse a la familia",
+    "wantsToJoinSub": "Toca para decir sí o no",
+    "moneyVote": "{{name, cap}} pidió {{amount}}",
+    "moneyVoteSub": "La familia espera tu voto",
+    "someone": "Alguien",
+    "asked": "{{name, cap}} me pidió algo",
+    "askedSub": "Mira lo que la familia acordó decir",
+    "message": "Escribir a la familia",
+    "unread_one": "{{count}} nuevo",
+    "unread_other": "{{count}} nuevos",
+    "call": "Llamar a alguien",
+    "callSub": "Personas que ayudan a nuestra familia",
+    "callPerson": "Llamar a {{name}}",
+    "help": "Necesito ayuda ahora",
+    "helpSub": "Números de emergencia y qué hacer",
+    "checkIn": "Mi registro del día",
+    "checkInSub": "Cómo estoy hoy",
+    "meetings": "Mis reuniones",
+    "meetingsSub": "Anota una reunión o busca una",
+    "receiptLook": "El recibo de {{name, cap}} necesita que lo revises",
+    "receiptLookSub": "Toca para verlo y decidir",
+    "sendReceipt": "Envía el recibo de {{amount}}",
+    "sendReceiptSub": "Toma la foto en Dinero",
+    "receiptWaiting": "Mi recibo está esperando que lo revisen",
+    "receiptWaitingSub": "Podré pedir dinero de nuevo cuando lo acepten",
+    "money": "Dinero",
+    "moneySub": "Pedir ayuda con una cuenta, ver mis solicitudes"
+  },
+  "settingsLink": "Ajustes",
+  "fullApp": "Usar la app completa",
+  "fullAppNote": "Puedes volver a activar la Vista fácil en Ajustes.",
+  "settings": {
+    "title": "Vista fácil",
+    "body": "Letra más grande y solo lo esencial: Inicio, Familia y Ayuda. Menos recordatorios: solo los tuyos y los de quienes cuidas. Puedes desactivarla cuando quieras.",
+    "turnedOn": "La Vista fácil está activada.",
+    "turnedOff": "La Vista fácil está desactivada. Todo está como antes.",
+    "savedOnPhone": "Guardado en este teléfono. Se guardará en tu cuenta cuando vuelvas a tener conexión."
+  },
+  "setup": {
+    "question": "¿Usar la Vista fácil?",
+    "body": "Letra más grande y solo lo esencial. Puedes cambiarlo cuando quieras.",
+    "yes": "Sí, usar la Vista fácil",
+    "no": "No, la app completa"
+  }
+}

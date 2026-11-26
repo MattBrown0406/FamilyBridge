@@ -136,14 +136,19 @@ export async function removeOwnReceipts(admin: SupabaseClient, memberId: string,
 
 /** The paths removeOwnReceipts would remove, read now (before the requests go with the member's row). [] on a failed read (logged). */
 export async function ownReceiptPaths(admin: SupabaseClient, memberId: string, familyId: string): Promise<string[]> {
-  const { data, error } = await admin.from('finance_requests').select('id, receipt_path').eq('requester_id', memberId).eq('family_id', familyId);
+  // The bill sent with a request (proof_path, 20261127000000) goes with it; a database from before has no such column,
+  // and is read without it.
+  const read = (cols: string) => admin.from('finance_requests').select(cols).eq('requester_id', memberId).eq('family_id', familyId) as unknown as Promise<{ data: unknown[] | null; error: { message?: string } | null }>;
+  let res = await read('id, receipt_path, proof_path');
+  if (res.error && /proof_path/.test(res.error.message ?? '')) res = await read('id, receipt_path');
+  const { data, error } = res;
   if (error) {
     console.error('remove receipts on delete: read', error.message);
     return [];
   }
-  return [...new Set(((data ?? []) as { id: string; receipt_path: string | null }[])
-    .filter((r) => typeof r.receipt_path === 'string' && r.receipt_path.startsWith(`${familyId}/${r.id}-`) && !r.receipt_path.includes('..'))
-    .map((r) => r.receipt_path as string))];
+  const own = (id: string, p: unknown): p is string => typeof p === 'string' && p.startsWith(`${familyId}/${id}-`) && !p.includes('..');
+  return [...new Set(((data ?? []) as { id: string; receipt_path: string | null; proof_path?: string | null }[])
+    .flatMap((r) => [r.receipt_path, r.proof_path].filter((p): p is string => own(r.id, p))))];
 }
 
 /** The paths removeOwnDocuments would remove, read now (before the rows go with the member's row): only paths in the family's own folder. [] on a failed read (logged). */

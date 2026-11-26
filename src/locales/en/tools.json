@@ -171,5 +171,9 @@
     "showAll_one": "Show all tools ({{count}} more)",
     "showAll_other": "Show all tools ({{count}} more)",
     "showStage": "Show only the tools for now"
+  },
+  "first": {
+    "title": "Start with these",
+    "sub": "Picked for where things are now: {{stage}}. Change it in Family Members."
   }
 }

@@ -33,9 +33,11 @@ const localKey = (uid: string) => `familybridge:local:${uid}`;
  * (language, the tools list, live-coach consent) stay.
  */
 export function privateKeysToForget(allKeys: readonly string[], uid: string, memberId?: string, familyId?: string): string[] {
-  const own = [localKey(uid), `familybridge:proLocal:${uid}`, `familybridge:talkPlan:${uid}`, ...(familyId ? [`familybridge:practice:${familyId}`] : [])];
+  const own = [localKey(uid), `familybridge:proLocal:${uid}`, `familybridge:talkPlan:${uid}`, `familybridge:easyView:${uid}`, ...(familyId ? [`familybridge:practice:${familyId}`] : [])];
   const reflections = memberId ? allKeys.filter((k) => k.startsWith(`familybridge:reflect:${memberId}:`)) : [];
-  return [...new Set([...own, ...reflections])];
+  // Easy view's "new messages" marks (src/lib/chatSeen.ts): this person's, or every one when whose isn't known.
+  const chatSeen = allKeys.filter((k) => k.startsWith('familybridge:chatSeen:') && (!memberId || k.endsWith(`:${memberId}`)));
+  return [...new Set([...own, ...reflections, ...chatSeen])];
 }
 /** The account's own member row and family on screen (never a demo family or another account's still showing). */
 function ownRows(shown: FamilyState, uid: string | null | undefined): { memberId?: string; familyId?: string } {

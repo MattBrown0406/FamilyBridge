@@ -37,7 +37,13 @@
     "checkin": "Daily check-in",
     "checkinSub": "How are you doing today? 30 seconds.",
     "invite": "Invite your family",
-    "inviteSub": "Votes, the family agreement and check-ins work best with everyone here. Send them a link."
+    "inviteSub": "Votes, the family agreement and check-ins work best with everyone here. Send them a link.",
+    "receiptLook": "{{name}}’s receipt needs your look",
+    "receiptLookSub": "Accept it, ask for a new photo, or unlock",
+    "sendReceipt": "Send the receipt for {{amount}}",
+    "sendReceiptSub": "You can ask for money again once it’s in",
+    "receiptWaiting": "Your receipt is waiting to be looked at",
+    "receiptWaitingSub": "You can ask for money again once it’s accepted"
   },
   "quick": {
     "title": "Quick actions",

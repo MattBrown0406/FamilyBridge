@@ -131,7 +131,7 @@
     "help": "Busca: {{help}}",
     "prefs": "Prefiere: {{prefs}}",
     "yourNote": "Nota para la familia: {{note}}",
-    "canConnect": "La familia ya puede conectarse con el código de tu consulta {{code}}.",
+    "canConnect": "La familia ya puede conectarse con tu código de la consulta {{code}}.",
     "note": "Nota para la familia (opcional)",
     "notePlaceholder": "Por ejemplo: cuándo te conviene hablar, o qué tener a mano para una primera conversación.",
     "accept": "Aceptar",

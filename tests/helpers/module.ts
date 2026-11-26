@@ -52,7 +52,11 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     // Patterns across the family (November 20): screens that show or pass them on get none unless a test gives some.
     if (!(name in deps) && name === '@/components/WebSignOut') return { WebSignOut: () => null };
     if (!(name in deps) && name === '@/components/safety/EmergencyFooter') return { EmergencyFooter: () => null };
-    if (!(name in deps) && name === '@/lib/practiceCode') return { practiceNameForCode: async () => null };
+    if (!(name in deps) && name === '@/lib/practiceCode') return { practiceNameForCode: async () => null, checkPracticeCode: async () => 'failed' };
+    // Smoother start (November 24): the share sheet, and Today's start cards (tests of their own: smoother-start.test.ts).
+    if (!(name in deps) && name === '@/lib/shareText') return { shareText: async () => 'shared' };
+    if (!(name in deps) && name === '@/components/InviteNextCard') return { InviteNextCard: () => null };
+    if (!(name in deps) && name === '@/components/StartDetailsCard') return { StartDetailsCard: () => null, useStartDetails: () => ({ pending: false, finish() {} }) };
     if (!(name in deps) && name === '@/lib/confirmLink') return { CONFIRM_REDIRECT: 'https://app.familybridgeapp.com/email-confirmed', confirmResult: () => 'ok' };
     // The Coach tab's one-time send token and the earbud check's native piece (November 20 audit).
     if (!(name in deps) && name === '@/lib/talk' && path === 'app/(tabs)/coach.tsx') return { takeAutoSend: () => null, TALK_QUESTION_MAX: 3000 };
@@ -76,6 +80,21 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     if (!(name in deps) && name === '@/components/pro/DirectoryRequests') return { DirectoryRequests: 'DirectoryRequests' };
     if (!(name in deps) && name === '@/components/pro/ListingSection') return { ListingSection: 'ListingSection' };
     if (!(name in deps) && name === '@/components/admin/DirectoryAdmin') return { DirectoryAdmin: 'DirectoryAdmin' };
+    // Proof for money requests (November 27): the kinds' list and rules are plain functions (the real ones); the money
+    // screen's new parts are stand-ins unless a test gives its own (money-proof.test.ts tests them).
+    if (!(name in deps) && (name === '@/lib/moneyTypes' || name === '../lib/moneyTypes')) return loadModule('src/lib/moneyTypes.ts', {});
+    if (!(name in deps) && /(^|\/)_shared\/moneyTypes(\.ts)?$/.test(name)) return loadModule('supabase/functions/_shared/moneyTypes.ts', {});
+    if (!(name in deps) && name === '@/data/demoMoney') return loadModule('src/data/demoMoney.ts', {});
+    if (!(name in deps) && name === 'expo-document-picker' && path === 'src/lib/receipts.ts') return { getDocumentAsync: async () => ({ canceled: true, assets: [] }) };
+    if (!(name in deps) && path === 'app/tools/finances.tsx') {
+      if (name === '@/components/AiConsent') return { useAiConsent: () => ({ granted: true, request: async () => true }) };
+      if (name === '@/components/MoneyCheckNote') return { MoneyCheckNote: 'MoneyCheckNote' };
+      if (name === '@/components/MoneyFile') return { MoneyFile: 'MoneyFile' };
+      if (name === '@/lib/receipts') return { pickMoneyFile: async () => null, requestMoneyCheck: async () => true, checkOnce: async () => false, markSaving: () => {}, uploadReceipt: async () => null };
+    }
+    // Easy view (November 24): off unless a test turns it on (easy-view.test.ts tests it on its own).
+    if (!(name in deps) && name === '@/components/EasyView') return { useEasyView: () => ({ on: false, scale: 1, set: async () => null }), EasyViewProvider: ({ children }: any) => children, EasyViewSwitch: () => null, EasyHomeButton: () => null };
+    if (!(name in deps) && name === '@/lib/easyView') return loadModule('src/lib/easyView.ts', {});
     assert.ok(name in deps, `Missing dependency: ${name}`);
     return deps[name];
   }, exports, ...Object.values(globals));

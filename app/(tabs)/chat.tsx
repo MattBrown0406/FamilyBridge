@@ -10,6 +10,7 @@ import { licensedPractices, releaseStatus } from '@/lib/chatRelease';
 import { withNewRow } from '@/lib/newRow';
 import { dayKey, fmtDay, fmtTime } from '@/lib/dates';
 import { CrisisNotice } from '@/components/safety/CrisisNotice';
+import { useEasyView } from '@/components/EasyView';
 import { looksLikeCrisis } from '@/lib/coach';
 import { friendlyError } from '@/lib/errors';
 import { forFamily } from '@/lib/familyGuard';
@@ -33,6 +34,8 @@ export default function Chat() {
   const headerHeight = useHeaderHeight();
   const { t } = useTranslation('chat');
   const { state, me, member, update, save } = useFamily();
+  // Easy view: bigger messages and a bigger box to type in.
+  const { scale: z } = useEasyView();
   const [text, setText] = useState('');
   const [check, setCheck] = useState<ModerationResult | null>(null);
   const [tooLong, setTooLong] = useState(false);
@@ -230,7 +233,7 @@ export default function Chat() {
                     <Small style={{ fontWeight: '700', color: colors.bridgeDeep }}>{staffLabel(item)}</Small>
                     <View style={[styles.bubble, styles.theirs, { backgroundColor: colors.bridgeSoft, borderColor: colors.bridge }]}>
                       {quoteOf(item.replyTo)}
-                      <Text style={{ color: colors.ink, fontSize: 15, lineHeight: 20 }}>{item.text}</Text>
+                      <Text style={{ color: colors.ink, fontSize: 15 * z, lineHeight: 20 * z }}>{item.text}</Text>
                     </View>
                     <Small style={{ fontSize: 11 }}>{fmtTime(item.at)}</Small>
                   </View>
@@ -259,7 +262,7 @@ export default function Chat() {
                 <View style={{ maxWidth: '78%', gap: 2, alignItems: mine ? 'flex-end' : 'flex-start' }}>
                   {!mine ? <Small style={{ fontWeight: '700', color: who ? textColor(who.color) : colors.ink }}>{memberName(item.memberId)}</Small> : null}
                   <View style={[styles.bubble, { maxWidth: '100%' }, mine ? [styles.mine, { backgroundColor: colors.bridge }] : styles.theirs]}>
-                    <Text style={{ color: mine ? '#fff' : colors.ink, fontSize: 15, lineHeight: 20 }}>{item.text}</Text>
+                    <Text style={{ color: mine ? '#fff' : colors.ink, fontSize: 15 * z, lineHeight: 20 * z }}>{item.text}</Text>
                   </View>
                   <Small style={{ fontSize: 11 }}>{fmtTime(item.at)}</Small>
                 </View>
@@ -304,7 +307,7 @@ export default function Chat() {
           onChangeText={(v) => { setText(limitTyped(text, v, LIMITS.message)); if (check) setCheck(null); setCrisisHeld(false); setTooLong(false); }}
           placeholder={t('placeholder')}
           placeholderTextColor="#9AA5B1"
-          style={styles.input}
+          style={[styles.input, z > 1 && { fontSize: 15 * z, minHeight: 48 }]}
           multiline
           onSubmitEditing={() => send()}
         />

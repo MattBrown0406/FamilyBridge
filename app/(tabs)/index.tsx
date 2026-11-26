@@ -6,7 +6,11 @@ import { AuthorizationPrompt } from '@/components/reports/ReportParts';
 import { FamilyPlanEnded } from '@/components/plan/PlanNotices';
 import { HandoffReview } from '@/components/care/HandoffReview';
 import { CoachingAfterSosOffer, ConsultOffer } from '@/components/ServiceOffers';
+import { EasyHome } from '@/components/EasyHome';
+import { useEasyView } from '@/components/EasyView';
 import { FirstStepCard } from '@/components/FirstStepCard';
+import { InviteNextCard } from '@/components/InviteNextCard';
+import { StartDetailsCard, useStartDetails } from '@/components/StartDetailsCard';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, type Href } from 'expo-router';
 import { useEffect } from 'react';
@@ -27,6 +31,7 @@ import { waitingFor } from '@/lib/locationRules';
 import { serverNowMs } from '@/lib/serverClock';
 import { familyShifts, shiftsToRaise } from '@/lib/shifts';
 import { DEFAULT_FINANCE_RULES } from '@/lib/financeRules';
+import { owingRequest, receiptsToLookAt, requesterMustAct } from '@/lib/moneyTypes';
 import { remindsApptCheckIn, remindsDoses, remindsKit } from '@/lib/todayReminders';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space, textColor } from '@/theme';
@@ -78,7 +83,13 @@ function InsightsCard() {
   );
 }
 
-export default function Today() {
+/** Home: Easy view's simpler Home while that is on, else Today as it always was (switching back restores everything). */
+export default function Home() {
+  return useEasyView().on ? <EasyHome /> : <Today />;
+}
+
+/** Today, the full app's home (also what the tests mount). */
+export function Today() {
   const plus = usePlus();
   const { t } = useTranslation('today');
   const { t: tt } = useTranslation('together');
@@ -88,6 +99,8 @@ export default function Today() {
   const { t: tsh } = useTranslation('shifts');
   const { state, me, member, mode } = useFamily();
   const { lovedName, helper, current, demo, round } = useTogether();
+  // A family just started on this phone: where things are is asked here, the first time it matters (not at setup).
+  const details = useStartDetails(helper);
   // In the family: a request this account was waiting on was approved, whenever that happened.
   useEffect(() => {
     if (mode === 'synced') void forgetPendingRequest();
@@ -171,6 +184,17 @@ export default function Today() {
       todos.push({ key: `join-${p.id}`, icon: 'person-add', color: colors.sunrise, title: t('todo.wantsToJoin', { name: p.name }), sub: t('todo.wantsToJoinSub'), href: '/tools/family' });
     }
   }
+  // Receipts (proof for money requests): one waiting for this person to look at it (they decide and didn't ask), and
+  // this person's own receipt that keeps them from asking again. No purpose or file contents here.
+  const approverIds = moneyApprovers(state.members, mode !== 'synced').map((m) => m.id);
+  for (const req of receiptsToLookAt(state.financeRequests, me.id, approverIds, state.financeRules)) {
+    todos.push({ key: `receipt-${req.id}`, icon: 'receipt', color: colors.sunrise, title: t('todo.receiptLook', { name: member(req.requesterId)?.name ?? t('todo.someone') }), sub: t('todo.receiptLookSub'), href: '/tools/finances' });
+  }
+  const owedReceipt = owingRequest(state.financeRequests, me.id, state.financeRules);
+  if (owedReceipt) {
+    const act = requesterMustAct(owedReceipt);
+    todos.push({ key: 'my-receipt', icon: act ? 'camera' : 'hourglass', color: colors.sunrise, title: act ? t('todo.sendReceipt', { amount: money(owedReceipt.amount) }) : t('todo.receiptWaiting'), sub: act ? t('todo.sendReceiptSub') : t('todo.receiptWaitingSub'), href: '/tools/finances' });
+  }
   const canVote = moneyApprovers(state.members, mode !== 'synced').some((m) => m.id === me.id);
   for (const req of state.financeRequests) {
     if (req.status === 'pending' && canVote && req.requesterId !== me.id && !req.votes[me.id]) {
@@ -253,7 +277,10 @@ export default function Today() {
         </LinearGradient>
       ) : null}
 
-      <FirstStepCard helper={helper} />
+      {/* Just started: inviting the family comes first (FamilyBridge needs two or more), then where things are. */}
+      <InviteNextCard />
+      {details.pending ? <StartDetailsCard onDone={details.finish} /> : null}
+      <FirstStepCard helper={helper} hold={details.pending} />
       <CoachingAfterSosOffer />
 
       {familyPendingHandoffs(state.care?.handoffs, state.care?.links).map((h) => (
