@@ -3,7 +3,7 @@ import { useAiConsent } from '@/components/AiConsent';
 import { callNumber } from '@/components/callNumber';
 import { PlusUpsell, usePlus } from '@/components/PlusUpsell';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Stack, router } from 'expo-router';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useKeepAwake } from 'expo-keep-awake';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -51,7 +51,13 @@ export default function LiveCoach() {
   const [phase, setPhase] = useState<'setup' | 'listening' | 'ask' | 'done'>('setup');
   const [saved, setSaved] = useState(false);
   const [logged, setLogged] = useState(false);
-  const [setting, setSetting] = useState<Setting>('in_person');
+  // The website's demo tour can open this screen set to a phone call or a talk in person (?setting=phone).
+  const params = useLocalSearchParams<{ setting?: string }>();
+  const asked = (SETTINGS as readonly string[]).includes(params.setting ?? '') ? (params.setting as Setting) : null;
+  const [setting, setSetting] = useState<Setting>(asked ?? 'in_person');
+  useEffect(() => {
+    if (asked) setSetting(asked);
+  }, [asked]);
   const people = familyMembers(state).filter((m) => m.id !== me.id);
   const defaultTalkingTo = people.find((p) => p.role === 'recovery')?.id ?? 'other';
   const [pickedTalkingTo, setTalkingTo] = useState<string>(defaultTalkingTo);
@@ -283,7 +289,7 @@ export default function LiveCoach() {
     sampleRef.current = true;
     setPhase('listening');
     listening.current = true;
-    sampleTimers.current = demoScript().map((step, i) =>
+    sampleTimers.current = demoScript(setting).map((step, i) =>
       setTimeout(() => {
         if (!listening.current) return;
         committed.current = `${committed.current} ${step.line}`.trim();
@@ -320,7 +326,7 @@ export default function LiveCoach() {
 
   const wantSummary = async () => {
     setPhase('done');
-    if (sample) setDebrief({ state: 'calm', cue: t('sampleDebrief') });
+    if (sample) setDebrief({ state: 'calm', cue: t(`sampleDebriefs.${setting}`) });
     // A summary that didn't come (no signal as the call ended) can be asked for again: the words are kept until it
     // does, or until the person starts over or leaves.
     else if (live && fullText()) {
@@ -409,7 +415,8 @@ export default function LiveCoach() {
   return (
     <Screen>
       <Stack.Screen options={{ title: t('title') }} />
-      {phase === 'listening' ? <KeepAwake /> : null}
+      {/* Not for the sample: nothing is listening, and a browser frame (the website's demo) refuses the wake lock. */}
+      {phase === 'listening' && !sample ? <KeepAwake /> : null}
 
       {phase === 'setup' ? (
         <View style={{ gap: space(4) }}>
@@ -547,7 +554,7 @@ export default function LiveCoach() {
             </Row>
           ) : null}
 
-          <Pressable accessibilityRole="button" onPress={() => (live && !sample ? request('help') : showCue({ state: 'tense', cue: t('sampleHelp') }, true))} disabled={busy === 'help'} style={({ pressed }) => [styles.helpBtn, { opacity: pressed || busy === 'help' ? 0.7 : 1 }]}>
+          <Pressable accessibilityRole="button" onPress={() => (live && !sample ? request('help') : showCue({ state: 'tense', cue: t(`sampleHelps.${setting}`) }, true))} disabled={busy === 'help'} style={({ pressed }) => [styles.helpBtn, { opacity: pressed || busy === 'help' ? 0.7 : 1 }]}>
             {busy === 'help' ? <ActivityIndicator color={colors.plum} /> : <Ionicons name="hand-left" size={22} color={colors.plum} />}
             <Text style={styles.helpText}>{t('help')}</Text>
           </Pressable>

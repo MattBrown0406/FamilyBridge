@@ -2,7 +2,7 @@ import * as Linking from 'expo-linking';
 import { router, Stack } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator } from 'react-native';
+import { ActivityIndicator, Platform } from 'react-native';
 import { Body, Button, Card, Field, H2, Intro, Screen, Small } from '@/components/ui';
 import { friendlyAuthError } from '@/lib/authErrors';
 import { pickResetLink, resetLinkKey, sessionFromResetLink } from '@/lib/resetLink';
@@ -34,9 +34,17 @@ export default function ResetPassword() {
       const key = resetLinkKey(parsed);
       // This page is reached only from an emailed reset link. No link (or a link error) is invalid: never a new
       // password for the account already signed in here.
+      // Once this page has read a link, a later address without one is this page's own cleaned address (the browser
+      // reports it on any window message after the sign-in is taken out of it): keep what was read.
+      if (!key && !parsed.error && tried.current) return;
       if (parsed.error || !key) return !cancelled && setReady('invalid');
       // A link that didn't work is invalid too.
       if (tried.current?.key !== key) tried.current = { key, session: sessionFromResetLink(supabase!.auth, parsed) };
+      // On the web the link's sign-in sits in the address: once read, take it out of the address bar and the browser's
+      // history (this page keeps what it read), so a shared computer doesn't keep a working sign-in in its history.
+      if (Platform.OS === 'web' && typeof window !== 'undefined' && (window.location.hash || window.location.search)) {
+        window.history.replaceState(window.history.state, '', window.location.pathname);
+      }
       const session = await tried.current.session;
       if (cancelled) return;
       setEmail(session?.user.email ?? null);

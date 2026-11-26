@@ -55,6 +55,8 @@ function Gate() {
     if (mode === 'loading') return;
     // A password-reset link must open even while signed out (and not bounce once the reset session starts).
     if (at === 'reset-password') return;
+    // The email-confirmation link's page: it only says the email is confirmed, in any state.
+    if (at === 'email-confirmed') return;
     // Square returns the practice owner here after paying — it must open whatever state this browser is in.
     if (at === 'billing-complete') return;
     // Invite and connect links keep their code, then send the person on themselves.
