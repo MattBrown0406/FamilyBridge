@@ -745,3 +745,18 @@ test('a rejoining member who still owes a receipt: the approval card says so', (
   assert.match(src, /supabase\.rpc\('money_owed_by_joining', \{ p_family: state\.familyId \}\)/);
   for (const l of ['en', 'es']) assert.ok(json(`src/locales/${l}/finances.json`).lock.rejoinOwed, l);
 });
+
+test('web: the "take it in the phone app" note shows only to whoever sends it, and only while a receipt is still needed', () => {
+  const note = (c: ReturnType<typeof receiptCard>) => c.texts().some((x) => /FamilyBridge app on your phone/.test(x));
+  const p = 'fam/r1-1.jpg';
+  const owed = req();
+  const flagged = req({ category: 'food', receiptPath: p, receiptSource: 'camera', receiptCheck: { verdict: 'needs_review', reasons: ['amount_higher'], path: p } });
+  // Dana (a parent who didn't ask) decides; she doesn't send it.
+  assert.equal(note(receiptCard(owed, 'mom', { os: 'web' })), false);
+  assert.equal(note(receiptCard(flagged, 'mom', { os: 'web' })), false);
+  assert.ok(receiptCard(owed, 'mom', { os: 'web' }).button('Confirm paid without a receipt'), 'she still decides');
+  // Jordan: owed yes; already sent and flagged, no; a new photo asked for, yes.
+  assert.equal(note(receiptCard(owed, 'jo', { os: 'web' })), true);
+  assert.equal(note(receiptCard(flagged, 'jo', { os: 'web' })), false);
+  assert.equal(note(receiptCard({ ...flagged, receiptRetakeAt: 'x', receiptRetakeBy: 'mom' }, 'jo', { os: 'web' })), true);
+});
