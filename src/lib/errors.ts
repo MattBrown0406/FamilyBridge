@@ -15,6 +15,9 @@ const KNOWN: [RegExp, string][] = [
   [/location_late\b/, 'location:errors.late'],
   [/release_dates\b/, 'documents:errors.releaseDates'],
   // Proof for money requests (guard_finance_request, money_receipt_action in 20261127000000_money_proof.sql).
+  [/you still owe a receipt, so you can't turn off/i, 'finances:errors.rulesWhileOwed'],
+  [/receipt still owed:/i, 'finances:errors.voteWhileOwed'],
+  [/a receipt was already sent; a parent can ask/i, 'receipts:errors.alreadySent'],
   [/receipt owed:/i, 'finances:errors.receiptOwed'],
   [/proof needed:/i, 'finances:errors.proofNeeded'],
   [/must be a photo taken with the camera/i, 'receipts:errors.cameraOnly'],

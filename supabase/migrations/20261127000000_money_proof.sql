@@ -12,6 +12,13 @@
 --     or a parent accepted it by hand). Only a parent or partner (an approver, never on their own request) can accept a
 --     receipt, ask for a new photo, or unlock new requests (a lost receipt), and who did it and when is kept.
 --   * Requests approved before this migration owe nothing under the new lock (receipt_owed starts false for them).
+--   * Security review (November 25): the lock also holds for whoever logs a request (a member who owes a receipt can't
+--     log one for a no-account member), and who logged it is kept (logged_by). Once a receipt is sent, only a parent's
+--     "Ask for a new photo" lets the person send another; every check is kept (receipt_checks), and a receipt the AI
+--     ever flagged is only cleared by a parent. Only a live camera photo the AI found nothing in clears the lock by
+--     itself (never a screenshot, a PDF, or one from an older app). A bill or receipt must be a file that is really in
+--     storage. No yes vote on someone's request while they owe a receipt. "Receipt required" can't be turned off by a
+--     parent who owes a receipt, and who last changed the money rules is kept.
 -- Safe to run again.
 
 /* ---------- The kinds of help ---------- */
@@ -69,6 +76,10 @@ alter table public.finance_requests add column if not exists receipt_waive_note 
 alter table public.finance_requests drop constraint if exists finance_requests_receipt_waive_note_check;
 alter table public.finance_requests add constraint finance_requests_receipt_waive_note_check
   check (receipt_waive_note is null or char_length(receipt_waive_note) <= 300);
+-- Who logged the request (set by the server: a parent, the person, or someone logging for a member with no account).
+alter table public.finance_requests add column if not exists logged_by uuid references public.family_members(id) on delete set null;
+-- Every AI check of the receipt, oldest first (server only): parents see what earlier photos showed.
+alter table public.finance_requests add column if not exists receipt_checks jsonb not null default '[]'::jsonb;
 create index if not exists finance_requests_owed_idx on public.finance_requests (family_id, requester_id) where receipt_owed;
 
 -- New families start with both rules on, as the app shows them. A family without the key has it on too.
@@ -85,22 +96,39 @@ update storage.buckets
 -- The receipt a member still owes (the oldest), or null. Owed: approved after this change while "Receipt required" was
 -- on, the rule still on, not unlocked by a parent, not accepted by a parent, and not a receipt the AI found nothing to
 -- look at (for the receipt there now, with no parent asking for a new photo since).
-create or replace function public.money_receipt_owing(p_family uuid, p_member uuid)
+-- Only a live camera photo clears it by itself (a screenshot, a PDF, or a receipt from an app that sends no source needs
+-- a parent), and never one whose receipt the AI ever flagged. With p_logged, also a receipt owed on a request this
+-- member logged for a member with no account.
+drop function if exists public.money_receipt_owing(uuid, uuid);
+create or replace function public.money_receipt_owing(p_family uuid, p_member uuid, p_logged boolean default false)
 returns uuid language sql stable security definer set search_path = public as $$
   select r.id
     from finance_requests r
     join families f on f.id = r.family_id
-   where r.family_id = p_family and r.requester_id = p_member
+   where r.family_id = p_family
+     and (r.requester_id = p_member
+          or (p_logged and r.logged_by = p_member
+              and exists (select 1 from family_members m where m.id = r.requester_id and m.user_id is null)))
      and r.status = 'approved' and r.receipt_owed
      and coalesce(f.finance_rules ->> 'requireReceipt', 'true') <> 'false'
      and r.receipt_waived_at is null and r.receipt_accepted_at is null
-     and not (r.receipt_path is not null and r.receipt_retake_at is null
-              and coalesce(r.receipt_check ->> 'verdict', '') = 'looks_ok'
-              and r.receipt_check ->> 'path' = r.receipt_path)
+     -- (coalesce: an unknown, such as no source from an older app, never counts as cleared.)
+     and not coalesce(r.receipt_path is not null and r.receipt_retake_at is null
+              and r.receipt_source = 'camera'
+              and r.receipt_check ->> 'verdict' = 'looks_ok'
+              and r.receipt_check ->> 'path' = r.receipt_path
+              and not (r.receipt_checks @> '[{"verdict": "needs_review"}]'::jsonb), false)
    order by r.decided_at, r.id
    limit 1;
 $$;
-revoke all on function public.money_receipt_owing(uuid, uuid) from public, anon, authenticated;
+revoke all on function public.money_receipt_owing(uuid, uuid, boolean) from public, anon, authenticated;
+
+-- A file the app really uploaded to the receipts bucket (a path with nothing behind it is no bill or receipt).
+create or replace function public.money_file_exists(p_path text)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from storage.objects o where o.bucket_id = 'receipts' and o.name = p_path);
+$$;
+revoke all on function public.money_file_exists(text) from public, anon, authenticated;
 
 /* ---------- The guard ---------- */
 -- As in 20261102000000 section 3, with the proof, the receipt rules, the lock and the server-only columns.
@@ -135,8 +163,11 @@ begin
       select 1 from family_members m where m.id = new.requester_id and (m.role = 'recovery' or m.user_id is null)) then
       raise exception 'you can only log a money request for yourself, the person in recovery or someone with no account';
     end if;
-    -- The lock: a receipt still owed (and not accepted) comes first. A parent can unlock it.
-    if money_receipt_owing(new.family_id, new.requester_id) is not null then
+    -- The lock: a receipt still owed (and not accepted) comes first. A parent can unlock it. It holds for whoever logs the
+    -- request too (unless a parent or partner): someone who owes a receipt can't log one "for" a member with no account.
+    if money_receipt_owing(new.family_id, new.requester_id) is not null
+       or (me is not null and not exists (select 1 from family_approver_ids(new.family_id) a(id) where a.id = me)
+           and money_receipt_owing(new.family_id, me, true) is not null) then
       raise exception 'receipt owed: send the receipt for an earlier request first, or ask a parent to unlock new requests';
     end if;
     -- A bill comes with its kinds: a photo, screenshot or PDF of it, uploaded for this request.
@@ -146,6 +177,11 @@ begin
     if new.proof_path is null and money_bill_proof(new.category) and coalesce(rules ->> 'proofForBills', 'true') <> 'false' then
       raise exception 'proof needed: add a photo, screenshot or PDF of the bill';
     end if;
+    if new.proof_path is not null and not money_file_exists(new.proof_path) then
+      raise exception 'proof needed: the bill''s file was not uploaded';
+    end if;
+    new.logged_by := me;
+    new.receipt_checks := '[]'::jsonb;
     -- A receipt comes after approval, never with the request.
     new.receipt_path := null;
     new.receipt_source := null;
@@ -176,8 +212,10 @@ begin
     new.receipt_retake_by := old.receipt_retake_by; new.receipt_retake_at := old.receipt_retake_at;
     new.receipt_waived_by := old.receipt_waived_by; new.receipt_waived_at := old.receipt_waived_at;
     new.receipt_waive_note := old.receipt_waive_note;
+    new.receipt_checks := old.receipt_checks;
   end if;
   new.receipt_owed := old.receipt_owed;
+  new.logged_by := old.logged_by;
   -- The bill is the one sent with the request.
   new.proof_path := old.proof_path;
 
@@ -194,7 +232,10 @@ begin
       raise exception 'a receipt is a photo in this request''s own receipts folder';
     end if;
     if old.status <> 'approved' then raise exception 'a receipt is sent once the request is approved'; end if;
-    -- In-person purchases: a photo taken in the app (an app from before this sends no source; the AI flags that too).
+    -- The file must really be in the bucket (a path alone would clear a parent's "Ask for a new photo").
+    if not money_file_exists(new.receipt_path) then raise exception 'a receipt is a photo in this request''s own receipts folder'; end if;
+    -- In-person purchases: a photo taken in the app. An app from before this sends no source: such a receipt never
+    -- clears the lock by itself (money_receipt_owing), a parent accepts it.
     if not money_receipt_screenshot_ok(old.category) and new.receipt_source in ('library', 'file') then
       raise exception 'this receipt must be a photo taken with the camera';
     end if;
@@ -206,6 +247,12 @@ begin
     end if;
     if old.receipt_accepted_at is not null or old.receipt_waived_at is not null then
       raise exception 'this receipt was already accepted';
+    end if;
+    -- A receipt once sent is replaced only after a parent asks for a new photo (or by a parent or partner who didn't
+    -- ask): otherwise a flagged one could be swapped until a check comes back clean.
+    if not server_write and old.receipt_owed and old.receipt_path is not null and old.receipt_retake_at is null
+       and not (is_approver and me <> old.requester_id) then
+      raise exception 'a receipt was already sent; a parent can ask for a new photo';
     end if;
     -- A new receipt is checked afresh, and answers a parent's ask for a new photo.
     new.receipt_check := null;
@@ -229,6 +276,10 @@ begin
     if me = old.requester_id then raise exception 'you cannot vote on your own request'; end if;
     if not is_approver then
       raise exception 'only parents or partners vote on money';
+    end if;
+    -- No yes while the person who asked still owes a receipt (it would hand them money past the lock).
+    if new.votes ->> me::text = 'yes' and old.status = 'pending' and money_receipt_owing(old.family_id, old.requester_id) is not null then
+      raise exception 'receipt still owed: this person still owes a receipt for an earlier request; accept it or unlock first';
     end if;
   end if;
   new.votes := case
@@ -366,7 +417,8 @@ begin
   if p_kind = 'proof' then
     update finance_requests set proof_check = checked where id = p_request and proof_path = p_path;
   else
-    update finance_requests set receipt_check = checked where id = p_request and receipt_path = p_path;
+    update finance_requests set receipt_check = checked, receipt_checks = receipt_checks || jsonb_build_array(checked)
+     where id = p_request and receipt_path = p_path;
   end if;
   get diagnostics n = row_count;
   perform set_config('familybridge.money_admin', 'off', true);
@@ -374,3 +426,31 @@ begin
 end $$;
 revoke all on function public.record_money_check(uuid, text, text, jsonb) from public, anon, authenticated;
 grant execute on function public.record_money_check(uuid, text, text, jsonb) to service_role;
+
+/* ---------- Money rules: who changed them, and no turning off "Receipt required" to lift your own lock ---------- */
+alter table public.families add column if not exists finance_rules_changed_by uuid references public.family_members(id) on delete set null;
+alter table public.families add column if not exists finance_rules_changed_at timestamptz;
+
+create or replace function public.guard_money_rules()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare
+  me uuid := my_member_id(new.id);
+begin
+  if new.finance_rules is not distinct from old.finance_rules then
+    new.finance_rules_changed_by := old.finance_rules_changed_by;
+    new.finance_rules_changed_at := old.finance_rules_changed_at;
+    return new;
+  end if;
+  if me is not null and coalesce(new.finance_rules ->> 'requireReceipt', 'true') = 'false'
+     and coalesce(old.finance_rules ->> 'requireReceipt', 'true') <> 'false'
+     and money_receipt_owing(new.id, me, true) is not null then
+    raise exception 'receipt owed: you still owe a receipt, so you can''t turn off Receipt required';
+  end if;
+  new.finance_rules_changed_by := me;
+  new.finance_rules_changed_at := now();
+  return new;
+end $$;
+revoke all on function public.guard_money_rules() from public, anon, authenticated;
+drop trigger if exists guard_money_rules on public.families;
+create trigger guard_money_rules before update on public.families
+  for each row execute function public.guard_money_rules();

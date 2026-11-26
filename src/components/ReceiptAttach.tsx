@@ -1,13 +1,13 @@
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Platform, View } from 'react-native';
-import { MoneyCheckNote } from '@/components/MoneyCheckNote';
+import { MoneyCheckNote, moneyCheckLines } from '@/components/MoneyCheckNote';
 import { MoneyFile } from '@/components/MoneyFile';
 import { Body, Button, Field, Pill, Row, Small } from '@/components/ui';
 import { dayKey } from '@/lib/dates';
 import { friendlyError } from '@/lib/errors';
 import { forFamily } from '@/lib/familyGuard';
-import { locksNewRequests, receiptScreenshotOk, receiptSources, receiptState } from '@/lib/moneyTypes';
+import { locksNewRequests, receiptScreenshotOk, receiptSources, receiptState, requesterCanSend } from '@/lib/moneyTypes';
 import { pickMoneyFile, requestMoneyCheck, uploadReceipt } from '@/lib/receipts';
 import { moneyApprovers } from '@/lib/scores';
 import { supabase } from '@/lib/supabase';
@@ -51,6 +51,7 @@ export function decideLocally(s: FamilyState, requestId: string, action: Receipt
  */
 export function ReceiptAttach({ request }: { request: FinanceRequest }) {
   const { t } = useTranslation('receipts');
+  const { t: tf } = useTranslation('finances');
   const { state, me, member, mode, update, save, poll } = useFamily();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -65,8 +66,9 @@ export function ReceiptAttach({ request }: { request: FinanceRequest }) {
   const approvers = moneyApprovers(state.members, !synced);
   const iDecide = approvers.some((a) => a.id === me.id) && me.id !== request.requesterId;
   const asker = member(request.requesterId);
-  // The person who asked sends it; so may a parent (who may have paid the bill), or anyone for a member with no account.
-  const canSend = me.id === request.requesterId || approvers.some((a) => a.id === me.id) || (!!asker && !asker.userId && me.role !== 'recovery');
+  // The person who asked sends it; so may a parent (who may have paid the bill), or anyone for a member with no account
+  // (exactly who guard_finance_request and the money-proof function allow).
+  const canSend = me.id === request.requesterId || approvers.some((a) => a.id === me.id) || (!!asker && !asker.userId);
   const st = receiptState(request);
   const legacy = st === 'none';
   const final = st === 'accepted' || st === 'unlocked';
@@ -138,19 +140,34 @@ export function ReceiptAttach({ request }: { request: FinanceRequest }) {
     : st === 'owed' ? { text: t('state.owed'), color: colors.coral }
     : st === 'retake' ? { text: t('state.retake'), color: colors.coral }
     : st === 'looks_ok' ? { text: t('state.looks_ok'), color: colors.sage }
+    : st === 'looks_ok_parent' ? { text: t('state.looks_ok_parent'), color: colors.sage }
     : st === 'needs_look' ? { text: t('state.needs_look'), color: colors.sunrise }
     : st === 'not_checked' ? { text: t('state.not_checked'), color: colors.muted }
     : st === 'checking' ? { text: t('state.checking'), color: colors.muted }
     : request.receiptPath ? { text: t('photoAttached'), color: colors.sage }
     : request.receiptConfirmed ? { text: t('confirmedNoPhoto'), color: colors.sage }
     : null;
-  const showSend = canSend && !final && (!legacy || !request.receiptPath);
+  // Once a receipt is sent, another only after a parent asks for a new photo (a parent or partner who didn't ask may
+  // still replace it): a flagged receipt can't be swapped until a check comes back clean.
+  const showSend = canSend && !final && (legacy ? !request.receiptPath : iDecide || requesterCanSend(request));
+  // Earlier photos' checks, for whoever decides: "Earlier photo: This needs a look — …".
+  const earlier = iDecide ? (request.receiptChecks ?? []).filter((c) => c.path !== request.receiptPath || st === 'retake') : [];
+  const earlierLine = (c: NonNullable<FinanceRequest['receiptCheck']>) => {
+    const l = moneyCheckLines(request, c, 'receipt', tf);
+    return tf('check.earlier', { what: [l.title, ...l.lines].join(' ') });
+  };
+  // A check of an earlier file says nothing about the one there now.
+  const currentCheck = request.receiptCheck && (!request.receiptCheck.path || request.receiptCheck.path === request.receiptPath) ? request.receiptCheck : undefined;
   const label = (s: ReceiptSource) => (busy ? t('uploading') : s === 'camera' ? (request.receiptPath ? t('sendNew') : t('takePhoto')) : s === 'library' ? t('chooseScreenshot') : t('chooseFile'));
 
   return (
     <View style={{ gap: 6 }}>
       {request.receiptPath ? <MoneyFile path={request.receiptPath} label={t('openPhoto')} pill={statePill ?? undefined} /> : statePill ? <Pill text={statePill.text} color={statePill.color} icon="receipt" /> : null}
-      {request.receiptPath && !legacy && st !== 'retake' ? <MoneyCheckNote request={request} check={request.receiptCheck} kind="receipt" /> : null}
+      {request.receiptPath && !legacy && st !== 'retake' ? <MoneyCheckNote request={request} check={currentCheck} kind="receipt" /> : null}
+      {earlier.map((c, i) => (
+        <Small key={`${c.path ?? ''}-${i}`}>{earlierLine(c)}</Small>
+      ))}
+      {!legacy && !final && me.id === request.requesterId && !showSend && request.receiptPath ? <Small>{t('waitingParent')}</Small> : null}
       {st === 'retake' ? <Small>{name(request.receiptRetakeBy) ? t('retakeAsked', { name: name(request.receiptRetakeBy) }) : t('retakeAskedSomeone')}</Small> : null}
       {st === 'unlocked' && request.receiptWaiveNote ? <Small>{t('waivedNote', { note: request.receiptWaiveNote })}</Small> : null}
       {showSend ? (

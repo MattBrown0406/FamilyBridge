@@ -55,6 +55,7 @@ const checkFrom = (v: unknown): MoneyCheck | undefined => {
 /** Proof for money requests (20261127000000): columns an older database doesn't have read as nothing. */
 export const moneyProofFrom = (r: Row): Partial<FinanceRequest> => ({
   proofPath: opt(r.proof_path), receiptSource: opt(r.receipt_source), proofCheck: checkFrom(r.proof_check), receiptCheck: checkFrom(r.receipt_check),
+  loggedBy: opt(r.logged_by), receiptChecks: Array.isArray(r.receipt_checks) ? r.receipt_checks.map(checkFrom).filter((c: MoneyCheck | undefined): c is MoneyCheck => !!c) : [],
   receiptOwed: !!r.receipt_owed, receiptAcceptedBy: opt(r.receipt_accepted_by), receiptAcceptedAt: ts(r.receipt_accepted_at),
   receiptRetakeBy: opt(r.receipt_retake_by), receiptRetakeAt: ts(r.receipt_retake_at),
   receiptWaivedBy: opt(r.receipt_waived_by), receiptWaivedAt: ts(r.receipt_waived_at), receiptWaiveNote: opt(r.receipt_waive_note),
@@ -623,6 +624,8 @@ async function readFamily(sb: SupabaseClient, familyId: string, userId: string, 
     plan: planStatus,
     // A professional only gets these when the family shares money / plan.
     financeRules: f.finance_rules ?? DEFAULT_RULES,
+    financeRulesChangedBy: opt(f.finance_rules_changed_by),
+    financeRulesChangedAt: ts(f.finance_rules_changed_at),
     meetingGoals: Object.fromEntries(memberRows.map((r) => [r.id, r.meeting_goal ?? 0])),
     relapsePlan: f.relapse_plan ?? NO_RELAPSE_PLAN,
     nextFamilyMeeting: ts(f.next_family_meeting),

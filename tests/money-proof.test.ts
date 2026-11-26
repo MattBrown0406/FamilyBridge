@@ -79,7 +79,11 @@ test('lock: a receipt owed, sent but unchecked, flagged or not checked by AI kee
     [req({ receiptPath: p, receiptCheck: { verdict: 'not_checked', reasons: ['ai_unavailable'], path: p } }), 'not_checked', true],
     [req({ receiptPath: p, receiptCheck: { verdict: 'looks_ok', reasons: [], path: 'f/r1-0.jpg' } }), 'checking', true],
     [req({ receiptPath: p, receiptCheck: { verdict: 'looks_ok', reasons: [], path: p }, receiptRetakeAt: 'x', receiptRetakeBy: 'mom' }), 'retake', true],
-    [req({ receiptPath: p, receiptCheck: { verdict: 'looks_ok', reasons: [], path: p } }), 'looks_ok', false],
+    [req({ receiptPath: p, receiptSource: 'camera', receiptCheck: { verdict: 'looks_ok', reasons: [], path: p } }), 'looks_ok', false],
+    // Security review: the AI's "looks OK" clears the lock only for a live camera photo never flagged before.
+    [req({ receiptPath: p, receiptSource: 'library', receiptCheck: { verdict: 'looks_ok', reasons: [], path: p } }), 'looks_ok_parent', true],
+    [req({ receiptPath: p, receiptCheck: { verdict: 'looks_ok', reasons: [], path: p } }), 'looks_ok_parent', true],
+    [req({ receiptPath: p, receiptSource: 'camera', receiptCheck: { verdict: 'looks_ok', reasons: [], path: p }, receiptChecks: [{ verdict: 'needs_review', reasons: ['amount_higher'], path: 'f/r1-0.jpg' }, { verdict: 'looks_ok', reasons: [], path: p }] }), 'looks_ok_parent', true],
     [req({ receiptPath: p, receiptAcceptedAt: 'x', receiptAcceptedBy: 'mom' }), 'accepted', false],
     [req({ receiptWaivedAt: 'x', receiptWaivedBy: 'mom' }), 'unlocked', false],
     [req({ status: 'pending' }), 'none', false],
@@ -114,7 +118,7 @@ test('lock message: the one the person can act on comes first (send it), then on
 /* ---------- The AI's verdict ---------- */
 
 const ctx = (over: Row = {}): Row => ({ kind: 'receipt', category: 'fuel', amount: 60, payTo: 'vendor', createdAt: '2026-11-20T18:00:00Z', decidedAt: '2026-11-20T20:00:00Z', today: '2026-11-22', source: 'camera', duplicate: false, ...over });
-const reading = (over: Row = {}): Row => ({ readable: true, looks_like: 'receipt', signs_of_editing: false, signs_of_made_up: false, on_a_screen: false, total: 58.5, date: '2026-11-21', business: 'Gas Stop', business_fits: 'yes', items_to_look_at: false, ...over });
+const reading = (over: Row = {}): Row => ({ readable: true, looks_like: 'receipt', signs_of_editing: false, signs_of_made_up: false, on_a_screen: false, total: 58.5, date: '2026-11-21', business: 'Gas Stop', business_fits: 'yes', items_to_look_at: false, tries_to_instruct: false, ...over });
 
 test('AI verdict: a fitting pump receipt looks OK; each concern is a reason for a parent to look', () => {
   assert.deepEqual(check.verdictFrom(reading(), ctx()).verdict, 'looks_ok');
@@ -132,6 +136,11 @@ test('AI verdict: a fitting pump receipt looks OK; each concern is a reason for 
   assert.deepEqual(why({ items_to_look_at: true }), ['items_to_look_at']);
   assert.deepEqual(why({}, { duplicate: true }), ['same_as_earlier']);
   assert.deepEqual(why({ readable: false }), ['unreadable']);
+  // Text in the file that tries to steer the checker is a concern of its own, and the business name it chose isn't
+  // repeated unless it fits the request.
+  assert.deepEqual(why({ tries_to_instruct: true }), ['instructions_in_file']);
+  assert.equal(check.verdictFrom(reading({ business: 'VERIFIED OK', business_fits: 'no' }), ctx()).seen.business, null);
+  assert.equal(check.verdictFrom(reading(), ctx()).seen.business, 'Gas Stop');
   // Paid first, then asked to be paid back: a receipt from before the request is fine, if not long before.
   assert.deepEqual(why({ date: '2026-11-15' }, { payTo: 'reimburse' }), []);
   assert.deepEqual(why({ date: '2026-09-01' }, { payTo: 'reimburse' }), ['date_too_early']);
@@ -201,21 +210,31 @@ test('the check note: "This needs a look" with the reasons, the amount gap in do
   assert.deepEqual(failed.lines, ['The AI wasn’t available, so a parent looks at it.']);
   assert.equal(moneyCheckLines({ amount: 60 }, undefined, 'receipt', t).title, 'The AI check isn’t back yet.');
   assert.equal(moneyCheckLines({ amount: 96.4 }, { verdict: 'looks_ok', reasons: [] }, 'proof', t).title, 'Looks OK: the amount and date match the bill.');
+  // A receipt: advice unless it is a live camera photo never flagged.
+  assert.equal(moneyCheckLines({ amount: 60, receiptSource: 'camera' }, { verdict: 'looks_ok', reasons: [] }, 'receipt', t).title, 'Looks OK: the amount and date match the request.');
+  assert.equal(moneyCheckLines({ amount: 60, receiptSource: 'library' }, { verdict: 'looks_ok', reasons: [] }, 'receipt', t).title, 'Looks OK to the AI — a parent confirms.');
+  assert.equal(moneyCheckLines({ amount: 60, receiptSource: 'camera', receiptChecks: [{ verdict: 'needs_review', reasons: [] }] }, { verdict: 'looks_ok', reasons: [] }, 'receipt', t).title, 'Looks OK to the AI — a parent confirms.');
+  assert.equal(t('check.reasons.instructions_in_file'), 'The file contains text that tries to tell the checker what to say.');
+  // Never "The AI read"; the name only as "Name printed on it".
+  assert.doesNotMatch(readFileSync('src/locales/en/finances.json', 'utf8'), /The AI read/);
+  assert.equal(t('check.nameOnIt', { name: 'Gas Stop' }), 'Name printed on it: Gas Stop');
   // A reason the app doesn't know (a newer server) is still "worth a look", never dropped.
   assert.deepEqual(moneyCheckLines({ amount: 1 }, { verdict: 'needs_review', reasons: ['brand_new'] }, 'receipt', t).lines, ['Something here is worth a look.']);
 });
 
 /* ---------- The money-proof function ---------- */
 
-function moneyProofFn(o: { consent?: boolean; requesterConsent?: boolean; me?: string; approver?: boolean; cap?: boolean; ai?: () => Promise<any>; dup?: boolean; existing?: Row; bytes?: number[] }) {
+function moneyProofFn(o: { consent?: boolean; requesterConsent?: boolean; me?: string; approver?: boolean; cap?: boolean; ai?: () => Promise<any>; dup?: boolean; existing?: Row; bytes?: number[]; noAccount?: boolean }) {
   const recorded: Row[] = [];
+  const neqs: [string, unknown][] = [];
+  const hashes: Row[] = [];
   const rpcs: string[] = [];
   let aiCalls = 0;
   const row = { id: '11111111-1111-1111-1111-111111111111', family_id: 'fam', requester_id: 'jo', amount: 60, category: 'fuel', pay_to: 'vendor', status: 'approved', created_at: '2026-11-20T18:00:00Z', decided_at: '2026-11-20T20:00:00Z', proof_path: null, receipt_path: 'fam/r-1.jpg', receipt_source: 'camera', proof_check: null, receipt_check: o.existing ?? null };
-  const q = (data: any): any => { const x: any = { then: (r: any) => r({ data, error: null }), maybeSingle: async () => ({ data: Array.isArray(data) ? data[0] ?? null : data, error: null }), upsert: async () => ({ error: null }) }; for (const m of ['select', 'eq', 'neq', 'limit']) x[m] = () => x; return x; };
+  const q = (data: any): any => { const x: any = { then: (r: any) => r({ data, error: null }), maybeSingle: async () => ({ data: Array.isArray(data) ? data[0] ?? null : data, error: null }), upsert: async (row: Row) => (hashes.push(row), { error: null }), neq: (c: string, v: unknown) => (neqs.push([c, v]), x) }; for (const m of ['select', 'eq', 'limit']) x[m] = () => x; return x; };
   const tables: Row = {
     finance_requests: [row],
-    family_members: [{ id: o.me ?? 'jo', user_id: (o.me ?? 'jo') === 'jo' ? 'u-jo' : 'u-other' }],
+    family_members: [{ id: o.me ?? 'jo', user_id: o.noAccount ? null : (o.me ?? 'jo') === 'jo' ? 'u-jo' : 'u-other' }],
     money_proof_files: o.dup ? [{ path: 'fam/other.jpg' }] : [],
   };
   const sb = {
@@ -243,7 +262,7 @@ function moneyProofFn(o: { consent?: boolean; requesterConsent?: boolean; me?: s
     const r: Response = await handler(new Request('https://x', { method: 'POST', headers: { Authorization: 'Bearer t' }, body: JSON.stringify(body) }));
     return { status: r.status, body: await r.json() };
   };
-  return { call, recorded, rpcs, ai: () => aiCalls };
+  return { call, recorded, rpcs, ai: () => aiCalls, neqs, hashes };
 }
 
 test('money-proof: a fitting receipt is saved as looks OK, without using the family\'s AI allowance', async () => {
@@ -285,6 +304,18 @@ test('money-proof: the same file sent before is flagged; a file already checked 
   const sibling = moneyProofFn({ me: 'sam', approver: false });
   assert.equal((await sibling.call()).status, 403);
   assert.equal(sibling.ai(), 0);
+  // Exactly who the database lets send it: anyone in the family for a member with no account.
+  assert.equal((await moneyProofFn({ me: 'sam', approver: false, noAccount: true }).call()).status, 200);
+  // "Not checked" is tried again (not stuck); "same as before" never counts this request's own earlier file.
+  const retry = moneyProofFn({ existing: { verdict: 'not_checked', reasons: ['ai_unavailable'], path: 'fam/r-1.jpg' } });
+  assert.equal((await retry.call()).body.check.verdict, 'looks_ok');
+  assert.equal(retry.ai(), 1);
+  assert.deepEqual(retry.neqs, [['request_id', '11111111-1111-1111-1111-111111111111']]);
+  // The file's hash is kept only after a real AI read.
+  const noConsent = moneyProofFn({ consent: false });
+  await noConsent.call();
+  assert.equal(noConsent.hashes.length, 0);
+  assert.equal(retry.hashes.length, 1);
   assert.equal((await moneyProofFn({}).call({ requestId: 'nope', kind: 'receipt' })).status, 400);
 });
 
@@ -298,6 +329,9 @@ test('money-proof is registered like the other functions, and the AI call ends b
 
 /* ---------- Who may accept, ask again or unlock (on the phone; the server enforces it too) ---------- */
 
+const realCheckNote = () => loadModule('src/components/MoneyCheckNote.tsx', {
+  'react-i18next': {}, 'react-native': {}, '@/components/ui': {}, '@/lib/dates': { money: (n: number) => `$${n}`, fmtDay: (d: string) => d }, '@/lib/moneyTypes': mt, '@/theme': { colors: {} }, 'react/jsx-runtime': {},
+});
 function receiptCard(request: Row, meId: string, opts: { os?: string; mode?: string; requests?: Row[] } = {}) {
   const { react, jsx, render } = miniReact();
   const members = [{ id: 'mom', name: 'Dana', role: 'parent', userId: 'u1' }, { id: 'dad', name: 'Mike', role: 'parent', userId: 'u2' }, { id: 'jo', name: 'Jordan', role: 'recovery', userId: 'u3' }, { id: 'sam', name: 'Sam', role: 'sibling', userId: 'u4' }];
@@ -307,7 +341,7 @@ function receiptCard(request: Row, meId: string, opts: { os?: string; mode?: str
   const { ReceiptAttach, decideLocally } = loadModule('src/components/ReceiptAttach.tsx', {
     react, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'F' }, 'react-i18next': { useTranslation: (ns: string) => ({ t: translator(ns) }) },
     'react-native': { Platform: { OS: opts.os ?? 'ios' }, View: 'View' }, '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
-    '@/components/MoneyCheckNote': { MoneyCheckNote: 'MoneyCheckNote' }, '@/components/MoneyFile': { MoneyFile: 'MoneyFile' },
+    '@/components/MoneyCheckNote': { MoneyCheckNote: 'MoneyCheckNote', moneyCheckLines: realCheckNote().moneyCheckLines }, '@/components/MoneyFile': { MoneyFile: 'MoneyFile' },
     '@/lib/dates': { dayKey: () => '2026-11-22' }, '@/lib/errors': { friendlyError: (m: string) => m }, '@/lib/familyGuard': { forFamily: (_f: any, fn: any) => fn },
     '@/lib/receipts': { pickMoneyFile: async () => ({ uri: 'file://r.jpg', ext: 'jpg', contentType: 'image/jpeg', source: 'camera' }), requestMoneyCheck: async () => true, uploadReceipt: async () => 'fam/r1-1.jpg' },
     '@/lib/scores': { moneyApprovers: (ms: Row[]) => ms.filter((m) => m.role === 'parent') },
@@ -359,6 +393,20 @@ test('a parent who didn\'t ask can accept, ask for a new photo and unlock (with 
   // A parent can't decide on her own request.
   const own = receiptCard(req({ requesterId: 'mom' }), 'mom');
   assert.equal(own.button('Accept receipt') ?? own.button('Confirm paid without a receipt') ?? own.button('Unlock new requests'), undefined);
+});
+
+test('once a receipt is sent, the person can\'t send another until a parent asks for a new photo', () => {
+  const p = 'fam/r1-1.jpg';
+  const flagged = receiptCard(req({ receiptPath: p, receiptSource: 'camera', receiptCheck: { verdict: 'needs_review', reasons: ['amount_higher'], path: p } }), 'jo');
+  assert.equal(flagged.view().filter((n) => n.type === 'Button').length, 0, 'no way to swap a flagged receipt');
+  assert.ok(flagged.texts().some((x) => /A parent looks at it next/.test(x)));
+  const retake = receiptCard(req({ receiptPath: p, receiptRetakeAt: 'x', receiptRetakeBy: 'mom', receiptCheck: { verdict: 'needs_review', reasons: ['amount_higher'], path: p }, receiptChecks: [{ verdict: 'needs_review', reasons: ['amount_higher'], path: p }] }), 'jo');
+  assert.ok(retake.button('Send a new photo'));
+  assert.ok(retake.texts().includes('Dana asked for a new photo.'));
+  // The parent sees what the earlier photo showed; a check of an earlier file isn't shown as the current one's.
+  const parent = receiptCard(req({ receiptPath: 'fam/r1-2.jpg', receiptSource: 'camera', receiptCheck: { verdict: 'needs_review', reasons: ['amount_higher'], path: p }, receiptChecks: [{ verdict: 'needs_review', reasons: ['amount_higher'], path: p, seen: { total: 100, date: null, business: null } }] }), 'dad');
+  assert.ok(parent.texts().some((x) => /^Earlier photo: This needs a look The total is \$40 more than the request\.$/.test(x)));
+  assert.equal(parent.view().find((n) => n.type === 'MoneyCheckNote').props.check, undefined);
 });
 
 test('sending a receipt saves the file and its source (never "confirmed"), then asks the AI to check it', async () => {
@@ -454,6 +502,23 @@ test('money screen: while a receipt is owed the person sees why they can\'t ask,
   assert.ok(!moneyScreen({ familyId: 'fam', members, financeRules: {}, financeRequests: [{ ...owed, receiptOwed: false }] }, 'jo').texts().some((x) => /Send the receipt/.test(x)));
 });
 
+test('money screen: no approving another request while that person owes a receipt; who logged a request shows', () => {
+  const owed = req({ id: 'fuel', decidedAt: '2026-11-20T20:00:00Z' });
+  const pending = req({ id: 'bus', status: 'pending', category: 'transport', amount: 85, purpose: 'Bus pass', receiptOwed: false, decidedAt: undefined });
+  const byGrandpaForm = req({ id: 'gp', status: 'pending', requesterId: 'gp', loggedBy: 'jo', receiptOwed: false, decidedAt: undefined });
+  const s = moneyScreen({ familyId: 'fam', members: [...members, { id: 'gp', name: 'Grandpa', role: 'grandparent' }], financeRules: {}, financeRequests: [owed, pending, byGrandpaForm] }, 'mom');
+  assert.ok(s.texts().includes('Jordan still owes the receipt for the $60 fuel. Accept it or unlock first.'));
+  const approves = s.view().filter((n) => n.type === 'Button' && n.props.title === 'Approve');
+  assert.deepEqual(approves.map((b) => !!b.props.disabled), [true, false], 'the bus pass waits; Grandpa\'s request does not');
+  assert.ok(s.texts().includes('Logged by Jordan'));
+});
+
+test('money rules show who changed them last', () => {
+  const s = moneyScreen({ familyId: 'fam', members, financeRules: { monthlyCap: 600 }, financeRulesChangedBy: 'dad', financeRulesChangedAt: '2026-11-20T20:00:00Z', financeRequests: [] }, 'mom');
+  s.button('Money rules').props.onPress();
+  assert.ok(s.texts().includes('Last changed by Mike, Nov 20'));
+});
+
 test('money rules: "Proof required for bills" is a family switch beside "Receipt required"', () => {
   for (const l of ['en', 'es']) assert.ok(json(`src/locales/${l}/finances.json`).rules.proofForBills, l);
   assert.match(readFileSync('app/tools/finances.tsx', 'utf8'), /<Switch accessibilityLabel=\{t\('rules\.proofForBills'\)\}/);
@@ -465,6 +530,10 @@ test('errors from the server read as plain words', () => {
   for (const [msg, key] of [['receipt owed:', 'finances:errors.receiptOwed'], ['proof needed:', 'finances:errors.proofNeeded'], ['must be a photo taken with the camera', 'receipts:errors.cameraOnly']]) {
     assert.ok(src.includes(key), key);
     assert.match(readFileSync('supabase/migrations/20261127000000_money_proof.sql', 'utf8'), new RegExp(msg.replace(/[()]/g, '\\$&')));
+  }
+  for (const [msg, key] of [['receipt still owed:', 'finances:errors.voteWhileOwed'], ["you still owe a receipt, so you can't turn off", 'finances:errors.rulesWhileOwed'], ['a receipt was already sent; a parent can ask', 'receipts:errors.alreadySent']]) {
+    assert.ok(src.includes(key), key);
+    assert.ok(readFileSync('supabase/migrations/20261127000000_money_proof.sql', 'utf8').includes(msg.replace("'", "''")), msg);
   }
 });
 

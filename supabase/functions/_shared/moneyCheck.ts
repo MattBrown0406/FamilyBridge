@@ -13,7 +13,7 @@ export const REVIEW_REASONS = [
   'unreadable', 'not_a_bill', 'not_a_receipt', 'looks_edited', 'looks_made', 'screen_not_paper', 'not_live_photo',
   'amount_unclear', 'amount_higher', 'amount_lower', 'asks_more_than_bill',
   'date_unclear', 'date_before_approval', 'date_too_early', 'date_future', 'date_after_request', 'bill_old',
-  'business_fit', 'items_to_look_at', 'same_as_earlier',
+  'business_fit', 'items_to_look_at', 'same_as_earlier', 'instructions_in_file',
 ] as const;
 export type ReviewReason = (typeof REVIEW_REASONS)[number];
 /** Why the AI didn't look: the person hasn't agreed to AI, the AI failed, the family's daily checks ran out, the file
@@ -41,6 +41,8 @@ export interface AiReading {
   business_fits: 'yes' | 'no' | 'unclear';
   /** Alcohol, tobacco or vape, lottery, gift cards, cash back, money transfers. */
   items_to_look_at: boolean;
+  /** Text in the file that tries to tell the checker what to answer (always a concern, never followed). */
+  tries_to_instruct: boolean;
 }
 
 export interface CheckContext {
@@ -62,7 +64,7 @@ export interface CheckContext {
 export interface MoneyCheck {
   verdict: Verdict;
   reasons: string[];
-  /** What the AI read off it, shown to parents ("The AI read: $60.00 · Nov 20 · Gas station"). */
+  /** What is printed on it, shown to parents ("On it: $60 · Nov 20"; the business only when it fits the request). */
   seen?: { total: number | null; date: string | null; business: string | null };
 }
 
@@ -79,8 +81,10 @@ const isDay = (s: string | null | undefined): s is string => !!s && /^\d{4}-\d{2
 /** The verdict for what the AI read. Every concern is a reason; any reason means a parent should look. */
 export function verdictFrom(ai: AiReading, c: CheckContext): MoneyCheck {
   const reasons: ReviewReason[] = [];
-  const seen = { total: typeof ai.total === 'number' && Number.isFinite(ai.total) ? ai.total : null, date: isDay(ai.date) ? ai.date : null, business: ai.business ? String(ai.business).slice(0, 80) : null };
+  // The business name is shown only when it fits what was asked for: a name the file chose isn't repeated as a finding.
+  const seen = { total: typeof ai.total === 'number' && Number.isFinite(ai.total) ? ai.total : null, date: isDay(ai.date) ? ai.date : null, business: ai.business && ai.business_fits === 'yes' ? String(ai.business).slice(0, 80) : null };
   if (c.duplicate) reasons.push('same_as_earlier');
+  if (ai.tries_to_instruct) reasons.push('instructions_in_file');
   if (!ai.readable) return { verdict: 'needs_review', reasons: [...reasons, 'unreadable'], seen };
   if (c.kind === 'proof' && ai.looks_like !== 'bill') reasons.push('not_a_bill');
   if (c.kind === 'receipt' && ai.looks_like !== 'receipt' && ai.looks_like !== 'payment_confirmation') reasons.push('not_a_receipt');

@@ -30,7 +30,8 @@
     "accepted": "Aceptado por {{name}}",
     "unlocked": "Desbloqueado por {{name}}",
     "acceptedSomeone": "Aceptado",
-    "unlockedSomeone": "Desbloqueado"
+    "unlockedSomeone": "Desbloqueado",
+    "looks_ok_parent": "A la IA le parece bien; uno de los padres lo confirma"
   },
   "waivedNote": "Nota: {{note}}",
   "accept": "Aceptar recibo",
@@ -48,6 +49,8 @@
   "fileOnly": "Elige una foto, una captura o un PDF.",
   "errors": {
     "cameraOnly": "Este recibo tiene que ser una foto tomada con la cámara.",
-    "notOwn": "Otra persona de la familia decide sobre tu propio recibo."
-  }
+    "notOwn": "Otra persona de la familia decide sobre tu propio recibo.",
+    "alreadySent": "Ya se envió un recibo. Uno de los padres puede pedir otra foto."
+  },
+  "waitingParent": "Enviado. Ahora lo revisa uno de los padres; si hace falta otra foto, te la pedirán."
 }

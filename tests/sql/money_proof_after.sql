@@ -1,5 +1,6 @@
 -- Money proof (20261127000000): run after money_proof_before.sql and the migration. Every check raises on failure
--- (ON_ERROR_STOP), so a clean run prints "money proof sql: ok" last.
+-- (ON_ERROR_STOP), so a clean run prints "money proof sql: ok" last. Sections marked ATTACK are the November 25
+-- security review's ways around the rules; each failed on the first version of the migration.
 \set ON_ERROR_STOP 1
 \set F 'f0000000-0000-0000-0000-000000000001'
 \set DANA 'a0000000-0000-0000-0000-000000000001'
@@ -21,7 +22,6 @@ end $$;
 create or replace function t.ok(cond boolean, what text) returns void language plpgsql as $$
 begin if cond is not true then raise exception 'check failed: %', what; end if; end $$;
 grant execute on all functions in schema t to authenticated, service_role;
--- Who is acting.
 create or replace function t.who(u int) returns void language sql as $$
   select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000' || u, true) $$;
 grant execute on function t.who(int) to authenticated;
@@ -29,6 +29,22 @@ create or replace function t.ins(id text, requester text, cat text, proof text d
   select format('insert into public.finance_requests (id, family_id, requester_id, amount, purpose, category, pay_to, proof_path) values (%L, %L, %L, 60, %L, %L, %L, %L)',
                 id, 'f0000000-0000-0000-0000-000000000001', requester, 'Test', cat, 'vendor', proof) $$;
 grant execute on function t.ins(text, text, text, text) to authenticated;
+-- A file "uploaded" to the receipts bucket (as the app's upload would).
+create or replace function t.file(p text) returns text language sql as $$
+  insert into storage.objects (bucket_id, name) values ('receipts', p) returning name $$;
+create or replace function t.receipt(req text, n int, ext text default 'jpg') returns text language sql as $$
+  select 'f0000000-0000-0000-0000-000000000001/' || req || '-' || n || '.' || ext $$;
+create or replace function t.set_receipt(req text, n int, src text, ext text default 'jpg') returns text language sql as $$
+  select format('update public.finance_requests set receipt_path = %L, receipt_source = %L where id = %L', t.receipt(req, n, ext), src, req) $$;
+grant execute on function t.receipt(text, int, text), t.set_receipt(text, int, text, text) to authenticated;
+\set R1 'b0000000-0000-0000-0000-000000000001'
+\set R2 'b0000000-0000-0000-0000-000000000002'
+-- Files the tests upload first.
+select t.file('f0000000-0000-0000-0000-000000000001/b0000000-0000-0000-0000-000000000002-proof-1700000000000.pdf');
+select t.file(t.receipt(r, n, e)) from (values
+  ('b0000000-0000-0000-0000-000000000001', 1, 'jpg'), ('b0000000-0000-0000-0000-000000000001', 2, 'jpg'), ('b0000000-0000-0000-0000-000000000001', 4, 'jpg'),
+  ('b0000000-0000-0000-0000-000000000002', 2, 'png'), ('b0000000-0000-0000-0000-000000000004', 1, 'png'), ('b0000000-0000-0000-0000-000000000005', 1, 'jpg'),
+  ('b0000000-0000-0000-0000-000000000007', 1, 'jpg'), ('b0000000-0000-0000-0000-000000000008', 1, 'jpg')) v(r, n, e);
 
 -- 1) Grandfathered: the request approved before the change owes nothing, and Jordan can ask again.
 select t.ok((select not receipt_owed from public.finance_requests where id = 'b0000000-0000-0000-0000-000000000000'), 'old approved request owes no receipt');
@@ -36,36 +52,49 @@ begin; set local role authenticated; select t.who(3);
 do $$ begin execute t.ins('b0000000-0000-0000-0000-000000000001', 'a0000000-0000-0000-0000-000000000003', 'fuel'); end $$;
 commit;
 select t.ok(public.money_receipt_owing(:'F', :'JO') is null, 'nothing owed yet');
+select t.ok((select logged_by = :'JO' from public.finance_requests where id = :'R1'), 'logged_by set by the server');
 
--- 2) The kinds: an unknown one is refused; a bill kind needs its bill, in this request's own folder.
+-- 2) The kinds: an unknown one is refused; a bill kind needs its bill, in this request's own folder, really uploaded.
 begin; set local role authenticated; select t.who(3);
 select t.expect_error(t.ins('b0000000-0000-0000-0000-000000000009', 'a0000000-0000-0000-0000-000000000003', 'casino'), 'finance_requests_category_check');
 select t.expect_error(t.ins('b0000000-0000-0000-0000-000000000002', 'a0000000-0000-0000-0000-000000000003', 'utility'), 'proof needed');
 select t.expect_error(t.ins('b0000000-0000-0000-0000-000000000002', 'a0000000-0000-0000-0000-000000000003', 'utility', 'f0000000-0000-0000-0000-000000000001/b0000000-0000-0000-0000-000000000001-proof-1.pdf'), 'own receipts folder');
 select t.expect_error(t.ins('b0000000-0000-0000-0000-000000000002', 'a0000000-0000-0000-0000-000000000003', 'utility', 'https://example.com/bill.pdf'), 'own receipts folder');
+-- ATTACK (path without a file): a bill path that names no uploaded file.
+select t.expect_error(t.ins('b0000000-0000-0000-0000-000000000002', 'a0000000-0000-0000-0000-000000000003', 'utility', 'f0000000-0000-0000-0000-000000000001/b0000000-0000-0000-0000-000000000002-proof-99.pdf'), 'proof needed');
 do $$ begin execute t.ins('b0000000-0000-0000-0000-000000000002', 'a0000000-0000-0000-0000-000000000003', 'utility', 'f0000000-0000-0000-0000-000000000001/b0000000-0000-0000-0000-000000000002-proof-1700000000000.pdf'); end $$;
 -- The bill is fixed once sent; the server-only columns can't be written by the app.
-update public.finance_requests set proof_path = null, proof_check = '{"verdict":"looks_ok"}', receipt_owed = true where id = 'b0000000-0000-0000-0000-000000000002';
+update public.finance_requests set proof_path = null, proof_check = '{"verdict":"looks_ok"}', receipt_owed = true, logged_by = null,
+  receipt_checks = '[{"verdict":"looks_ok"}]' where id = :'R2';
 commit;
-select t.ok((select proof_path is not null and proof_check is null and not receipt_owed from public.finance_requests where id = 'b0000000-0000-0000-0000-000000000002'), 'proof fixed, server columns kept');
+select t.ok((select proof_path is not null and proof_check is null and not receipt_owed and logged_by = :'JO' and receipt_checks = '[]'::jsonb
+             from public.finance_requests where id = :'R2'), 'proof fixed, server columns kept');
 
 -- 3) Approved from now on: a receipt is owed, and Jordan (or a parent for him) can't ask again until it's accepted.
 begin; set local role authenticated; select t.who(1);
-update public.finance_requests set votes = jsonb_build_object('a0000000-0000-0000-0000-000000000001', 'yes') where id in ('b0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000002');
+update public.finance_requests set votes = jsonb_build_object('a0000000-0000-0000-0000-000000000001', 'yes') where id = :'R1';
+-- While R1's receipt is owed, R2 can't be approved (section 5); for the tests below it was approved just before.
 commit;
-select t.ok((select bool_and(receipt_owed and status = 'approved') from public.finance_requests where id in ('b0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000002')), 'approved requests owe a receipt');
-select t.ok(public.money_receipt_owing(:'F', :'JO') is not null, 'Jordan owes a receipt');
+alter table public.finance_requests disable trigger guard_finance_request;
+update public.finance_requests set status = 'approved', decided_at = now() + interval '1 minute', receipt_owed = true,
+  votes = jsonb_build_object('a0000000-0000-0000-0000-000000000001', 'yes') where id = :'R2';
+alter table public.finance_requests enable trigger guard_finance_request;
+select t.ok((select bool_and(receipt_owed and status = 'approved') from public.finance_requests where id in (:'R1', :'R2')), 'approved requests owe a receipt');
 begin; set local role authenticated; select t.who(3);
 select t.expect_error(t.ins('b0000000-0000-0000-0000-000000000003', 'a0000000-0000-0000-0000-000000000003', 'food'), 'receipt owed');
+-- ATTACK (lock bypass): Jordan adds a member with no account and logs a request in its name.
+insert into public.family_members (id, family_id, user_id, name, role, status)
+  values ('a0000000-0000-0000-0000-000000000009', 'f0000000-0000-0000-0000-000000000001', null, 'Grandpa', 'grandparent', 'active');
+select t.expect_error(t.ins('b0000000-0000-0000-0000-000000000003', 'a0000000-0000-0000-0000-000000000009', 'food'), 'receipt owed');
 commit;
 begin; set local role authenticated; select t.who(1);
 select t.expect_error(t.ins('b0000000-0000-0000-0000-000000000003', 'a0000000-0000-0000-0000-000000000003', 'food'), 'receipt owed');
 commit;
 
--- 4) Jordan can't let himself off: confirmed, accepted, unlocked, checked are all kept; the action is refused.
+-- 4) Jordan can't let himself off: confirmed, accepted, unlocked, checked, history are all kept; the action is refused.
 begin; set local role authenticated; select t.who(3);
 update public.finance_requests set receipt_confirmed = true, receipt_accepted_at = now(), receipt_accepted_by = 'a0000000-0000-0000-0000-000000000003',
-  receipt_waived_at = now(), receipt_check = '{"verdict":"looks_ok"}', receipt_owed = false where id = 'b0000000-0000-0000-0000-000000000001';
+  receipt_waived_at = now(), receipt_check = '{"verdict":"looks_ok"}', receipt_owed = false where id = :'R1';
 select t.expect_error($$select public.money_receipt_action('b0000000-0000-0000-0000-000000000001', 'accept')$$, 'only a parent or partner');
 select t.expect_error($$select public.money_receipt_action('b0000000-0000-0000-0000-000000000001', 'unlock')$$, 'only a parent or partner');
 select t.expect_error($$select public.record_money_check('b0000000-0000-0000-0000-000000000001', 'receipt', 'x', '{"verdict":"looks_ok"}')$$, 'permission denied');
@@ -73,95 +102,158 @@ select t.expect_error($$select public.take_money_check('f0000000-0000-0000-0000-
 select t.expect_error($$select * from public.money_proof_files$$, 'permission denied');
 commit;
 select t.ok((select not receipt_confirmed and receipt_accepted_at is null and receipt_waived_at is null and receipt_check is null and receipt_owed
-             from public.finance_requests where id = 'b0000000-0000-0000-0000-000000000001'), 'Jordan''s self-release was kept out');
--- Sam (a sibling, not an approver) can't decide either, nor send Jordan's receipt.
+             from public.finance_requests where id = :'R1'), 'Jordan''s self-release was kept out');
 begin; set local role authenticated; select t.who(4);
 select t.expect_error($$select public.money_receipt_action('b0000000-0000-0000-0000-000000000001', 'unlock')$$, 'only a parent or partner');
-select t.expect_error($$update public.finance_requests set receipt_path = 'f0000000-0000-0000-0000-000000000001/b0000000-0000-0000-0000-000000000001-1.jpg', receipt_source = 'camera' where id = 'b0000000-0000-0000-0000-000000000001'$$, 'only the person who asked');
+select t.expect_error(t.set_receipt('b0000000-0000-0000-0000-000000000001', 1, 'camera'), 'only the person who asked');
 commit;
 
--- 5) Fuel is an in-person purchase: the receipt is a camera photo (.jpg, source camera), never from the library or a file.
-begin; set local role authenticated; select t.who(3);
-select t.expect_error($$update public.finance_requests set receipt_path = 'f0000000-0000-0000-0000-000000000001/b0000000-0000-0000-0000-000000000001-1.jpg', receipt_source = 'library' where id = 'b0000000-0000-0000-0000-000000000001'$$, 'taken with the camera');
-select t.expect_error($$update public.finance_requests set receipt_path = 'f0000000-0000-0000-0000-000000000001/b0000000-0000-0000-0000-000000000001-1.png', receipt_source = 'camera' where id = 'b0000000-0000-0000-0000-000000000001'$$, 'own receipts folder');
-update public.finance_requests set receipt_path = 'f0000000-0000-0000-0000-000000000001/b0000000-0000-0000-0000-000000000001-1.jpg', receipt_source = 'camera' where id = 'b0000000-0000-0000-0000-000000000001';
--- The utility bill's receipt may be a screenshot or a PDF (paid from the phone).
-update public.finance_requests set receipt_path = 'f0000000-0000-0000-0000-000000000001/b0000000-0000-0000-0000-000000000002-2.png', receipt_source = 'library' where id = 'b0000000-0000-0000-0000-000000000002';
--- A receipt once sent isn't taken away.
-update public.finance_requests set receipt_path = null where id = 'b0000000-0000-0000-0000-000000000001';
+-- 5) ATTACK (approve past the lock): a yes vote on another request of someone who owes a receipt is refused; no is fine.
+alter table public.finance_requests disable trigger guard_finance_request;
+insert into public.finance_requests (id, family_id, requester_id, amount, purpose, category, pay_to, logged_by)
+  values ('b0000000-0000-0000-0000-000000000006', :'F', :'JO', 80, 'Filed before the lock', 'food', 'vendor', :'JO');
+alter table public.finance_requests enable trigger guard_finance_request;
+begin; set local role authenticated; select t.who(1);
+select t.expect_error($$update public.finance_requests set votes = '{"a0000000-0000-0000-0000-000000000001":"yes"}' where id = 'b0000000-0000-0000-0000-000000000006'$$, 'receipt still owed');
+update public.finance_requests set votes = '{"a0000000-0000-0000-0000-000000000001":"no"}' where id = 'b0000000-0000-0000-0000-000000000006';
 commit;
-select t.ok((select receipt_path like '%-1.jpg' and receipt_source = 'camera' from public.finance_requests where id = 'b0000000-0000-0000-0000-000000000001'), 'camera receipt saved and kept');
-select t.ok((select receipt_source = 'library' from public.finance_requests where id = 'b0000000-0000-0000-0000-000000000002'), 'bill receipt screenshot saved');
--- A receipt sent, but not checked yet: still owed.
+select t.ok((select votes ->> 'a0000000-0000-0000-0000-000000000001' = 'no' from public.finance_requests where id = 'b0000000-0000-0000-0000-000000000006'), 'a no still counts');
+
+-- 6) Fuel is an in-person purchase: the receipt is a camera photo (.jpg, source camera), never from the library or a file.
+begin; set local role authenticated; select t.who(3);
+select t.expect_error(t.set_receipt('b0000000-0000-0000-0000-000000000001', 1, 'library'), 'taken with the camera');
+select t.expect_error(t.set_receipt('b0000000-0000-0000-0000-000000000001', 1, 'camera', 'png'), 'own receipts folder');
+-- ATTACK (path without a file): a receipt path that names no uploaded file.
+select t.expect_error(t.set_receipt('b0000000-0000-0000-0000-000000000001', 9, 'camera'), 'own receipts folder');
+do $$ begin execute t.set_receipt('b0000000-0000-0000-0000-000000000001', 1, 'camera'); end $$;
+-- The utility bill's receipt may be a screenshot or a PDF (paid from the phone).
+do $$ begin execute t.set_receipt('b0000000-0000-0000-0000-000000000002', 2, 'library', 'png'); end $$;
+-- A receipt once sent isn't taken away.
+update public.finance_requests set receipt_path = null where id = :'R1';
+commit;
+select t.ok((select receipt_path like '%-1.jpg' and receipt_source = 'camera' from public.finance_requests where id = :'R1'), 'camera receipt saved and kept');
+select t.ok((select receipt_source = 'library' from public.finance_requests where id = :'R2'), 'bill receipt screenshot saved');
 select t.ok(public.money_receipt_owing(:'F', :'JO') is not null, 'an unchecked receipt still locks');
 
--- 6) The AI's verdict (service role only). Needs a look: still locked. Looks OK, for the file there now: unlocked.
+-- 7) The AI's verdict (service role only). Needs a look: still locked.
 begin; set local role service_role;
-select t.ok(public.take_money_check(:'F', 'b0000000-0000-0000-0000-000000000001', 2), 'first check taken');
-select t.ok(public.take_money_check(:'F', 'b0000000-0000-0000-0000-000000000001', 2), 'second check taken');
-select t.ok(not public.take_money_check(:'F', 'b0000000-0000-0000-0000-000000000001', 2), 'the daily cap holds');
-select t.ok(not public.record_money_check('b0000000-0000-0000-0000-000000000001', 'receipt', 'f0000000-0000-0000-0000-000000000001/b0000000-0000-0000-0000-000000000001-0.jpg', '{"verdict":"looks_ok"}'), 'a stale file''s verdict is not saved');
-select t.ok(public.record_money_check('b0000000-0000-0000-0000-000000000001', 'receipt', 'f0000000-0000-0000-0000-000000000001/b0000000-0000-0000-0000-000000000001-1.jpg', '{"verdict":"needs_review","reasons":["amount_higher"]}'), 'verdict saved');
+select t.ok(public.take_money_check(:'F', :'R1', 2), 'first check taken');
+select t.ok(public.take_money_check(:'F', :'R1', 2), 'second check taken');
+select t.ok(not public.take_money_check(:'F', :'R1', 2), 'the daily cap holds');
+select t.ok(not public.record_money_check(:'R1', 'receipt', t.receipt('b0000000-0000-0000-0000-000000000001', 0), '{"verdict":"looks_ok"}'), 'a stale file''s verdict is not saved');
+select t.ok(public.record_money_check(:'R1', 'receipt', t.receipt('b0000000-0000-0000-0000-000000000001', 1), '{"verdict":"needs_review","reasons":["amount_higher"]}'), 'verdict saved');
 commit;
 select t.ok(public.money_receipt_owing(:'F', :'JO') is not null, 'needs a look: still locked');
-begin; set local role service_role;
-select public.record_money_check('b0000000-0000-0000-0000-000000000001', 'receipt', 'f0000000-0000-0000-0000-000000000001/b0000000-0000-0000-0000-000000000001-1.jpg', '{"verdict":"looks_ok","reasons":[]}');
-select public.record_money_check('b0000000-0000-0000-0000-000000000002', 'receipt', 'f0000000-0000-0000-0000-000000000001/b0000000-0000-0000-0000-000000000002-2.png', '{"verdict":"not_checked","reasons":["no_consent"]}');
-commit;
--- The utility receipt is "not checked by AI": it still locks until a parent accepts it.
-select t.ok(public.money_receipt_owing(:'F', :'JO') = 'b0000000-0000-0000-0000-000000000002', 'not checked by AI still locks');
-begin; set local role authenticated; select t.who(2);
-select public.money_receipt_action('b0000000-0000-0000-0000-000000000002', 'accept');
-commit;
-select t.ok((select receipt_accepted_by = 'a0000000-0000-0000-0000-000000000002' and receipt_accepted_at is not null and receipt_confirmed
-             from public.finance_requests where id = 'b0000000-0000-0000-0000-000000000002'), 'accepted by Mike, with when');
-select t.ok(public.money_receipt_owing(:'F', :'JO') is null, 'looks OK + accepted: unlocked');
-
--- 7) A parent asks for a new photo: locked again until the new one is checked or accepted. The new photo clears the ask.
-begin; set local role authenticated; select t.who(1);
-select public.money_receipt_action('b0000000-0000-0000-0000-000000000001', 'retake');
-commit;
-select t.ok(public.money_receipt_owing(:'F', :'JO') = 'b0000000-0000-0000-0000-000000000001', 'asked for a new photo: locked');
+-- ATTACK (flag erasure): Jordan swaps in a new photo to clear the flag. Refused until a parent asks for a new one.
 begin; set local role authenticated; select t.who(3);
-update public.finance_requests set receipt_path = 'f0000000-0000-0000-0000-000000000001/b0000000-0000-0000-0000-000000000001-2.jpg', receipt_source = 'camera' where id = 'b0000000-0000-0000-0000-000000000001';
+select t.expect_error(t.set_receipt('b0000000-0000-0000-0000-000000000001', 2, 'camera'), 'already sent');
 commit;
-select t.ok((select receipt_retake_at is null and receipt_check is null from public.finance_requests where id = 'b0000000-0000-0000-0000-000000000001'), 'new photo: ask cleared, check cleared');
-select t.ok(public.money_receipt_owing(:'F', :'JO') is not null, 'new photo, not yet checked: still locked');
-
--- 8) Unlock (receipt lost): a parent, with a note; recorded with who and when. Jordan can ask again.
+select t.ok((select receipt_check ->> 'verdict' = 'needs_review' from public.finance_requests where id = :'R1'), 'the flag stays');
+-- A parent asks for a new photo; a path with no file doesn't clear that ask.
 begin; set local role authenticated; select t.who(1);
-select public.money_receipt_action('b0000000-0000-0000-0000-000000000001', 'unlock', 'Lost at the pump');
+select public.money_receipt_action(:'R1', 'retake');
 commit;
-select t.ok((select receipt_waived_by = 'a0000000-0000-0000-0000-000000000001' and receipt_waive_note = 'Lost at the pump' from public.finance_requests where id = 'b0000000-0000-0000-0000-000000000001'), 'unlock recorded');
+begin; set local role authenticated; select t.who(3);
+select t.expect_error(t.set_receipt('b0000000-0000-0000-0000-000000000001', 3, 'camera'), 'own receipts folder');
+commit;
+select t.ok((select receipt_retake_at is not null from public.finance_requests where id = :'R1'), 'ask for a new photo kept');
+begin; set local role authenticated; select t.who(3);
+do $$ begin execute t.set_receipt('b0000000-0000-0000-0000-000000000001', 2, 'camera'); end $$;
+commit;
+select t.ok((select receipt_retake_at is null and receipt_check is null from public.finance_requests where id = :'R1'), 'new photo: ask cleared, check cleared');
+-- ATTACK (flag erasure, auto-accept after a flag): the new photo comes back clean, but a flagged receipt needs a parent.
+begin; set local role service_role;
+select public.record_money_check(:'R1', 'receipt', t.receipt('b0000000-0000-0000-0000-000000000001', 2), '{"verdict":"looks_ok","reasons":[]}');
+commit;
+select t.ok(public.money_receipt_owing(:'F', :'JO') = :'R1', 'ever flagged: only a parent clears it');
+select t.ok((select jsonb_array_length(receipt_checks) = 2 and receipt_checks -> 0 ->> 'verdict' = 'needs_review' from public.finance_requests where id = :'R1'), 'check history kept');
+begin; set local role authenticated; select t.who(2);
+select public.money_receipt_action(:'R1', 'accept');
+commit;
+-- ATTACK (AI advice on a screenshot): looks OK to the AI, but a screenshot or PDF needs a parent; so does "not checked".
+begin; set local role service_role;
+select public.record_money_check(:'R2', 'receipt', t.receipt('b0000000-0000-0000-0000-000000000002', 2, 'png'), '{"verdict":"looks_ok","reasons":[]}');
+commit;
+select t.ok(public.money_receipt_owing(:'F', :'JO') = :'R2', 'a screenshot that looks OK still waits for a parent');
+begin; set local role service_role;
+select public.record_money_check(:'R2', 'receipt', t.receipt('b0000000-0000-0000-0000-000000000002', 2, 'png'), '{"verdict":"not_checked","reasons":["no_consent"]}');
+commit;
+begin; set local role authenticated; select t.who(2);
+select public.money_receipt_action(:'R2', 'accept');
+commit;
+select t.ok((select receipt_accepted_by = :'MIKE' and receipt_accepted_at is not null and receipt_confirmed from public.finance_requests where id = :'R2'), 'accepted by Mike, with when');
+select t.ok(public.money_receipt_owing(:'F', :'JO') is null, 'accepted: unlocked');
+-- A fresh live camera photo the AI finds nothing in clears the lock by itself; one from an older app (no source) doesn't.
+begin; set local role authenticated; select t.who(3);
+do $$ begin execute t.ins('b0000000-0000-0000-0000-000000000007', 'a0000000-0000-0000-0000-000000000003', 'food'); end $$;
+select t.who(1);
+update public.finance_requests set votes = jsonb_build_object('a0000000-0000-0000-0000-000000000001', 'yes') where id = 'b0000000-0000-0000-0000-000000000007';
+select t.who(3);
+do $$ begin execute t.set_receipt('b0000000-0000-0000-0000-000000000007', 1, null); end $$;
+commit;
+begin; set local role service_role;
+select public.record_money_check('b0000000-0000-0000-0000-000000000007', 'receipt', t.receipt('b0000000-0000-0000-0000-000000000007', 1), '{"verdict":"looks_ok","reasons":[]}');
+commit;
+select t.ok(public.money_receipt_owing(:'F', :'JO') is not null, 'an older app''s receipt (no source) needs a parent');
+begin; set local role authenticated; select t.who(1);
+select public.money_receipt_action('b0000000-0000-0000-0000-000000000007', 'accept');
+select t.who(3);
+do $$ begin execute t.ins('b0000000-0000-0000-0000-000000000008', 'a0000000-0000-0000-0000-000000000003', 'food'); end $$;
+select t.who(1);
+update public.finance_requests set votes = jsonb_build_object('a0000000-0000-0000-0000-000000000001', 'yes') where id = 'b0000000-0000-0000-0000-000000000008';
+select t.who(3);
+do $$ begin execute t.set_receipt('b0000000-0000-0000-0000-000000000008', 1, 'camera'); end $$;
+commit;
+begin; set local role service_role;
+select public.record_money_check('b0000000-0000-0000-0000-000000000008', 'receipt', t.receipt('b0000000-0000-0000-0000-000000000008', 1), '{"verdict":"looks_ok","reasons":[]}');
+commit;
+select t.ok(public.money_receipt_owing(:'F', :'JO') is null, 'a live camera photo that looks OK clears the lock');
+
+-- 8) Unlock (receipt lost): a parent, with a note; recorded with who and when. An accepted receipt isn't replaced.
+begin; set local role authenticated; select t.who(3);
+do $$ begin execute t.ins('b0000000-0000-0000-0000-000000000003', 'a0000000-0000-0000-0000-000000000003', 'food'); end $$;
+select t.who(1);
+update public.finance_requests set votes = jsonb_build_object('a0000000-0000-0000-0000-000000000001', 'yes') where id = 'b0000000-0000-0000-0000-000000000003';
+select public.money_receipt_action('b0000000-0000-0000-0000-000000000003', 'unlock', 'Lost at the store');
+commit;
+select t.ok((select receipt_waived_by = :'DANA' and receipt_waive_note = 'Lost at the store' from public.finance_requests where id = 'b0000000-0000-0000-0000-000000000003'), 'unlock recorded');
 select t.ok(public.money_receipt_owing(:'F', :'JO') is null, 'unlocked');
 begin; set local role authenticated; select t.who(3);
--- An accepted / unlocked receipt isn't replaced afterwards.
-select t.expect_error($$update public.finance_requests set receipt_path = 'f0000000-0000-0000-0000-000000000001/b0000000-0000-0000-0000-000000000001-3.jpg', receipt_source = 'camera' where id = 'b0000000-0000-0000-0000-000000000001'$$, 'already accepted');
-do $$ begin execute t.ins('b0000000-0000-0000-0000-000000000003', 'a0000000-0000-0000-0000-000000000003', 'food'); end $$;
+select t.expect_error(t.set_receipt('b0000000-0000-0000-0000-000000000001', 4, 'camera'), 'already accepted');
 -- No receipt on a pending request.
-select t.expect_error($$update public.finance_requests set receipt_path = 'f0000000-0000-0000-0000-000000000001/b0000000-0000-0000-0000-000000000003-1.jpg', receipt_source = 'camera' where id = 'b0000000-0000-0000-0000-000000000003'$$, 'once the request is approved');
+do $$ begin execute t.ins('b0000000-0000-0000-0000-000000000010', 'a0000000-0000-0000-0000-000000000003', 'food'); end $$;
+select t.expect_error($$update public.finance_requests set receipt_path = 'f0000000-0000-0000-0000-000000000001/b0000000-0000-0000-0000-000000000010-1.jpg', receipt_source = 'camera' where id = 'b0000000-0000-0000-0000-000000000010'$$, 'own receipts folder|once the request is approved');
+commit;
+-- A request Jordan logged for Grandpa (no account) while not locked shows who logged it; while it owes, Jordan is locked.
+begin; set local role authenticated; select t.who(3);
+delete from public.finance_requests where id = 'b0000000-0000-0000-0000-000000000010';
+do $$ begin execute t.ins('b0000000-0000-0000-0000-000000000011', 'a0000000-0000-0000-0000-000000000009', 'food'); end $$;
+select t.who(1);
+update public.finance_requests set votes = jsonb_build_object('a0000000-0000-0000-0000-000000000001', 'yes') where id = 'b0000000-0000-0000-0000-000000000011';
+select t.who(3);
+select t.expect_error(t.ins('b0000000-0000-0000-0000-000000000012', 'a0000000-0000-0000-0000-000000000003', 'food'), 'receipt owed');
+commit;
+select t.ok((select logged_by = :'JO' and requester_id = 'a0000000-0000-0000-0000-000000000009' from public.finance_requests where id = 'b0000000-0000-0000-0000-000000000011'), 'logged by Jordan for Grandpa');
+begin; set local role authenticated; select t.who(1);
+select public.money_receipt_action('b0000000-0000-0000-0000-000000000011', 'unlock');
 commit;
 
 -- 9) The family's switches: "Receipt required" off at approval owes nothing; turned off later, it lifts the lock.
---    "Proof required for bills" off: a bill kind goes without one.
+--    "Proof required for bills" off: a bill kind goes without one. Who changed the rules is kept.
+begin; set local role authenticated; select t.who(2);
 update public.families set finance_rules = finance_rules || '{"requireReceipt":false,"proofForBills":false}' where id = :'F';
-begin; set local role authenticated; select t.who(1);
-update public.finance_requests set votes = jsonb_build_object('a0000000-0000-0000-0000-000000000001', 'yes') where id = 'b0000000-0000-0000-0000-000000000003';
 commit;
-select t.ok((select status = 'approved' and not receipt_owed from public.finance_requests where id = 'b0000000-0000-0000-0000-000000000003'), 'rule off at approval: nothing owed');
+select t.ok((select finance_rules_changed_by = :'MIKE' and finance_rules_changed_at is not null from public.families where id = :'F'), 'rules change recorded');
 begin; set local role authenticated; select t.who(3);
 do $$ begin execute t.ins('b0000000-0000-0000-0000-000000000004', 'a0000000-0000-0000-0000-000000000003', 'rent'); end $$;
-commit;
-update public.families set finance_rules = finance_rules || '{"requireReceipt":true,"proofForBills":true}' where id = :'F';
-begin; set local role authenticated; select t.who(1);
+select t.who(1);
 update public.finance_requests set votes = jsonb_build_object('a0000000-0000-0000-0000-000000000001', 'yes') where id = 'b0000000-0000-0000-0000-000000000004';
 commit;
-select t.ok(public.money_receipt_owing(:'F', :'JO') = 'b0000000-0000-0000-0000-000000000004', 'rule on: owed');
-update public.families set finance_rules = finance_rules || '{"requireReceipt":false}' where id = :'F';
-select t.ok(public.money_receipt_owing(:'F', :'JO') is null, 'rule turned off: lock lifted');
-update public.families set finance_rules = finance_rules || '{"requireReceipt":true}' where id = :'F';
+select t.ok((select status = 'approved' and not receipt_owed from public.finance_requests where id = 'b0000000-0000-0000-0000-000000000004'), 'rule off at approval: nothing owed');
+update public.families set finance_rules = finance_rules || '{"requireReceipt":true,"proofForBills":true}' where id = :'F';
 
--- 10) A parent's own request: the other parent approves; she can't accept her own receipt or unlock herself.
+-- 10) A parent's own request: the other parent approves; she can't accept her own receipt, unlock herself, or
+--     (ATTACK) turn "Receipt required" off to lift her own lock.
 begin; set local role authenticated; select t.who(1);
 do $$ begin execute t.ins('b0000000-0000-0000-0000-000000000005', 'a0000000-0000-0000-0000-000000000001', 'fuel'); end $$;
 commit;
@@ -171,14 +263,24 @@ commit;
 begin; set local role authenticated; select t.who(1);
 select t.expect_error($$select public.money_receipt_action('b0000000-0000-0000-0000-000000000005', 'accept')$$, 'did not ask');
 select t.expect_error($$select public.money_receipt_action('b0000000-0000-0000-0000-000000000005', 'unlock')$$, 'did not ask');
-select t.expect_error(t.ins('b0000000-0000-0000-0000-000000000006', 'a0000000-0000-0000-0000-000000000001', 'food'), 'receipt owed');
+select t.expect_error(t.ins('b0000000-0000-0000-0000-000000000013', 'a0000000-0000-0000-0000-000000000001', 'food'), 'receipt owed');
+select t.expect_error($$update public.families set finance_rules = finance_rules || '{"requireReceipt":false}' where id = 'f0000000-0000-0000-0000-000000000001'$$, 'still owe a receipt');
+-- She can send her receipt, but not swap it afterwards (no exemption for the one who asked, parent or not).
+do $$ begin execute t.set_receipt('b0000000-0000-0000-0000-000000000005', 1, 'camera'); end $$;
+select t.expect_error(format('update public.finance_requests set receipt_path = %L, receipt_source = %L where id = %L', t.file('f0000000-0000-0000-0000-000000000001/b0000000-0000-0000-0000-000000000005-2.jpg'), 'camera', 'b0000000-0000-0000-0000-000000000005'), 'already sent');
 commit;
+-- Mike (who didn't ask) may turn it off; the lock lifts.
+begin; set local role authenticated; select t.who(2);
+update public.families set finance_rules = finance_rules || '{"requireReceipt":false}' where id = :'F';
+commit;
+select t.ok(public.money_receipt_owing(:'F', :'DANA') is null, 'rule turned off by another parent: lock lifted');
 
 -- 11) The kinds' list in SQL matches the app's (also checked from the TS list in tests/money-proof.test.ts).
 select t.ok((select array_agg(c order by c) from unnest(array['utility','rent','phone','medical','legal','fuel','food','transport','other']) c where public.money_bill_proof(c))
             = array['legal','medical','phone','rent','utility'], 'bill kinds');
 
 -- Clean up.
+delete from storage.objects where bucket_id = 'receipts' and name like 'f0000000-0000-0000-0000-000000000001/%';
 delete from public.families where id = :'F';
 delete from auth.users where id::text like '00000000-0000-0000-0000-00000000000%';
 drop schema t cascade;

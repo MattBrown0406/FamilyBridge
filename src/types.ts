@@ -54,9 +54,12 @@ export interface FinanceRequest {
   receiptSource?: ReceiptSource;
   /** Storage path (synced) or local file URI (demo) of the bill sent with the request. */
   proofPath?: string;
-  /** Server-set from here down. */
+  /** Server-set from here down. Who logged it (when someone logged it for another member). */
+  loggedBy?: string;
   proofCheck?: MoneyCheck;
   receiptCheck?: MoneyCheck;
+  /** Every check of the receipt, oldest first (earlier photos included). */
+  receiptChecks?: MoneyCheck[];
   /** Approved while "Receipt required" was on (after proof for money requests began): a receipt is owed. */
   receiptOwed?: boolean;
   receiptAcceptedBy?: string;
@@ -475,6 +478,9 @@ export interface FamilyState {
   recoveryStartSaved?: string | null;
   members: Member[];
   financeRules: FinanceRules;
+  /** Who last changed the money rules, and when (server-set). */
+  financeRulesChangedBy?: string;
+  financeRulesChangedAt?: string;
   financeRequests: FinanceRequest[];
   meetingGoals: Record<string, number>;
   meetings: MeetingLog[];

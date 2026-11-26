@@ -99,13 +99,15 @@
     "approvalsNeeded": "Approvals needed",
     "noCash": "No cash — pay vendors directly",
     "requireReceipt": "Receipt required for every payment",
-    "proofForBills": "Proof required for bills (utility, rent, phone, medical, legal)"
+    "proofForBills": "Proof required for bills (utility, rent, phone, medical, legal)",
+    "changedBy": "Last changed by {{name}}, {{date}}"
   },
   "lock": {
     "mine": "Send the receipt for the {{amount}} {{type}} from {{date}} first. Ask a parent if it’s lost.",
     "mineWaiting": "Your receipt for the {{amount}} {{type}} from {{date}} is waiting for a parent to look at it. You can ask again once it’s accepted.",
     "other": "{{name}} can’t ask for more until the receipt for the {{amount}} {{type}} from {{date}} is in.",
-    "otherWaiting": "{{name}} can ask again once a parent accepts the receipt for the {{amount}} {{type}} from {{date}}."
+    "otherWaiting": "{{name}} can ask again once a parent accepts the receipt for the {{amount}} {{type}} from {{date}}.",
+    "voteWarning": "{{name}} still owes the receipt for the {{amount}} {{type}}. Accept it or unlock first."
   },
   "proofOnRequest": "The bill",
   "check": {
@@ -114,7 +116,6 @@
     "needsLook": "This needs a look",
     "notChecked": "Not checked by AI",
     "checking": "The AI check isn’t back yet.",
-    "read": "The AI read: {{what}}",
     "sample": "Sample — in the app, the AI checks the real image.",
     "aiFlags": "The AI only points things out. A parent decides.",
     "reasons": {
@@ -138,17 +139,25 @@
       "business_fit": "The business doesn’t seem to match what it was for.",
       "items_to_look_at": "It lists items a parent may want to look at (like alcohol, gift cards or cash back).",
       "same_as_earlier": "The same image was sent before.",
-      "other": "Something here is worth a look."
+      "other": "Something here is worth a look.",
+      "instructions_in_file": "The file contains text that tries to tell the checker what to say."
     },
     "notCheckedWhy": {
       "no_consent": "AI features are off, so a parent looks at it.",
       "ai_unavailable": "The AI wasn’t available, so a parent looks at it.",
       "daily_limit": "The family’s AI checks for today are used up, so a parent looks at it.",
       "file_unreadable": "The AI couldn’t open the file, so a parent looks at it."
-    }
+    },
+    "looksOkParent": "Looks OK to the AI — a parent confirms.",
+    "onIt": "On it: {{what}}",
+    "nameOnIt": "Name printed on it: {{name}}",
+    "earlier": "Earlier photo: {{what}}"
   },
   "errors": {
     "receiptOwed": "A receipt for an earlier request is still owed. Send it first, or ask a parent to unlock new requests.",
-    "proofNeeded": "Add the bill first: a photo, a screenshot or a PDF."
-  }
+    "proofNeeded": "Add the bill first: a photo, a screenshot or a PDF.",
+    "voteWhileOwed": "This person still owes a receipt for an earlier request. Accept it or unlock new requests first.",
+    "rulesWhileOwed": "You still owe a receipt, so “Receipt required” can’t be turned off right now."
+  },
+  "loggedBy": "Logged by {{name}}"
 }

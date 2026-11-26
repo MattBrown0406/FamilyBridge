@@ -30,7 +30,8 @@
     "accepted": "Accepted by {{name}}",
     "unlocked": "Unlocked by {{name}}",
     "acceptedSomeone": "Accepted",
-    "unlockedSomeone": "Unlocked"
+    "unlockedSomeone": "Unlocked",
+    "looks_ok_parent": "Looks OK to the AI — a parent confirms"
   },
   "waivedNote": "Note: {{note}}",
   "accept": "Accept receipt",
@@ -48,6 +49,8 @@
   "fileOnly": "Choose a photo, a screenshot or a PDF.",
   "errors": {
     "cameraOnly": "This receipt has to be a photo taken with the camera.",
-    "notOwn": "Someone else in the family decides on your own receipt."
-  }
+    "notOwn": "Someone else in the family decides on your own receipt.",
+    "alreadySent": "A receipt was already sent. A parent can ask for a new photo."
+  },
+  "waitingParent": "Sent. A parent looks at it next; if it needs a new photo, they’ll ask."
 }

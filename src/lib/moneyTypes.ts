@@ -25,10 +25,16 @@ export const receiptSources = (category: string | null | undefined): readonly Re
  * Where a request's receipt stands.
  * none: nothing owed (approved before proof for money requests began, or with "Receipt required" off then);
  * owed: none sent yet; retake: a parent asked for a new photo; checking: sent, the AI's check not back yet;
- * looks_ok: the AI found nothing to look at; needs_look: the AI flagged something; not_checked: the AI didn't look;
+ * looks_ok: a live camera photo the AI found nothing in (clears the lock by itself); looks_ok_parent: the AI found
+ * nothing, but it is a screenshot, a file, from an older app, or an earlier photo was flagged, so a parent confirms;
+ * needs_look: the AI flagged something; not_checked: the AI didn't look;
  * accepted: a parent accepted it; unlocked: a parent let it go (new requests unlocked).
  */
-export type ReceiptState = 'none' | 'owed' | 'retake' | 'checking' | 'looks_ok' | 'needs_look' | 'not_checked' | 'accepted' | 'unlocked';
+export type ReceiptState = 'none' | 'owed' | 'retake' | 'checking' | 'looks_ok' | 'looks_ok_parent' | 'needs_look' | 'not_checked' | 'accepted' | 'unlocked';
+
+/** The AI flagged this request's receipt at some point (any photo): only a parent can clear it after that. */
+export const everFlagged = (r: Pick<FinanceRequest, 'receiptCheck' | 'receiptChecks'>) =>
+  r.receiptCheck?.verdict === 'needs_review' || (r.receiptChecks ?? []).some((c) => c.verdict === 'needs_review');
 
 export function receiptState(r: FinanceRequest): ReceiptState {
   if (r.status !== 'approved') return 'none';
@@ -40,12 +46,13 @@ export function receiptState(r: FinanceRequest): ReceiptState {
   const c = r.receiptCheck;
   // A check of an earlier file says nothing about this one (the demo's sample has no path).
   if (!c || (c.path && c.path !== r.receiptPath)) return 'checking';
-  return c.verdict === 'looks_ok' ? 'looks_ok' : c.verdict === 'needs_review' ? 'needs_look' : 'not_checked';
+  if (c.verdict === 'looks_ok') return r.receiptSource === 'camera' && !everFlagged(r) ? 'looks_ok' : 'looks_ok_parent';
+  return c.verdict === 'needs_review' ? 'needs_look' : 'not_checked';
 }
 
 /** Whether this request keeps its requester from asking again (the database's money_receipt_owing). */
 export const locksNewRequests = (r: FinanceRequest, rules: Partial<FinanceRules> | null | undefined) =>
-  receiptsOn(rules) && ['owed', 'retake', 'checking', 'needs_look', 'not_checked'].includes(receiptState(r));
+  receiptsOn(rules) && ['owed', 'retake', 'checking', 'looks_ok_parent', 'needs_look', 'not_checked'].includes(receiptState(r));
 
 /**
  * The receipt that keeps a member from asking again, or undefined. One they can do something about (none sent yet, or a
@@ -67,3 +74,6 @@ export const isPdf = (path: string | undefined) => !!path && (/\.pdf$/i.test(pat
 /** The amount the AI read compared with the request: how much more (+) or less (−), for the reason's wording. */
 export const amountGap = (r: Pick<FinanceRequest, 'amount'>, seenTotal: number | null | undefined) =>
   typeof seenTotal === 'number' ? Math.round((seenTotal - r.amount) * 100) / 100 : null;
+
+/** The person who asked may send a receipt: none sent yet, or a parent asked for a new photo (or nothing is owed). */
+export const requesterCanSend = (r: FinanceRequest) => !r.receiptOwed || !r.receiptPath || !!r.receiptRetakeAt;

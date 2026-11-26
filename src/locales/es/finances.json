@@ -99,13 +99,15 @@
     "approvalsNeeded": "Aprobaciones necesarias",
     "noCash": "Sin efectivo — pagar directo a los proveedores",
     "requireReceipt": "Recibo obligatorio en cada pago",
-    "proofForBills": "Factura requerida para pagos de cuentas (servicios, renta, teléfono, médico, legal)"
+    "proofForBills": "Factura requerida para pagos de cuentas (servicios, renta, teléfono, médico, legal)",
+    "changedBy": "Último cambio: {{name}}, {{date}}"
   },
   "lock": {
     "mine": "Primero envía el recibo de {{amount}} de {{type}} del {{date}}. Si se perdió, avísale a uno de tus padres.",
     "mineWaiting": "Tu recibo de {{amount}} de {{type}} del {{date}} está esperando que uno de tus padres lo revise. Podrás pedir de nuevo cuando lo acepten.",
     "other": "{{name}} no puede pedir más hasta que llegue el recibo de {{amount}} de {{type}} del {{date}}.",
-    "otherWaiting": "{{name}} podrá pedir de nuevo cuando uno de los padres acepte el recibo de {{amount}} de {{type}} del {{date}}."
+    "otherWaiting": "{{name}} podrá pedir de nuevo cuando uno de los padres acepte el recibo de {{amount}} de {{type}} del {{date}}.",
+    "voteWarning": "{{name}} todavía debe el recibo de {{amount}} de {{type}}. Acéptalo o desbloquea primero."
   },
   "proofOnRequest": "La factura",
   "check": {
@@ -114,7 +116,6 @@
     "needsLook": "Vale la pena revisarlo",
     "notChecked": "No revisado por la IA",
     "checking": "La revisión de la IA todavía no llega.",
-    "read": "La IA leyó: {{what}}",
     "sample": "Ejemplo: en la app, la IA revisa la imagen real.",
     "aiFlags": "La IA solo señala cosas. Decide uno de los padres.",
     "reasons": {
@@ -138,17 +139,25 @@
       "business_fit": "El negocio no parece coincidir con lo que se pidió.",
       "items_to_look_at": "Incluye cosas que uno de los padres quizá quiera revisar (como alcohol, tarjetas de regalo o retiro de efectivo).",
       "same_as_earlier": "Esta misma imagen ya se había enviado.",
-      "other": "Hay algo que vale la pena revisar."
+      "other": "Hay algo que vale la pena revisar.",
+      "instructions_in_file": "El archivo tiene texto que intenta decirle a la revisión qué responder."
     },
     "notCheckedWhy": {
       "no_consent": "Las funciones de IA están apagadas, así que lo revisa uno de los padres.",
       "ai_unavailable": "La IA no estaba disponible, así que lo revisa uno de los padres.",
       "daily_limit": "Las revisiones con IA de la familia por hoy ya se usaron, así que lo revisa uno de los padres.",
       "file_unreadable": "La IA no pudo abrir el archivo, así que lo revisa uno de los padres."
-    }
+    },
+    "looksOkParent": "A la IA le parece bien; uno de los padres lo confirma.",
+    "onIt": "En el documento: {{what}}",
+    "nameOnIt": "Nombre impreso: {{name}}",
+    "earlier": "Foto anterior: {{what}}"
   },
   "errors": {
     "receiptOwed": "Todavía falta el recibo de una solicitud anterior. Envíalo primero o pídele a uno de los padres que desbloquee nuevas solicitudes.",
-    "proofNeeded": "Primero agrega la factura: una foto, una captura o un PDF."
-  }
+    "proofNeeded": "Primero agrega la factura: una foto, una captura o un PDF.",
+    "voteWhileOwed": "Esta persona todavía debe un recibo de una solicitud anterior. Acéptalo o desbloquea nuevas solicitudes primero.",
+    "rulesWhileOwed": "Todavía debes un recibo, así que ahora no se puede apagar “Recibo obligatorio en cada pago”."
+  },
+  "loggedBy": "Registrado por {{name}}"
 }
