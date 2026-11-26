@@ -467,11 +467,11 @@ test('round 17: the person in recovery is not asked for a family stage that is n
   const form = loadModule('src/lib/onboardingForm.ts', {});
   assert.equal(form.asksStage('recovery'), false);
   assert.equal(form.asksStage('parent'), true);
-  // Recovery can create a family with no stage picked; a helper still needs one.
-  assert.equal(form.createReady('Sam', 'The Lees', 'recovery', null), true);
-  assert.equal(form.createReady('Ana', 'The Lees', 'parent', null), false);
-  assert.equal(form.createReady('Ana', 'The Lees', 'parent', 'treatment'), true);
-  assert.equal(form.createReady(' ', 'The Lees', 'recovery', null), false);
+  // Shorter setup (November 24): nobody picks a stage to create a family; helpers answer it on Today afterwards.
+  assert.equal(form.createReady('Sam', 'The Lees'), true);
+  assert.equal(form.createReady('Ana', 'The Lees'), true);
+  assert.equal(form.createReady(' ', 'The Lees'), false);
+  assert.equal(form.createReady('Ana', ' '), false);
   // A stale pick from before switching to recovery is not sent.
   assert.equal(form.stageFor('recovery', 'treatment'), null);
   assert.equal(form.stageFor('spouse', 'treatment'), 'treatment');
@@ -991,14 +991,14 @@ test('round 26: a receipt photo is not uploaded once another family is open', as
   assert.equal(uploads.length, 2);
 
   const src = readFileSync('src/components/ReceiptAttach.tsx', 'utf8');
-  const attach = src.slice(src.indexOf('const attach = async'), src.indexOf('const confirmWithoutPhoto'));
+  const attach = src.slice(src.indexOf('const attach = async'), src.indexOf('const decide = async'));
   assert.match(src, /familyNow\.current = state\.familyId;/);
   // Checked once the picker returns, before anything else happens…
-  assert.ok(attach.indexOf('if (!uri || !stillOpen(fid)()) return;') > attach.indexOf('await pickReceipt'));
-  assert.ok(attach.indexOf('if (!uri || !stillOpen(fid)()) return;') < attach.indexOf('setBusy(true)'));
+  assert.ok(attach.indexOf('if (!picked || !stillOpen(fid)()) return;') > attach.indexOf('await pickMoneyFile'));
+  assert.ok(attach.indexOf('if (!picked || !stillOpen(fid)()) return;') < attach.indexOf('setBusy(true)'));
   // …and handed to the upload, which checks again right before it sends; a skipped upload writes nothing.
-  assert.match(attach, /uploadReceipt\(fid, request\.id, uri, stillOpen\(fid\)\)/);
-  assert.ok(attach.indexOf('if (path === null) return;') < attach.indexOf('update(forFamily(fid,'));
+  assert.match(attach, /uploadReceipt\(fid, request\.id, picked\.uri, stillOpen\(fid\)/);
+  assert.ok(attach.indexOf('if (path === null) return;') < attach.indexOf('save(forFamily(fid,'));
 });
 
 test('round 26: Get feedback and a suggestion never take a letter past 20,000 characters', async () => {

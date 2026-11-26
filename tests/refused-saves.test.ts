@@ -57,6 +57,7 @@ function mount(path: string, store: any, given: Record<string, any> = {}, mode =
     '@/lib/newRow': loadModule('src/lib/newRow.ts', {}),
     '@/lib/locationRules': loadModule('src/lib/locationRules.ts', {}),
     '@/lib/shifts': { familyShifts: () => ({ shifts: [], trajectory: 'unknown', enough: false }), shiftsToRaise: () => [] },
+    '@/components/EasyView': { useEasyView: () => ({ on: false, scale: 1, set: async () => null }), EasyViewSwitch: 'EasyViewSwitch', EasyHomeButton: 'EasyHomeButton' },
     '@/lib/id': { uid: (() => { let n = 0; return () => `id${n++}`; })() },
     '@/lib/limits': { LIMITS: {}, overLimit: () => false, limitTyped: (_a: string, b: string) => b, clip: (s: string) => s, centsAmount: (n: number) => n, parseRefillDays: () => 30, MAX_REFILL_DAYS: 3650 },
     '@/store/FamilyStore': { useFamily: () => ({ state: store.state, me: store.state.members[0], member: (id: string) => store.state.members.find((m: any) => m.id === id), mode, update: store.update, save: store.save, refresh: store.refresh ?? (async () => {}), reset() {}, signOut() {}, leaveDemo() {}, isAdmin: false }) },

@@ -53,8 +53,6 @@
   "trySample": "Watch a sample conversation",
   "sampleRunning": "Sample conversation",
   "sampleTag": "Sample — not a live suggestion",
-  "sampleHelp": "Say: \"I love you, and I'm not giving cash. I'll call the landlord with you tomorrow.\" Then breathe.",
-  "sampleDebrief": "How it went: tense at first, calmer by the end.\nWhat you did well: you held the cash boundary without arguing, and you offered real help — calling the landlord together.\nTry next time: reflect the fear first — \"You're scared about losing your place\" — before restating the boundary.\nNext step: text tomorrow morning to set a time for the landlord call. (Sample)",
   "entry": {
     "liveTitle": "Coach me live",
     "liveSub": "During a call or face-to-face talk",
@@ -81,35 +79,6 @@
   "privacySummary": "The conversation itself isn't saved. Only this summary is kept, and only if you save it — on this phone.",
   "logToInsights": "Add to Family Insights",
   "loggedDone": "Added to Family Insights",
-  "demoScript": [
-    {
-      "line": "Hey mom, I need two hundred dollars for rent today or I'm getting kicked out."
-    },
-    {
-      "line": "I already told you I'm not giving cash."
-    },
-    {
-      "line": "You always do this. You don't even care if I end up on the street.",
-      "state": "escalating",
-      "cue": "Don’t defend yourself. Try: “I hear you’re scared about rent. My answer on cash is still no.”"
-    },
-    {
-      "line": "I do care about you. I'm scared too."
-    },
-    {
-      "line": "Then just give me the money, it's not a big deal. You're being so controlling.",
-      "state": "tense",
-      "cue": "Stay steady — this is guilt, not an emergency you must fix with cash. Offer the landlord call instead."
-    },
-    {
-      "line": "I can call the landlord with you tomorrow and pay it directly."
-    },
-    {
-      "line": "Fine. Okay. Thanks, mom.",
-      "state": "calm",
-      "cue": "Nice work — you held the boundary and offered real help. Say “I love you” and end calmly."
-    }
-  ],
   "ear": {
     "label": "Speak cues in my earbuds",
     "hint": "Your iPhone's voice says each cue in a few words, only through headphones or earbuds you've confirmed are yours. Otherwise your iPhone taps (an iPad can't) and the cue stays on screen.",
@@ -118,5 +87,73 @@
     "askBody": "Cues would play through “{{name}}”. Is that earbuds or headphones only you can hear? A car or a Bluetooth speaker would play them out loud.",
     "yesMine": "Yes, my earbuds",
     "notMine": "No"
+  },
+  "demoScripts": {
+    "in_person": [
+      {
+        "line": "Mom, can I take the car Saturday night? Some of the guys are getting together."
+      },
+      {
+        "line": "Which guys?"
+      },
+      {
+        "line": "Just Tyler and them. It's not a big deal. You never trust me with anything.",
+        "state": "tense",
+        "cue": "Stay curious, not accusing. Try: “I want to trust you. Tell me about Saturday.”"
+      },
+      {
+        "line": "I want to trust you. Tell me about Saturday."
+      },
+      {
+        "line": "It's a party, okay? But I'm not going to drink. You have to stop treating me like a kid.",
+        "state": "escalating",
+        "cue": "Don’t argue about the party. Go back to what the family agreed: no car to parties for now. Then offer a yes."
+      },
+      {
+        "line": "What we agreed is no car to parties for now. I can drive you to your meeting Saturday, and you can have the car Sunday afternoon."
+      },
+      {
+        "line": "Fine. Sunday then. Can I have it at two?",
+        "state": "calm",
+        "cue": "That went well. Say yes to two o’clock and thank him for working it out with you."
+      }
+    ],
+    "phone": [
+      {
+        "line": "Hey Mom, it's me. My phone bill is overdue and they're cutting it off tonight."
+      },
+      {
+        "line": "Okay. How much is it?"
+      },
+      {
+        "line": "A hundred and forty. Can you just send it to me? I'll pay you back Friday.",
+        "state": "tense",
+        "cue": "A deadline is pressure, not an emergency. The family agreed: bills paid directly, never cash. Offer to pay the phone company yourself."
+      },
+      {
+        "line": "We agreed we pay bills directly, not cash. Text me the account number and I'll pay the phone company."
+      },
+      {
+        "line": "Seriously? Dad would just send it. Why do you always make everything so hard?",
+        "state": "escalating",
+        "cue": "That’s an invitation to argue about Mike. Don’t take it. Try: “Dad and I agreed on this together.”"
+      },
+      {
+        "line": "Dad and I agreed on this together. Send me the account and I'll pay it tonight."
+      },
+      {
+        "line": "Okay. I'll text it to you now.",
+        "state": "calm",
+        "cue": "You held the line and solved the real problem. Thank him, then tell Mike what you agreed."
+      }
+    ]
+  },
+  "sampleDebriefs": {
+    "in_person": "How it went: tense when Saturday came up, calm by the end.\nWhat you did well: you asked instead of accusing, held the family's car agreement, and offered two yeses — a ride Saturday and the car Sunday.\nTry next time: name the feeling first — “It's hard to miss out on Saturday” — before the agreement.\nNext step: put Sunday at two on the family calendar so everyone knows. (Sample)",
+    "phone": "How it went: rushed at the start, steady by the end.\nWhat you did well: you didn't let the deadline decide for you, you kept to the family's bills-paid-directly agreement, and you didn't get pulled into an argument about Mike.\nTry next time: buy time when you're unsure — “Let me call you back in ten minutes” is always allowed.\nNext step: pay the bill directly tonight and log it in Money & requests so Mike sees it. (Sample)"
+  },
+  "sampleHelps": {
+    "in_person": "Say: “I love you, and the answer about the car to a party is no for now. I can drive you to your meeting.” Then breathe.",
+    "phone": "Say: “I'm not sending money, and I will pay the phone company directly.” Then let the silence be."
   }
 }

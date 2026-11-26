@@ -15,6 +15,17 @@ const KNOWN: [RegExp, string][] = [
   [/location_expired\b/, 'location:errors.expired'],
   [/location_late\b/, 'location:errors.late'],
   [/release_dates\b/, 'documents:errors.releaseDates'],
+  // Proof for money requests (guard_finance_request, money_receipt_action in 20261127000000_money_proof.sql).
+  [/you still owe a receipt, so you can't turn off/i, 'finances:errors.rulesWhileOwed'],
+  [/receipt still owed:/i, 'finances:errors.voteWhileOwed'],
+  [/a receipt was already sent; a parent can ask/i, 'receipts:errors.alreadySent'],
+  [/a new photo arrived; take a look first/i, 'receipts:errors.newPhoto'],
+  [/a receipt is still owed on this request; unlock it/i, 'finances:errors.deleteOwed'],
+  [/receipt owed:/i, 'finances:errors.receiptOwed'],
+  [/proof needed:/i, 'finances:errors.proofNeeded'],
+  [/must be a photo taken with the camera/i, 'receipts:errors.cameraOnly'],
+  [/this receipt was already accepted/i, 'common:errors.alreadyHandled'],
+  [/only the person who did not ask can decide/i, 'receipts:errors.notOwn'],
   // Since Expo SDK 56 the iPhone's fetch rejects with "fetch failed: <the phone's own words>" (in the phone's language):
   // the English prefix is what's always there.
   [/failed to fetch|fetch failed|network request failed|networkerror|network connection was lost|could not connect to the server|timed? ?out|offline|load failed/i, 'auth:errors.network'],

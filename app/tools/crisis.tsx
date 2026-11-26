@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Platform, Pressable, Text, View } from 'react-native';
 import { callNumber } from '@/components/callNumber';
 import { CrisisReach } from '@/components/care/CrisisReach';
+import { useEasyView } from '@/components/EasyView';
 import { DEMO_FAMILY_ID } from '@/data/seed';
 import { CoachingAfterSosOffer } from '@/components/ServiceOffers';
 import { NaloxoneWhere } from '@/components/safety/SafetyBits';
@@ -22,9 +23,12 @@ const LINES: { id: string; url: string; icon: React.ComponentProps<typeof Ionico
 
 const NARCAN_STEPS = ['check', 'call', 'naloxone', 'breathing', 'secondDose', 'stay'] as const;
 
-export default function Crisis() {
+/** inTab: shown as Easy view's Help tab, where there is nothing to go back to and Home is a tab away. */
+export default function Crisis({ inTab = false }: { inTab?: boolean } = {}) {
   const { t } = useTranslation('crisis');
   const { mode, state } = useFamily();
+  // Easy view: the call buttons' words grow too.
+  const { scale: z } = useEasyView();
   // Offline (an account that couldn't be loaded) this screen is reachable from the offline screen, and the state may
   // still be the demo family's from the cold start: show the family's kits only when a read loaded this family, and
   // offer nothing that needs the connection or another screen (the Gate keeps the rest of the app on /offline).
@@ -36,14 +40,15 @@ export default function Crisis() {
   return (
     <Screen>
       {/* Opened first (a link, or before signing in) there's nothing to go back to: a way home instead. */}
-      <Stack.Screen options={{ title: t('title'), ...(Platform.OS !== 'web' && !router.canGoBack() ? { headerLeft: () => <Button small kind="ghost" title={t('home')} onPress={() => router.replace('/')} /> } : {}) }} />
+      {/* As the Help tab, only the header's title: a title would rename the tab. */}
+      <Stack.Screen options={{ ...(inTab ? { headerTitle: t('title') } : { title: t('title') }), ...(!inTab && Platform.OS !== 'web' && !router.canGoBack() ? { headerLeft: () => <Button small kind="ghost" title={t('home')} onPress={() => router.replace('/')} /> } : {}) }} />
       {LINES.map((l) => (
         <Pressable key={l.id} accessibilityRole="button" onPress={() => callNumber(l.url)}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(3), backgroundColor: l.color, borderRadius: radius.md, padding: space(4) }}>
             <Ionicons name={l.icon} size={26} color="#fff" />
             <View style={{ flex: 1 }}>
-              <Text style={{ color: '#fff', fontWeight: '800', fontSize: 18 }}>{t(`lines.${l.id}.title`)}</Text>
-              <Text style={{ color: 'rgba(255,255,255,0.9)', fontSize: 13 }}>{t(`lines.${l.id}.sub`)}</Text>
+              <Text style={{ color: '#fff', fontWeight: '800', fontSize: 18 * z }}>{t(`lines.${l.id}.title`)}</Text>
+              <Text style={{ color: 'rgba(255,255,255,0.9)', fontSize: 13 * z }}>{t(`lines.${l.id}.sub`)}</Text>
             </View>
             <Ionicons name="chevron-forward" size={20} color="#fff" />
           </View>

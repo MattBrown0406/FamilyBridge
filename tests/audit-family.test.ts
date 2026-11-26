@@ -107,6 +107,7 @@ function storeHarness(opts: { getSession?: () => Promise<any> } = {}) {
     '@/lib/dates': { dayKey: () => '2026-09-29' }, '@/lib/serverClock': serverClock, '@/lib/notify': { notifyFamily() {} },
     '@/lib/pendingConnect': { clearPendingCodes: async () => {}, clearPendingInvite: async () => {}, markFreshFamily: async () => {}, clearFreshFamily: async () => {} },
     '@/lib/authErrors': { friendlyAuthError: (s: string) => s },
+    '@/lib/confirmLink': { CONFIRM_REDIRECT: 'https://app.familybridgeapp.com/email-confirmed' },
     '@/lib/errors': { friendlyError: (s: string | null, fallback?: string) => s ?? fallback, alreadySetUp: (s: string) => /already a member|already on a practice/.test(s ?? '') },
     '@/lib/purchases': { configurePurchases: async () => {}, logOutPurchases: async () => {} },
     '@/lib/reminders': { clearReminders: () => { cleanupCalls++; return cleanup(); }, retryReminderCleanup: () => retryCleanup() },

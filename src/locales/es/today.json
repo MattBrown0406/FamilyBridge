@@ -37,7 +37,13 @@
     "checkin": "Registro diario",
     "checkinSub": "¿Cómo estás hoy? 30 segundos.",
     "invite": "Invita a tu familia",
-    "inviteSub": "Los votos, el acuerdo familiar y los registros funcionan mejor con todos aquí. Envíales un enlace."
+    "inviteSub": "Los votos, el acuerdo familiar y los registros funcionan mejor con todos aquí. Envíales un enlace.",
+    "receiptLook": "El recibo de {{name}} necesita que lo revises",
+    "receiptLookSub": "Acéptalo, pide otra foto o desbloquea",
+    "sendReceipt": "Envía el recibo de {{amount}}",
+    "sendReceiptSub": "Podrás pedir dinero de nuevo cuando llegue",
+    "receiptWaiting": "Tu recibo está esperando que lo revisen",
+    "receiptWaitingSub": "Podrás pedir dinero de nuevo cuando lo acepten"
   },
   "quick": {
     "title": "Acciones rápidas",

@@ -6,14 +6,25 @@ import { supabase } from '@/lib/supabase';
  * family whose professional gave them a code types it there (November 23: the first family Matt sent never got in).
  */
 export async function practiceNameForCode(code: string): Promise<string | null> {
-  const c = code.trim().toUpperCase();
-  if (!supabase || c.length < 6) return null;
+  const r = await checkPracticeCode(code);
+  return r !== 'failed' && r.found ? r.name || null : null;
+}
+
+/**
+ * What a code is, telling "no practice has it" apart from "couldn't ask" (offline, no backend, a server error), so
+ * Start our family can stop on a code that is plainly wrong without blocking a family that is only offline.
+ * `name` is '' for a practice found without a name to show.
+ */
+export async function checkPracticeCode(code: string): Promise<{ found: true; name: string } | { found: false } | 'failed'> {
+  const c = code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!supabase) return 'failed';
+  if (c.length < 6) return { found: false };
   try {
     const { data, error } = await supabase.rpc('preview_org', { p_code: c });
-    if (error) return null;
-    const row = (data as { name?: string | null }[] | null)?.[0];
-    return row?.name?.trim() || null;
+    if (error || !Array.isArray(data)) return 'failed';
+    const row = (data as { name?: string | null }[])[0];
+    return row ? { found: true, name: row.name?.trim() ?? '' } : { found: false };
   } catch {
-    return null;
+    return 'failed';
   }
 }

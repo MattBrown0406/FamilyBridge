@@ -53,8 +53,6 @@
   "trySample": "Ver una conversación de ejemplo",
   "sampleRunning": "Conversación de ejemplo",
   "sampleTag": "Ejemplo — no es una sugerencia en vivo",
-  "sampleHelp": "Di: \"Te quiero, y no te voy a dar efectivo. Mañana llamo contigo al casero.\" Luego respira.",
-  "sampleDebrief": "Cómo te fue: tensa al principio, más tranquila al final.\nQué hiciste bien: sostuviste el límite del efectivo sin discutir y ofreciste ayuda real — llamar juntos al casero.\nIntenta la próxima vez: refleja primero el miedo — \"Te da miedo perder tu lugar\" — antes de repetir el límite.\nSiguiente paso: escríbele mañana temprano para acordar la hora de la llamada al casero. (Ejemplo)",
   "entry": {
     "liveTitle": "Coach en vivo",
     "liveSub": "Durante una llamada o en persona",
@@ -81,35 +79,6 @@
   "privacySummary": "La conversación en sí no se guarda. Solo se conserva este resumen, y solo si lo guardas — en este teléfono.",
   "logToInsights": "Agregar a Family Insights",
   "loggedDone": "Agregado a Family Insights",
-  "demoScript": [
-    {
-      "line": "Oye, mamá, necesito doscientos dólares para la renta hoy o me van a echar."
-    },
-    {
-      "line": "Ya te dije que no te voy a dar efectivo."
-    },
-    {
-      "line": "Siempre haces lo mismo. Ni te importa si termino en la calle.",
-      "state": "escalating",
-      "cue": "No te defiendas. Prueba: “Entiendo que te preocupa la renta. Mi respuesta sobre el efectivo sigue siendo no”."
-    },
-    {
-      "line": "Claro que me importas. Yo también tengo miedo."
-    },
-    {
-      "line": "Entonces dame el dinero, no es para tanto. Eres muy controladora.",
-      "state": "tense",
-      "cue": "Mantente firme: esto es culpa, no una emergencia que debas resolver con efectivo. Ofrece llamar al casero."
-    },
-    {
-      "line": "Puedo llamar al casero contigo mañana y pagarle directamente."
-    },
-    {
-      "line": "Está bien. Ok. Gracias, mamá.",
-      "state": "calm",
-      "cue": "Muy bien: mantuviste el límite y ofreciste ayuda real. Dile “te quiero” y termina con calma."
-    }
-  ],
   "ear": {
     "label": "Decir las sugerencias en mis audífonos",
     "hint": "La voz de tu iPhone dice cada sugerencia en pocas palabras, solo por audífonos que confirmaste que son tuyos. Si no, tu iPhone vibra (un iPad no puede) y la sugerencia queda en la pantalla.",
@@ -118,5 +87,73 @@
     "askBody": "Las sugerencias sonarían por “{{name}}”. ¿Son audífonos que solo tú escuchas? Un auto o una bocina Bluetooth las dirían en voz alta.",
     "yesMine": "Sí, son mis audífonos",
     "notMine": "No"
+  },
+  "demoScripts": {
+    "in_person": [
+      {
+        "line": "Mamá, ¿me prestas el carro el sábado en la noche? Unos amigos se van a juntar."
+      },
+      {
+        "line": "¿Qué amigos?"
+      },
+      {
+        "line": "Tyler y los demás. No es para tanto. Nunca confías en mí para nada.",
+        "state": "tense",
+        "cue": "Pregunta con curiosidad, sin acusar. Prueba: “Quiero confiar en ti. Cuéntame del sábado”."
+      },
+      {
+        "line": "Quiero confiar en ti. Cuéntame del sábado."
+      },
+      {
+        "line": "Es una fiesta, ¿ok? Pero no voy a tomar. Ya deja de tratarme como un niño.",
+        "state": "escalating",
+        "cue": "No discutas sobre la fiesta. Vuelve a lo que acordó la familia: por ahora, nada de carro para fiestas. Luego ofrece un sí."
+      },
+      {
+        "line": "Lo que acordamos es que por ahora no hay carro para fiestas. Te llevo a tu reunión el sábado, y el domingo en la tarde puedes usar el carro."
+      },
+      {
+        "line": "Está bien. El domingo, entonces. ¿Me lo das a las dos?",
+        "state": "calm",
+        "cue": "Salió bien. Dile que sí a las dos y agradécele por resolverlo contigo."
+      }
+    ],
+    "phone": [
+      {
+        "line": "Hola, mamá, soy yo. Debo la factura del teléfono y me lo cortan esta noche."
+      },
+      {
+        "line": "Ok. ¿Cuánto es?"
+      },
+      {
+        "line": "Ciento cuarenta. ¿Me lo puedes mandar? Te lo pago el viernes.",
+        "state": "tense",
+        "cue": "Una fecha límite es presión, no una emergencia. La familia acordó: las cuentas se pagan directo, nunca en efectivo. Ofrece pagarle tú a la compañía."
+      },
+      {
+        "line": "Acordamos pagar las cuentas directo, no dar efectivo. Mándame el número de cuenta y yo le pago a la compañía."
+      },
+      {
+        "line": "¿En serio? Papá me lo mandaría y ya. ¿Por qué siempre lo haces todo tan difícil?",
+        "state": "escalating",
+        "cue": "Es una invitación a discutir sobre Mike. No la aceptes. Prueba: “Tu papá y yo lo acordamos juntos”."
+      },
+      {
+        "line": "Tu papá y yo lo acordamos juntos. Mándame la cuenta y la pago esta noche."
+      },
+      {
+        "line": "Ok. Te la mando ahorita.",
+        "state": "calm",
+        "cue": "Sostuviste el límite y resolviste el problema real. Dale las gracias y luego cuéntale a Mike lo que acordaron."
+      }
+    ]
+  },
+  "sampleDebriefs": {
+    "in_person": "Cómo te fue: tensa cuando salió el sábado, tranquila al final.\nQué hiciste bien: preguntaste en vez de acusar, sostuviste el acuerdo de la familia sobre el carro y ofreciste dos síes: llevarlo el sábado y el carro el domingo.\nIntenta la próxima vez: nombra primero el sentimiento —“Es difícil perderte lo del sábado”— antes del acuerdo.\nSiguiente paso: pon el domingo a las dos en el calendario de la familia para que todos lo sepan. (Ejemplo)",
+    "phone": "Cómo te fue: apurada al principio, firme al final.\nQué hiciste bien: no dejaste que la fecha límite decidiera por ti, mantuviste el acuerdo de pagar las cuentas directo y no te dejaste llevar a una discusión sobre Mike.\nIntenta la próxima vez: date tiempo cuando no estés segura —“Te llamo en diez minutos” siempre se vale.\nSiguiente paso: paga la factura directo esta noche y anótala en Dinero y solicitudes para que Mike la vea. (Ejemplo)"
+  },
+  "sampleHelps": {
+    "in_person": "Di: “Te quiero, y por ahora la respuesta sobre el carro para una fiesta es no. Te puedo llevar a tu reunión”. Luego respira.",
+    "phone": "Di: “No voy a mandarte dinero, y yo le pago directo a la compañía de teléfono”. Luego deja que haya silencio."
   }
 }

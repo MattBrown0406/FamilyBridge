@@ -31,6 +31,7 @@ const EXPECTED: Record<string, { family: unknown; practice: unknown }> = {
   member_pending: { family: '/tools/family', practice: null },
   finance_request: { family: '/tools/finances', practice: null },
   finance_vote: { family: '/tools/finances', practice: null },
+  finance_receipt: { family: '/tools/finances', practice: null },
   pause: { family: '/chat', practice: null },
   appointment_missed: { family: '/tools/appointments', practice: null },
   win: { family: '/tools/wins', practice: null },

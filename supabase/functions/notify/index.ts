@@ -51,7 +51,7 @@ const URGENT_EMAIL_GAP_MS = 10 * 60e3;
 /** How many of a day's urgent messages the run check reads. */
 const URGENT_RUN_READ = 1000;
 
-type Event = 'member_pending' | 'finance_request' | 'finance_vote' | 'pause' | 'appointment_missed' | 'win' | 'boundary_proposed' | 'care_message' | 'care_task' | 'crisis_started' | 'handoff_request' | 'handoff_accepted' | 'care_completed' | 'pro_chat' | 'ask' | 'pact_updated' | 'trust_earned' | 'moment' | 'warning_sign' | 'came_home' | 'location_request' | 'location_answer' | 'directory_request' | 'directory_answer' | 'listing_pending' | 'report_authorization' | 'listing_changed' | 'practice_full';
+type Event = 'member_pending' | 'finance_request' | 'finance_vote' | 'finance_receipt' | 'pause' | 'appointment_missed' | 'win' | 'boundary_proposed' | 'care_message' | 'care_task' | 'crisis_started' | 'handoff_request' | 'handoff_accepted' | 'care_completed' | 'pro_chat' | 'ask' | 'pact_updated' | 'trust_earned' | 'moment' | 'warning_sign' | 'came_home' | 'location_request' | 'location_answer' | 'directory_request' | 'directory_answer' | 'listing_pending' | 'report_authorization' | 'listing_changed' | 'practice_full';
 interface Member { id: string; user_id: string | null; name: string; role: string; status: string; left_at?: string | null; created_at?: string }
 
 /**
@@ -523,7 +523,7 @@ async function handle(req: Request): Promise<Response> {
       [`${loved?.name ?? 'Tu ser querido'} está en casa`, 'Abre FamilyBridge para ver qué tener listo esta semana.'],
     );
   } else {
-    const table = { finance_request: 'finance_requests', finance_vote: 'finance_requests', pause: 'chat_messages', appointment_missed: 'appointments', win: 'wins', boundary_proposed: 'boundaries' }[event];
+    const table = { finance_request: 'finance_requests', finance_vote: 'finance_requests', finance_receipt: 'finance_requests', pause: 'chat_messages', appointment_missed: 'appointments', win: 'wins', boundary_proposed: 'boundaries' }[event];
     if (!table) return json({ error: 'unknown event' }, 400);
     const row = await load(table);
     if (!row) return json({ error: 'not found' }, 404);
@@ -545,6 +545,22 @@ async function handle(req: Request): Promise<Response> {
       // No amount or purpose on a lock screen, as with the request itself.
       if (row.status === 'approved') set(['Request approved', 'Your money request was approved.'], ['Solicitud aprobada', 'Tu solicitud de dinero fue aprobada.']);
       else set(['Request declined', 'Your money request was declined.'], ['Solicitud rechazada', 'Tu solicitud de dinero fue rechazada.']);
+    } else if (event === 'finance_receipt') {
+      // A receipt was sent (by the app, right after), or its AI check says a parent should look (by money-proof, as the
+      // sender). To the parents and partners who didn't ask; no amount, purpose or picture on a lock screen.
+      if (row.status !== 'approved' || !row.receipt_path || row.receipt_accepted_at || row.receipt_waived_at) return json({ sent: 0 });
+      recipients = approversOf(active).filter((m) => m.id !== me.id && m.id !== row.requester_id);
+      const verdict = row.receipt_check?.path === row.receipt_path ? row.receipt_check?.verdict : null;
+      const flagged = Array.isArray(row.receipt_checks) && row.receipt_checks.some((c: { verdict?: string }) => c?.verdict === 'needs_review');
+      const who = name(row.requester_id);
+      const review = verdict === 'needs_review' || verdict === 'not_checked' || (verdict === 'looks_ok' && (row.receipt_source !== 'camera' || flagged));
+      // Once per receipt file (and once more when it needs a parent), however many times this is asked.
+      const { data: first, error: claimErr } = await admin.rpc('claim_receipt_push', { p_request: row.id, p_path: row.receipt_path, p_review: review });
+      if (claimErr) throw claimErr;
+      if (first !== true) return json({ sent: 0 });
+      if (verdict === 'needs_review') set(['Receipt needs a look', `${who}'s receipt needs your look. Open FamilyBridge.`], ['Recibo por revisar', `El recibo de ${who} necesita que lo revises. Abre FamilyBridge.`]);
+      else if (verdict === 'not_checked' || (verdict === 'looks_ok' && (row.receipt_source !== 'camera' || flagged))) set(['Receipt to accept', `${who}'s receipt is waiting for a parent to accept it.`], ['Recibo por aceptar', `El recibo de ${who} espera que uno de los padres lo acepte.`]);
+      else set(['Receipt sent', `${who} sent a receipt. Open FamilyBridge to see it.`], ['Recibo enviado', `${who} envió un recibo. Abre FamilyBridge para verlo.`]);
     } else if (event === 'pause') {
       if (row.kind !== 'pause') return json({ sent: 0 });
       // A pause the server recorded a poster for is announced only by that poster, with their name as it is now and

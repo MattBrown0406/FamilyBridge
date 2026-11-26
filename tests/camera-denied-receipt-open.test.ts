@@ -31,27 +31,43 @@ function hooks() {
     },
   };
 }
+// The receipt (or bill) photo and its opening moved into MoneyFile (proof for money requests); the tests below mount it.
 function receiptCard(request: any, io: { pick?: () => Promise<any>; sign: () => Promise<string | null>; opened: string[]; os?: string; window?: any }) {
   const h = hooks();
-  const { ReceiptAttach } = loadModule('src/components/ReceiptAttach.tsx', {
+  const { MoneyFile } = loadModule('src/components/MoneyFile.tsx', {
     react: h.react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' }, 'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
     'react-native': { Image: 'Image', Linking: { openURL: async (u: string) => { io.opened.push(u); } }, Platform: { OS: io.os ?? 'ios' }, Pressable: 'Pressable', View: 'View' },
-    '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }), '@/lib/familyGuard': { forFamily: (_f: any, fn: any) => fn },
-    '@/lib/receipts': { pickReceipt: io.pick ?? (async () => null), receiptShown: (p: any) => !!p, receiptUrl: () => io.sign(), uploadReceipt: async () => 'p' },
-    '@/store/FamilyStore': { useFamily: () => ({ state: { familyId: 'f1' }, mode: 'synced', update: () => {} }) }, '@/theme': { colors: {}, radius: {} },
+    '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
+    '@/lib/receipts': { receiptShown: (p: any) => !!p, receiptUrl: () => io.sign() },
+    '@/store/FamilyStore': { useFamily: () => ({ state: { familyId: 'f1' }, mode: 'synced' }) }, '@/theme': { colors: {}, radius: {} },
   }, io.window ? { window: io.window } : {});
+  const render = () => { h.reset(); const out = all(MoneyFile({ path: request.receiptPath, label: 'openPhoto' })); h.flush(); return out; };
+  return { render };
+}
+function receiptAttach(request: any, io: { pick: () => Promise<any> }) {
+  const h = hooks();
+  const me = { id: 'jo', role: 'recovery', userId: 'u' };
+  const { ReceiptAttach } = loadModule('src/components/ReceiptAttach.tsx', {
+    react: h.react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' }, 'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
+    'react-native': { Platform: { OS: 'ios' }, View: 'View' }, '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
+    '@/components/MoneyCheckNote': { MoneyCheckNote: 'MoneyCheckNote' }, '@/components/MoneyFile': { MoneyFile: 'MoneyFile' },
+    '@/lib/dates': { dayKey: () => '2026-11-02' }, '@/lib/errors': { friendlyError: (m: string) => m }, '@/lib/familyGuard': { forFamily: (_f: any, fn: any) => fn },
+    '@/lib/receipts': { pickMoneyFile: io.pick, requestMoneyCheck: async () => true, checkOnce: async () => true, markSaving: () => {}, uploadReceipt: async () => 'p' }, '@/lib/scores': { moneyApprovers: () => [] }, '@/lib/supabase': { supabase: null },
+    '@/store/FamilyStore': { useFamily: () => ({ state: { familyId: 'f1', members: [me], financeRequests: [request], financeRules: {} }, me, member: () => me, mode: 'synced', update: () => {}, save: async () => null, poll: async () => {} }) },
+    '@/theme': { colors: {} },
+  });
   const render = () => { h.reset(); const out = all(ReceiptAttach({ request })); h.flush(); return out; };
   return { render };
 }
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 test('ReceiptAttach: camera refused says to allow it in Settings', async () => {
-  const c = receiptCard({ id: 'r1' }, { pick: async () => { throw new Error('camera-denied'); }, sign: async () => null, opened: [] });
+  const c = receiptAttach({ id: 'r1', requesterId: 'jo', status: 'approved', receiptOwed: true, category: 'fuel', amount: 60 }, { pick: async () => { throw new Error('camera-denied'); } });
   await c.render().find((n) => n.props?.title === 'takePhoto').props.onPress();
   assert.ok(c.render().some((n) => n.props?.children === 'cameraDenied'));
 });
 
-test('ReceiptAttach: an address older than 50 minutes is signed again before it opens; a fresh one opens as is', async (t) => {
+test('MoneyFile (receipt): an address older than 50 minutes is signed again before it opens; a fresh one opens as is', async (t) => {
   let n = 0; const opened: string[] = [];
   let now = Date.parse('2026-11-02T10:00:00Z');
   t.mock.method(Date, 'now', () => now);
@@ -66,7 +82,7 @@ test('ReceiptAttach: an address older than 50 minutes is signed again before it 
   assert.equal(n, 2);
 });
 
-test('ReceiptAttach: a failed re-sign says so', async (t) => {
+test('MoneyFile (receipt): a failed re-sign says so', async (t) => {
   let now = Date.parse('2026-11-02T10:00:00Z');
   t.mock.method(Date, 'now', () => now);
   let ok = true; const opened: string[] = [];
@@ -84,7 +100,7 @@ function fakeWindow() {
   const wins: any[] = [];
   return { wins, window: { open: (u: string, target: string) => { const w: any = { u, target, opener: 'me', closed: false, location: { href: '' }, close() { w.closed = true; } }; wins.push(w); return w; } } };
 }
-test('ReceiptAttach on the web: an expired address opens a window in the tap, then sends it to the new address', async (t) => {
+test('MoneyFile (receipt) on the web: an expired address opens a window in the tap, then sends it to the new address', async (t) => {
   let now = Date.parse('2026-11-02T10:00:00Z');
   t.mock.method(Date, 'now', () => now);
   let n = 0; const opened: string[] = []; const fw = fakeWindow();
@@ -99,7 +115,7 @@ test('ReceiptAttach on the web: an expired address opens a window in the tap, th
   assert.equal(fw.wins[0].location.href, 'https://s/2');
   assert.deepEqual(opened, [], 'no second window');
 });
-test('ReceiptAttach on the web: a failed re-sign closes the window it opened and says so', async (t) => {
+test('MoneyFile (receipt) on the web: a failed re-sign closes the window it opened and says so', async (t) => {
   let now = Date.parse('2026-11-02T10:00:00Z');
   t.mock.method(Date, 'now', () => now);
   let ok = true; const fw = fakeWindow();
@@ -110,7 +126,7 @@ test('ReceiptAttach on the web: a failed re-sign closes the window it opened and
   assert.equal(fw.wins[0].closed, true);
   assert.ok(c.render().some((x) => x.props?.children === 'openFailed'));
 });
-test('ReceiptAttach: when the first signing failed, the grey square is a button that signs again', async () => {
+test('MoneyFile (receipt): when the first signing failed, the grey square is a button that signs again', async () => {
   let ok = false; const opened: string[] = [];
   const c = receiptCard({ id: 'r1', receiptPath: 'f1/r1.jpg' }, { opened, sign: async () => (ok ? 'https://s/2' : null) });
   c.render(); await tick();

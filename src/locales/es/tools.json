@@ -171,5 +171,9 @@
     "showAll_one": "Ver todas las herramientas ({{count}} más)",
     "showAll_other": "Ver todas las herramientas ({{count}} más)",
     "showStage": "Ver solo las de ahora"
+  },
+  "first": {
+    "title": "Empieza por estas",
+    "sub": "Elegidas para cómo están las cosas ahora: {{stage}}. Cámbialo en Miembros de la familia."
   }
 }

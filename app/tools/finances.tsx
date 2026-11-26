@@ -1,10 +1,13 @@
 import { router, Stack } from 'expo-router';
-import { useState, useRef } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Switch, View } from 'react-native';
+import { Platform, Switch, View } from 'react-native';
 import { parseAmount } from '@/components/amount';
+import { useAiConsent } from '@/components/AiConsent';
 import { ConfirmButton } from '@/components/ConfirmButton';
-import { ReceiptAttach } from '@/components/ReceiptAttach';
+import { MoneyCheckNote } from '@/components/MoneyCheckNote';
+import { MoneyFile } from '@/components/MoneyFile';
+import { ReceiptAttach, sampleCheck } from '@/components/ReceiptAttach';
 import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, MemberPicker, Pill, Progress, Row, Screen, Section, Sheet, Small, Stat } from '@/components/ui';
 import { withNewRow } from '@/lib/newRow';
 import { friendlyError } from '@/lib/errors';
@@ -12,19 +15,23 @@ import { money, relTime } from '@/lib/dates';
 import { DEFAULT_FINANCE_RULES, approvalsNeeded, MAX_APPROVALS, neededWith, parseApprovals } from '@/lib/financeRules';
 import { uid } from '@/lib/id';
 import { centsAmount } from '@/lib/limits';
+import { MONEY_TYPES, PROOF_SOURCES, approvalBlockedBy, locksNewRequests, owingRequest, proofRequired, receiptScreenshotOk, receiptsOn, requesterMustAct } from '@/lib/moneyTypes';
+import { checkOnce, markSaving, pickMoneyFile, uploadReceipt, type PickedFile } from '@/lib/receipts';
 import { canManageFamily, moneyApprovers, moneyThisMonth, recoveryMember } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
-import type { FinanceRequest, PayMethod } from '@/types';
+import type { FinanceRequest, MoneyCategory, PayMethod } from '@/types';
 
-const CATS = ['rent', 'transport', 'phone', 'food', 'medical', 'legal', 'other'] as const;
+// The kinds of help, in the order offered (supabase/functions/_shared/moneyTypes.ts: what each one takes).
+const CATS: readonly MoneyCategory[] = MONEY_TYPES;
 const PAY: readonly PayMethod[] = ['vendor', 'reimburse', 'cash'];
 
 export default function Finances() {
-  const { t } = useTranslation('finances');
-  const { state, me, member, mode, update, save } = useFamily();
+  const { t, i18n } = useTranslation('finances');
+  const { state, me, member, mode, update, save, poll } = useFamily();
+  const ai = useAiConsent();
   const PAY_LABEL = Object.fromEntries(PAY.map((p) => [p, t(`pay.${p}`)])) as Record<PayMethod, string>;
-  const CAT_LABEL = Object.fromEntries(CATS.map((c) => [c, t(`categories.${c}`)])) as Record<(typeof CATS)[number], string>;
+  const CAT_LABEL = Object.fromEntries(CATS.map((c) => [c, t(`categories.${c}`)])) as Record<MoneyCategory, string>;
   const rules = state.financeRules;
   const [open, setOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
@@ -32,8 +39,13 @@ export default function Finances() {
   const [amountErr, setAmountErr] = useState(false);
   const [purpose, setPurpose] = useState('');
   // Nothing preselected: an untouched default files a rent request under Transport.
-  const [cat, setCat] = useState<(typeof CATS)[number] | null>(null);
+  const [cat, setCat] = useState<MoneyCategory | null>(null);
   const [catErr, setCatErr] = useState(false);
+  // The bill, for the kinds that need it (picked here, uploaded when the request is sent).
+  const [proof, setProof] = useState<PickedFile | null>(null);
+  const [proofErr, setProofErr] = useState<string | null>(null);
+  // The bill already uploaded for this request id, so a retry after a lost answer doesn't upload it again.
+  const uploadedProof = useRef<{ id: string; uri: string; path: string } | null>(null);
   const requestId = useRef<string | null>(null);
   const [sending, setSending] = useState(false);
   const [sendFailed, setSendFailed] = useState<string | null>(null);
@@ -51,11 +63,20 @@ export default function Finances() {
   const askers = state.members.filter((m) => m.id === me.id || (!m.left && (mode !== 'synced' || (!approverIds.includes(m.id) && (m.role === 'recovery' || !m.userId))))).map((m) => m.id);
   const lovedOneId = recoveryMember(state)?.id;
   const requester = requesterPick && askers.includes(requesterPick) ? requesterPick : lovedOneId && askers.includes(lovedOneId) ? lovedOneId : me.id;
-  type RulesDraft = { cap: string; approvals: string; noCash: boolean; receipt: boolean };
+  // The receipt that keeps the person asking from asking again (the server refuses the request too). It holds for whoever
+  // logs it as well, unless a parent or partner: someone who owes a receipt can't log one for a member with no account.
+  const iApproveMoney = approvers.some((a) => a.id === me.id);
+  const noAccount = (id: string) => !state.members.find((m) => m.id === id)?.userId;
+  const loggerOwing = !iApproveMoney && requester !== me.id
+    ? owingRequest(state.financeRequests, me.id, rules) ?? state.financeRequests.find((r) => r.loggedBy === me.id && r.requesterId !== me.id && noAccount(r.requesterId) && locksNewRequests(r, rules))
+    : undefined;
+  const owing = owingRequest(state.financeRequests, requester, rules) ?? loggerOwing;
+  const needsProof = proofRequired(cat, rules);
+  type RulesDraft = { cap: string; approvals: string; noCash: boolean; receipt: boolean; proof: boolean };
   const [draft, setDraft] = useState<RulesDraft | null>(null);
   const [base, setBase] = useState<RulesDraft | null>(null);
   const openRules = () => {
-    const now = { cap: String(rules.monthlyCap), approvals: String(Math.min(approvalsNeeded(rules), MAX_APPROVALS)), noCash: rules.noCash, receipt: rules.requireReceipt };
+    const now = { cap: String(rules.monthlyCap), approvals: String(Math.min(approvalsNeeded(rules), MAX_APPROVALS)), noCash: rules.noCash, receipt: rules.requireReceipt, proof: rules.proofForBills !== false };
     setDraft(now);
     setBase(now);
     setRulesOpen(true);
@@ -75,6 +96,7 @@ export default function Finances() {
       if (draft.approvals !== base.approvals && /\d/.test(draft.approvals)) patch.approvalsNeeded = parseApprovals(draft.approvals);
       if (draft.noCash !== base.noCash) patch.noCash = draft.noCash;
       if (draft.receipt !== base.receipt) patch.requireReceipt = draft.receipt;
+      if (draft.proof !== base.proof) patch.proofForBills = draft.proof;
       if (Object.keys(patch).length) update((s) => ({ ...s, financeRules: { ...s.financeRules, ...patch } }));
     }
     setRulesOpen(false);
@@ -83,36 +105,110 @@ export default function Finances() {
   const pending = state.financeRequests.filter((r) => r.status === 'pending');
   const history = state.financeRequests.filter((r) => r.status !== 'pending').sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
-  const submit = () => {
+  const submit = async () => {
     if (!purpose.trim()) return;
     // The column takes 0.01 to 99,999,999.99: anything else keeps what was typed and says so.
     const n = centsAmount(parseAmount(amount));
     if (n === null) return setAmountErr(true);
     if (!cat) return setCatErr(true);
-    if (sending) return;
+    if (sending || owing) return;
+    if (needsProof && !proof) return setProofErr(t('sheet.proof.missing'));
     // One id across tries: a save can land and lose its answer, and a second row would be a second request to vote on.
     // A different request after that (the first shows in the list): its own row, not a change to the first.
     const landed = state.financeRequests.find((x) => x.id === requestId.current);
     if (landed && (landed.amount !== n || landed.purpose !== purpose.trim() || landed.category !== cat || landed.payTo !== pay)) requestId.current = null;
-    const req: FinanceRequest = { id: (requestId.current ??= uid()), requesterId: requester, amount: n, purpose: purpose.trim(), category: cat, payTo: pay, status: 'pending', votes: {}, receiptConfirmed: false, createdAt: new Date().toISOString() };
+    const id = (requestId.current ??= uid());
     setSendFailed(null);
+    setProofErr(null);
     setSending(true);
+    // The bill goes up first: the request is saved pointing at it (the server checks it is this request's own file).
+    let proofPath: string | undefined;
+    if (needsProof && proof) {
+      if (mode !== 'synced') proofPath = proof.uri;
+      else if (uploadedProof.current?.id === id && uploadedProof.current.uri === proof.uri) proofPath = uploadedProof.current.path;
+      else {
+        const fid = state.familyId;
+        const path = fid ? await uploadReceipt(fid, id, proof.uri, () => true, { ext: proof.ext, contentType: proof.contentType, proof: true }).catch(() => null) : null;
+        if (!path) {
+          setSending(false);
+          return setProofErr(t('sheet.proof.uploadFailed'));
+        }
+        uploadedProof.current = { id, uri: proof.uri, path };
+        proofPath = path;
+      }
+    }
+    const req: FinanceRequest = {
+      id, requesterId: requester, amount: n, purpose: purpose.trim(), category: cat, payTo: pay, status: 'pending', votes: {}, receiptConfirmed: false, createdAt: new Date().toISOString(),
+      // Who logged it (the server sets this itself; kept here for the demo and until the next read).
+      loggedBy: me.id,
+      ...(proofPath ? { proofPath, proofFileType: proof?.contentType } : {}),
+      // The demo's stand-in for the AI's check of the bill: a sample, marked as one.
+      ...(proofPath && mode !== 'synced' ? { proofCheck: sampleCheck({ amount: n }) } : {}),
+    };
     // The sheet stays until the answer, as the pause sheet does: a refused save keeps what was typed and says why.
+    // While it saves, the bill isn't asked about (the server has no row for it yet).
+    markSaving(id, true);
     void save((s) => {
       const list = withNewRow(s.financeRequests, req, { first: true, keep: ['status', 'votes', 'receiptConfirmed', 'createdAt'] });
       return list === s.financeRequests ? s : { ...s, financeRequests: list };
     }).then((refused) => {
+      markSaving(id, false);
       setSending(false);
       if (refused) return setSendFailed(friendlyError(refused));
       requestId.current = null;
+      // The AI reads the bill on the server; its note shows with the next read ("not checked by AI" if it can't).
+      if (proofPath && mode === 'synced') void checkOnce(id, 'proof', proofPath).then((asked) => { if (asked) void poll({ afterWrite: true }); });
       setOpen(false);
       setAmount('');
       setPurpose('');
       setCat(null);
       setPay('vendor');
       setRequester(null);
+      setProof(null);
     });
   };
+
+  const pickProof = async (source: (typeof PROOF_SOURCES)[number]) => {
+    setProofErr(null);
+    const picked = await pickMoneyFile(source).catch((e) => {
+      const m = e instanceof Error ? e.message : '';
+      setProofErr(m === 'camera-denied' ? t('receipts:cameraDenied') : m === 'too-large' ? t('receipts:tooLarge') : m === 'unsupported' ? t('receipts:fileOnly') : null);
+      return null;
+    });
+    if (picked) setProof(picked);
+  };
+
+  /** "Nov 20": the day a request was approved, in the lock's message. */
+  const onDay = (iso: string) => new Date(iso).toLocaleDateString(i18n?.language === 'es' ? 'es-US' : 'en-US', { month: 'short', day: 'numeric' });
+  const lockValues = (r: FinanceRequest) => ({ amount: money(r.amount), type: (CAT_LABEL[r.category] ?? r.category).toLowerCase(), date: onDay(r.decidedAt ?? r.createdAt), name: member(r.requesterId)?.name ?? '' });
+  const lockText = (r: FinanceRequest, mine: boolean) => {
+    const o = lockValues(r);
+    return mine ? t(requesterMustAct(r) ? 'lock.mine' : 'lock.mineWaiting', o) : t(requesterMustAct(r) ? 'lock.other' : 'lock.otherWaiting', o);
+  };
+  // A bill or receipt whose AI check never came back (the app closed, no signal, the function failed before saving
+  // "not checked"): asked for again, once per file per session, a few at a time. Only by the person who sent it (the one
+  // who asked, or whoever logs for someone with no account) and only with AI turned on: another phone's AI choice
+  // must never show up on their receipt.
+  const unchecked = mode !== 'synced' || !ai.granted ? [] : state.financeRequests.flatMap((r) => {
+    const mine = r.requesterId === me.id || (noAccount(r.requesterId) && r.loggedBy === me.id);
+    if (!mine) return [];
+    const out: { id: string; kind: 'proof' | 'receipt'; path: string }[] = [];
+    if (r.proofPath && (!r.proofCheck || (r.proofCheck.path && r.proofCheck.path !== r.proofPath))) out.push({ id: r.id, kind: 'proof', path: r.proofPath });
+    if (r.status === 'approved' && r.receiptOwed && r.receiptPath && (!r.receiptCheck || (r.receiptCheck.path && r.receiptCheck.path !== r.receiptPath))) out.push({ id: r.id, kind: 'receipt', path: r.receiptPath });
+    return out;
+  }).slice(0, 5);
+  const uncheckedKey = unchecked.map((u) => `${u.id}:${u.kind}:${u.path}`).join('|');
+  useEffect(() => {
+    if (!unchecked.length) return;
+    void Promise.all(unchecked.map((u) => checkOnce(u.id, u.kind, u.path))).then((asked) => { if (asked.some(Boolean)) void poll({ afterWrite: true }); });
+  }, [uncheckedKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Who can't ask again yet: me, and (for a parent) anyone else in the family.
+  const iApprove = approvers.some((a) => a.id === me.id);
+  const locked = state.members
+    .filter((m) => !m.left && (m.id === me.id || iApprove))
+    .map((m) => ({ m, r: owingRequest(state.financeRequests, m.id, rules) }))
+    .filter((x): x is { m: typeof x.m; r: FinanceRequest } => !!x.r);
 
   // Back on the list after a lost answer: it saved, so the form starts fresh and the next request gets its own id.
   const openSheet = () => {
@@ -124,11 +220,16 @@ export default function Finances() {
       setCat(null);
       setPay('vendor');
       setRequester(null);
+      setProof(null);
     }
+    setProofErr(null);
     setOpen(true);
   };
 
-  const vote = (id: string, v: 'yes' | 'no') =>
+  const vote = (id: string, v: 'yes' | 'no') => {
+    // No yes while the person who asked still owes a receipt (the server refuses it too).
+    const asked = state.financeRequests.find((x) => x.id === id);
+    if (v === 'yes' && asked && approvalBlockedBy(state.financeRequests, asked, state.members, approverIds, rules)) return;
     update((s) => ({
       ...s,
       financeRequests: s.financeRequests.map((r) => {
@@ -139,11 +240,12 @@ export default function Finances() {
         const no = eligible.filter((a) => votes[a.id] === 'no').length;
         const needed = neededWith(s.financeRules, eligible.length);
         const status = yes >= needed ? 'approved' : no > eligible.length - needed ? 'declined' : 'pending';
-        return { ...r, votes, status, decidedAt: status !== 'pending' ? new Date().toISOString() : undefined };
+        // Approved now: a receipt is owed while "Receipt required" is on (the server sets this itself).
+        const receiptOwed = status === 'approved' && r.status !== 'approved' ? receiptsOn(s.financeRules) : r.receiptOwed;
+        return { ...r, votes, status, decidedAt: status !== 'pending' ? new Date().toISOString() : undefined, ...(receiptOwed !== undefined ? { receiptOwed } : {}) };
       }),
     }));
-
-  const confirmReceipt = (id: string) => update((s) => ({ ...s, financeRequests: s.financeRequests.map((r) => (r.id === id ? { ...r, receiptConfirmed: true } : r)) }));
+  };
 
   const ruleFlags = (r: FinanceRequest) => {
     const flags: string[] = [];
@@ -177,11 +279,20 @@ export default function Finances() {
         </Card>
       ) : null}
 
+      {/* A receipt still owed: nobody asks again until it's sent and accepted, or a parent unlocks new requests. */}
+      {locked.map(({ m, r }) => (
+        <Card key={m.id} tint={colors.sunriseSoft} style={{ gap: space(2) }}>
+          <Small style={{ color: colors.ink }}>{lockText(r, m.id === me.id)}</Small>
+        </Card>
+      ))}
+
       <Section title={t('needsDecision')}>
         {pending.length === 0 ? <Empty icon="checkmark-done" title={t('empty.title')} body={t('empty.body')} /> : null}
         {pending.map((r) => {
           const who = member(r.requesterId);
           const canVote = approvers.some((a) => a.id === me.id) && r.requesterId !== me.id;
+          // The person who asked still owes a receipt: a parent can't approve this until it's accepted or unlocked.
+          const stillOwed = approvalBlockedBy(state.financeRequests, r, state.members, approverIds, rules);
           const flags = ruleFlags(r);
           return (
             <Card key={r.id} style={{ gap: space(2.5) }}>
@@ -198,6 +309,14 @@ export default function Finances() {
                 <Pill text={PAY_LABEL[r.payTo]} color={r.payTo === 'cash' ? colors.coral : colors.bridge} />
               </Row>
               <Body>{r.purpose}</Body>
+              {r.loggedBy && r.loggedBy !== r.requesterId && member(r.loggedBy) ? <Small>{t('loggedBy', { name: member(r.loggedBy)?.name })}</Small> : null}
+              {stillOwed && canVote ? <Small style={{ color: colors.coralDeep }}>{t('lock.voteWarning', lockValues(stillOwed))}</Small> : null}
+              {r.proofPath ? (
+                <>
+                  <MoneyFile path={r.proofPath} type={r.proofFileType} label={t('receipts:openBill')} pill={{ text: t('proofOnRequest'), color: colors.bridge, icon: 'document-text' }} />
+                  <MoneyCheckNote request={r} check={r.proofCheck} kind="proof" />
+                </>
+              ) : null}
               {flags.map((f) => (
                 <Pill key={f} text={f} color={colors.coral} icon="alert-circle" />
               ))}
@@ -209,7 +328,7 @@ export default function Finances() {
               {canVote ? (
                 // Wraps at large text, so Decline stays on the card and tappable.
                 <Row style={{ flexWrap: 'wrap', gap: 8 }}>
-                  <Button small kind="success" icon="checkmark" title={r.votes[me.id] === 'yes' ? t('vote.youApproved') : t('vote.approve')} onPress={() => vote(r.id, 'yes')} />
+                  <Button small kind="success" icon="checkmark" title={r.votes[me.id] === 'yes' ? t('vote.youApproved') : t('vote.approve')} disabled={!!stillOwed} onPress={() => vote(r.id, 'yes')} />
                   <Button small kind="danger" icon="close" title={r.votes[me.id] === 'no' ? t('vote.youDeclined') : t('vote.decline')} onPress={() => vote(r.id, 'no')} />
                 </Row>
               ) : (
@@ -243,7 +362,9 @@ export default function Finances() {
             </Row>
             <Small>
               {r.purpose} · {member(r.requesterId)?.name} · {relTime(r.createdAt)}
+              {r.loggedBy && r.loggedBy !== r.requesterId && member(r.loggedBy) ? ` · ${t('loggedBy', { name: member(r.loggedBy)?.name })}` : ''}
             </Small>
+            {r.status === 'approved' && r.proofPath ? <MoneyFile path={r.proofPath} type={r.proofFileType} label={t('receipts:openBill')} pill={{ text: t('proofOnRequest'), color: colors.bridge, icon: 'document-text' }} /> : null}
             {r.status === 'approved' && rules.requireReceipt ? <ReceiptAttach request={r} /> : null}
           </Card>
         ))}
@@ -252,6 +373,28 @@ export default function Finances() {
       <Sheet visible={open} onClose={() => { if (!sending) setOpen(false); }} title={t('sheet.title')}>
         <Label>{t('sheet.whoAsking')}</Label>
         <MemberPicker value={requester} onChange={setRequester} only={askers} />
+        {owing ? <Small style={{ color: colors.coralDeep }}>{lockText(owing, owing === loggerOwing || requester === me.id)}</Small> : null}
+        <Label>{t('sheet.category')}</Label>
+        <Chips options={CATS} value={cat} onChange={(c) => { setCat(c); setCatErr(false); setProofErr(null); }} labels={CAT_LABEL} />
+        {catErr ? <Small style={{ color: colors.coralDeep }}>{t('sheet.pickCategory')}</Small> : null}
+        {needsProof ? (
+          <Card tint={colors.sunriseSoft} style={{ gap: space(2) }}>
+            <Body style={{ fontWeight: '700' }}>{t('sheet.proof.title')}</Body>
+            <Small>{t('sheet.proof.body')}</Small>
+            {proof ? (
+              proof.ext === 'pdf' ? <Pill text={t('sheet.proof.pdf')} color={colors.sage} icon="document-text" /> : <Pill text={t('sheet.proof.added')} color={colors.sage} icon="checkmark-circle" />
+            ) : null}
+            <Row style={{ flexWrap: 'wrap', gap: 8 }}>
+              {PROOF_SOURCES.filter((src) => src !== 'camera' || Platform.OS !== 'web').map((src) => (
+                <Button key={src} small kind="secondary" icon={src === 'camera' ? 'camera' : src === 'library' ? 'image' : 'document'} title={proof && src === 'library' ? t('sheet.proof.change') : t(`sheet.proof.${src}`)} disabled={sending} onPress={() => pickProof(src)} />
+              ))}
+            </Row>
+            {mode === 'synced' && !ai.granted ? <Small>{t('sheet.proof.aiOff')}</Small> : null}
+            {proofErr ? <Small style={{ color: colors.coralDeep }}>{proofErr}</Small> : null}
+          </Card>
+        ) : cat && receiptsOn(rules) ? (
+          <Small>{t(receiptScreenshotOk(cat) ? 'sheet.receiptLater.screenshot' : 'sheet.receiptLater.camera')}</Small>
+        ) : null}
         <Field
           label={t('sheet.amount')}
           value={amount}
@@ -264,19 +407,19 @@ export default function Finances() {
         />
         {amountErr ? <Small style={{ color: colors.coralDeep }}>{t('common:errors.amountRange')}</Small> : null}
         <Field label={t('sheet.purpose')} value={purpose} onChangeText={setPurpose} placeholder={t('sheet.purposePlaceholder')} />
-        <Label>{t('sheet.category')}</Label>
-        <Chips options={CATS} value={cat} onChange={(c) => { setCat(c); setCatErr(false); }} labels={CAT_LABEL} />
-        {catErr ? <Small style={{ color: colors.coralDeep }}>{t('sheet.pickCategory')}</Small> : null}
         <Label>{t('sheet.howPaid')}</Label>
         <Chips options={PAY} value={pay} onChange={setPay} labels={PAY_LABEL} />
         {pay === 'cash' && rules.noCash ? <Small style={{ color: colors.coralDeep }}>{t(startingRules(rules) ? 'sheet.noCashSuggested' : 'sheet.noCashWarning')}</Small> : null}
         {sendFailed ? <Small style={{ color: colors.coralDeep }}>{sendFailed}</Small> : null}
-        <Button title={sending ? t('common:actions.oneMoment') : t('sheet.send')} onPress={submit} disabled={sending || !amount || !purpose.trim()} />
+        <Button title={sending ? t('common:actions.oneMoment') : t('sheet.send')} onPress={submit} disabled={sending || !amount || !purpose.trim() || !!owing} />
       </Sheet>
 
       <Sheet visible={rulesOpen} onClose={() => setRulesOpen(false)} title={t('moneyRules')}>
         {draft ? (
           <>
+            {state.financeRulesChangedBy && member(state.financeRulesChangedBy) && state.financeRulesChangedAt ? (
+              <Small>{t('rules.changedBy', { name: member(state.financeRulesChangedBy)?.name, date: onDay(state.financeRulesChangedAt) })}</Small>
+            ) : null}
             <Field label={t('rules.monthlyLimit')} value={draft.cap} keyboardType="number-pad" onChangeText={(v) => setDraft({ ...draft, cap: v })} />
             {invalidCap ? <Small style={{ color: colors.coralDeep }}>{t('rules.invalidCap')}</Small> : null}
             <Field label={t('rules.approvalsNeeded')} value={draft.approvals} keyboardType="number-pad" onChangeText={(v) => setDraft({ ...draft, approvals: v })} />
@@ -288,6 +431,10 @@ export default function Finances() {
             <Row style={{ justifyContent: 'space-between' }}>
               <Body style={{ flex: 1 }}>{t('rules.requireReceipt')}</Body>
               <Switch accessibilityLabel={t('rules.requireReceipt')} value={draft.receipt} onValueChange={(v) => setDraft({ ...draft, receipt: v })} />
+            </Row>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <Body style={{ flex: 1 }}>{t('rules.proofForBills')}</Body>
+              <Switch accessibilityLabel={t('rules.proofForBills')} value={draft.proof} onValueChange={(v) => setDraft({ ...draft, proof: v })} />
             </Row>
             <Button title={t('common:actions.save')} onPress={saveRules} disabled={invalidCap || invalidApprovals} />
           </>

@@ -7,12 +7,14 @@
   "intro": "Money is one of the easiest places for addiction to hide. Requests go to the whole family, parents decide together, and every dollar has a purpose and a receipt.",
   "categories": {
     "rent": "Rent",
-    "transport": "Transport",
-    "phone": "Phone",
-    "food": "Food",
+    "transport": "Ride / transportation",
+    "phone": "Phone bill",
+    "food": "Groceries / food",
     "medical": "Medical",
-    "legal": "Legal",
-    "other": "Other"
+    "legal": "Legal / fines",
+    "other": "Other",
+    "utility": "Utility bill",
+    "fuel": "Fuel"
   },
   "pay": {
     "vendor": "Pay vendor directly",
@@ -65,12 +67,30 @@
     "amount": "Amount",
     "purpose": "What is it for?",
     "purposePlaceholder": "Be specific — e.g. phone bill, June",
-    "category": "Category",
+    "category": "What kind of help?",
     "howPaid": "How will it be paid?",
     "noCashSuggested": "Heads up: the suggested rule is no cash. Paying the vendor directly keeps everyone safe.",
-    "pickCategory": "Choose a category.",
+    "pickCategory": "Choose what kind of help it is.",
     "noCashWarning": "Heads up: your family agreed to no cash. Paying the vendor directly keeps everyone safe.",
-    "send": "Send to family"
+    "send": "Send to family",
+    "proof": {
+      "title": "Add the bill",
+      "body": "This kind of request needs the bill before it can be sent: a photo, a screenshot, or the PDF from your email.",
+      "camera": "Take a photo",
+      "library": "Photo or screenshot",
+      "file": "Choose a file (PDF)",
+      "added": "Bill added",
+      "pdf": "Bill (PDF)",
+      "change": "Choose another",
+      "missing": "Add the bill first.",
+      "uploadFailed": "Couldn’t upload the bill. Check your connection and try again.",
+      "aiOff": "The AI check is off until you turn on AI features in Settings. Parents will see the bill marked “not checked by AI.”"
+    },
+    "receiptLater": {
+      "camera": "No bill needed. Once it’s paid, you’ll take a photo of the receipt with the camera here.",
+      "screenshot": "Once it’s paid, you’ll send the receipt: a photo, or a screenshot of the payment confirmation."
+    },
+    "lockedHere": "A new request can’t be sent for this person yet."
   },
   "rules": {
     "invalidApprovals": "Enter a whole number from 1 to {{max}}.",
@@ -78,6 +98,69 @@
     "monthlyLimit": "Monthly limit ($)",
     "approvalsNeeded": "Approvals needed",
     "noCash": "No cash — pay vendors directly",
-    "requireReceipt": "Receipt required for every payment"
-  }
+    "requireReceipt": "Receipt required for every payment",
+    "proofForBills": "Proof required for bills (utility, rent, phone, medical, legal)",
+    "changedBy": "Last changed by {{name}}, {{date}}"
+  },
+  "lock": {
+    "mine": "Send the receipt for the {{amount}} {{type}} from {{date}} first. Ask a parent if it’s lost.",
+    "mineWaiting": "Your receipt for the {{amount}} {{type}} from {{date}} is waiting for a parent to look at it. You can ask again once it’s accepted.",
+    "other": "{{name}} can’t ask for more until the receipt for the {{amount}} {{type}} from {{date}} is in.",
+    "otherWaiting": "{{name}} can ask again once a parent accepts the receipt for the {{amount}} {{type}} from {{date}}.",
+    "voteWarning": "{{name}} still owes the receipt for the {{amount}} {{type}}. Accept it or unlock first.",
+    "rejoinOwed": "{{name}} still owes a receipt for the {{amount}} {{type}} from {{date}}. Joining again doesn’t clear it: accept it or unlock it in Money.",
+    "locale": "en-US"
+  },
+  "proofOnRequest": "The bill",
+  "check": {
+    "looksOkProof": "Looks OK: the amount and date match the bill.",
+    "looksOkReceipt": "Looks OK: the amount and date match the request.",
+    "needsLook": "This needs a look",
+    "notChecked": "Not checked by AI",
+    "checking": "The AI check isn’t back yet.",
+    "sample": "Sample — in the app, the AI checks the real image.",
+    "aiFlags": "The AI only points things out. A parent decides.",
+    "reasons": {
+      "unreadable": "The AI couldn’t read it clearly.",
+      "not_a_bill": "It doesn’t look like a bill.",
+      "not_a_receipt": "It doesn’t look like a receipt or payment confirmation.",
+      "looks_edited": "Some parts may have been changed. Worth a closer look.",
+      "looks_made": "It may not be from a real business. Worth a closer look.",
+      "screen_not_paper": "It looks like a screen, not a paper receipt.",
+      "not_live_photo": "It wasn’t taken with the camera in the app.",
+      "amount_unclear": "The AI couldn’t find the total.",
+      "amount_higher": "The total is {{gap}} more than the request.",
+      "amount_lower": "The total is {{gap}} less than the request.",
+      "asks_more_than_bill": "The request is more than the amount due on the bill.",
+      "date_unclear": "The AI couldn’t find a date.",
+      "date_before_approval": "The date is before the request was approved.",
+      "date_too_early": "The date is a while before the request.",
+      "date_future": "The date is in the future.",
+      "date_after_request": "The bill’s date is after the request.",
+      "bill_old": "The bill is several months old.",
+      "business_fit": "The business doesn’t seem to match what it was for.",
+      "items_to_look_at": "It lists items a parent may want to look at (like alcohol, gift cards or cash back).",
+      "same_as_earlier": "The same image was sent before.",
+      "other": "Something here is worth a look.",
+      "instructions_in_file": "The file contains text that tries to tell the checker what to say."
+    },
+    "notCheckedWhy": {
+      "no_consent": "AI features are off, so a parent looks at it.",
+      "ai_unavailable": "The AI wasn’t available, so a parent looks at it.",
+      "daily_limit": "The family’s AI checks for today are used up, so a parent looks at it.",
+      "file_unreadable": "The AI couldn’t open the file, so a parent looks at it."
+    },
+    "looksOkParent": "Looks OK to the AI — a parent confirms.",
+    "onIt": "On it: {{what}}",
+    "nameOnIt": "Name printed on it: {{name}}",
+    "earlier": "Earlier photo: {{what}}"
+  },
+  "errors": {
+    "receiptOwed": "A receipt for an earlier request is still owed. Send it first, or ask a parent to unlock new requests.",
+    "proofNeeded": "Add the bill first: a photo, a screenshot or a PDF.",
+    "voteWhileOwed": "This person still owes a receipt for an earlier request. Accept it or unlock new requests first.",
+    "rulesWhileOwed": "You still owe a receipt, so “Receipt required” can’t be turned off right now.",
+    "deleteOwed": "A receipt is still owed on this request. Use “Unlock new requests” instead of deleting it."
+  },
+  "loggedBy": "Logged by {{name}}"
 }

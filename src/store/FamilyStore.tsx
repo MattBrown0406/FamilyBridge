@@ -8,6 +8,7 @@ import { demoIsStale } from '@/lib/demoAge';
 import { notifyFamily } from '@/lib/notify';
 import { clearFreshFamily, clearPendingCodes, clearPendingInvite, markFreshFamily } from '@/lib/pendingConnect';
 import { friendlyAuthError, CONFIRM_EMAIL } from '@/lib/authErrors';
+import { CONFIRM_REDIRECT } from '@/lib/confirmLink';
 import { alreadySetUp, friendlyError } from '@/lib/errors';
 import { configurePurchases, logOutPurchases } from '@/lib/purchases';
 import { AppState } from 'react-native';
@@ -32,9 +33,11 @@ const localKey = (uid: string) => `familybridge:local:${uid}`;
  * (language, the tools list, live-coach consent) stay.
  */
 export function privateKeysToForget(allKeys: readonly string[], uid: string, memberId?: string, familyId?: string): string[] {
-  const own = [localKey(uid), `familybridge:proLocal:${uid}`, `familybridge:talkPlan:${uid}`, ...(familyId ? [`familybridge:practice:${familyId}`] : [])];
+  const own = [localKey(uid), `familybridge:proLocal:${uid}`, `familybridge:talkPlan:${uid}`, `familybridge:easyView:${uid}`, ...(familyId ? [`familybridge:practice:${familyId}`] : [])];
   const reflections = memberId ? allKeys.filter((k) => k.startsWith(`familybridge:reflect:${memberId}:`)) : [];
-  return [...new Set([...own, ...reflections])];
+  // Easy view's "new messages" marks (src/lib/chatSeen.ts): this person's, or every one when whose isn't known.
+  const chatSeen = allKeys.filter((k) => k.startsWith('familybridge:chatSeen:') && (!memberId || k.endsWith(`:${memberId}`)));
+  return [...new Set([...own, ...reflections, ...chatSeen])];
 }
 /** The account's own member row and family on screen (never a demo family or another account's still showing). */
 function ownRows(shown: FamilyState, uid: string | null | undefined): { memberId?: string; familyId?: string } {
@@ -1102,8 +1105,11 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       if (signingOut.current) return i18n.t('auth:errors.generic');
       signedOut.current = null;
       const started = epoch.current;
-      const { data, error } = await supabase.auth.signUp({ email: email.trim(), password });
+      const { data, error } = await supabase.auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: CONFIRM_REDIRECT } });
       if (error) return friendlyAuthError(error.message);
+      // With email confirmation on, signing up again with an address that already has a confirmed account returns a
+      // stand-in user with no identities, no error and no email: say the account exists instead of "check your email".
+      if (!data.session && data.user && (data.user.identities?.length ?? 1) === 0) return friendlyAuthError('User already registered');
       if (!data.session) return CONFIRM_EMAIL;
       if (epoch.current !== started && identity.current !== data.session.user.id) return i18n.t('auth:errors.generic');
       AsyncStorage.removeItem(MODE_KEY).catch(() => {});

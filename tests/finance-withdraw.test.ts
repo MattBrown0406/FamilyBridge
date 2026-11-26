@@ -10,7 +10,7 @@ const req = (id: string, requesterId: string, status = 'pending') => ({ id, requ
 
 function screen(state: any, meId: string) {
   const slots: any[] = []; let at = 0;
-  const react = { useRef: (current: any) => ({ current }), useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = init; return [slots[k], (v: any) => (slots[k] = v)]; } };
+  const react = { useEffect: () => {}, useRef: (current: any) => ({ current }), useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = init; return [slots[k], (v: any) => (slots[k] = v)]; } };
   const el = (type: any, props: any) => ({ type, props });
   const updates: any[] = [];
   const { default: Finances } = loadModule('app/tools/finances.tsx', {
