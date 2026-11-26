@@ -34,9 +34,12 @@ export async function askLive(kind: 'cue' | 'help' | 'debrief', transcript: stri
   return data as LiveCue;
 }
 
-/** Scripted sample for the offline demo (clearly labelled as a sample in the UI), in the app's language. */
-export function demoScript(): { line: string; cue?: LiveCue }[] {
-  const steps = i18n.t('live:demoScript', { returnObjects: true }) as unknown;
+/**
+ * Scripted sample for the demo (clearly labelled as a sample in the UI), in the app's language: a talk in the same room
+ * or a phone call, so the website's tour can show both.
+ */
+export function demoScript(setting: 'phone' | 'in_person' = 'in_person'): { line: string; cue?: LiveCue }[] {
+  const steps = i18n.t(`live:demoScripts.${setting}`, { returnObjects: true }) as unknown;
   if (!Array.isArray(steps)) return [];
   return (steps as { line: string; cue?: string; state?: LiveCue['state'] }[]).map((x) => ({
     line: x.line,
