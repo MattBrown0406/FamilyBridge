@@ -25,7 +25,11 @@ export interface ToolDef {
 const LATER: FamilyStage[] = ['treatment', 'recovery'];
 
 /** The tools for this person and this stage, and how many more "Show all tools" would add. */
-/** Family helpers: everyone in the family but the person in recovery and a professional who is a member. */
+/**
+ * Family helpers for the TOOLS LIST: everyone in the family but the person in recovery and a professional who is a member.
+ * (The server's is_family_helper still lets a professional member read and write helper tables; this only keeps helper
+ * tools out of their list, since those screens show them a "family helpers only" note.)
+ */
 export const isFamilyHelper = (role: string) => role !== 'recovery' && role !== 'professional';
 
 export function toolsFor(role: string, stage: FamilyStage | undefined, showAll = false): { shown: ToolDef[]; hidden: number } {
