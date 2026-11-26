@@ -69,7 +69,24 @@ export async function clearFreshFamily(): Promise<void> {
   await AsyncStorage.removeItem(FRESH_KEY).catch(() => {});
 }
 
+/**
+ * Today's start cards, each put away once for the family it showed for (its id is what's kept): the "invite your family"
+ * card (InviteNextCard) and the "where are things right now" card (StartDetailsCard), answered or put off.
+ */
+const INVITE_CARD_KEY = 'fb.inviteCardDismissed';
+const DETAILS_KEY = 'fb.startDetailsDone';
+
+const markedFor = async (key: string, familyId?: string | null) => !!familyId && (await AsyncStorage.getItem(key).catch(() => null)) === familyId;
+const markFor = async (key: string, familyId?: string | null) => {
+  if (familyId) await AsyncStorage.setItem(key, familyId).catch(() => {});
+};
+
+export const inviteCardDismissed = (familyId?: string | null) => markedFor(INVITE_CARD_KEY, familyId);
+export const dismissInviteCard = (familyId?: string | null) => markFor(INVITE_CARD_KEY, familyId);
+export const startDetailsDone = (familyId?: string | null) => markedFor(DETAILS_KEY, familyId);
+export const markStartDetailsDone = (familyId?: string | null) => markFor(DETAILS_KEY, familyId);
+
 /** On sign-out: a code saved on a shared device isn't carried into the next person's account. */
 export async function clearPendingCodes(): Promise<void> {
-  await AsyncStorage.multiRemove([KEY, INVITE_KEY, FRESH_KEY]).catch(() => {});
+  await AsyncStorage.multiRemove([KEY, INVITE_KEY, FRESH_KEY, INVITE_CARD_KEY, DETAILS_KEY]).catch(() => {});
 }

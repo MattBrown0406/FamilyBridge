@@ -2,8 +2,9 @@ import { Stack, router } from 'expo-router';
 import { AccountSection } from '@/components/AccountSection';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Platform, Pressable, Share, Text, View } from 'react-native';
+import { Alert, Platform, Pressable, Text, View } from 'react-native';
 import { AdminEntry } from '@/components/admin/AdminEntry';
+import { EasyViewSwitch, useEasyView } from '@/components/EasyView';
 import { LanguagePicker } from '@/components/LanguagePicker';
 import { PendingApprovals } from '@/components/PendingApprovals';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
@@ -20,6 +21,7 @@ import { canManageFamily } from '@/lib/scores';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { StagePicker } from '@/components/together/StagePicker';
 import { inviteLink } from '@/lib/links';
+import { shareText } from '@/lib/shareText';
 import { savedStartDay } from '@/lib/recoveryDays';
 import { removeMemberErrorKey } from '@/lib/removeErrors';
 
@@ -28,6 +30,10 @@ const ROLES: readonly Role[] = ['recovery', 'parent', 'spouse', 'sibling', 'chil
 export default function Family() {
   const { t } = useTranslation('family');
   const { state, me, mode, update, save, reset, signOut, leaveDemo, isAdmin, refresh } = useFamily();
+  // Easy view's switch is first on this screen while it's on (the way back to the full app), else beside the language.
+  // Where it was when the screen opened: flipping it doesn't move it out from under the person's finger.
+  const { on: easyNow } = useEasyView();
+  const [easy] = useState(easyNow);
   // Edit the start day as a draft; save it only when it's a real date that isn't in the future.
   const [startDraft, setStartDraft] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -125,15 +131,11 @@ export default function Family() {
   const shareInvite = () => {
     // One tap for the relative: the link opens FamilyBridge with "Join my family" and the code filled in.
     const message = t('shareMessageLink', { code: inviteCode, link: inviteLink(inviteCode ?? '') });
-    if (Platform.OS === 'web') {
-      const nav = globalThis.navigator as Navigator | undefined;
-      if (nav?.share) nav.share({ text: message }).catch(() => {});
-      // Alert does nothing on the web, so confirm the copy on the page itself.
-      else if (nav?.clipboard) nav.clipboard.writeText(message).then(() => { setCopied(true); setCopyFailed(false); }).catch(() => { setCopied(false); setCopyFailed(true); });
-      else setCopyFailed(true);
-    } else {
-      Share.share({ message }).catch(() => {});
-    }
+    // On the web without a share sheet it's copied, and the page itself says so (Alert does nothing there).
+    void shareText(message).then((r) => {
+      if (r === 'copied') { setCopied(true); setCopyFailed(false); }
+      else if (r === 'failed') { setCopied(false); setCopyFailed(true); }
+    });
   };
 
   const resetDemo = () => {
@@ -148,6 +150,9 @@ export default function Family() {
   return (
     <Screen>
       <Stack.Screen options={{ title: t('title') }} />
+      {/* Easy view: someone asking to join comes first (Easy Home's "wants to join" opens this screen), then the switch. */}
+      {easy ? <PendingApprovals /> : null}
+      {easy ? <EasyViewSwitch /> : null}
       {synced ? (
         <Card tint={colors.bridgeSoft} style={{ gap: space(2) }}>
           <Label>{t('inviteCode')}</Label>
@@ -166,7 +171,7 @@ export default function Family() {
           {t('demoIntro')}
         </Intro>
       )}
-      <PendingApprovals />
+      {easy ? null : <PendingApprovals />}
       <Section title={state.familyName}>
         {/* People who were removed keep their history but aren't in the family any more. */}
         {state.members.filter((m) => !m.left).map((m) => (
@@ -220,6 +225,12 @@ export default function Family() {
       <Section title={t('languageTitle')}>
         <LanguagePicker />
       </Section>
+
+      {easy ? null : (
+        <View style={{ marginTop: space(6) }}>
+          <EasyViewSwitch />
+        </View>
+      )}
 
       <Section title="FamilyBridge Plus">
         <Pressable accessibilityRole="button" onPress={() => router.push('/tools/subscription')}>

@@ -20,6 +20,17 @@ import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space, textColor, type } from '@/theme';
 import type { Member } from '@/types';
 import { ChoicePressable } from '@/components/ChoicePressable';
+import { useEasyView } from '@/components/EasyView';
+import { easyText } from '@/lib/easyView';
+
+/**
+ * Easy view makes text bigger everywhere these pieces are used, from one value (useEasyView().scale), on top of the
+ * phone's own text size (React Native's Text follows it; nothing here caps it). Never smaller: off, nothing changes.
+ */
+function useGrow() {
+  const { scale } = useEasyView();
+  return (...styles: StyleProp<any>[]) => (scale > 1 ? easyText(StyleSheet.flatten(styles), scale) : null);
+}
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -77,27 +88,32 @@ export function Card({ children, style, tint }: { children: ReactNode; style?: S
 }
 
 export function H1({ children }: { children: ReactNode }) {
-  return <Text style={type.h1}>{children}</Text>;
+  const grow = useGrow();
+  return <Text style={[type.h1, grow(type.h1)]}>{children}</Text>;
 }
 export function H2({ children, style }: { children: ReactNode; style?: object }) {
-  return <Text style={[type.h2, style]}>{children}</Text>;
+  const grow = useGrow();
+  return <Text style={[type.h2, style, grow(type.h2, style)]}>{children}</Text>;
 }
 export function Body({ children, style, numberOfLines }: { children: ReactNode; style?: object; numberOfLines?: number }) {
+  const grow = useGrow();
   return (
-    <Text style={[type.body, style]} numberOfLines={numberOfLines}>
+    <Text style={[type.body, style, grow(type.body, style)]} numberOfLines={numberOfLines}>
       {children}
     </Text>
   );
 }
 export function Small({ children, style, numberOfLines }: { children: ReactNode; style?: object; numberOfLines?: number }) {
+  const grow = useGrow();
   return (
-    <Text style={[type.small, style]} numberOfLines={numberOfLines}>
+    <Text style={[type.small, style, grow(type.small, style)]} numberOfLines={numberOfLines}>
       {children}
     </Text>
   );
 }
 export function Label({ children, style }: { children: ReactNode; style?: object }) {
-  return <Text style={[type.label, style]}>{children}</Text>;
+  const grow = useGrow();
+  return <Text style={[type.label, style, grow(type.label, style)]}>{children}</Text>;
 }
 
 export function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
@@ -142,6 +158,8 @@ export function Button({
     success: { bg: colors.sageSoft, fg: colors.sage, text: colors.sageDeep },
   };
   const p = palette[kind];
+  const grow = useGrow();
+  const { on: easy } = useEasyView();
   return (
     <Pressable
       accessibilityRole="button"
@@ -151,12 +169,14 @@ export function Button({
       style={({ pressed }) => [
         s.btn,
         small && s.btnSmall,
+        // Easy view: bigger to tap (never smaller than a screen asked for).
+        easy && { minHeight: small ? 48 : 56 },
         { backgroundColor: p.bg, borderColor: p.border ?? 'transparent', opacity: disabled ? 0.4 : pressed ? 0.8 : 1 },
         style,
       ]}
     >
-      {icon ? <Ionicons name={icon} size={small ? 15 : 18} color={p.fg} /> : null}
-      <Text style={[s.btnText, small && { fontSize: 13 }, { color: p.text ?? p.fg }]}>{title}</Text>
+      {icon ? <Ionicons name={icon} size={(small ? 15 : 18) * (easy ? 1.25 : 1)} color={p.fg} /> : null}
+      <Text style={[s.btnText, small && { fontSize: 13 }, grow(s.btnText, small && { fontSize: 13 }), { color: p.text ?? p.fg }]}>{title}</Text>
     </Pressable>
   );
 }
@@ -170,22 +190,25 @@ export function IconButton({ icon, onPress, color = colors.bridge, label }: { ic
 }
 
 export function Pill({ text, color = colors.bridge, bg, icon }: { text: string; color?: string; bg?: string; icon?: IconName }) {
+  const grow = useGrow();
   return (
     <View style={[s.pill, { backgroundColor: bg ?? `${color}1A` }]}>
       {icon ? <Ionicons name={icon} size={12} color={color} /> : null}
-      <Text style={[s.pillText, { color: textColor(color) }]}>{text}</Text>
+      <Text style={[s.pillText, grow(s.pillText), { color: textColor(color) }]}>{text}</Text>
     </View>
   );
 }
 
 export function Chips<T extends string>({ options, value, onChange, labels, disabled }: { options: readonly T[]; value: T | null; onChange: (v: T) => void; labels?: Partial<Record<T, string>>; disabled?: boolean }) {
+  const grow = useGrow();
+  const { on: easy } = useEasyView();
   return (
     <View role="radiogroup" style={[s.chips, disabled && { opacity: 0.5 }]}>
       {options.map((o) => {
         const on = o === value;
         return (
-          <ChoicePressable key={o} accessibilityRole="radio" aria-checked={on} aria-disabled={!!disabled} disabled={disabled} onPress={() => onChange(o)} style={[s.chip, on && s.chipOn, on && { backgroundColor: colors.bridge, borderColor: colors.bridge }]}>
-            <Text style={[s.chipText, on && { color: '#fff' }]}>{labels?.[o] ?? o}</Text>
+          <ChoicePressable key={o} accessibilityRole="radio" aria-checked={on} aria-disabled={!!disabled} disabled={disabled} onPress={() => onChange(o)} style={[s.chip, easy && s.chipEasy, on && s.chipOn, on && { backgroundColor: colors.bridge, borderColor: colors.bridge }]}>
+            <Text style={[s.chipText, grow(s.chipText), on && { color: '#fff' }]}>{labels?.[o] ?? o}</Text>
           </ChoicePressable>
         );
       })}
@@ -194,13 +217,15 @@ export function Chips<T extends string>({ options, value, onChange, labels, disa
 }
 
 export function MultiChips<T extends string>({ options, values, onToggle, labels }: { options: readonly T[]; values: readonly T[]; onToggle: (v: T) => void; labels?: Partial<Record<T, string>> }) {
+  const grow = useGrow();
+  const { on: easy } = useEasyView();
   return (
     <View style={s.chips}>
       {options.map((o) => {
         const on = values.includes(o);
         return (
-          <ChoicePressable key={o} accessibilityRole="checkbox" aria-checked={on} onPress={() => onToggle(o)} style={[s.chip, on && s.chipOn, on && { backgroundColor: colors.bridge, borderColor: colors.bridge }]}>
-            <Text style={[s.chipText, on && { color: '#fff' }]}>{labels?.[o] ?? o}</Text>
+          <ChoicePressable key={o} accessibilityRole="checkbox" aria-checked={on} onPress={() => onToggle(o)} style={[s.chip, easy && s.chipEasy, on && s.chipOn, on && { backgroundColor: colors.bridge, borderColor: colors.bridge }]}>
+            <Text style={[s.chipText, grow(s.chipText), on && { color: '#fff' }]}>{labels?.[o] ?? o}</Text>
           </ChoicePressable>
         );
       })}
@@ -209,10 +234,11 @@ export function MultiChips<T extends string>({ options, values, onToggle, labels
 }
 
 export function Field({ label, ...props }: TextInputProps & { label?: string }) {
+  const grow = useGrow();
   return (
     <View style={{ gap: space(1.5) }}>
       {label ? <Label>{label}</Label> : null}
-      <TextInput placeholderTextColor="#9AA5B1" {...props} accessibilityLabel={props.accessibilityLabel ?? label} style={[s.input, props.multiline && { minHeight: 80, textAlignVertical: 'top' }, props.style]} />
+      <TextInput placeholderTextColor="#9AA5B1" {...props} accessibilityLabel={props.accessibilityLabel ?? label} style={[s.input, props.multiline && { minHeight: 80, textAlignVertical: 'top' }, props.style, grow(s.input, props.style)]} />
     </View>
   );
 }
@@ -333,6 +359,7 @@ const s = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { maxWidth: '100%', paddingHorizontal: 13, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line },
   chipOn: { backgroundColor: colors.bridge, borderColor: colors.bridge },
+  chipEasy: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 16, paddingVertical: 10 },
   chipText: { flexShrink: 1, fontSize: 13, fontWeight: '600', color: colors.ink },
   memberChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 5, paddingRight: 12, paddingVertical: 5, borderRadius: radius.pill, borderWidth: 1.5, borderColor: colors.line, backgroundColor: colors.card },
   input: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line, borderRadius: radius.sm, paddingHorizontal: 12, paddingVertical: 11, fontSize: 15, color: colors.ink },

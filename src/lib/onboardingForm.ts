@@ -9,9 +9,11 @@ export const asksStage = (role: Role) => role !== 'recovery';
 /** The stage to save for this role: none for the person in recovery. */
 export const stageFor = (role: Role, stage: FamilyStage | null) => (asksStage(role) ? stage : null);
 
-/** Whether "create a family" can go ahead: a name, a family name, and (for helpers) a stage. */
-export const createReady = (name: string, familyName: string, role: Role, stage: FamilyStage | null) =>
-  !!name.trim() && !!familyName.trim() && (!asksStage(role) || !!stage);
+/**
+ * Whether "create a family" can go ahead: a name and a family name. Where things are (the stage) and what's hardest are
+ * asked on Today right after, the first time they matter (StartDetailsCard), so setup is three answers.
+ */
+export const createReady = (name: string, familyName: string) => !!name.trim() && !!familyName.trim();
 
 /** The most days the "days so far" field takes (about a hundred years). */
 export const MAX_DAYS = 36500;

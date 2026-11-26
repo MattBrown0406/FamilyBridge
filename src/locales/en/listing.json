@@ -131,7 +131,7 @@
     "help": "Looking for: {{help}}",
     "prefs": "Would like: {{prefs}}",
     "yourNote": "Note to the family: {{note}}",
-    "canConnect": "The family can now connect using your practice's code {{code}}.",
+    "canConnect": "The family can now connect using your practice code {{code}}.",
     "note": "Note to the family (optional)",
     "notePlaceholder": "e.g. When to reach you, or what to bring to a first conversation.",
     "accept": "Accept",

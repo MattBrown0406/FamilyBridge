@@ -9,12 +9,13 @@ import { WebHomeButton } from '@/components/WebHomeButton';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { apptName } from '@/lib/labels';
-import { openWhileOffline } from '@/lib/offlineRoutes';
+import { isCrisisScreen, openWhileOffline } from '@/lib/offlineRoutes';
 import { doseBodyText, syncReminders } from '@/lib/reminders';
 import { recoveryMember } from '@/lib/scores';
 import { FamilyProvider, useFamily } from '@/store/FamilyStore';
 import { ProProvider } from '@/store/ProStore';
 import { AiConsentProvider } from '@/components/AiConsent';
+import { EasyHomeButton, EasyViewProvider, useEasyView } from '@/components/EasyView';
 import { BrandProvider } from '@/components/BrandProvider';
 import { DemoSiteBridge } from '@/components/DemoSiteBridge';
 import { NotificationTaps } from '@/components/NotificationTaps';
@@ -44,6 +45,7 @@ function takeNext(): string | null {
 /** Sends people to the right place for their state: welcome → onboarding → the app. */
 function Gate() {
   const { mode, syncError, state, me, isAdmin, session, dismissSyncError } = useFamily();
+  const { on: easy } = useEasyView();
   const { t } = useTranslation();
   const segments = useSegments();
   const seg = segments as string[];
@@ -108,8 +110,8 @@ function Gate() {
       kitBody: (where, day, today) => (today ? t('safety:reminders.kitExpiredBody', { where }) : t('safety:reminders.kitBody', { where, day: fmtDay(day) })),
       outreachTitle: () => t('safety:reminders.outreachTitle'),
       outreachBody: () => t('safety:reminders.outreachBody', { name: recoveryMember(state)?.name.split(' ')[0] ?? '' }),
-    }, { synced: true, demo: false }).catch(() => { /* Next foreground/state change retries; never leak native error payloads. */ });
-  }, [mode, me, state, t, foreground]);
+    }, { synced: true, demo: false, easy }).catch(() => { /* Next foreground/state change retries; never leak native error payloads. */ });
+  }, [mode, me, state, t, foreground, easy]);
 
   if (mode === 'loading') {
     return (
@@ -121,7 +123,7 @@ function Gate() {
   }
   // The offline screen says it itself, and the banner would sit over its heading.
   // Nor over Crisis & Safety, where it would hide "Call 911". It can be dismissed, as it sits over the screen below.
-  if (syncError && mode !== 'offline' && !seg.includes('crisis')) {
+  if (syncError && mode !== 'offline' && !isCrisisScreen(seg)) {
     return (
       <Pressable style={styles.banner} accessibilityRole="button" accessibilityHint={t('actions.dismiss')} onPress={dismissSyncError}>
         {/* Only a failed save gets "Couldn't save": this is also where a failed read says so. */}
@@ -157,51 +159,60 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   );
 }
 
-export default function RootLayout() {
+/** The app's screens. Keyed by the white label (BrandProvider) so every screen redraws in the new colors. */
+function AppStack() {
   const { t } = useTranslation();
+  const { on: easy } = useEasyView();
+  return (
+    <Stack
+      // Family screens (tabs, tools) wait for the real family and start over when it changes: their forms copy
+      // store data into their own state, and the store starts from demo data while it loads.
+      screenLayout={familyScreenLayout}
+      screenOptions={({ navigation, route }) => ({
+        headerStyle: { backgroundColor: colors.bg },
+        headerShadowVisible: false,
+        headerTintColor: colors.bridgeDeep,
+        headerTitleStyle: { fontWeight: '800', color: colors.ink, ...(easy ? { fontSize: 21 } : {}) },
+        headerBackTitle: t('actions.back'),
+        contentStyle: { backgroundColor: colors.bg },
+        // Reloaded on a tool's page on the web: nothing is behind it to go back to, so home instead.
+        ...(Platform.OS === 'web' && !navigation.canGoBack() ? { headerLeft: () => <WebHomeButton label={t('actions.back')} href="/" /> } : {}),
+        // Easy view: a screen outside its three tabs (opened from a notification or a link) has a big way Home.
+        ...(easy && route.name.startsWith('tools/') ? { headerRight: () => <EasyHomeButton /> } : {}),
+      })}
+    >
+      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      <Stack.Screen name="welcome" options={{ headerShown: false, animation: 'fade' }} />
+      <Stack.Screen name="offline" options={{ headerShown: false, animation: 'fade' }} />
+      <Stack.Screen name="onboarding" options={{ headerShown: false, animation: 'fade' }} />
+      <Stack.Screen name="pending" options={{ headerShown: false, animation: 'fade' }} />
+      <Stack.Screen name="join/[code]" options={{ headerShown: false, animation: 'fade' }} />
+      <Stack.Screen name="connect/[code]" options={{ headerShown: false, animation: 'fade' }} />
+      <Stack.Screen name="pro" options={{ headerShown: false, animation: 'fade' }} />
+      <Stack.Screen name="admin" options={{ headerShown: false }} />
+      <Stack.Screen name="tools/crisis" options={{ presentation: 'modal' }} />
+    </Stack>
+  );
+}
+
+export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <KeyboardProvider>
       <FamilyProvider>
         <ProProvider>
+        <EasyViewProvider>
         <StatusBar style="dark" />
         <AiConsentProvider>
         <BrandProvider>
-        {(brandKey) => (
-        <Stack
-          key={brandKey}
-          // Family screens (tabs, tools) wait for the real family and start over when it changes: their forms copy
-          // store data into their own state, and the store starts from demo data while it loads.
-          screenLayout={familyScreenLayout}
-          screenOptions={({ navigation }) => ({
-            headerStyle: { backgroundColor: colors.bg },
-            headerShadowVisible: false,
-            headerTintColor: colors.bridgeDeep,
-            headerTitleStyle: { fontWeight: '800', color: colors.ink },
-            headerBackTitle: t('actions.back'),
-            contentStyle: { backgroundColor: colors.bg },
-            // Reloaded on a tool's page on the web: nothing is behind it to go back to, so home instead.
-            ...(Platform.OS === 'web' && !navigation.canGoBack() ? { headerLeft: () => <WebHomeButton label={t('actions.back')} href="/" /> } : {}),
-          })}
-        >
-          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen name="welcome" options={{ headerShown: false, animation: 'fade' }} />
-          <Stack.Screen name="offline" options={{ headerShown: false, animation: 'fade' }} />
-          <Stack.Screen name="onboarding" options={{ headerShown: false, animation: 'fade' }} />
-          <Stack.Screen name="pending" options={{ headerShown: false, animation: 'fade' }} />
-          <Stack.Screen name="join/[code]" options={{ headerShown: false, animation: 'fade' }} />
-          <Stack.Screen name="connect/[code]" options={{ headerShown: false, animation: 'fade' }} />
-          <Stack.Screen name="pro" options={{ headerShown: false, animation: 'fade' }} />
-          <Stack.Screen name="admin" options={{ headerShown: false }} />
-          <Stack.Screen name="tools/crisis" options={{ presentation: 'modal' }} />
-        </Stack>
-        )}
+        {(brandKey) => <AppStack key={brandKey} />}
         </BrandProvider>
         </AiConsentProvider>
         <Gate />
         {/* A tapped notification opens what it's about, once the account is loaded and the gate has settled. */}
         <NotificationTaps />
         <DemoSiteBridge />
+        </EasyViewProvider>
         </ProProvider>
       </FamilyProvider>
       </KeyboardProvider>

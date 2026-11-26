@@ -467,11 +467,11 @@ test('round 17: the person in recovery is not asked for a family stage that is n
   const form = loadModule('src/lib/onboardingForm.ts', {});
   assert.equal(form.asksStage('recovery'), false);
   assert.equal(form.asksStage('parent'), true);
-  // Recovery can create a family with no stage picked; a helper still needs one.
-  assert.equal(form.createReady('Sam', 'The Lees', 'recovery', null), true);
-  assert.equal(form.createReady('Ana', 'The Lees', 'parent', null), false);
-  assert.equal(form.createReady('Ana', 'The Lees', 'parent', 'treatment'), true);
-  assert.equal(form.createReady(' ', 'The Lees', 'recovery', null), false);
+  // Shorter setup (November 24): nobody picks a stage to create a family; helpers answer it on Today afterwards.
+  assert.equal(form.createReady('Sam', 'The Lees'), true);
+  assert.equal(form.createReady('Ana', 'The Lees'), true);
+  assert.equal(form.createReady(' ', 'The Lees'), false);
+  assert.equal(form.createReady('Ana', ' '), false);
   // A stale pick from before switching to recovery is not sent.
   assert.equal(form.stageFor('recovery', 'treatment'), null);
   assert.equal(form.stageFor('spouse', 'treatment'), 'treatment');

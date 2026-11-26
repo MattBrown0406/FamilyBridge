@@ -52,7 +52,11 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     // Patterns across the family (November 20): screens that show or pass them on get none unless a test gives some.
     if (!(name in deps) && name === '@/components/WebSignOut') return { WebSignOut: () => null };
     if (!(name in deps) && name === '@/components/safety/EmergencyFooter') return { EmergencyFooter: () => null };
-    if (!(name in deps) && name === '@/lib/practiceCode') return { practiceNameForCode: async () => null };
+    if (!(name in deps) && name === '@/lib/practiceCode') return { practiceNameForCode: async () => null, checkPracticeCode: async () => 'failed' };
+    // Smoother start (November 24): the share sheet, and Today's start cards (tests of their own: smoother-start.test.ts).
+    if (!(name in deps) && name === '@/lib/shareText') return { shareText: async () => 'shared' };
+    if (!(name in deps) && name === '@/components/InviteNextCard') return { InviteNextCard: () => null };
+    if (!(name in deps) && name === '@/components/StartDetailsCard') return { StartDetailsCard: () => null, useStartDetails: () => ({ pending: false, finish() {} }) };
     // The Coach tab's one-time send token and the earbud check's native piece (November 20 audit).
     if (!(name in deps) && name === '@/lib/talk' && path === 'app/(tabs)/coach.tsx') return { takeAutoSend: () => null, TALK_QUESTION_MAX: 3000 };
     if (!(name in deps) && name === '../../modules/audio-route') return { onRouteLost: () => () => {}, currentOutputs: () => [] };
@@ -87,6 +91,9 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
       if (name === '@/components/MoneyFile') return { MoneyFile: 'MoneyFile' };
       if (name === '@/lib/receipts') return { pickMoneyFile: async () => null, requestMoneyCheck: async () => true, uploadReceipt: async () => null };
     }
+    // Easy view (November 24): off unless a test turns it on (easy-view.test.ts tests it on its own).
+    if (!(name in deps) && name === '@/components/EasyView') return { useEasyView: () => ({ on: false, scale: 1, set: async () => null }), EasyViewProvider: ({ children }: any) => children, EasyViewSwitch: () => null, EasyHomeButton: () => null };
+    if (!(name in deps) && name === '@/lib/easyView') return loadModule('src/lib/easyView.ts', {});
     assert.ok(name in deps, `Missing dependency: ${name}`);
     return deps[name];
   }, exports, ...Object.values(globals));

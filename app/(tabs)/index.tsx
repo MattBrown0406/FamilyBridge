@@ -6,7 +6,11 @@ import { AuthorizationPrompt } from '@/components/reports/ReportParts';
 import { FamilyPlanEnded } from '@/components/plan/PlanNotices';
 import { HandoffReview } from '@/components/care/HandoffReview';
 import { CoachingAfterSosOffer, ConsultOffer } from '@/components/ServiceOffers';
+import { EasyHome } from '@/components/EasyHome';
+import { useEasyView } from '@/components/EasyView';
 import { FirstStepCard } from '@/components/FirstStepCard';
+import { InviteNextCard } from '@/components/InviteNextCard';
+import { StartDetailsCard, useStartDetails } from '@/components/StartDetailsCard';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, type Href } from 'expo-router';
 import { useEffect } from 'react';
@@ -78,7 +82,13 @@ function InsightsCard() {
   );
 }
 
-export default function Today() {
+/** Home: Easy view's simpler Home while that is on, else Today as it always was (switching back restores everything). */
+export default function Home() {
+  return useEasyView().on ? <EasyHome /> : <Today />;
+}
+
+/** Today, the full app's home (also what the tests mount). */
+export function Today() {
   const plus = usePlus();
   const { t } = useTranslation('today');
   const { t: tt } = useTranslation('together');
@@ -88,6 +98,8 @@ export default function Today() {
   const { t: tsh } = useTranslation('shifts');
   const { state, me, member, mode } = useFamily();
   const { lovedName, helper, current, demo, round } = useTogether();
+  // A family just started on this phone: where things are is asked here, the first time it matters (not at setup).
+  const details = useStartDetails(helper);
   // In the family: a request this account was waiting on was approved, whenever that happened.
   useEffect(() => {
     if (mode === 'synced') void forgetPendingRequest();
@@ -253,7 +265,10 @@ export default function Today() {
         </LinearGradient>
       ) : null}
 
-      <FirstStepCard helper={helper} />
+      {/* Just started: inviting the family comes first (FamilyBridge needs two or more), then where things are. */}
+      <InviteNextCard />
+      {details.pending ? <StartDetailsCard onDone={details.finish} /> : null}
+      <FirstStepCard helper={helper} hold={details.pending} />
       <CoachingAfterSosOffer />
 
       {familyPendingHandoffs(state.care?.handoffs, state.care?.links).map((h) => (

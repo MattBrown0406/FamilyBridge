@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, View } from 'react-native';
 import { parseAmount } from '@/components/amount';
 import { useTogether } from '@/components/together/useTogether';
+import { useEasyView } from '@/components/EasyView';
 import { Avatar, Body, Button, Card, Empty, Field, H2, Intro, type IconName, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { money, relTime } from '@/lib/dates';
 import { friendlyError } from '@/lib/errors';
@@ -24,6 +25,8 @@ const RESPONSE_COLOR: Record<AskResponse, string> = { holding: colors.sage, fami
 export default function BeforeYouSayYes() {
   const { t } = useTranslation('together');
   const { state, me, member, save: saveEdit } = useFamily();
+  // Easy view: the choices' words grow with the rest of the screen.
+  const { scale: z } = useEasyView();
   const askRow = useRef<string | null>(null);
   const { lovedName, helper } = useTogether();
   const params = useLocalSearchParams<{ kind?: string }>();
@@ -104,7 +107,7 @@ export default function BeforeYouSayYes() {
             return (
               <ChoicePressable key={k} accessibilityRole="radio" aria-checked={on} onPress={() => { setKind(k); setSaved(null); setFailed(null); }} style={[styles.kind, on && { borderColor: colors.plum, backgroundColor: colors.plumSoft }]}>
                 <Ionicons name={KIND_ICON[k]} size={20} color={on ? colors.plum : colors.muted} />
-                <Text style={[styles.kindText, on && { color: colors.plumDeep }]}>{t(`ask.kinds.${k}`)}</Text>
+                <Text style={[styles.kindText, z > 1 && { fontSize: 13 * z }, on && { color: colors.plumDeep }]}>{t(`ask.kinds.${k}`)}</Text>
               </ChoicePressable>
             );
           })}
@@ -151,7 +154,7 @@ export default function BeforeYouSayYes() {
                   <ChoicePressable key={r} accessibilityRole="radio" aria-checked={on} onPress={() => setResponse(r)} style={[styles.response, on && { borderColor: RESPONSE_COLOR[r], backgroundColor: `${RESPONSE_COLOR[r]}14` }]}>
                     <View style={[styles.dot, on && { borderColor: RESPONSE_COLOR[r], backgroundColor: RESPONSE_COLOR[r] }]} />
                     <View style={{ flex: 1 }}>
-                      <Text style={[styles.responseTitle, on && { color: textColor(RESPONSE_COLOR[r]) }]}>{t(`ask.responses.${r}.title`)}</Text>
+                      <Text style={[styles.responseTitle, z > 1 && { fontSize: 15 * z }, on && { color: textColor(RESPONSE_COLOR[r]) }]}>{t(`ask.responses.${r}.title`)}</Text>
                       <Small>{t(`ask.responses.${r}.desc`)}</Small>
                     </View>
                   </ChoicePressable>

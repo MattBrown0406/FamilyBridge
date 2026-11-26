@@ -32,6 +32,7 @@ function mount(path: string, given: Record<string, any>, globals: Record<string,
     '@/lib/serverClock': { serverNowMs: (ms: number = Date.now()) => ms },
     '@/components/useBusy': { useOncePerRender: () => (fn: any) => fn, useBusy: () => ({ busy: false, isBusy: () => false, guard: (fn: any) => fn() }) },
     '@/lib/shifts': { familyShifts: () => ({ shifts: [], trajectory: 'unknown', enough: false }), shiftsToRaise: () => [] },
+    '@/components/EasyView': { useEasyView: () => ({ on: false, scale: 1, set: async () => null }), EasyViewSwitch: 'EasyViewSwitch', EasyHomeButton: 'EasyHomeButton' },
     ...given,
   };
   const deps = new Proxy(base, { has: () => true, get: (o, k) => (k in o ? o[k as string] : names()) });
@@ -771,7 +772,8 @@ test('the App Store link is the real listing, and the web welcome always offers 
 function today(over: any, me: any = { id: 'dana', name: 'Dana', role: 'parent', userId: 'u1' }, days: number | null = 12) {
   const state = family({ pacts: [], checkIns: [], appointments: [], medications: [], doseLogs: [], insights: [], ...over });
   const finance = loadModule('src/lib/financeRules.ts', {});
-  return mount('app/(tabs)/index.tsx', {
+  // Home shows Today unless Easy view is on (easy-view.test.ts): Today itself is mounted here.
+  const m = mount('app/(tabs)/index.tsx', {
     '@/components/PlusUpsell': { usePlus: () => true },
     '@/components/together/useTogether': { useTogether: () => ({ ...usable, lovedName: 'your loved one', round: 'r' }) },
     '@/lib/dates': { addDays: (d: Date) => d, dayKey: () => 'd', fmtDay: () => '', fmtDayYear: () => '', fmtWhen: () => '', money: (n: number) => `$${n}`, parseDay: () => new Date(0), relTime: () => '' },
@@ -782,7 +784,9 @@ function today(over: any, me: any = { id: 'dana', name: 'Dana', role: 'parent', 
     '@/lib/safety': { kitStatus: () => 'ok', lowerTolerance: () => null, onDuty: () => undefined, radar: () => ({ level: 'calm', signs: [] }) },
     '@/store/FamilyStore': { useFamily: () => ({ state, me, member: () => undefined, mode: 'synced' }) },
     'expo-router': { router: {} }, 'expo-linear-gradient': { LinearGradient: 'LG' },
+    '@/components/StartDetailsCard': { StartDetailsCard: () => null, useStartDetails: () => ({ pending: false, finish() {} }) },
   });
+  return { ...m, render: () => m.run(() => m.mod.Today()) };
 }
 
 test('Today: a family a parent started counts the days without a recovery member; no saved start day, no counter', () => {

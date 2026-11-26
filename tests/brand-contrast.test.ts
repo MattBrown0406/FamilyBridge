@@ -41,7 +41,8 @@ test('success and danger button labels read on their soft fills', () => {
   assert.match(ui, /danger: \{ bg: colors\.coralSoft, fg: colors\.coral, text: colors\.coralDeep \}/);
   assert.match(ui, /success: \{ bg: colors\.sageSoft, fg: colors\.sage, text: colors\.sageDeep \}/);
   assert.match(ui, /color: p\.text \?\? p\.fg/);
-  assert.match(ui, /<Text style=\{\[s\.pillText, \{ color: textColor\(color\) \}\]\}>/);
+  // Easy view's bigger text (grow) sits before the color, which stays textColor.
+  assert.match(ui, /<Text style=\{\[s\.pillText, (?:grow\(s\.pillText\), )?\{ color: textColor\(color\) \}\]\}>/);
 });
 
 test('the crisis lines: white title and 0.9 subtitle read on every fill, on Crisis and in EmergencyButtons', () => {

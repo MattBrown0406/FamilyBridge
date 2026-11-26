@@ -3,7 +3,7 @@
   "inviteCode": "Family invite code",
   "inviteHelp": "Each person downloads FamilyBridge, creates their own account, taps \"Join my family\" and enters this code.",
   "shareInvite": "Share invite",
-  "shareMessage": "Join our family on FamilyBridge. Download the app, create an account, choose \"Join my family\" and enter code {{code}}",
+  "shareMessage": "Join our family on FamilyBridge. Download the app, create an account, choose \"Join my family\" and enter our family invite code {{code}}",
   "copyFailed": "Couldn't copy it. Copy the invite link above instead.",
   "copiedTitle": "Copied",
   "copiedBody": "Invite message copied to clipboard.",
@@ -57,5 +57,12 @@
   },
   "startTodayConfirm": "This restarts the day count for the whole family, starting today. Continue?",
   "inviteHelpLink": "Share the link: it opens FamilyBridge with \"Join my family\" and your code filled in (or, without the app, a page with the code and the App Store). Each person creates their own account.",
-  "shareMessageLink": "Join our family on FamilyBridge: {{link}}\n\nOr use the FamilyBridge app: create an account, choose \"Join my family\" and enter code {{code}}."
+  "shareMessageLink": "Join our family on FamilyBridge: {{link}}\n\nOr use the FamilyBridge app: create an account, choose \"Join my family\" and enter our family invite code {{code}}.\n\nPrefer bigger text? Turn on Easy view in FamilyBridge's Settings.",
+  "next": {
+    "label": "Next: invite your family",
+    "body": "FamilyBridge works when two or more of you use it. Share this link with the others who help your loved one. Each person makes their own account.",
+    "relativesOnlyEasy": "This code is for your relatives. A professional’s code is different: it’s a practice code, and it goes in Our Professionals, at the bottom of Home.",
+    "relativesOnly": "This code is for your relatives. A professional’s code is different: it’s a practice code, and it goes in Tools → Our Professionals.",
+    "later": "Not now"
+  }
 }
