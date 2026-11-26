@@ -89,7 +89,7 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
       if (name === '@/components/AiConsent') return { useAiConsent: () => ({ granted: true, request: async () => true }) };
       if (name === '@/components/MoneyCheckNote') return { MoneyCheckNote: 'MoneyCheckNote' };
       if (name === '@/components/MoneyFile') return { MoneyFile: 'MoneyFile' };
-      if (name === '@/lib/receipts') return { pickMoneyFile: async () => null, requestMoneyCheck: async () => true, checkOnce: async () => false, uploadReceipt: async () => null };
+      if (name === '@/lib/receipts') return { pickMoneyFile: async () => null, requestMoneyCheck: async () => true, checkOnce: async () => false, markSaving: () => {}, uploadReceipt: async () => null };
     }
     // Easy view (November 24): off unless a test turns it on (easy-view.test.ts tests it on its own).
     if (!(name in deps) && name === '@/components/EasyView') return { useEasyView: () => ({ on: false, scale: 1, set: async () => null }), EasyViewProvider: ({ children }: any) => children, EasyViewSwitch: () => null, EasyHomeButton: () => null };

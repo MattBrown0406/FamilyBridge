@@ -80,6 +80,9 @@ alter table public.finance_requests add constraint finance_requests_receipt_waiv
 alter table public.finance_requests add column if not exists logged_by uuid references public.family_members(id) on delete set null;
 -- Every AI check of the receipt, oldest first (server only): parents see what earlier photos showed.
 alter table public.finance_requests add column if not exists receipt_checks jsonb not null default '[]'::jsonb;
+-- Which receipt file the parents were told about (sent / needs them): each file pushes at most once for each (server only).
+alter table public.finance_requests add column if not exists receipt_notified_path text;
+alter table public.finance_requests add column if not exists receipt_review_notified_path text;
 create index if not exists finance_requests_owed_idx on public.finance_requests (family_id, requester_id) where receipt_owed;
 
 -- New families start with both rules on, as the app shows them. A family without the key has it on too.
@@ -99,6 +102,42 @@ update storage.buckets
 -- Only a live camera photo clears it by itself (a screenshot, a PDF, or a receipt from an app that sends no source needs
 -- a parent), and never one whose receipt the AI ever flagged. With p_logged, also a receipt owed on a request this
 -- member logged for a member with no account.
+-- The lock follows the person, not one member row: someone who left (remove_member clears their account from the row)
+-- and joined again still owes what they owed (money_former_accounts keeps which account a row had).
+create table if not exists public.money_former_accounts (
+  member_id uuid primary key references public.family_members(id) on delete cascade,
+  family_id uuid not null references public.families(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade
+);
+alter table public.money_former_accounts enable row level security;
+revoke all on public.money_former_accounts from anon, authenticated;
+grant all on public.money_former_accounts to service_role;
+create or replace function public.keep_former_account()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  insert into money_former_accounts (member_id, family_id, user_id) values (old.id, old.family_id, old.user_id)
+  on conflict (member_id) do update set user_id = excluded.user_id;
+  return new;
+end $$;
+revoke all on function public.keep_former_account() from public, anon, authenticated;
+drop trigger if exists keep_former_account on public.family_members;
+create trigger keep_former_account after update of user_id on public.family_members
+  for each row when (old.user_id is not null and new.user_id is distinct from old.user_id)
+  execute function public.keep_former_account();
+
+-- Every member row of the same person in this family: the row itself, and rows with (or that had) the same account.
+create or replace function public.money_person_rows(p_family uuid, p_member uuid)
+returns setof uuid language sql stable security definer set search_path = public as $$
+  with me as (select user_id from family_members where id = p_member)
+  select p_member
+  union
+  select m.id from family_members m, me
+   where m.family_id = p_family and me.user_id is not null
+     and (m.user_id = me.user_id
+          or exists (select 1 from money_former_accounts a where a.member_id = m.id and a.user_id = me.user_id));
+$$;
+revoke all on function public.money_person_rows(uuid, uuid) from public, anon, authenticated;
+
 drop function if exists public.money_receipt_owing(uuid, uuid);
 create or replace function public.money_receipt_owing(p_family uuid, p_member uuid, p_logged boolean default false)
 returns uuid language sql stable security definer set search_path = public as $$
@@ -106,8 +145,8 @@ returns uuid language sql stable security definer set search_path = public as $$
     from finance_requests r
     join families f on f.id = r.family_id
    where r.family_id = p_family
-     and (r.requester_id = p_member
-          or (p_logged and r.logged_by = p_member
+     and (r.requester_id in (select money_person_rows(p_family, p_member))
+          or (p_logged and r.logged_by in (select money_person_rows(p_family, p_member))
               and exists (select 1 from family_members m where m.id = r.requester_id and m.user_id is null)))
      and r.status = 'approved' and r.receipt_owed
      and coalesce(f.finance_rules ->> 'requireReceipt', 'true') <> 'false'
@@ -122,6 +161,17 @@ returns uuid language sql stable security definer set search_path = public as $$
    limit 1;
 $$;
 revoke all on function public.money_receipt_owing(uuid, uuid, boolean) from public, anon, authenticated;
+
+-- A request can't be approved while the person who asked owes a receipt, or while someone (not a parent or partner)
+-- who logged it for them owes one: by a new yes, or by a recount (fewer approvals needed, an approver left).
+create or replace function public.money_approval_blocked(p_family uuid, p_requester uuid, p_logged_by uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select money_receipt_owing(p_family, p_requester, true) is not null
+      or (p_logged_by is not null and p_logged_by <> p_requester
+          and not exists (select 1 from family_approver_ids(p_family) a(id) where a.id = p_logged_by)
+          and money_receipt_owing(p_family, p_logged_by, true) is not null);
+$$;
+revoke all on function public.money_approval_blocked(uuid, uuid, uuid) from public, anon, authenticated;
 
 -- A file the app really uploaded to the receipts bucket (a path with nothing behind it is no bill or receipt).
 create or replace function public.money_file_exists(p_path text)
@@ -195,6 +245,7 @@ begin
     new.receipt_accepted_by := null; new.receipt_accepted_at := null;
     new.receipt_retake_by := null; new.receipt_retake_at := null;
     new.receipt_waived_by := null; new.receipt_waived_at := null; new.receipt_waive_note := null;
+    new.receipt_notified_path := null; new.receipt_review_notified_path := null;
     return new;
   end if;
 
@@ -213,6 +264,8 @@ begin
     new.receipt_waived_by := old.receipt_waived_by; new.receipt_waived_at := old.receipt_waived_at;
     new.receipt_waive_note := old.receipt_waive_note;
     new.receipt_checks := old.receipt_checks;
+    new.receipt_notified_path := old.receipt_notified_path;
+    new.receipt_review_notified_path := old.receipt_review_notified_path;
   end if;
   new.receipt_owed := old.receipt_owed;
   new.logged_by := old.logged_by;
@@ -278,7 +331,7 @@ begin
       raise exception 'only parents or partners vote on money';
     end if;
     -- No yes while the person who asked still owes a receipt (it would hand them money past the lock).
-    if new.votes ->> me::text = 'yes' and old.status = 'pending' and money_receipt_owing(old.family_id, old.requester_id) is not null then
+    if new.votes ->> me::text = 'yes' and old.status = 'pending' and money_approval_blocked(old.family_id, old.requester_id, old.logged_by) then
       raise exception 'receipt still owed: this person still owes a receipt for an earlier request; accept it or unlock first';
     end if;
   end if;
@@ -304,6 +357,8 @@ begin
     -- eligible to vote (approvers = 0) a request stays pending, as it is saved, instead of being declined on its
     -- first update.
     new.status := case when yes >= needed then 'approved' when no > 0 and no > approvers - needed then 'declined' else 'pending' end;
+    -- Enough yeses (one cast earlier, then fewer needed or an approver gone) still wait while a receipt is owed.
+    if new.status = 'approved' and money_approval_blocked(old.family_id, old.requester_id, old.logged_by) then new.status := 'pending'; end if;
     new.decided_at := case when new.status <> 'pending' then now() else null end;
     -- Approved now: a receipt is owed while the family's "Receipt required" rule is on.
     new.receipt_owed := new.status = 'approved' and coalesce(rules ->> 'requireReceipt', 'true') <> 'false';
@@ -320,7 +375,10 @@ end $$;
 -- 'accept': the receipt is fine (or, with none, the payment is confirmed without one). 'retake': ask for a new photo.
 -- 'unlock': let this person make new requests again (a lost receipt, say): every receipt they owe now is let go, each
 -- with who and when (and the note). Only a parent or partner (an approver), never on their own request.
-create or replace function public.money_receipt_action(p_request uuid, p_action text, p_note text default null)
+-- p_path: the receipt the parent is looking at (accept / ask for a new photo): a newer one that arrived meanwhile is
+-- refused ("take a look first"), so a parent never accepts a photo they haven't seen.
+drop function if exists public.money_receipt_action(uuid, text, text);
+create or replace function public.money_receipt_action(p_request uuid, p_action text, p_note text default null, p_path text default null)
 returns void language plpgsql security definer set search_path = public as $$
 declare
   r finance_requests;
@@ -336,6 +394,9 @@ begin
   if me = r.requester_id then raise exception 'only the person who did not ask can decide on this receipt'; end if;
   if r.status <> 'approved' then raise exception 'a receipt is for an approved request'; end if;
   if p_action not in ('accept', 'retake', 'unlock') then raise exception 'unknown receipt action'; end if;
+  if p_action in ('accept', 'retake') and p_path is distinct from r.receipt_path then
+    raise exception 'a new photo arrived; take a look first';
+  end if;
 
   perform set_config('familybridge.money_admin', 'on', true);
   if p_action = 'accept' then
@@ -357,13 +418,13 @@ begin
   end if;
   perform set_config('familybridge.money_admin', 'off', true);
 end $$;
-revoke all on function public.money_receipt_action(uuid, text, text) from public, anon;
-grant execute on function public.money_receipt_action(uuid, text, text) to authenticated;
+revoke all on function public.money_receipt_action(uuid, text, text, text) from public, anon;
+grant execute on function public.money_receipt_action(uuid, text, text, text) to authenticated;
 
 /* ---------- The AI's check (the money-proof function only) ---------- */
 
--- Each file checked, with its content hash (computed by the function): the same file sent again (for another request,
--- or as the receipt for its own bill) is flagged. Readable by the server only.
+-- Each file the AI read, with its content hash (computed by the function): the same file sent again for another request
+-- in this family is flagged (never against the same request's own files). Readable by the server only.
 create table if not exists public.money_proof_files (
   path text primary key,
   family_id uuid not null references public.families(id) on delete cascade,
@@ -404,8 +465,10 @@ revoke all on function public.take_money_check(uuid, uuid, int) from public, ano
 grant execute on function public.take_money_check(uuid, uuid, int) to service_role;
 
 -- The AI's verdict, saved only while the file it read is still the request's proof or receipt (a newer one waits for
--- its own check). Answers whether it was saved.
-create or replace function public.record_money_check(p_request uuid, p_kind text, p_path text, p_check jsonb)
+-- its own check). With p_only_if_none, only when that file has no check yet (a refusal never overwrites a real one).
+-- Answers whether it was saved.
+drop function if exists public.record_money_check(uuid, text, text, jsonb);
+create or replace function public.record_money_check(p_request uuid, p_kind text, p_path text, p_check jsonb, p_only_if_none boolean default false)
 returns boolean language plpgsql security definer set search_path = public as $$
 declare
   n int;
@@ -415,17 +478,70 @@ begin
   if coalesce(checked ->> 'verdict', '') not in ('looks_ok', 'needs_review', 'not_checked') then raise exception 'unknown verdict'; end if;
   perform set_config('familybridge.money_admin', 'on', true);
   if p_kind = 'proof' then
-    update finance_requests set proof_check = checked where id = p_request and proof_path = p_path;
+    update finance_requests set proof_check = checked where id = p_request and proof_path = p_path
+       and not (p_only_if_none and proof_check ->> 'path' is not distinct from p_path);
   else
     update finance_requests set receipt_check = checked, receipt_checks = receipt_checks || jsonb_build_array(checked)
-     where id = p_request and receipt_path = p_path;
+     where id = p_request and receipt_path = p_path
+       and not (p_only_if_none and receipt_check ->> 'path' is not distinct from p_path);
   end if;
   get diagnostics n = row_count;
   perform set_config('familybridge.money_admin', 'off', true);
   return n > 0;
 end $$;
-revoke all on function public.record_money_check(uuid, text, text, jsonb) from public, anon, authenticated;
-grant execute on function public.record_money_check(uuid, text, text, jsonb) to service_role;
+revoke all on function public.record_money_check(uuid, text, text, jsonb, boolean) from public, anon, authenticated;
+grant execute on function public.record_money_check(uuid, text, text, jsonb, boolean) to service_role;
+
+-- notify's once-per-file stamp: true for the first ask about this receipt file (and kind), false afterwards.
+create or replace function public.claim_receipt_push(p_request uuid, p_path text, p_review boolean)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare
+  n int;
+begin
+  perform set_config('familybridge.money_admin', 'on', true);
+  if p_review then
+    update finance_requests set receipt_review_notified_path = p_path
+     where id = p_request and receipt_path = p_path and receipt_review_notified_path is distinct from p_path;
+  else
+    update finance_requests set receipt_notified_path = p_path
+     where id = p_request and receipt_path = p_path and receipt_notified_path is distinct from p_path;
+  end if;
+  get diagnostics n = row_count;
+  perform set_config('familybridge.money_admin', 'off', true);
+  return n > 0;
+end $$;
+revoke all on function public.claim_receipt_push(uuid, text, boolean) from public, anon, authenticated;
+grant execute on function public.claim_receipt_push(uuid, text, boolean) to service_role;
+
+/* ---------- No deleting a receipt that is owed ---------- */
+-- As in 20261011000100, plus: an approved request whose receipt is still owed (not accepted, not unlocked) can't be
+-- deleted by anyone, a parent included (that would lift a lock with no record). Unlock new requests instead.
+create or replace function public.guard_finance_delete()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  if pg_trigger_depth() > 1 then return old; end if; -- cascades (family/account deletion)
+  if current_user not in ('authenticated', 'anon') then return old; end if;
+  if old.status = 'approved' and old.receipt_owed and old.receipt_accepted_at is null and old.receipt_waived_at is null then
+    raise exception 'a receipt is still owed on this request; unlock it instead of deleting it';
+  end if;
+  if old.status = 'pending' and old.requester_id = my_member_id(old.family_id) then return old; end if;
+  if is_family_approver(old.family_id) then return old; end if;
+  raise exception 'only a parent or partner can delete a money request';
+end $$;
+
+/* ---------- Someone asking to join again who still owes a receipt ---------- */
+-- For the parents' approval card: a joining member's receipt still owed from when they were in the family before.
+create or replace function public.money_owed_by_joining(p_family uuid)
+returns table (member_id uuid, request_id uuid, amount numeric, category text, decided_at timestamptz)
+language sql stable security definer set search_path = public as $$
+  select m.id, r.id, r.amount, r.category, r.decided_at
+    from family_members m
+    join finance_requests r on r.id = money_receipt_owing(p_family, m.id)
+   where m.family_id = p_family and m.status = 'pending' and m.user_id is not null
+     and is_family_approver(p_family);
+$$;
+revoke all on function public.money_owed_by_joining(uuid) from public, anon;
+grant execute on function public.money_owed_by_joining(uuid) to authenticated;
 
 /* ---------- Money rules: who changed them, and no turning off "Receipt required" to lift your own lock ---------- */
 alter table public.families add column if not exists finance_rules_changed_by uuid references public.family_members(id) on delete set null;

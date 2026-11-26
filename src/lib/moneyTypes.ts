@@ -1,5 +1,5 @@
 import { MONEY_TYPES, MONEY_TYPE_RULES, moneyType, needsBillProof, receiptScreenshotOk } from '../../supabase/functions/_shared/moneyTypes';
-import type { FinanceRequest, FinanceRules, ReceiptSource } from '../types';
+import type { FinanceRequest, FinanceRules, Member, ReceiptSource } from '../types';
 
 // The kinds of help and what each takes come from one list, shared with the server (see that file). The rules below
 // mirror the database's (guard_finance_request and money_receipt_owing in 20261127000000_money_proof.sql), so the app
@@ -86,4 +86,16 @@ export const requesterCanSend = (r: FinanceRequest) => !r.receiptOwed || !r.rece
 export function receiptsToLookAt(requests: FinanceRequest[], meId: string, approverIds: string[], rules: Partial<FinanceRules> | null | undefined): FinanceRequest[] {
   if (!approverIds.includes(meId)) return [];
   return requests.filter((r) => r.requesterId !== meId && locksNewRequests(r, rules) && !requesterMustAct(r));
+}
+
+/**
+ * The receipt that keeps this request from being approved (the database's money_approval_blocked): one the person who
+ * asked owes, or one owed by whoever logged it for them (not a parent or partner), including requests they logged for
+ * a member with no account. Undefined when it can be approved.
+ */
+export function approvalBlockedBy(requests: FinanceRequest[], r: FinanceRequest, members: Pick<Member, 'id' | 'userId'>[], approverIds: string[], rules: Partial<FinanceRules> | null | undefined): FinanceRequest | undefined {
+  const noAccount = (id: string) => !members.find((m) => m.id === id)?.userId;
+  const owedBy = (id: string) =>
+    owingRequest(requests, id, rules) ?? requests.find((x) => x.loggedBy === id && x.requesterId !== id && noAccount(x.requesterId) && locksNewRequests(x, rules));
+  return owedBy(r.requesterId) ?? (r.loggedBy && r.loggedBy !== r.requesterId && !approverIds.includes(r.loggedBy) ? owedBy(r.loggedBy) : undefined);
 }

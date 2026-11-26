@@ -50,7 +50,8 @@
   "errors": {
     "cameraOnly": "Este recibo tiene que ser una foto tomada con la cámara.",
     "notOwn": "Otra persona de la familia decide sobre tu propio recibo.",
-    "alreadySent": "Ya se envió un recibo. Uno de los padres puede pedir otra foto."
+    "alreadySent": "Ya se envió un recibo. Uno de los padres puede pedir otra foto.",
+    "newPhoto": "Llegó una foto nueva: revísala primero."
   },
   "waitingParent": "Enviado. Ahora lo revisa uno de los padres; si hace falta otra foto, te la pedirán."
 }

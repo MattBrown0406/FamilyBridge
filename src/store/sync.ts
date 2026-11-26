@@ -692,8 +692,9 @@ const changedColumns = (before: Row, after: Row): Row => Object.fromEntries(
 function eventsFor(k: CollKey, old: unknown, x: unknown): NotifyEvent | null {
   const o = old as Row | undefined;
   const n = x as Row;
-  // A receipt sent (or a new one after a parent asked): the parents hear it is there to look at.
-  if (k === 'financeRequests') return !o ? 'finance_request' : !same(o.votes, n.votes) ? 'finance_vote' : n.receiptPath && o.receiptPath !== n.receiptPath ? 'finance_receipt' : null;
+  // A receipt sent: the parents hear it is there. One that is owed is announced by its AI check instead (money-proof),
+  // so they get one push, saying whether it needs them.
+  if (k === 'financeRequests') return !o ? 'finance_request' : !same(o.votes, n.votes) ? 'finance_vote' : n.receiptPath && o.receiptPath !== n.receiptPath && !n.receiptOwed ? 'finance_receipt' : null;
   if (k === 'chat') return !o && n.kind === 'pause' ? 'pause' : null;
   if (k === 'appointments') return o && o.status !== 'missed' && n.status === 'missed' ? 'appointment_missed' : null;
   if (k === 'wins') return !o ? 'win' : null;

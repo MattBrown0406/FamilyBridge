@@ -15,8 +15,8 @@ import { money, relTime } from '@/lib/dates';
 import { DEFAULT_FINANCE_RULES, approvalsNeeded, MAX_APPROVALS, neededWith, parseApprovals } from '@/lib/financeRules';
 import { uid } from '@/lib/id';
 import { centsAmount } from '@/lib/limits';
-import { MONEY_TYPES, PROOF_SOURCES, locksNewRequests, owingRequest, proofRequired, receiptScreenshotOk, receiptsOn, requesterMustAct } from '@/lib/moneyTypes';
-import { checkOnce, pickMoneyFile, uploadReceipt, type PickedFile } from '@/lib/receipts';
+import { MONEY_TYPES, PROOF_SOURCES, approvalBlockedBy, locksNewRequests, owingRequest, proofRequired, receiptScreenshotOk, receiptsOn, requesterMustAct } from '@/lib/moneyTypes';
+import { checkOnce, markSaving, pickMoneyFile, uploadReceipt, type PickedFile } from '@/lib/receipts';
 import { canManageFamily, moneyApprovers, moneyThisMonth, recoveryMember } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
@@ -146,10 +146,13 @@ export default function Finances() {
       ...(proofPath && mode !== 'synced' ? { proofCheck: sampleCheck({ amount: n }) } : {}),
     };
     // The sheet stays until the answer, as the pause sheet does: a refused save keeps what was typed and says why.
+    // While it saves, the bill isn't asked about (the server has no row for it yet).
+    markSaving(id, true);
     void save((s) => {
       const list = withNewRow(s.financeRequests, req, { first: true, keep: ['status', 'votes', 'receiptConfirmed', 'createdAt'] });
       return list === s.financeRequests ? s : { ...s, financeRequests: list };
     }).then((refused) => {
+      markSaving(id, false);
       setSending(false);
       if (refused) return setSendFailed(friendlyError(refused));
       requestId.current = null;
@@ -183,9 +186,11 @@ export default function Finances() {
     return mine ? t(requesterMustAct(r) ? 'lock.mine' : 'lock.mineWaiting', o) : t(requesterMustAct(r) ? 'lock.other' : 'lock.otherWaiting', o);
   };
   // A bill or receipt whose AI check never came back (the app closed, no signal, the function failed before saving
-  // "not checked"): asked for again, once per file per session, by someone who may send it, a few at a time.
-  const unchecked = mode !== 'synced' ? [] : state.financeRequests.flatMap((r) => {
-    const mine = r.requesterId === me.id || approvers.some((a) => a.id === me.id) || noAccount(r.requesterId);
+  // "not checked"): asked for again, once per file per session, a few at a time. Only by the person who sent it (the one
+  // who asked, or whoever logs for someone with no account) and only with AI turned on: another phone's AI choice
+  // must never show up on their receipt.
+  const unchecked = mode !== 'synced' || !ai.granted ? [] : state.financeRequests.flatMap((r) => {
+    const mine = r.requesterId === me.id || (noAccount(r.requesterId) && r.loggedBy === me.id);
     if (!mine) return [];
     const out: { id: string; kind: 'proof' | 'receipt'; path: string }[] = [];
     if (r.proofPath && (!r.proofCheck || (r.proofCheck.path && r.proofCheck.path !== r.proofPath))) out.push({ id: r.id, kind: 'proof', path: r.proofPath });
@@ -224,7 +229,7 @@ export default function Finances() {
   const vote = (id: string, v: 'yes' | 'no') => {
     // No yes while the person who asked still owes a receipt (the server refuses it too).
     const asked = state.financeRequests.find((x) => x.id === id);
-    if (v === 'yes' && asked && owingRequest(state.financeRequests, asked.requesterId, rules)) return;
+    if (v === 'yes' && asked && approvalBlockedBy(state.financeRequests, asked, state.members, approverIds, rules)) return;
     update((s) => ({
       ...s,
       financeRequests: s.financeRequests.map((r) => {
@@ -287,7 +292,7 @@ export default function Finances() {
           const who = member(r.requesterId);
           const canVote = approvers.some((a) => a.id === me.id) && r.requesterId !== me.id;
           // The person who asked still owes a receipt: a parent can't approve this until it's accepted or unlocked.
-          const stillOwed = owingRequest(state.financeRequests, r.requesterId, rules);
+          const stillOwed = approvalBlockedBy(state.financeRequests, r, state.members, approverIds, rules);
           const flags = ruleFlags(r);
           return (
             <Card key={r.id} style={{ gap: space(2.5) }}>

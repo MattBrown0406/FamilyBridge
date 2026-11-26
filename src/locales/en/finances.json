@@ -107,7 +107,9 @@
     "mineWaiting": "Your receipt for the {{amount}} {{type}} from {{date}} is waiting for a parent to look at it. You can ask again once it’s accepted.",
     "other": "{{name}} can’t ask for more until the receipt for the {{amount}} {{type}} from {{date}} is in.",
     "otherWaiting": "{{name}} can ask again once a parent accepts the receipt for the {{amount}} {{type}} from {{date}}.",
-    "voteWarning": "{{name}} still owes the receipt for the {{amount}} {{type}}. Accept it or unlock first."
+    "voteWarning": "{{name}} still owes the receipt for the {{amount}} {{type}}. Accept it or unlock first.",
+    "rejoinOwed": "{{name}} still owes a receipt for the {{amount}} {{type}} from {{date}}. Joining again doesn’t clear it: accept it or unlock it in Money.",
+    "locale": "en-US"
   },
   "proofOnRequest": "The bill",
   "check": {
@@ -157,7 +159,8 @@
     "receiptOwed": "A receipt for an earlier request is still owed. Send it first, or ask a parent to unlock new requests.",
     "proofNeeded": "Add the bill first: a photo, a screenshot or a PDF.",
     "voteWhileOwed": "This person still owes a receipt for an earlier request. Accept it or unlock new requests first.",
-    "rulesWhileOwed": "You still owe a receipt, so “Receipt required” can’t be turned off right now."
+    "rulesWhileOwed": "You still owe a receipt, so “Receipt required” can’t be turned off right now.",
+    "deleteOwed": "A receipt is still owed on this request. Use “Unlock new requests” instead of deleting it."
   },
   "loggedBy": "Logged by {{name}}"
 }

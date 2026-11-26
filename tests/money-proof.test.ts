@@ -345,7 +345,7 @@ function receiptCard(request: Row, meId: string, opts: { os?: string; mode?: str
     'react-native': { Platform: { OS: opts.os ?? 'ios' }, View: 'View' }, '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
     '@/components/MoneyCheckNote': { MoneyCheckNote: 'MoneyCheckNote', moneyCheckLines: realCheckNote().moneyCheckLines }, '@/components/MoneyFile': { MoneyFile: 'MoneyFile' },
     '@/lib/dates': { dayKey: () => '2026-11-22' }, '@/lib/errors': { friendlyError: (m: string) => m }, '@/lib/familyGuard': { forFamily: (_f: any, fn: any) => fn },
-    '@/lib/receipts': { pickMoneyFile: async () => ({ uri: 'file://r.jpg', ext: 'jpg', contentType: 'image/jpeg', source: 'camera' }), requestMoneyCheck: async () => true, checkOnce: async () => true, uploadReceipt: async () => 'fam/r1-1.jpg' },
+    '@/lib/receipts': { pickMoneyFile: async () => ({ uri: 'file://r.jpg', ext: 'jpg', contentType: 'image/jpeg', source: 'camera' }), requestMoneyCheck: async () => true, checkOnce: async () => true, markSaving: () => {}, uploadReceipt: async () => 'fam/r1-1.jpg' },
     '@/lib/scores': { moneyApprovers: (ms: Row[]) => ms.filter((m) => m.role === 'parent') },
     '@/lib/supabase': { supabase: { rpc: async (name: string, args: Row) => (rpc.push({ name, ...args }), { error: null }) } },
     '@/store/FamilyStore': { useFamily: () => ({ state, me: members.find((m) => m.id === meId), member: (id: string) => members.find((m) => m.id === id), mode: opts.mode ?? 'synced', update: (fn: any) => { state = fn(state); }, save: async (fn: any) => { state = fn(state); return null; }, poll: async () => {} }) },
@@ -455,7 +455,7 @@ function moneyScreen(state: Row, meId: string, mode = 'synced') {
     '@/lib/errors': { friendlyError: (m: string) => m }, '@/lib/id': { uid: () => 'new-id' }, '@/lib/limits': loadModule('src/lib/limits.ts', {}), '@/lib/newRow': loadModule('src/lib/newRow.ts', {}),
     '@/lib/financeRules': loadModule('src/lib/financeRules.ts', {}), '@/lib/dates': { money: (n: number) => `$${n}`, relTime: () => 'now' },
     '@/lib/scores': { canManageFamily: () => true, moneyApprovers: (ms: Row[]) => ms.filter((m) => m.role === 'parent'), moneyThisMonth: () => 0, recoveryMember: (s: Row) => s.members.find((m: Row) => m.role === 'recovery') },
-    '@/lib/receipts': { pickMoneyFile: async () => ({ uri: 'file://bill.pdf', ext: 'pdf', contentType: 'application/pdf', source: 'file' }), requestMoneyCheck: async () => true, checkOnce: async (id: string, kind: string, path: string) => (checks.push([id, kind, path]), true), uploadReceipt: async () => 'fam/new-id-proof-1.pdf' },
+    '@/lib/receipts': { pickMoneyFile: async () => ({ uri: 'file://bill.pdf', ext: 'pdf', contentType: 'application/pdf', source: 'file' }), requestMoneyCheck: async () => true, checkOnce: async (id: string, kind: string, path: string) => (checks.push([id, kind, path]), true), markSaving: () => {}, uploadReceipt: async () => 'fam/new-id-proof-1.pdf' },
     '@/theme': { colors: {}, space: Number }, '@/store/FamilyStore': { useFamily: () => ({ me: state.members.find((m: Row) => m.id === meId), state, member: (id: string) => state.members.find((m: Row) => m.id === id), mode, update: () => {}, save: async (fn: any) => { saves.push(fn(state)); return null; }, poll: async () => {} }) },
   }).default;
   const view = () => nodes(render(screen));
@@ -512,7 +512,8 @@ test('money screen: no approving another request while that person owes a receip
   const s = moneyScreen({ familyId: 'fam', members: [...members, { id: 'gp', name: 'Grandpa', role: 'grandparent' }], financeRules: {}, financeRequests: [owed, pending, byGrandpaForm] }, 'mom');
   assert.ok(s.texts().includes('Jordan still owes the receipt for the $60 fuel. Accept it or unlock first.'));
   const approves = s.view().filter((n) => n.type === 'Button' && n.props.title === 'Approve');
-  assert.deepEqual(approves.map((b) => !!b.props.disabled), [true, false], 'the bus pass waits; Grandpa\'s request does not');
+  // Grandpa's request was logged by Jordan, who owes: it waits too (second security review).
+  assert.deepEqual(approves.map((b) => !!b.props.disabled), [true, true], 'the bus pass and the request Jordan logged for Grandpa both wait');
   assert.ok(s.texts().includes('Logged by Jordan'));
 });
 
@@ -603,10 +604,11 @@ test('demo: Jordan\'s side shows the lock; Dana\'s shows the bill with its sampl
 
 /* ---------- Round 4: no receipt left "checking" forever, parents hear about receipts, PDFs on the web ---------- */
 
-test('money-proof: parents get a push when a receipt needs them (flagged, not checked, or a screenshot), not for a clean live photo', async () => {
+test('money-proof: parents hear about each checked receipt (notify sends each file once, and once more if it needs them)', async () => {
   const clean = moneyProofFn({});
   await clean.call();
-  assert.equal(clean.pushes.length, 0);
+  assert.equal(clean.pushes.length, 1);
+  assert.match(readFileSync('supabase/functions/notify/index.ts', 'utf8'), /claim_receipt_push/);
   for (const o of [{ ai: async () => { throw new Error('down'); } }, { source: 'library' }, { ai: async () => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(reading({ total: 100 })) }] }) }]) {
     const f = moneyProofFn(o as Row);
     await f.call();
@@ -624,16 +626,30 @@ test('money-proof: someone it refuses still leaves "not checked by AI" on a file
   assert.equal((await sibling.call()).status, 403);
   assert.deepEqual(sibling.recorded.map((r) => r.p_check.verdict), ['not_checked']);
   const src = readFileSync('supabase/functions/money-proof/index.ts', 'utf8');
-  assert.match(src, /onFail\.fallback = \(\) => record\(notChecked\('ai_unavailable'\)\)/);
+  assert.match(src, /onFail\.fallback = async \(\) => \{\s*await admin\.rpc\('record_money_check', \{[^}]*p_only_if_none: true \}\)/);
+  // A parent without AI turned on, opening Money, saves nothing on Jordan's receipt.
+  const parentNoAi = moneyProofFn({ me: 'mom', approver: true, consent: false });
+  const r = await parentNoAi.call();
+  assert.equal(r.status, 403);
+  assert.equal(parentNoAi.recorded.length, 0);
+  // A file the AI can't open is known before the family's daily check is used, and isn't tried again.
+  const bad = moneyProofFn({ bytes: [1, 2, 3] });
+  await bad.call();
+  assert.ok(!bad.rpcs.includes('take_money_check'));
+  const again = moneyProofFn({ existing: { verdict: 'not_checked', reasons: ['file_unreadable'], path: 'fam/r-1.jpg' } });
+  await again.call();
+  assert.equal(again.recorded.length + again.ai(), 0);
 });
 
-test('sync: sending a receipt tells the parents (finance_receipt)', async () => {
+test('sync: sending a receipt nothing waits on tells the parents (finance_receipt); an owed one waits for its check', async () => {
   const sync = loadModule('src/store/sync.ts', { '@/lib/dates': { dayKey: () => '2026-11-01' }, '@/store/careMap': {} });
   const sb = { from: () => ({ update: () => { const q: any = { eq: () => q, select: () => Promise.resolve({ error: null, data: [{ id: 'r1' }] }), then: (r: any) => r({ error: null }) }; return q; } }) };
   const base = { familyId: 'fam', members: [], meetingGoals: {}, financeRules: {} } as Row;
   for (const k of ['meetings', 'appointments', 'medications', 'doseLogs', 'chat', 'boundaries', 'goals', 'agenda', 'wins', 'checkIns', 'careTeam', 'drugTests', 'letters', 'conversations', 'alignment', 'asks', 'pacts', 'signatures', 'scripts', 'treatmentPlans', 'trustSteps', 'progress', 'familyMeetings', 'moments', 'outreach', 'observations', 'naloxoneKits', 'training', 'locationSharing', 'locationRequests', 'locationCheckins', 'documents', 'releases']) base[k] = [];
-  const before = { ...base, financeRequests: [req()] };
-  const r = await sync.pushDiff(sb, before, { ...base, financeRequests: [req({ receiptPath: 'fam/r1-1.jpg', receiptSource: 'camera' })] });
+  // An owed receipt is announced once its check is in (money-proof), not by the app too.
+  const owed = await sync.pushDiff(sb, { ...base, financeRequests: [req()] }, { ...base, financeRequests: [req({ receiptPath: 'fam/r1-1.jpg', receiptSource: 'camera' })] });
+  assert.deepEqual(owed.events, []);
+  const r = await sync.pushDiff(sb, { ...base, financeRequests: [req({ receiptOwed: false })] }, { ...base, financeRequests: [req({ receiptOwed: false, receiptPath: 'fam/r1-1.jpg', receiptSource: 'camera' })] });
   assert.deepEqual(r.events, [{ event: 'finance_receipt', id: 'r1' }]);
 });
 
@@ -682,4 +698,50 @@ test('Today: a receipt waiting for a parent, and the asker\'s own receipt, as to
     const todo = json(`src/locales/${lang}/today.json`).todo;
     for (const k of ['receiptLook', 'receiptLookSub', 'sendReceipt', 'sendReceiptSub', 'receiptWaiting', 'receiptWaitingSub']) assert.ok(todo[k], `${lang} ${k}`);
   }
+});
+
+test('checkOnce: a failed call can be made again; a save in flight is never asked about', async () => {
+  let ok = false;
+  const asked: string[] = [];
+  const receipts = loadModule('src/lib/receipts.ts', {
+    'expo-image-picker': { UIImagePickerPreferredAssetRepresentationMode: { Compatible: 'c' } }, 'react-native': { Platform: { OS: 'ios' } }, '@/lib/webImagePick': {},
+    '@/lib/supabase': { supabase: { functions: { invoke: async (_n: string, o: Row) => (asked.push(o.body.requestId), ok ? { error: null } : { error: { message: 'not found' } }) } } },
+  });
+  assert.equal(await receipts.checkOnce('r9', 'receipt', 'p'), false);
+  ok = true;
+  assert.equal(await receipts.checkOnce('r9', 'receipt', 'p'), true, 'asked again after a failure');
+  receipts.markSaving('r10', true);
+  assert.equal(await receipts.checkOnce('r10', 'proof', 'p'), false);
+  receipts.markSaving('r10', false);
+  assert.equal(await receipts.checkOnce('r10', 'proof', 'p'), true);
+  assert.deepEqual(asked, ['r9', 'r9', 'r10']);
+});
+
+test('the re-check runs only on the sender\'s phone with AI on (another phone\'s AI choice never lands on the receipt)', () => {
+  const src = readFileSync('app/tools/finances.tsx', 'utf8');
+  assert.match(src, /const unchecked = mode !== 'synced' \|\| !ai\.granted \? \[\]/);
+  assert.match(src, /const mine = r\.requesterId === me\.id \|\| \(noAccount\(r\.requesterId\) && r\.loggedBy === me\.id\);/);
+});
+
+test('a parent\'s decision names the receipt they saw; a new photo that arrived meanwhile says so', async () => {
+  const p = 'fam/r1-1.jpg';
+  const c = receiptCard(req({ receiptPath: p, receiptSource: 'camera', receiptCheck: { verdict: 'needs_review', reasons: [], path: p } }), 'dad');
+  await c.button('Accept receipt').props.onPress();
+  assert.equal(c.rpc[0].p_path, p);
+  assert.equal(json('src/locales/en/receipts.json').errors.newPhoto, 'A new photo arrived — take a look first.');
+  assert.match(readFileSync('src/lib/errors.ts', 'utf8'), /a new photo arrived; take a look first/);
+});
+
+test('wording: a receipt waiting is "waiting to be looked at" (a grandparent may have asked); "Looks OK to the AI" shows once', () => {
+  assert.equal(json('src/locales/en/easy.json').buttons.receiptWaiting, 'My receipt is waiting to be looked at');
+  assert.equal(json('src/locales/en/today.json').todo.receiptWaiting, 'Your receipt is waiting to be looked at');
+  const p = 'fam/r1-1.jpg';
+  const c = receiptCard(req({ receiptPath: p, receiptSource: 'library', category: 'rent', receiptCheck: { verdict: 'looks_ok', reasons: [], path: p } }), 'dad');
+  assert.equal(c.view().find((n) => n.type === 'MoneyFile').props.pill.text, 'Receipt sent');
+});
+
+test('a rejoining member who still owes a receipt: the approval card says so', () => {
+  const src = readFileSync('src/components/PendingApprovals.tsx', 'utf8');
+  assert.match(src, /supabase\.rpc\('money_owed_by_joining', \{ p_family: state\.familyId \}\)/);
+  for (const l of ['en', 'es']) assert.ok(json(`src/locales/${l}/finances.json`).lock.rejoinOwed, l);
 });

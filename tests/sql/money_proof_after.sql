@@ -151,7 +151,7 @@ commit;
 select t.ok((select receipt_check ->> 'verdict' = 'needs_review' from public.finance_requests where id = :'R1'), 'the flag stays');
 -- A parent asks for a new photo; a path with no file doesn't clear that ask.
 begin; set local role authenticated; select t.who(1);
-select public.money_receipt_action(:'R1', 'retake');
+select public.money_receipt_action(:'R1', 'retake', null, t.receipt('b0000000-0000-0000-0000-000000000001', 1));
 commit;
 begin; set local role authenticated; select t.who(3);
 select t.expect_error(t.set_receipt('b0000000-0000-0000-0000-000000000001', 3, 'camera'), 'own receipts folder');
@@ -168,7 +168,7 @@ commit;
 select t.ok(public.money_receipt_owing(:'F', :'JO') = :'R1', 'ever flagged: only a parent clears it');
 select t.ok((select jsonb_array_length(receipt_checks) = 2 and receipt_checks -> 0 ->> 'verdict' = 'needs_review' from public.finance_requests where id = :'R1'), 'check history kept');
 begin; set local role authenticated; select t.who(2);
-select public.money_receipt_action(:'R1', 'accept');
+select public.money_receipt_action(:'R1', 'accept', null, t.receipt('b0000000-0000-0000-0000-000000000001', 2));
 commit;
 -- ATTACK (AI advice on a screenshot): looks OK to the AI, but a screenshot or PDF needs a parent; so does "not checked".
 begin; set local role service_role;
@@ -179,7 +179,7 @@ begin; set local role service_role;
 select public.record_money_check(:'R2', 'receipt', t.receipt('b0000000-0000-0000-0000-000000000002', 2, 'png'), '{"verdict":"not_checked","reasons":["no_consent"]}');
 commit;
 begin; set local role authenticated; select t.who(2);
-select public.money_receipt_action(:'R2', 'accept');
+select public.money_receipt_action(:'R2', 'accept', null, t.receipt('b0000000-0000-0000-0000-000000000002', 2, 'png'));
 commit;
 select t.ok((select receipt_accepted_by = :'MIKE' and receipt_accepted_at is not null and receipt_confirmed from public.finance_requests where id = :'R2'), 'accepted by Mike, with when');
 select t.ok(public.money_receipt_owing(:'F', :'JO') is null, 'accepted: unlocked');
@@ -196,7 +196,7 @@ select public.record_money_check('b0000000-0000-0000-0000-000000000007', 'receip
 commit;
 select t.ok(public.money_receipt_owing(:'F', :'JO') is not null, 'an older app''s receipt (no source) needs a parent');
 begin; set local role authenticated; select t.who(1);
-select public.money_receipt_action('b0000000-0000-0000-0000-000000000007', 'accept');
+select public.money_receipt_action('b0000000-0000-0000-0000-000000000007', 'accept', null, t.receipt('b0000000-0000-0000-0000-000000000007', 1));
 select t.who(3);
 do $$ begin execute t.ins('b0000000-0000-0000-0000-000000000008', 'a0000000-0000-0000-0000-000000000003', 'food'); end $$;
 select t.who(1);
@@ -278,6 +278,71 @@ select t.ok(public.money_receipt_owing(:'F', :'DANA') is null, 'rule turned off 
 -- 11) The kinds' list in SQL matches the app's (also checked from the TS list in tests/money-proof.test.ts).
 select t.ok((select array_agg(c order by c) from unnest(array['utility','rent','phone','medical','legal','fuel','food','transport','other']) c where public.money_bill_proof(c))
             = array['legal','medical','phone','rent','utility'], 'bill kinds');
+
+
+-- 12) Second security review (November 25). Each ATTACK failed on the previous version of the migration.
+update public.families set finance_rules = finance_rules || '{"requireReceipt":true,"approvalsNeeded":2}' where id = :'F';
+-- ATTACK (T1): deleting an approved request whose receipt is owed lifts the lock with no record. Refused for everyone.
+select t.ok(public.money_receipt_owing(:'F', :'DANA') = 'b0000000-0000-0000-0000-000000000005', 'Dana owes her fuel receipt again');
+begin; set local role authenticated; select t.who(1);
+select t.expect_error($$delete from public.finance_requests where id = 'b0000000-0000-0000-0000-000000000005'$$, 'still owed on this request');
+select t.who(2);
+select t.expect_error($$delete from public.finance_requests where id = 'b0000000-0000-0000-0000-000000000005'$$, 'still owed on this request');
+commit;
+-- ATTACK (T2, T4): requests filed while unlocked (one for Grandpa, logged by Jordan), with a yes already cast, then
+-- Jordan owes: no new yes, and no approval by a recount either (fewer approvals needed).
+begin; set local role authenticated; select t.who(3);
+do $$ begin execute t.ins('b0000000-0000-0000-0000-000000000020', 'a0000000-0000-0000-0000-000000000009', 'food'); end $$;
+do $$ begin execute t.ins('b0000000-0000-0000-0000-000000000021', 'a0000000-0000-0000-0000-000000000003', 'fuel'); end $$;
+do $$ begin execute t.ins('b0000000-0000-0000-0000-000000000022', 'a0000000-0000-0000-0000-000000000003', 'food'); end $$;
+select t.who(1);
+update public.finance_requests set votes = jsonb_build_object('a0000000-0000-0000-0000-000000000001', 'yes')
+ where id in ('b0000000-0000-0000-0000-000000000020', 'b0000000-0000-0000-0000-000000000021', 'b0000000-0000-0000-0000-000000000022');
+select t.who(2);
+update public.finance_requests set votes = jsonb_build_object('a0000000-0000-0000-0000-000000000002', 'yes') where id = 'b0000000-0000-0000-0000-000000000021';
+commit;
+select t.ok(public.money_receipt_owing(:'F', :'JO') = 'b0000000-0000-0000-0000-000000000021', 'Jordan owes the fuel receipt');
+begin; set local role authenticated; select t.who(2);
+select t.expect_error($$update public.finance_requests set votes = '{"a0000000-0000-0000-0000-000000000002":"yes"}' where id = 'b0000000-0000-0000-0000-000000000020'$$, 'receipt still owed');
+select t.expect_error($$update public.finance_requests set votes = '{"a0000000-0000-0000-0000-000000000002":"yes"}' where id = 'b0000000-0000-0000-0000-000000000022'$$, 'receipt still owed');
+update public.families set finance_rules = finance_rules || '{"approvalsNeeded":1}' where id = 'f0000000-0000-0000-0000-000000000001';
+commit;
+select t.ok((select bool_and(status = 'pending') from public.finance_requests where id in ('b0000000-0000-0000-0000-000000000020', 'b0000000-0000-0000-0000-000000000022')), 'a recount doesn''t approve past the lock');
+-- (b) A parent accepts or asks for a new photo of the receipt they saw, not one that arrived meanwhile.
+begin; set local role authenticated; select t.who(2);
+select t.expect_error($$select public.money_receipt_action('b0000000-0000-0000-0000-000000000005', 'accept', null, 'f0000000-0000-0000-0000-000000000001/b0000000-0000-0000-0000-000000000005-9.jpg')$$, 'new photo arrived');
+select t.expect_error($$select public.money_receipt_action('b0000000-0000-0000-0000-000000000005', 'accept')$$, 'new photo arrived');
+commit;
+-- (c) notify's stamp: each receipt file pushes once, and once more when it needs a parent; a refusal's "not checked"
+--     never overwrites a real check.
+begin; set local role service_role;
+select t.ok(public.claim_receipt_push('b0000000-0000-0000-0000-000000000005', t.receipt('b0000000-0000-0000-0000-000000000005', 1), false), 'first push');
+select t.ok(not public.claim_receipt_push('b0000000-0000-0000-0000-000000000005', t.receipt('b0000000-0000-0000-0000-000000000005', 1), false), 'no second push');
+select t.ok(public.claim_receipt_push('b0000000-0000-0000-0000-000000000005', t.receipt('b0000000-0000-0000-0000-000000000005', 1), true), 'one "needs you" push');
+select t.ok(not public.claim_receipt_push('b0000000-0000-0000-0000-000000000005', t.receipt('b0000000-0000-0000-0000-000000000005', 1), true), 'only one');
+select t.ok(not public.record_money_check('b0000000-0000-0000-0000-000000000008', 'receipt', t.receipt('b0000000-0000-0000-0000-000000000008', 1), '{"verdict":"not_checked","reasons":["ai_unavailable"]}', true), 'kept the real check');
+commit;
+select t.ok((select receipt_check ->> 'verdict' = 'looks_ok' from public.finance_requests where id = 'b0000000-0000-0000-0000-000000000008'), 'real check still there');
+begin; set local role authenticated; select t.who(1);
+update public.finance_requests set receipt_notified_path = null, receipt_review_notified_path = null where id = 'b0000000-0000-0000-0000-000000000005';
+commit;
+select t.ok((select receipt_notified_path is not null and receipt_review_notified_path is not null from public.finance_requests where id = 'b0000000-0000-0000-0000-000000000005'), 'the stamps are the server''s');
+-- ATTACK (T5): Jordan leaves and joins again: a fresh member row, but the lock follows him.
+update public.families set invite_code = 'MONEY1' where id = :'F';
+begin; set local role authenticated; select t.who(3);
+select public.remove_member(:'JO');
+select public.join_family('MONEY1', 'Jordan', 'recovery', 'son');
+commit;
+begin; set local role authenticated; select t.who(1);
+select t.ok((select count(*) = 1 and bool_and(request_id = 'b0000000-0000-0000-0000-000000000021') from public.money_owed_by_joining('f0000000-0000-0000-0000-000000000001')), 'the approval card shows what he still owes');
+commit;
+begin; set local role authenticated; select t.who(1);
+select public.approve_member((select id from public.family_members where user_id = '00000000-0000-0000-0000-000000000003'), true);
+select t.who(3);
+select t.expect_error(format('insert into public.finance_requests (id, family_id, requester_id, amount, purpose, category, pay_to) values (%L, %L, %L, 50, %L, %L, %L)',
+  'b0000000-0000-0000-0000-000000000023', 'f0000000-0000-0000-0000-000000000001', (select id from public.family_members where user_id = '00000000-0000-0000-0000-000000000003'), 'After rejoining', 'food', 'vendor'), 'receipt owed');
+commit;
+select t.ok((select count(*) = 0 from public.money_owed_by_joining('f0000000-0000-0000-0000-000000000001')), 'nothing pending now');
 
 -- Clean up.
 delete from storage.objects where bucket_id = 'receipts' and name like 'f0000000-0000-0000-0000-000000000001/%';

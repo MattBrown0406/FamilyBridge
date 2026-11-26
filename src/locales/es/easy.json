@@ -52,7 +52,7 @@
     "receiptLookSub": "Toca para verlo y decidir",
     "sendReceipt": "Envía el recibo de {{amount}}",
     "sendReceiptSub": "Toma la foto en Dinero",
-    "receiptWaiting": "Mi recibo espera a uno de los padres",
+    "receiptWaiting": "Mi recibo está esperando que lo revisen",
     "receiptWaitingSub": "Podré pedir dinero de nuevo cuando lo acepten",
     "money": "Dinero",
     "moneySub": "Pedir ayuda con una cuenta, ver mis solicitudes"

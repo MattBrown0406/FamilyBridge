@@ -8,7 +8,7 @@ import { dayKey } from '@/lib/dates';
 import { friendlyError } from '@/lib/errors';
 import { forFamily } from '@/lib/familyGuard';
 import { locksNewRequests, receiptScreenshotOk, receiptSources, receiptState, requesterCanSend } from '@/lib/moneyTypes';
-import { checkOnce, pickMoneyFile, uploadReceipt } from '@/lib/receipts';
+import { checkOnce, markSaving, pickMoneyFile, uploadReceipt } from '@/lib/receipts';
 import { moneyApprovers } from '@/lib/scores';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
@@ -102,13 +102,16 @@ export function ReceiptAttach({ request }: { request: FinanceRequest }) {
       // still uploads; the write below is then dropped (a known, narrow window).
       const path = fid ? await uploadReceipt(fid, request.id, picked.uri, stillOpen(fid), { ext: picked.ext, contentType: picked.contentType }) : null;
       if (path === null) return;
+      markSaving(request.id, true);
       const refused = await save(forFamily(fid, (s) => ({ ...s, financeRequests: s.financeRequests.map((r) => (r.id === request.id ? { ...r, receiptPath: path, receiptSource: picked.source } : r)) })));
+      markSaving(request.id, false);
       if (refused) return setErr(friendlyError(refused));
       // The AI's check is saved on the request; it shows with the next read (a failure stays "not checked by AI").
       if (request.receiptOwed) void checkOnce(request.id, 'receipt', path).then((asked) => { if (asked) void poll({ afterWrite: true }); });
     } catch (e) {
       setErr(e instanceof Error && e.message === 'too-large' ? t('tooLarge') : t('uploadFailed'));
     } finally {
+      markSaving(request.id, false);
       setBusy(false);
     }
   };
@@ -125,10 +128,15 @@ export function ReceiptAttach({ request }: { request: FinanceRequest }) {
     if (!supabase) return;
     setBusy(true);
     const { error } = await supabase
-      .rpc('money_receipt_action', { p_request: request.id, p_action: action, p_note: text?.trim() || null })
+      // The receipt the parent is looking at: a newer one that arrived meanwhile is refused ("take a look first").
+      .rpc('money_receipt_action', { p_request: request.id, p_action: action, p_note: text?.trim() || null, p_path: action === 'unlock' ? null : request.receiptPath ?? null })
       .then((r) => r, (e: unknown) => ({ error: { message: String(e) } }));
     setBusy(false);
-    if (error) return setErr(friendlyError(error.message));
+    if (error) {
+      setErr(friendlyError(error.message));
+      // A new photo arrived (or something changed): show what is there now.
+      return void poll({ afterWrite: true });
+    }
     setUnlocking(false);
     setNote('');
     await poll({ afterWrite: true });
@@ -140,7 +148,8 @@ export function ReceiptAttach({ request }: { request: FinanceRequest }) {
     : st === 'owed' ? { text: t('state.owed'), color: colors.coral }
     : st === 'retake' ? { text: t('state.retake'), color: colors.coral }
     : st === 'looks_ok' ? { text: t('state.looks_ok'), color: colors.sage }
-    : st === 'looks_ok_parent' ? { text: t('state.looks_ok_parent'), color: colors.sage }
+    // The note below already says "Looks OK to the AI — a parent confirms": the pill only says it was sent.
+    : st === 'looks_ok_parent' ? { text: t('sent'), color: colors.sage }
     : st === 'needs_look' ? { text: t('state.needs_look'), color: colors.sunrise }
     : st === 'not_checked' ? { text: t('state.not_checked'), color: colors.muted }
     : st === 'checking' ? { text: t('state.checking'), color: colors.muted }

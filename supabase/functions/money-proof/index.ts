@@ -115,8 +115,8 @@ async function handle(req: Request, onFail: { fallback?: () => Promise<Response>
   if (!path) return json({ error: 'Nothing to check yet.' }, 400);
   const existing = (kind === 'proof' ? r.proof_check : r.receipt_check) as (MoneyCheck & { path?: string }) | null;
   // Checked already (by another phone, or a second tap): the same answer, no second AI read. One the AI didn't make
-  // ("not checked") is tried again.
-  if (existing?.path === path && existing.verdict !== 'not_checked') return json({ check: existing });
+  // ("not checked") is tried again, except a file it can't open (that won't change, and would only use up the cap).
+  if (existing?.path === path && (existing.verdict !== 'not_checked' || existing.reasons?.includes('file_unreadable'))) return json({ check: existing });
 
   // Who may ask: exactly who may send the file (guard_finance_request): the person who asked, a parent or partner, or
   // anyone in the family for a member with no account.
@@ -126,16 +126,15 @@ async function handle(req: Request, onFail: { fallback?: () => Promise<Response>
   const forNoAccount = !!requester && !requester.user_id;
   if (!me || (me.id !== r.requester_id && approver !== true && !forNoAccount)) {
     // Not theirs to ask about. A file with no check at all still gets "not checked by AI", so it doesn't wait forever.
-    if (existing?.path !== path) await admin.rpc('record_money_check', { p_request: r.id, p_kind: kind, p_path: path, p_check: notChecked('ai_unavailable') }).then(() => {}, () => {});
+    await admin.rpc('record_money_check', { p_request: r.id, p_kind: kind, p_path: path, p_check: notChecked('ai_unavailable'), p_only_if_none: true }).then(() => {}, () => {});
     return json({ error: 'Only the person who asked or a parent can do this.' }, 403);
   }
 
   const record = async (check: MoneyCheck) => {
     const { error } = await admin.rpc('record_money_check', { p_request: r.id, p_kind: kind, p_path: path, p_check: check });
     if (error) console.error('money-proof record', error.message);
-    // A receipt a parent must now look at (flagged, not checked, or advice only): they hear it, as the sender would.
-    const parentLooks = check.verdict !== 'looks_ok' || r.receipt_source !== 'camera' || hadFlag;
-    if (!error && kind === 'receipt' && parentLooks) {
+    // The parents hear about the receipt once its check is in: "sent", or that it needs them (notify sends each once).
+    if (!error && kind === 'receipt') {
       await fetch(`${url}/functions/v1/notify`, {
         method: 'POST',
         headers: { Authorization: auth, apikey: Deno.env.get('SUPABASE_ANON_KEY') ?? '', 'Content-Type': 'application/json' },
@@ -144,17 +143,23 @@ async function handle(req: Request, onFail: { fallback?: () => Promise<Response>
     }
     return json({ check: { ...check, path } });
   };
-  onFail.fallback = () => record(notChecked('ai_unavailable'));
-  const hadFlag = Array.isArray(r.receipt_checks) && r.receipt_checks.some((c: { verdict?: string }) => c?.verdict === 'needs_review');
+  onFail.fallback = async () => {
+    await admin.rpc('record_money_check', { p_request: r.id, p_kind: kind, p_path: path, p_check: notChecked('ai_unavailable'), p_only_if_none: true }).then(() => {}, () => {});
+    return json({ error: 'Try again in a minute.' }, 503);
+  };
 
   // The file, and whether this family has sent the very same file before for another request. (Per family: the same
   // receipt sent in two different families isn't caught.)
   const { data: blob, error: dlErr } = await admin.storage.from('receipts').download(path);
   if (dlErr || !blob) {
     console.error('money-proof download', dlErr?.message);
-    return record(notChecked('file_unreadable'));
+    return record(notChecked('ai_unavailable'));
   }
   const bytes = new Uint8Array(await blob.arrayBuffer());
+  // What the AI can't open is known before a check is taken from the family's day.
+  const type = sniffType(bytes);
+  const data = type ? base64(bytes) : '';
+  const unreadable = !type || (type === 'application/pdf' ? bytes.length > MAX_PDF_BYTES : data.length > MAX_IMAGE_B64);
   const hash = await sha256(bytes);
   const { data: same } = await admin.from('money_proof_files').select('path').eq('family_id', r.family_id).eq('sha256', hash).neq('request_id', r.id).limit(1);
   const duplicate = (same ?? []).length > 0;
@@ -171,7 +176,15 @@ async function handle(req: Request, onFail: { fallback?: () => Promise<Response>
     const { data } = await admin.auth.admin.getUserById(userId);
     return !!data?.user?.user_metadata?.ai_consent_at;
   };
-  if (!(await consented(u.user.id)) || (requester?.user_id && !(await consented(requester.user_id)))) return record(notChecked('no_consent', duplicate));
+  // The person whose request it is said no (or the sender did, sending for someone with no account): parents see
+  // "not checked by AI". Anyone else without AI turned on (a parent opening Money) gets an answer and saves nothing,
+  // so their choice never shows on someone else's receipt.
+  if (requester?.user_id && !(await consented(requester.user_id))) return record(notChecked('no_consent', duplicate));
+  if (!(await consented(u.user.id))) {
+    if (me.id === r.requester_id || forNoAccount) return record(notChecked('no_consent', duplicate));
+    return json({ error: 'ai_consent_required' }, 403);
+  }
+  if (unreadable) return record(notChecked('file_unreadable', duplicate));
 
   const { data: allowed, error: capErr } = await admin.rpc('take_money_check', { p_family: r.family_id, p_request: r.id, p_cap: DAILY_CHECKS });
   if (capErr) {
@@ -181,9 +194,6 @@ async function handle(req: Request, onFail: { fallback?: () => Promise<Response>
   if (allowed !== true) return record(notChecked('daily_limit', duplicate));
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return record(notChecked('ai_unavailable', duplicate));
 
-  const type = sniffType(bytes);
-  const data = type ? base64(bytes) : '';
-  if (!type || (type === 'application/pdf' ? bytes.length > MAX_PDF_BYTES : data.length > MAX_IMAGE_B64)) return record(notChecked('file_unreadable', duplicate));
 
   const today = pacificDay(new Date().toISOString());
   const liveOnly = kind === 'receipt' && !receiptScreenshotOk(r.category);
@@ -197,7 +207,7 @@ async function handle(req: Request, onFail: { fallback?: () => Promise<Response>
   const content: Anthropic.ContentBlockParam[] = [
     type === 'application/pdf'
       ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data } }
-      : { type: 'image', source: { type: 'base64', media_type: type, data } },
+      : { type: 'image', source: { type: 'base64', media_type: type!, data } },
     { type: 'text', text: details },
   ];
 

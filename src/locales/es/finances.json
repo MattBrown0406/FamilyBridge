@@ -107,7 +107,9 @@
     "mineWaiting": "Tu recibo de {{amount}} de {{type}} del {{date}} está esperando que uno de tus padres lo revise. Podrás pedir de nuevo cuando lo acepten.",
     "other": "{{name}} no puede pedir más hasta que llegue el recibo de {{amount}} de {{type}} del {{date}}.",
     "otherWaiting": "{{name}} podrá pedir de nuevo cuando uno de los padres acepte el recibo de {{amount}} de {{type}} del {{date}}.",
-    "voteWarning": "{{name}} todavía debe el recibo de {{amount}} de {{type}}. Acéptalo o desbloquea primero."
+    "voteWarning": "{{name}} todavía debe el recibo de {{amount}} de {{type}}. Acéptalo o desbloquea primero.",
+    "rejoinOwed": "{{name}} todavía debe un recibo de {{amount}} de {{type}} del {{date}}. Volver a unirse no lo borra: acéptalo o desbloquéalo en Dinero.",
+    "locale": "es-US"
   },
   "proofOnRequest": "La factura",
   "check": {
@@ -157,7 +159,8 @@
     "receiptOwed": "Todavía falta el recibo de una solicitud anterior. Envíalo primero o pídele a uno de los padres que desbloquee nuevas solicitudes.",
     "proofNeeded": "Primero agrega la factura: una foto, una captura o un PDF.",
     "voteWhileOwed": "Esta persona todavía debe un recibo de una solicitud anterior. Acéptalo o desbloquea nuevas solicitudes primero.",
-    "rulesWhileOwed": "Todavía debes un recibo, así que ahora no se puede apagar “Recibo obligatorio en cada pago”."
+    "rulesWhileOwed": "Todavía debes un recibo, así que ahora no se puede apagar “Recibo obligatorio en cada pago”.",
+    "deleteOwed": "Todavía se debe un recibo de esta solicitud. Usa “Desbloquear nuevas solicitudes” en lugar de borrarla."
   },
   "loggedBy": "Registrado por {{name}}"
 }

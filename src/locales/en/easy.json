@@ -52,7 +52,7 @@
     "receiptLookSub": "Tap to see it and decide",
     "sendReceipt": "Send the receipt for {{amount}}",
     "sendReceiptSub": "Take the photo in Money",
-    "receiptWaiting": "My receipt is waiting for a parent",
+    "receiptWaiting": "My receipt is waiting to be looked at",
     "receiptWaitingSub": "I can ask for money again once it’s accepted",
     "money": "Money",
     "moneySub": "Ask for help with a bill, see my requests"

@@ -18,6 +18,8 @@ const KNOWN: [RegExp, string][] = [
   [/you still owe a receipt, so you can't turn off/i, 'finances:errors.rulesWhileOwed'],
   [/receipt still owed:/i, 'finances:errors.voteWhileOwed'],
   [/a receipt was already sent; a parent can ask/i, 'receipts:errors.alreadySent'],
+  [/a new photo arrived; take a look first/i, 'receipts:errors.newPhoto'],
+  [/a receipt is still owed on this request; unlock it/i, 'finances:errors.deleteOwed'],
   [/receipt owed:/i, 'finances:errors.receiptOwed'],
   [/proof needed:/i, 'finances:errors.proofNeeded'],
   [/must be a photo taken with the camera/i, 'receipts:errors.cameraOnly'],

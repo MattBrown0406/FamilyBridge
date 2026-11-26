@@ -50,7 +50,8 @@
   "errors": {
     "cameraOnly": "This receipt has to be a photo taken with the camera.",
     "notOwn": "Someone else in the family decides on your own receipt.",
-    "alreadySent": "A receipt was already sent. A parent can ask for a new photo."
+    "alreadySent": "A receipt was already sent. A parent can ask for a new photo.",
+    "newPhoto": "A new photo arrived — take a look first."
   },
   "waitingParent": "Sent. A parent looks at it next; if it needs a new photo, they’ll ask."
 }

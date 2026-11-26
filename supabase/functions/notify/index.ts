@@ -553,6 +553,11 @@ async function handle(req: Request): Promise<Response> {
       const verdict = row.receipt_check?.path === row.receipt_path ? row.receipt_check?.verdict : null;
       const flagged = Array.isArray(row.receipt_checks) && row.receipt_checks.some((c: { verdict?: string }) => c?.verdict === 'needs_review');
       const who = name(row.requester_id);
+      const review = verdict === 'needs_review' || verdict === 'not_checked' || (verdict === 'looks_ok' && (row.receipt_source !== 'camera' || flagged));
+      // Once per receipt file (and once more when it needs a parent), however many times this is asked.
+      const { data: first, error: claimErr } = await admin.rpc('claim_receipt_push', { p_request: row.id, p_path: row.receipt_path, p_review: review });
+      if (claimErr) throw claimErr;
+      if (first !== true) return json({ sent: 0 });
       if (verdict === 'needs_review') set(['Receipt needs a look', `${who}'s receipt needs your look. Open FamilyBridge.`], ['Recibo por revisar', `El recibo de ${who} necesita que lo revises. Abre FamilyBridge.`]);
       else if (verdict === 'not_checked' || (verdict === 'looks_ok' && (row.receipt_source !== 'camera' || flagged))) set(['Receipt to accept', `${who}'s receipt is waiting for a parent to accept it.`], ['Recibo por aceptar', `El recibo de ${who} espera que uno de los padres lo acepte.`]);
       else set(['Receipt sent', `${who} sent a receipt. Open FamilyBridge to see it.`], ['Recibo enviado', `${who} envió un recibo. Abre FamilyBridge para verlo.`]);

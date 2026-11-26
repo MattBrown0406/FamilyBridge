@@ -91,6 +91,12 @@ export async function uploadReceipt(familyId: string, requestId: string, uri: st
 
 /** Files whose check this app asked for already (this session): each file is asked about once. */
 const asked = new Set<string>();
+/** Requests whose bill or receipt is being saved now: not asked about until the save is in (the server has no row yet). */
+const saving = new Set<string>();
+export function markSaving(requestId: string, on: boolean) {
+  if (on) saving.add(requestId);
+  else saving.delete(requestId);
+}
 
 /**
  * Ask for the AI check of one file once per session (after sending it, or when the money screen finds a file with no
@@ -98,9 +104,12 @@ const asked = new Set<string>();
  */
 export async function checkOnce(requestId: string, kind: 'proof' | 'receipt', path: string): Promise<boolean> {
   const key = `${requestId}:${kind}:${path}`;
-  if (asked.has(key)) return false;
+  if (asked.has(key) || saving.has(requestId)) return false;
   asked.add(key);
-  return requestMoneyCheck(requestId, kind);
+  const ok = await requestMoneyCheck(requestId, kind);
+  // A call that failed (no row yet, no signal) can be made again later.
+  if (!ok) asked.delete(key);
+  return ok;
 }
 
 /**
