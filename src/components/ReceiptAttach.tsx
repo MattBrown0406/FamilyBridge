@@ -156,10 +156,11 @@ export function ReceiptAttach({ request }: { request: FinanceRequest }) {
     : request.receiptPath ? { text: t('photoAttached'), color: colors.sage }
     : request.receiptConfirmed ? { text: t('confirmedNoPhoto'), color: colors.sage }
     : null;
-  // The buttons (and the "take it in the phone app" note) are for whoever sends the receipt: the person who asked, or,
-  // for a member with no account, someone sending it for them. Parents who didn't ask decide instead. Only while one is
-  // still needed: none sent yet, or a parent asked for a new photo (a flagged receipt can't be swapped until then).
-  const sender = me.id === request.requesterId || (!!asker && !asker.userId && canSend);
+  // The buttons (and the "take it in the phone app" note) are for whoever may send the receipt: the person who asked,
+  // someone sending it for a member with no account, or a parent or partner who didn't ask (they may have paid the
+  // vendor and hold the receipt). Only while one is still needed: none sent yet, or a parent asked for a new photo
+  // (never under a receipt already sent, so a flagged one can't be swapped until then).
+  const sender = me.id === request.requesterId || (!!asker && !asker.userId && canSend) || iDecide;
   const showSend = sender && !final && (legacy ? !request.receiptPath : requesterCanSend(request));
   // Earlier photos' checks, for whoever decides: "Earlier photo: This needs a look — …".
   const earlier = iDecide ? (request.receiptChecks ?? []).filter((c) => c.path !== request.receiptPath || st === 'retake') : [];

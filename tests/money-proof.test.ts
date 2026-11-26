@@ -751,10 +751,15 @@ test('web: the "take it in the phone app" note shows only to whoever sends it, a
   const p = 'fam/r1-1.jpg';
   const owed = req();
   const flagged = req({ category: 'food', receiptPath: p, receiptSource: 'camera', receiptCheck: { verdict: 'needs_review', reasons: ['amount_higher'], path: p } });
-  // Dana (a parent who didn't ask) decides; she doesn't send it.
-  assert.equal(note(receiptCard(owed, 'mom', { os: 'web' })), false);
+  // Dana (a parent who didn't ask) may send it while it's owed (she may have paid the vendor), so she sees the note there;
+  // under a receipt already sent and flagged, nobody does.
+  const danaOwed = receiptCard(owed, 'mom', { os: 'web' });
+  assert.equal(note(danaOwed), true);
+  assert.ok(receiptCard({ ...owed, category: 'rent' }, 'mom', { os: 'web' }).button('Photo or screenshot'), 'a bill\'s receipt: she can send it from the web');
+  assert.ok(receiptCard(owed, 'mom').button('Take photo of receipt'), 'on the phone: the camera');
+  assert.ok(danaOwed.button('Confirm paid without a receipt'), 'she still decides');
   assert.equal(note(receiptCard(flagged, 'mom', { os: 'web' })), false);
-  assert.ok(receiptCard(owed, 'mom', { os: 'web' }).button('Confirm paid without a receipt'), 'she still decides');
+  assert.equal(receiptCard(flagged, 'mom').button('Take photo of receipt'), undefined, 'no swapping a sent receipt without asking for a new photo');
   // Jordan: owed yes; already sent and flagged, no; a new photo asked for, yes.
   assert.equal(note(receiptCard(owed, 'jo', { os: 'web' })), true);
   assert.equal(note(receiptCard(flagged, 'jo', { os: 'web' })), false);
