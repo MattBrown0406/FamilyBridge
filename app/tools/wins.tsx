@@ -13,6 +13,7 @@ import { moderate } from '@/lib/moderation';
 import { withNewRow } from '@/lib/newRow';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
+import { noteGoodMoment } from '@/lib/ratingPrompt';
 
 export default function Wins() {
   const { t } = useTranslation('wins');
@@ -43,6 +44,8 @@ export default function Wins() {
       inFlight.current = false;
       setSaving(false);
       if (refused) return setErr(friendlyError(refused));
+      // A win shared: a good moment to ask for a rating (rarely, see ratingPrompt).
+      void noteGoodMoment(mode === 'synced');
       newId.current = null;
       // Anything typed on top of it meanwhile stays.
       setText((now) => (now.trim() === body ? '' : now));
