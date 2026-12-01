@@ -1,8 +1,11 @@
 import i18n from '@/i18n';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import type { Session, SupabaseClient } from '@supabase/supabase-js';
+import type { Session } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { seedFamily } from '@/data/seed';
+import { clearSettledDeletion, deletingKey, forgetAllDeleting, forgetIfDeleting, forgetStoredSession, localKey, localOnly, localPart, ownRows, privateKeysToForget, storedLocal } from '@/data/accountData';
+import { saveStartIfFresh, saveStartPatch, startFresh, type UnsavedStart } from '@/data/familyStart';
+import { askSession, readSession, SESSION_READ_MS, SESSION_SLOW, sessionToken, within, type SessionAnswer, type SessionRead } from '@/data/sessionRead';
 import {
   cachedFamilyNow, closeAccount, compactEdit, editId, featureForTable, featureNamed, forgetFamilies, isNetworkFailure, isOnline, mayWait, onEditsChange, onReconnect, openAccount,
   queueEdit, remember, restoringAccount, sendWaiting, setEditSender, waitingEdits, type QueuedEdit,
@@ -26,133 +29,15 @@ import { findMyFamily, loadFamily, loadFeature, pushDiff, subscribeFamily, type 
 import { track } from '@/lib/usage';
 import type { FamilyFocus, FamilyStage, FamilyState, Member, Role } from '@/types';
 
+// Moved to src/data (7.0): what an account keeps on the phone, a new family's start, the session read.
+export { privateKeysToForget, SESSION_READ_MS };
+
 const DEMO_KEY = 'familybridge:v1';
 const MODE_KEY = 'familybridge:mode';
 // Read at the moment it's shown, so it's in the current language.
 const reminderCleanupError = () => i18n.t('common:reminderCleanup');
-const localKey = (uid: string) => `familybridge:local:${uid}`;
-/**
- * What "Delete my account" removes from this device besides the cached family: the account's own cached data, its
- * private lesson reflections (familybridge:reflect:<member id>:<lesson>, written by the lesson screen) and the family's
- * rehearsal settings (familybridge:practice:<family id>, written by the rehearse screen). Settings of the device itself
- * (language, the tools list, live-coach consent) stay.
- */
-export function privateKeysToForget(allKeys: readonly string[], uid: string, memberId?: string, familyId?: string): string[] {
-  const own = [localKey(uid), `familybridge:proLocal:${uid}`, `familybridge:talkPlan:${uid}`, `familybridge:easyView:${uid}`, ...(familyId ? [`familybridge:practice:${familyId}`] : [])];
-  const reflections = memberId ? allKeys.filter((k) => k.startsWith(`familybridge:reflect:${memberId}:`)) : [];
-  // Easy view's "new messages" marks (src/lib/chatSeen.ts): this person's, or every one when whose isn't known.
-  const chatSeen = allKeys.filter((k) => k.startsWith('familybridge:chatSeen:') && (!memberId || k.endsWith(`:${memberId}`)));
-  return [...new Set([...own, ...reflections, ...chatSeen])];
-}
-/** The account's own member row and family on screen (never a demo family or another account's still showing). */
-function ownRows(shown: FamilyState, uid: string | null | undefined): { memberId?: string; familyId?: string } {
-  const memberId = shown.members.find((m) => m.id === shown.currentMemberId && !!uid && m.userId === uid)?.id;
-  return { memberId, familyId: memberId ? shown.familyId : undefined };
-}
-/**
- * Set before "Delete my account" asks the server, cleared when the server says it didn't: the account may be gone even
- * if its answer never came (then an expired token's refresh fails and auth-js signs out by itself). With it, any
- * sign-out of that account removes its private data from the device, as signOut({ forget: true }) does.
- */
-const DELETING = 'familybridge:deleting:';
-const deletingKey = (uid: string) => `${DELETING}${uid}`;
-/** If a deletion was asked for `uid`, remove its private data from the device and the marker. Answers whether it did. */
-async function forgetIfDeleting(uid: string | null | undefined): Promise<boolean> {
-  if (!uid) return false;
-  const raw = await AsyncStorage.getItem(deletingKey(uid)).catch(() => null);
-  if (!raw) return false;
-  let rows: { memberId?: unknown; familyId?: unknown } = {};
-  try {
-    rows = JSON.parse(raw) ?? {};
-  } catch {
-    // Unreadable: the account's own keys still go.
-  }
-  const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
-  const keys = await Promise.resolve(AsyncStorage.getAllKeys?.()).catch(() => undefined);
-  // The marker goes last, with the rest: if the removal fails it stays, for the next sign-out or start.
-  await AsyncStorage.multiRemove([...privateKeysToForget(keys ?? [], uid, str(rows.memberId), str(rows.familyId)), deletingKey(uid)]);
-  return true;
-}
-// A deletion still being asked about is never older than this (its request and the checks after a lost answer).
-const DELETION_SETTLED_MS = 15 * 60e3;
-/**
- * The account was read back alive from the server (its own family or practice row): a deletion marker left by an
- * attempt that failed long enough ago no longer applies, and must not wipe this device's private data at a later
- * ordinary sign-out. A marker set in the last few minutes stays: that deletion may still be on its way.
- */
-async function clearSettledDeletion(uid: string): Promise<void> {
-  const raw = await AsyncStorage.getItem(deletingKey(uid)).catch(() => null);
-  if (!raw) return;
-  let at = 0;
-  try {
-    const v = JSON.parse(raw)?.markedAt;
-    at = typeof v === 'number' ? v : 0;
-  } catch {
-    // Unreadable: treated as old.
-  }
-  if (Date.now() - at < DELETION_SETTLED_MS) return;
-  await Promise.resolve(AsyncStorage.removeItem(deletingKey(uid))).catch(() => {});
-}
-/**
- * forgetIfDeleting for every account with a deletion marker on this device: for a sign-out while no account is loaded
- * (a start behind the offline screen, then auth-js's refresh fails, or Sign out there), and a start with no session.
- */
-async function forgetAllDeleting(): Promise<void> {
-  const keys = await Promise.resolve(AsyncStorage.getAllKeys?.()).catch(() => undefined);
-  await Promise.all((keys ?? []).filter((k) => k.startsWith(DELETING)).map((k) => forgetIfDeleting(k.slice(DELETING.length)).catch(() => false)));
-}
-type StartPatch = { recovery_start_day?: string; stage?: FamilyStage; focus?: FamilyFocus | null };
-type UnsavedStart = {
-  uid: string; familyName: string; familyId?: string; attempts: StartPatch[]; error: string;
-  /**
-   * A create retried after a lost answer whose read failed (offline): whether the family it opens is the one this person
-   * just made can only be told after a read. The next read that shows it as just made uses up the invite and, for a
-   * family helper, marks it fresh (as onboarding does when createFamily answers created).
-   */
-  fresh?: { mark: boolean; focus: FamilyFocus | null };
-};
-
-/** The family as create_family just made it: the name asked for, this person its only member, nothing set yet. */
-const startFresh = (f: FamilyState, uid: string, familyName: string, familyId?: string) =>
-  !!f.familyId && (!familyId || f.familyId === familyId) && f.familyName === familyName && f.members.length === 1 && f.members[0].userId === uid
-  // create_family sets 'recovery' for someone in recovery who starts a family, 'active' otherwise.
-  && !f.pendingMembers?.length && (f.stage === 'active' || (f.stage === 'recovery' && f.members[0].role === 'recovery')) && !f.focus && !f.recoveryStartSaved;
-
-/** Save a new family's start, falling back to less only for a column the server doesn't have yet. */
-async function saveStartPatch(sb: SupabaseClient, familyId: string, attempts: StartPatch[], stop: () => boolean) {
-  let saveError: { message: string } | null = null;
-  for (const patch of attempts) {
-    ({ error: saveError } = await sb.from('families').update(patch).eq('id', familyId));
-    if (!saveError || stop() || !isMissingColumn(saveError)) break;
-  }
-  return saveError;
-}
-
-/** The "still just made" condition for each column a start patch sets (a person's own choice is never overwritten). */
-const STILL_DEFAULT: Record<keyof StartPatch, (q: any) => any> = {
-  stage: (q) => q.eq('stage', 'active'),
-  focus: (q) => q.is('focus', null),
-  recovery_start_day: (q) => q.is('recovery_start_day', null),
-};
-
-/** saveStartPatch for a later retry: each column only where it is still unset. Nothing applying is not an error. */
-async function saveStartIfFresh(sb: SupabaseClient, familyId: string, attempts: StartPatch[], stop: () => boolean) {
-  let saveError: { message: string } | null = null;
-  for (const patch of attempts) {
-    let q: any = sb.from('families').update(patch).eq('id', familyId);
-    for (const k of Object.keys(patch) as (keyof StartPatch)[]) q = STILL_DEFAULT[k](q);
-    ({ error: saveError } = await q);
-    if (!saveError || stop() || !isMissingColumn(saveError)) break;
-  }
-  return saveError;
-}
-
 /** Between tries of the lookup after joining a family (1 s, then 2 s). */
 const JOIN_LOOKUP_RETRY_MS = 1000;
-
-/** A column the server doesn't have yet (migration not applied): PostgREST's schema cache, or Postgres itself. */
-const isMissingColumn = (e: { code?: string; message?: string }) =>
-  e.code === 'PGRST204' || e.code === '42703' || /could not find the '.*' column|column .* does not exist/i.test(e.message ?? '');
 
 /** How long an explicit read (Retry, pull to refresh, after connecting) waits for saves in flight before it stops. */
 export const EXPLICIT_WAIT_MS = 12_000;
@@ -164,8 +49,6 @@ const DEVICE_OWNER_KEY = 'familybridge:deviceOwner';
 /** How long a person waits for the last account's clean-up. It goes on behind them: the reminder and push token queues
  *  keep their order, so the next account's reminders and token still come after it. */
 export const CLEANUP_WAIT_MS = 2_500;
-/** How long a launch waits for the stored session: with an expired token and no network, auth-js retries for 25 s. */
-export const SESSION_READ_MS = 4_000;
 /** How long the splash may stay up while an account loads. Crisis & Safety is behind it: past this the offline screen
  *  opens while the read goes on (a read that then succeeds opens the app from there). */
 export const SPLASH_LIMIT_MS = 6_000;
@@ -173,17 +56,6 @@ export const SPLASH_LIMIT_MS = 6_000;
 export const READ_DEADLINE_MS = 45_000;
 /** How long after a new row's failed save its announcement goes out, in case it landed with its answer lost. */
 const UNSURE_NOTIFY_MS = 4_000;
-
-/** `work`'s answer, or `otherwise` if it hasn't come within `ms` (`work` goes on). */
-function within<T>(work: Promise<T>, ms: number, otherwise: T): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => resolve(otherwise), ms);
-    work.then(
-      (v) => { clearTimeout(timer); resolve(v); },
-      (e) => { clearTimeout(timer); reject(e); },
-    );
-  });
-}
 
 /**
  * loading   – restoring session
@@ -281,61 +153,6 @@ interface Store {
 }
 
 const Ctx = createContext<Store | null>(null);
-
-const localPart = (s: FamilyState): LocalPart => ({ coach: s.coach, chatBlockedCount: s.chatBlockedCount });
-const emptyLocal = (): LocalPart => ({ coach: [], chatBlockedCount: 0 });
-/** Whether an edit changed only the local part (kept on the phone only). */
-const localOnly = (prev: FamilyState, next: FamilyState): boolean => {
-  const keys = new Set([...Object.keys(prev), ...Object.keys(next)] as (keyof FamilyState)[]);
-  return [...keys].every((k) => k === 'coach' || k === 'chatBlockedCount' || prev[k] === next[k]);
-};
-/**
- * The stored local part, for the family being loaded. It is stored with the family it belongs to: the coach's
- * conversation doesn't follow the person into another family (it would show there, and go with its questions). A copy
- * stored before the family was kept with it counts as the first family's, the one it was saved for.
- */
-function storedLocal(raw: string | null, familyId: string): LocalPart {
-  if (!raw) return emptyLocal();
-  try {
-    const v = JSON.parse(raw);
-    if (!v || typeof v !== 'object' || (v.familyId != null && v.familyId !== familyId)) return emptyLocal();
-    return { coach: Array.isArray(v.coach) ? v.coach : [], chatBlockedCount: typeof v.chatBlockedCount === 'number' ? v.chatBlockedCount : 0 };
-  } catch {
-    return emptyLocal();
-  }
-}
-
-type SessionRead = { data: { session: Session | null }; error: unknown } | null;
-/** supabase.auth.getSession(), never throwing and never waiting out a refresh's retries (null: it failed or is slow). */
-const readSession = (): Promise<SessionRead> => (supabase ? within<SessionRead>(supabase.auth.getSession().catch(() => null), SESSION_READ_MS, null) : Promise.resolve(null));
-type SessionAnswer = { data: { session: Session | null }; error?: unknown };
-/** What a session read that is taking too long answers meanwhile: an error, so it isn't taken for a sign-out. */
-const SESSION_SLOW: SessionAnswer = { data: { session: null }, error: new Error('Network request failed: session read timed out') };
-const askSession = (): Promise<SessionAnswer> => supabase!.auth.getSession().catch((error: unknown) => ({ data: { session: null }, error }));
-/** The access token of a session read, when it is `uid`'s and had no error ('' if the token is absent); else null. */
-const sessionToken = (r: SessionRead, uid: string): string | null =>
-  r && !r.error && r.data.session?.user.id === uid ? (r.data.session.access_token ?? '') : null;
-
-/**
- * Remove the auth session supabase-js stored on this device (its key, and the -user and -code-verifier keys beside it),
- * for a sign-out auth-js gave up on before removing it. Answers whose session it was, when the stored copy says.
- */
-async function forgetStoredSession(): Promise<{ id?: string; token?: string }> {
-  const key = (supabase?.auth as unknown as { storageKey?: unknown } | undefined)?.storageKey;
-  if (typeof key !== 'string' || !key) return {};
-  let id: string | undefined;
-  let token: string | undefined;
-  try {
-    const raw = await AsyncStorage.getItem(key);
-    const stored = raw ? (JSON.parse(raw) as { user?: { id?: unknown }; access_token?: unknown } | null) : null;
-    id = typeof stored?.user?.id === 'string' ? stored.user.id : undefined;
-    token = typeof stored?.access_token === 'string' ? stored.access_token : undefined;
-  } catch {
-    // Unreadable: removed below all the same.
-  }
-  await Promise.all([key, `${key}-user`, `${key}-code-verifier`].map((k) => Promise.resolve(AsyncStorage.removeItem(k)).catch(() => {})));
-  return { id, token };
-}
 
 export function FamilyProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<FamilyState>(() => seedFamily());
