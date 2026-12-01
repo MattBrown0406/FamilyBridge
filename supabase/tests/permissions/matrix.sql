@@ -20,6 +20,15 @@ create temp table perm_tables (name text primary key, area text not null
   check (area in ('family', 'practice', 'directory', 'user', 'admin', 'config', 'server')));
 -- area 'server': RLS on and NO policy, so only service_role / SECURITY DEFINER code reaches the rows.
 insert into perm_tables(name, area) values
+  -- added by 20261128 (money_final, server_final) and 7.0 tracks B/C (20261201*)
+  ('ai_attempts', 'server'),
+  ('crisis_check_usage', 'server'),
+  ('family_stage_changes', 'family'),
+  ('feature_switches', 'config'),
+  ('lab_kit_registrations', 'server'),
+  ('push_claims', 'server'),
+  ('usage_event_names', 'server'),
+  ('usage_events', 'server'),
   ('access_log', 'practice'),
   ('admin_audit', 'admin'),
   ('agenda_items', 'family'),
@@ -112,6 +121,21 @@ create temp table perm_functions (signature text primary key, access text not nu
   check (access in ('server', 'authenticated', 'anon', 'trigger')));
 -- Every SECURITY DEFINER function in public, by who may EXECUTE it.
 insert into perm_functions(signature, access) values
+  -- added by 20261128 (money_final, server_final) and 7.0 tracks B/C (20261201*)
+  ('bump_ai_attempt(p_user uuid, p_kind text)', 'server'),
+  ('claim_push(p_event text, p_key text)', 'server'),
+  ('release_push_claim(p_event text, p_key text)', 'server'),
+  ('feature_on(p_key text, p_family uuid, p_default boolean)', 'server'),
+  ('feature_switches_for(p_family uuid)', 'server'),
+  ('admin_clear_feature_switch(p_key text, p_scope text, p_stage text, p_family uuid)', 'authenticated'),  -- admins only, checked inside
+  ('admin_feature_switches()', 'authenticated'),                                                          -- admins only, checked inside
+  ('admin_set_feature_switch(p_key text, p_scope text, p_stage text, p_family uuid, p_enabled boolean)', 'authenticated'),  -- admins only
+  ('admin_usage_report(p_weeks integer)', 'authenticated'),                                               -- admins only, checked inside
+  ('bump_crisis_check()', 'authenticated'),
+  ('my_family_had_link_to(oid uuid)', 'authenticated'),
+  ('my_feature_switches()', 'authenticated'),
+  ('track_usage(p_install uuid, p_version text, p_platform text, p_events jsonb)', 'anon'),  -- signed-out analytics; see F12
+  ('record_stage_change()', 'trigger'),
   -- server: only service_role (Edge Functions, cron) and other SECURITY DEFINER code may run these.
   ('admin_regenerate_codes(p_org uuid)', 'server'),
   ('admin_remove_member(p_member uuid)', 'server'),
@@ -325,7 +349,9 @@ select t.tbl, r.role, substr(t.cells, r.n, 1) = 'y'
     ('outreach_messages',    'yynnnnnn'),
     ('trust_steps',          'yyynnynn'),
     ('wins',                 'yyynnynn'),
-    ('crisis_credits',       'yynnnnnn')
+    ('crisis_credits',       'yynnnnnn'),
+    ('family_stage_changes', 'yyynnynn'),  -- staff: any active link
+    ('feature_switches',     'yyynnnnn')   -- a family-scope switch for family A
   ) t(tbl, cells)
   cross join (values (1, 'parent'), (2, 'helper'), (3, 'recovery'), (4, 'pending'), (5, 'outsider'),
                      (6, 'staff_linked'), (7, 'staff_unlinked'), (8, 'anon')) r(n, role);

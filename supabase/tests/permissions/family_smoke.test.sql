@@ -61,6 +61,8 @@ insert into outreach_messages(id, family_id, member_id, body) values ('00000000-
 insert into trust_steps(id, family_id, title) values ('00000000-0000-0000-0000-000000070414', :fa, 'Car keys');
 insert into wins(id, family_id, member_id, text) values ('00000000-0000-0000-0000-000000070415', :fa, :r, '30 days');
 insert into crisis_credits(id, family_id) values ('00000000-0000-0000-0000-000000070416', :fa);
+insert into family_stage_changes(id, family_id, from_stage, to_stage) values ('00000000-0000-0000-0000-000000070417', :fa, 'active', 'treatment');
+insert into feature_switches(id, key, scope, family_id, enabled) values ('00000000-0000-0000-0000-000000070418', 'perm_test_switch', 'family', :fa, true);
 insert into fixture values
   ('check_ins', '00000000-0000-0000-0000-000000070401'), ('finance_requests', '00000000-0000-0000-0000-000000070402'),
   ('chat_messages', '00000000-0000-0000-0000-000000070403'), ('boundaries', '00000000-0000-0000-0000-000000070404'),
@@ -72,7 +74,8 @@ insert into fixture values
   ('meeting_logs', '00000000-0000-0000-0000-00000007040f'), ('pro_notes', '00000000-0000-0000-0000-000000070410'),
   ('alignment_responses', '00000000-0000-0000-0000-000000070411'), ('asks', '00000000-0000-0000-0000-000000070412'),
   ('outreach_messages', '00000000-0000-0000-0000-000000070413'), ('trust_steps', '00000000-0000-0000-0000-000000070414'),
-  ('wins', '00000000-0000-0000-0000-000000070415'), ('crisis_credits', '00000000-0000-0000-0000-000000070416');
+  ('wins', '00000000-0000-0000-0000-000000070415'), ('crisis_credits', '00000000-0000-0000-0000-000000070416'),
+  ('family_stage_changes', '00000000-0000-0000-0000-000000070417'), ('feature_switches', '00000000-0000-0000-0000-000000070418');
 set local session_replication_role = origin;
 
 -- The writes perm_write names, by id. Each runs as its role and is always rolled back (one write never feeds another).
