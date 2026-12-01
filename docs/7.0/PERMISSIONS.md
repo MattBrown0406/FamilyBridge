@@ -1,7 +1,8 @@
 # FamilyBridge permissions: who can read and write what
 
 One place for every access rule in the database, **as the migrations implement it today** (through
-`20261127000000_money_proof.sql`, 55 files). Nothing here is a proposal: where a rule looks wrong it is listed under
+`20261201000300_crisis_check_usage.sql`, 61 files: main through `20261128000100_server_final.sql` plus the 7.0 track
+B/C migrations `20261201*`). Nothing here is a proposal: where a rule looks wrong it is listed under
 [Findings](#findings) and left as it is.
 
 - **Machine-readable copy:** `supabase/tests/permissions/matrix.sql`. The SQL tests read only that file. If you add a
@@ -12,7 +13,7 @@ One place for every access rule in the database, **as the migrations implement i
   - `definers.test.sql`: every SECURITY DEFINER function pins `search_path`, is in the matrix, and anon/authenticated
     can EXECUTE only what the matrix allows.
   - `family_smoke.test.sql`: two families, a linked and an unlinked practice, eight roles played like PostgREST does
-    (`set role` + `request.jwt.claims`): 25 tables x 8 roles of reads and 30 writes compared with the matrix.
+    (`set role` + `request.jwt.claims`): 27 tables x 8 roles of reads and 30 writes compared with the matrix.
 - `supabase/pending/lock_pro_family_and_staff_code.sql` has not been applied and is not described here.
 
 ## Roles
@@ -107,13 +108,14 @@ changes for `authenticated`/`anon` (the real rule when the policy is broad).
 | `trust_steps` | M; Pro(plan) | H | M, then guard | H | `merge_trust_step`: non-helpers only set their own agreement; "earned" only once everyone agreed |
 | `warning_observations` | H; M when radar is shared or own; Pro(plan) | self, `self_report` = I am R | self | self | |
 | `wins` | M; Pro(plan) | M and act-for | M, then guard | M and (act-for or A) | `guard_win_update` keeps others' content; cheers merged |
+| `family_stage_changes` | M; Pro(any active link) | none (trigger `record_stage_change` on `families`) | none | none | authenticated: SELECT grant only |
 
 ### Practice data (area `practice`)
 
 | Table | Read | Insert | Update | Delete | Notes |
 |---|---|---|---|---|---|
-| `organizations` | its staff (also pending), families linked to it, Admin | RPC only (`create_org`) | Owner | none | `guard_org_update` |
-| `org_staff` | staff of the org, self, families linked to it (active staff), Admin | RPC only (`create_org`, `join_org`) | self | RPC only (`remove_staff`) | `guard_staff_update` |
+| `organizations` | its staff (also pending), active members of a family that was ever linked to it (`my_family_had_link_to`, 20261128), Admin | RPC only (`create_org`) | Owner | none | `guard_org_update` |
+| `org_staff` | staff of the org, self, families with an active link to it (active staff), Admin | RPC only (`create_org`, `join_org`) | self | RPC only (`remove_staff`) | `guard_staff_update` |
 | `family_links` | M (crisis links hidden from R unless open to them); staff of the org | RPC only (`connect_org`, `invite_to_practice`, `decide_handoff`) | RPC only (`update_link_scopes`, `revoke_link`, `set_link_*`, `complete_care`) | none | |
 | `care_handoffs` | M (invites hidden from R unless approver); staff of the sending practice; receiving practice once accepted | RPC only | RPC only | none | |
 | `care_history_access` | staff of the org; M | none (server) | none | none | |
@@ -147,6 +149,7 @@ changes for `authenticated`/`anon` (the real rule when the policy is broad).
 | `app_admins` | user | own row | none |
 | `admin_audit` | admin | Admin | none (admin Edge Function) |
 | `app_config` | config | signed in: only key `crisis_requires_plus` | none |
+| `feature_switches` | config | signed in: global and stage switches; family switches of their own family; Admin all | RPC only, admins: `admin_set_feature_switch`, `admin_clear_feature_switch` (audited in `admin_audit`); the app reads `my_feature_switches()`, Edge Functions `feature_on` / `feature_switches_for` |
 
 ### Server-only tables (area `server`: RLS on, no policy)
 
@@ -154,7 +157,11 @@ Only service_role and SECURITY DEFINER code reach these: `coach_usage`, `crisis_
 `family_insights_cleared`, `family_shift_alerts`, `free_ai_usage`, `lab_partners`, `listing_views`,
 `live_coach_usage`, `location_asks`, `money_former_accounts`, `money_proof_checks`, `money_proof_files`,
 `plus_subscribers`, `practice_billing`, `practice_checkouts`, `pro_digest_sent`, `pro_monthly_sent`, `pro_usage`,
-`review_blocks`, `review_reports`, `square_plan_variations`.
+`review_blocks`, `review_reports`, `square_plan_variations`; and since 20261128 / 7.0: `ai_attempts` (AI retry
+counts), `crisis_check_usage` (rate limit for the crisis classifier, via `bump_crisis_check`), `lab_kit_registrations`
+(per-account kit registration limit), `push_claims` (one push per event), `usage_event_names` and `usage_events`
+(privacy-safe analytics: event name, app version, platform, day, random install id; written by `track_usage`, read by
+`admin_usage_report` through the `security_invoker` views `usage_weekly` / `usage_funnel`, which have no grants).
 
 ### Table grants
 
@@ -162,7 +169,9 @@ Most older tables still carry Supabase's default grants (anon and authenticated:
 is the only barrier there (see F8). Newer tables were created with explicit grants: authenticated SELECT only on
 `chat_releases`, `directory_requests`, `intake_*`, `pro_listings`, `pro_reviews`, `report_*`; no anon grant on
 `family_documents`, `family_moments`, `info_releases`, `location_*`, `naloxone_kits`, `outreach_messages`,
-`safety_training`, `warning_observations`; nothing at all on most server-only tables.
+`safety_training`, `warning_observations`; nothing at all on most server-only tables. Exception: the new
+`crisis_check_usage` was created with the old defaults (authenticated SELECT/INSERT/UPDATE/DELETE, anon SELECT/INSERT);
+RLS with no policy still blocks them (F8).
 
 ## Storage
 
@@ -174,9 +183,9 @@ is the only barrier there (see F8). Newer tables were created with explicit gran
 
 ## RPCs (SECURITY DEFINER functions)
 
-All 169 pin `search_path`. Who may EXECUTE (exact signatures in `matrix.sql`):
+All 183 pin `search_path`. Who may EXECUTE (exact signatures in `matrix.sql`):
 
-- **server only (41)**: `admin_regenerate_codes`, `admin_remove_member`, `admin_set_member`, `admin_set_staff`,
+- **server only (46)**: `admin_regenerate_codes`, `admin_remove_member`, `admin_set_member`, `admin_set_staff`,
   `assert_org_capacity`, `call_edge`, `care_message_audience`, `charge_free_insights`, `claim_receipt_push`,
   `clear_family_insights`, `clear_old_locations`, `crisis_cycle`, `delete_account_membership`, `directory_matches`,
   `families_due_shift_check`, `families_needing_insights`, `family_all_released`, `family_approver_ids`,
@@ -184,8 +193,9 @@ All 169 pin `search_path`. Who may EXECUTE (exact signatures in `matrix.sql`):
   `money_approval_blocked`, `money_file_exists`, `money_person_rows`, `money_receipt_owing`, `move_apple_plan`,
   `org_can_list`, `org_family_count`, `org_family_limit`, `org_plan_active`, `pro_digest_items`, `pro_monthly_items`,
   `record_money_check`, `refund_free_ai`, `refund_live_usage`, `refund_trial_ai`, `sole_active_staff`,
-  `take_money_check`, `use_trial_ai`.
-- **signed in (91)**: each checks the caller inside. Family: `create_family`, `join_family`, `approve_member`,
+  `take_money_check`, `use_trial_ai`; since 20261128 / 7.0: `bump_ai_attempt`, `claim_push`, `release_push_claim`,
+  `feature_on`, `feature_switches_for`.
+- **signed in (98)**: each checks the caller inside. Family: `create_family`, `join_family`, `approve_member`,
   `remove_member`, `cancel_pending_request`, `my_pending_family`, `merge_placeholder_member`, `regenerate_family_code`,
   `set_insights_enabled`, `alignment_map`, `family_plan_status`, `undo_boundary_log`, `unshare_letter`,
   `ask_for_help`, `money_receipt_action`, `money_owed_by_joining`, `register_lab_kit`, `active_labs`,
@@ -203,22 +213,29 @@ All 169 pin `search_path`. Who may EXECUTE (exact signatures in `matrix.sql`):
   `save_my_listing`, `set_my_listing_paused`, `review_listing`, `my_listing_reviews`, `save_review`, `reply_review`,
   `hide_review`, `report_review`, `block_review_author`, `unblock_review_authors`, `send_directory_request`,
   `answer_directory_request`, `withdraw_directory_request`. Other: `claim_push_token`, `document_file_unclaimed`,
-  `is_app_admin`.
-- **anon too (10)**: the policy helpers `can_act_for`, `is_family_approver`, `is_family_member`, `is_org_owner`,
+  `is_app_admin`. Since 7.0: `my_feature_switches`, `bump_crisis_check`, `my_family_had_link_to`, and the admin RPCs
+  `admin_feature_switches`, `admin_set_feature_switch`, `admin_clear_feature_switch`, `admin_usage_report` (each
+  refuses anyone who isn't in `app_admins`).
+- **anon too (11)**: the policy helpers `can_act_for`, `is_family_approver`, `is_family_member`, `is_org_owner`,
   `is_org_staff`, `my_member_id`, `my_staff_id`, `pro_can_view`, `pro_linked` (each answers false/null without a
-  signed-in user; anon needs them because policies for role PUBLIC call them), and `release_push_token` (F5).
-- **trigger functions (27)**: can't be called outside a trigger, even where the default EXECUTE grant remains.
+  signed-in user; anon needs them because policies for role PUBLIC call them), `release_push_token` (F5), and
+  `track_usage` (7.0 analytics, sent before sign-in too; F12).
+- **trigger functions (28)**: can't be called outside a trigger, even where the default EXECUTE grant remains.
 
 ## Findings
 
 Found while deriving this matrix and getting the existing SQL tests to run in CI (2026-11-30). **None was changed.**
 F1-F4 make `supabase/tests/known-failures.txt` list the two older SQL test files; remove a line when its fix lands.
 
+**F1 + F2 fix: PR #39 into `main`** (`20261130000000_money_rules_member_delete.sql`, not applied yet; Matt applies).
+Its test `supabase/tests/money-rules-delete/money_rules_member_delete.test.sql` is in this suite as a known failure
+until that migration reaches `release/7.0`; with it applied, that test and `year_end_audit.test.sql` both pass.
+
 | # | Severity | Finding | Where | Suggested fix (needs a migration, Matt applies) |
 |---|---|---|---|---|
-| F2 | **High** | Deleting the family member who last changed the money rules fails: the FK `families.finance_rules_changed_by ... on delete set null` updates `families`, and `guard_money_rules` (BEFORE UPDATE) puts the old member id back because `finance_rules` didn't change, so the delete hits the FK. `delete_account_membership` deletes the member row, so **in-app account deletion fails** for that parent (App Store 5.1.1(v)). Reproduced by `whole_app_audit.test.sql` section 53 (`delete_account_membership` for a parent who had changed the money rules) | `20261127000000_money_proof.sql` `guard_money_rules` | In the trigger, only keep `finance_rules_changed_by` when `current_user in ('authenticated', 'anon')` (the FK action runs as the table owner), or only when the new value isn't null |
-| F1 | Medium | Deleting an auth user directly (dashboard, `auth.admin.deleteUser` while a member row still points at them) fails: `family_members.user_id` is set to null, the `keep_former_account` trigger then inserts that user id into `money_former_accounts`, whose FK to `auth.users` fails because the user is being deleted. The app's delete-account flow deletes member rows first, so it's not hit there | `20261127000000_money_proof.sql` `keep_former_account` | Skip the insert when the user no longer exists (`if exists (select 1 from auth.users where id = old.user_id)`), or make the FK deferrable |
-| F3 | Low (performance) | 25 foreign keys added since 2026-11-15 have no index starting with their column (the whole-app audit's rule 47/49): `location_asks.family_id`, `report_log.authorization_id/staff_id/org_id`, `pro_listings.reviewed_by`, `pro_reviews.org_id/family_id`, `listing_views.viewer`, `directory_requests.member_id/staff_id`, `intake_responses.member_id`, `intake_templates.updated_by`, `report_authorizations.member_id/requested_by`, `review_blocks.member_id`, `review_reports.user_id`, `finance_requests.receipt_accepted_by/receipt_retake_by/receipt_waived_by/logged_by`, `money_former_accounts.family_id/user_id`, `money_proof_files.request_id`, `money_proof_checks.request_id`, `families.finance_rules_changed_by` | migrations 20261115-20261127 | One migration of `create index if not exists ...` |
+| F2 | **High** (fix: PR #39) | Deleting the family member who last changed the money rules fails: the FK `families.finance_rules_changed_by ... on delete set null` updates `families`, and `guard_money_rules` (BEFORE UPDATE) puts the old member id back because `finance_rules` didn't change, so the delete hits the FK. `delete_account_membership` deletes the member row, so **in-app account deletion fails** for that parent (App Store 5.1.1(v)). Reproduced by `whole_app_audit.test.sql` section 53 (`delete_account_membership` for a parent who had changed the money rules) | `20261127000000_money_proof.sql` `guard_money_rules` | In the trigger, only keep `finance_rules_changed_by` when `current_user in ('authenticated', 'anon')` (the FK action runs as the table owner), or only when the new value isn't null |
+| F1 | Medium (fix: PR #39) | Deleting an auth user directly (dashboard, `auth.admin.deleteUser` while a member row still points at them) fails: `family_members.user_id` is set to null, the `keep_former_account` trigger then inserts that user id into `money_former_accounts`, whose FK to `auth.users` fails because the user is being deleted. The app's delete-account flow deletes member rows first, so it's not hit there | `20261127000000_money_proof.sql` `keep_former_account` | Skip the insert when the user no longer exists (`if exists (select 1 from auth.users where id = old.user_id)`), or make the FK deferrable |
+| F3 | Low (performance) | 26 foreign keys added since 2026-11-15 have no index starting with their column (the whole-app audit's rule 47/49): `location_asks.family_id`, `report_log.authorization_id/staff_id/org_id`, `pro_listings.reviewed_by`, `pro_reviews.org_id/family_id`, `listing_views.viewer`, `directory_requests.member_id/staff_id`, `intake_responses.member_id`, `intake_templates.updated_by`, `report_authorizations.member_id/requested_by`, `review_blocks.member_id`, `review_reports.user_id`, `finance_requests.receipt_accepted_by/receipt_retake_by/receipt_waived_by/logged_by`, `money_former_accounts.family_id/user_id`, `money_proof_files.request_id`, `money_proof_checks.request_id`, `families.finance_rules_changed_by`, `feature_switches.updated_by` (7.0) | migrations 20261115-20261201 | One migration of `create index if not exists ...` |
 | F4 | Medium (performance) | `note_practice_full` is a FOR EACH ROW trigger on `family_links` that recounts the practice's families every row, so bulk link changes are quadratic: deleting a practice with 5,000 links takes ~15 s (7.6 s in this trigger alone; the whole-app test's limit is 2 s) | `20261125000000_practice_rules.sql` | Statement-level trigger with a transition table (once per practice touched) |
 | F5 | Low | `release_push_token(text)` is executable by anon: anyone who has a device's push token string can delete that registration (stop its notifications). Probably meant for sign-out after the session expired | `push_tokens` RPCs | Require the token's owner, or keep anon but log it; tokens are not public, so low |
 | F6 | Info | Practice staff with the money scope read `finance_requests` (including `receipt_path`/`proof_path`) but no storage policy lets them open the `receipts` files. Every active family member, including the person in recovery, can read every file in the family's receipts folder (they can read the requests too) | storage policies | Decide whether practices should see receipts; if yes, add a read policy by `pro_can_view(fid, 'money')` |
@@ -226,6 +243,7 @@ F1-F4 make `supabase/tests/known-failures.txt` list the two older SQL test files
 | F8 | Info (defense in depth) | anon still holds SELECT/INSERT/UPDATE/DELETE on most older public tables (Supabase's old default); RLS is the only thing stopping it | grants | Revoke anon on all family/practice tables (the app never queries them signed out) |
 | F9 | Info | RLS on `finance_requests` (ALL for any member), `families` and `family_members` (UPDATE for any member), `trust_steps`/`wins`/`meeting_logs`/`boundaries` (UPDATE for any member) and `care_tasks` (UPDATE for the family, no WITH CHECK) is broad; the real rules live in the guard triggers listed above. Correct today (the smoke test checks several), but any new column on these tables is writable by every member unless its guard is updated | those tables | Keep guards and this doc in step; add a smoke-test row per new guarded column |
 | F10 | Info | `meeting_logs` insert lets any member log a meeting for any other member of the family (including the person in recovery logging one for a parent). Likely intended (parents verify meetings), worth confirming | `meeting_logs` `family_insert` | Confirm with Matt |
+| F12 | Low | `track_usage` (anon) accepts any install id; one caller can fill the day's cap (`usage_daily_cap()`) with made-up installs and crowd out real events for that day. No personal data is involved and names must be on the `usage_event_names` list | `20261201000100_usage_events.sql` | A per-install daily cap as well, or rate-limit by IP in an Edge Function in front |
 | F11 | Info | `i_am_recovery` doesn't check status, so a pending or departed recovery member still counts as "recovery". It is only used to restrict, so this is the safe direction | helper | none |
 
 ### Test-harness notes (not database findings)
