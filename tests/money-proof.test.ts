@@ -224,7 +224,7 @@ test('the check note: "This needs a look" with the reasons, the amount gap in do
 
 /* ---------- The money-proof function ---------- */
 
-function moneyProofFn(o: { source?: string | null; throwOnHash?: boolean; consent?: boolean; requesterConsent?: boolean; me?: string; approver?: boolean; cap?: boolean; ai?: () => Promise<any>; dup?: boolean; existing?: Row; bytes?: number[]; noAccount?: boolean }) {
+function moneyProofFn(o: { left?: boolean; source?: string | null; throwOnHash?: boolean; consent?: boolean; requesterConsent?: boolean; me?: string; approver?: boolean; cap?: boolean; ai?: () => Promise<any>; dup?: boolean; existing?: Row; bytes?: number[]; noAccount?: boolean }) {
   const recorded: Row[] = [];
   const neqs: [string, unknown][] = [];
   const pushes: Row[] = [];
@@ -235,7 +235,7 @@ function moneyProofFn(o: { source?: string | null; throwOnHash?: boolean; consen
   const q = (data: any): any => { const x: any = { then: (r: any) => r({ data, error: null }), maybeSingle: async () => ({ data: Array.isArray(data) ? data[0] ?? null : data, error: null }), upsert: async (row: Row) => (hashes.push(row), { error: null }), neq: (c: string, v: unknown) => (neqs.push([c, v]), x) }; for (const m of ['select', 'eq', 'limit']) x[m] = () => x; return x; };
   const tables: Row = {
     finance_requests: [row],
-    family_members: [{ id: o.me ?? 'jo', user_id: o.noAccount ? null : (o.me ?? 'jo') === 'jo' ? 'u-jo' : 'u-other' }],
+    family_members: [{ id: o.me ?? 'jo', user_id: o.noAccount ? null : (o.me ?? 'jo') === 'jo' ? 'u-jo' : 'u-other', left_at: o.left ? '2026-11-20T00:00:00Z' : null }],
     money_proof_files: o.dup ? [{ path: 'fam/other.jpg' }] : [],
   };
   const sb = {
@@ -336,7 +336,7 @@ const realCheckNote = () => loadModule('src/components/MoneyCheckNote.tsx', {
 });
 function receiptCard(request: Row, meId: string, opts: { os?: string; mode?: string; requests?: Row[] } = {}) {
   const { react, jsx, render } = miniReact();
-  const members = [{ id: 'mom', name: 'Dana', role: 'parent', userId: 'u1' }, { id: 'dad', name: 'Mike', role: 'parent', userId: 'u2' }, { id: 'jo', name: 'Jordan', role: 'recovery', userId: 'u3' }, { id: 'sam', name: 'Sam', role: 'sibling', userId: 'u4' }];
+  const members = [{ id: 'mom', name: 'Dana', role: 'parent', userId: 'u1' }, { id: 'dad', name: 'Mike', role: 'parent', userId: 'u2' }, { id: 'jo', name: 'Jordan', role: 'recovery', userId: 'u3' }, { id: 'sam', name: 'Sam', role: 'sibling', userId: 'u4' }, { id: 'gone', name: 'Alex', role: 'sibling', left: true }];
   let state: Row = { familyId: 'fam', members, financeRequests: opts.requests ?? [request], financeRules: { requireReceipt: true } };
   const rpc: Row[] = [];
   const t = translator('receipts');
@@ -345,7 +345,7 @@ function receiptCard(request: Row, meId: string, opts: { os?: string; mode?: str
     'react-native': { Platform: { OS: opts.os ?? 'ios' }, View: 'View' }, '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
     '@/components/MoneyCheckNote': { MoneyCheckNote: 'MoneyCheckNote', moneyCheckLines: realCheckNote().moneyCheckLines }, '@/components/MoneyFile': { MoneyFile: 'MoneyFile' },
     '@/lib/dates': { dayKey: () => '2026-11-22' }, '@/lib/errors': { friendlyError: (m: string) => m }, '@/lib/familyGuard': { forFamily: (_f: any, fn: any) => fn },
-    '@/lib/receipts': { pickMoneyFile: async () => ({ uri: 'file://r.jpg', ext: 'jpg', contentType: 'image/jpeg', source: 'camera' }), requestMoneyCheck: async () => true, checkOnce: async () => true, markSaving: () => {}, uploadReceipt: async () => 'fam/r1-1.jpg' },
+    '@/lib/receipts': { pickMoneyFile: async (source: string) => ({ uri: 'file://r.jpg', ext: 'jpg', contentType: 'image/jpeg', source }), requestMoneyCheck: async () => true, checkOnce: async () => true, markSaving: () => {}, uploadReceipt: async () => 'fam/r1-1.jpg' },
     '@/lib/scores': { moneyApprovers: (ms: Row[]) => ms.filter((m) => m.role === 'parent') },
     '@/lib/supabase': { supabase: { rpc: async (name: string, args: Row) => (rpc.push({ name, ...args }), { error: null }) } },
     '@/store/FamilyStore': { useFamily: () => ({ state, me: members.find((m) => m.id === meId), member: (id: string) => members.find((m) => m.id === id), mode: opts.mode ?? 'synced', update: (fn: any) => { state = fn(state); }, save: async (fn: any) => { state = fn(state); return null; }, poll: async () => {} }) },
@@ -371,12 +371,17 @@ test('the person who asked sees what is owed and how to send it, but never Accep
   assert.equal(sam.button('Accept receipt') ?? sam.button('Unlock new requests'), undefined);
 });
 
-test('a bill\'s receipt may be a photo, a screenshot or a file; on the web an in-person receipt is sent from the phone app', () => {
+test('a bill\'s receipt may be a photo, a screenshot or a file; in a browser an in-person receipt is a photo a parent confirms', async () => {
   const bill = receiptCard(req({ category: 'utility' }), 'jo');
   assert.ok(bill.button('Take photo of receipt') && bill.button('Photo or screenshot') && bill.button('Choose a file (PDF)'));
-  const web = receiptCard(req(), 'jo', { os: 'web' });
-  assert.equal(web.view().filter((n) => n.type === 'Button').length, 0, 'no picker for a camera-only receipt on the web');
-  assert.ok(web.texts().some((x) => /FamilyBridge app on your phone/.test(x)));
+  // Android users have only the web app: they can send it, and a parent always confirms it.
+  const web = receiptCard(req(), 'jo', { os: 'web', mode: 'demo' });
+  assert.deepEqual(web.view().filter((n) => n.type === 'Button').map((b) => b.props.title), ['Choose a photo of the receipt']);
+  assert.ok(web.texts().some((x) => /From a browser a parent confirms the receipt/.test(x)));
+  await web.button('Choose a photo of the receipt').props.onPress();
+  const sent = web.state().financeRequests[0];
+  assert.equal(sent.receiptSource, 'web_photo');
+  assert.equal(mt.receiptState(sent), 'looks_ok_parent', 'even a clean sample check waits for a parent');
   const webBill = receiptCard(req({ category: 'rent' }), 'jo', { os: 'web' });
   assert.ok(webBill.button('Photo or screenshot') && webBill.button('Choose a file (PDF)') && !webBill.button('Take photo of receipt'));
 });
@@ -746,8 +751,8 @@ test('a rejoining member who still owes a receipt: the approval card says so', (
   for (const l of ['en', 'es']) assert.ok(json(`src/locales/${l}/finances.json`).lock.rejoinOwed, l);
 });
 
-test('web: the "take it in the phone app" note shows only to whoever sends it, and only while a receipt is still needed', () => {
-  const note = (c: ReturnType<typeof receiptCard>) => c.texts().some((x) => /FamilyBridge app on your phone/.test(x));
+test('web: the "a parent confirms" note shows only to whoever sends it, and only while a receipt is still needed', () => {
+  const note = (c: ReturnType<typeof receiptCard>) => c.texts().some((x) => /From a browser a parent confirms the receipt/.test(x));
   const p = 'fam/r1-1.jpg';
   const owed = req();
   const flagged = req({ category: 'food', receiptPath: p, receiptSource: 'camera', receiptCheck: { verdict: 'needs_review', reasons: ['amount_higher'], path: p } });
@@ -764,4 +769,59 @@ test('web: the "take it in the phone app" note shows only to whoever sends it, a
   assert.equal(note(receiptCard(owed, 'jo', { os: 'web' })), true);
   assert.equal(note(receiptCard(flagged, 'jo', { os: 'web' })), false);
   assert.equal(note(receiptCard({ ...flagged, receiptRetakeAt: 'x', receiptRetakeBy: 'mom' }, 'jo', { os: 'web' })), true);
+});
+
+/* ---------- Final audit (November 26) ---------- */
+
+test('a browser photo for an in-person purchase: the server takes it as web_photo and it never clears by itself', () => {
+  assert.deepEqual([...mt.receiptSourcesOn('fuel', true)], ['web_photo']);
+  assert.deepEqual([...mt.receiptSourcesOn('rent', true)], ['library', 'file']);
+  assert.deepEqual([...mt.receiptSourcesOn('fuel', false)], ['camera']);
+  // Not "not taken with the camera" (expected from a browser), but a screen is still flagged.
+  assert.deepEqual(check.verdictFrom(reading(), ctx({ source: 'web_photo' })).reasons, []);
+  assert.deepEqual(check.verdictFrom(reading({ on_a_screen: true }), ctx({ source: 'web_photo' })).reasons, ['screen_not_paper']);
+  const sql = readFileSync('supabase/migrations/20261128000000_money_final.sql', 'utf8');
+  assert.match(sql, /receipt_source in \('camera', 'library', 'file', 'web_photo'\)/);
+  assert.match(sql, /when new\.receipt_source = 'web_photo' then '\(jpg\|png\|webp\)'/);
+  for (const l of ['en', 'es']) {
+    assert.ok(json(`src/locales/${l}/finances.json`).sheet.receiptLater.cameraWeb, l);
+    assert.ok(json(`src/locales/${l}/receipts.json`).webPhotoNote && json(`src/locales/${l}/receipts.json`).chooseWebPhoto, l);
+  }
+  assert.match(readFileSync('app/tools/finances.tsx', 'utf8'), /Platform\.OS === 'web' \? 'sheet\.receiptLater\.cameraWeb'/);
+});
+
+test('a parent\'s own request isn\'t held by a receipt she logged for someone with no account (as on the server)', () => {
+  const members = [{ id: 'mom', userId: 'u1' }, { id: 'sam', userId: 'u4' }, { id: 'gp' }];
+  const loggedForGrandpa = req({ id: 'g', requesterId: 'gp', loggedBy: 'mom' });
+  const momsOwn = req({ id: 'm', requesterId: 'mom', status: 'pending', receiptOwed: false });
+  assert.equal(mt.approvalBlockedBy([loggedForGrandpa, momsOwn], momsOwn, members, ['mom', 'dad'], {}), undefined);
+  // Sam (not a parent) is held by what he logged for Grandpa, for his own request too.
+  const samLogged = req({ id: 's', requesterId: 'gp', loggedBy: 'sam' });
+  const samsOwn = req({ id: 'o', requesterId: 'sam', status: 'pending', receiptOwed: false });
+  assert.equal(mt.approvalBlockedBy([samLogged, samsOwn], samsOwn, members, ['mom', 'dad'], {})?.id, 's');
+  assert.equal(mt.myMoneyLock([samLogged], 'sam', members, ['mom'], {})?.id, 's');
+  assert.equal(mt.myMoneyLock([loggedForGrandpa], 'mom', members, ['mom'], {}), undefined);
+});
+
+test('a sibling who owes on what they logged is warned before sending their own request (money screen, Today, Easy Home)', () => {
+  const sam = { id: 'sam', name: 'Sam', role: 'sibling', userId: 'u4' };
+  const gp = { id: 'gp', name: 'Grandpa', role: 'grandparent' };
+  const s = moneyScreen({ familyId: 'fam', members: [...members, sam, gp], financeRules: {}, financeRequests: [req({ id: 'g', requesterId: 'gp', loggedBy: 'sam', decidedAt: '2026-11-20T20:00:00Z' })] }, 'sam');
+  assert.ok(s.texts().some((x) => /^Send the receipt for the \$60 fuel from Nov 20 first/.test(x)));
+  s.button('New request').props.onPress();
+  assert.equal(s.button('Send to family').props.disabled, true);
+  assert.match(readFileSync('app/(tabs)/index.tsx', 'utf8'), /const owedReceipt = myMoneyLock\(state\.financeRequests, me\.id, state\.members, approverIds, state\.financeRules\);/);
+  assert.match(readFileSync('src/components/EasyHome.tsx', 'utf8'), /const owed = myMoneyLock\(state\.financeRequests, me\.id, state\.members, approverIds, state\.financeRules\);/);
+});
+
+test('someone who left is not a member with no account: only they or a parent send their receipt', async () => {
+  assert.equal(mt.sendsForThem({ userId: undefined, left: true }), false);
+  assert.equal(mt.sendsForThem({ userId: undefined }), true);
+  const left = req({ requesterId: 'gone' });
+  const c = receiptCard(left, 'jo', {});
+  assert.equal(c.button('Take photo of receipt'), undefined, 'Jordan can\'t send it');
+  // The function agrees (403 for Sam, sending for someone who left).
+  const f = moneyProofFn({ me: 'sam', approver: false, noAccount: true, left: true });
+  assert.equal((await f.call()).status, 403);
+  assert.match(readFileSync('supabase/migrations/20261128000000_money_final.sql', 'utf8'), /m\.user_id is null and m\.left_at is null/);
 });

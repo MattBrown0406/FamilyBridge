@@ -99,7 +99,8 @@
     "kit": "Kit {{code}}",
     "empty": "Using a {{lab}} kit? Register its code before mailing it, and the result will show up here.",
     "badCode": "Enter the code exactly as it's printed on the kit.",
-    "duplicate": "That kit is already registered.",
+    "notAccepted": "That kit code can't be registered. Check it against the code printed on the kit.",
+    "limit": "You can't register another kit right now. A family can have 5 kits waiting for results, and each person can register 5 a day.",
     "failed": "Couldn't register the kit. Try again.",
     "status": {
       "registered": "Registered",

@@ -15,7 +15,7 @@ import { money, relTime } from '@/lib/dates';
 import { DEFAULT_FINANCE_RULES, approvalsNeeded, MAX_APPROVALS, neededWith, parseApprovals } from '@/lib/financeRules';
 import { uid } from '@/lib/id';
 import { centsAmount } from '@/lib/limits';
-import { MONEY_TYPES, PROOF_SOURCES, approvalBlockedBy, locksNewRequests, owingRequest, proofRequired, receiptScreenshotOk, receiptsOn, requesterMustAct } from '@/lib/moneyTypes';
+import { MONEY_TYPES, PROOF_SOURCES, approvalBlockedBy, myMoneyLock, owingRequest, sendsForThem, proofRequired, receiptScreenshotOk, receiptsOn, requesterMustAct } from '@/lib/moneyTypes';
 import { checkOnce, markSaving, pickMoneyFile, uploadReceipt, type PickedFile } from '@/lib/receipts';
 import { canManageFamily, moneyApprovers, moneyThisMonth, recoveryMember } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
@@ -66,10 +66,10 @@ export default function Finances() {
   // The receipt that keeps the person asking from asking again (the server refuses the request too). It holds for whoever
   // logs it as well, unless a parent or partner: someone who owes a receipt can't log one for a member with no account.
   const iApproveMoney = approvers.some((a) => a.id === me.id);
-  const noAccount = (id: string) => !state.members.find((m) => m.id === id)?.userId;
-  const loggerOwing = !iApproveMoney && requester !== me.id
-    ? owingRequest(state.financeRequests, me.id, rules) ?? state.financeRequests.find((r) => r.loggedBy === me.id && r.requesterId !== me.id && noAccount(r.requesterId) && locksNewRequests(r, rules))
-    : undefined;
+  const noAccount = (id: string) => sendsForThem(state.members.find((m) => m.id === id));
+  // Whenever the sender isn't a parent or partner (their own request too): what they logged for someone with no
+  // account counts, as on the server.
+  const loggerOwing = !iApproveMoney ? myMoneyLock(state.financeRequests, me.id, state.members, approverIds, rules) : undefined;
   const owing = owingRequest(state.financeRequests, requester, rules) ?? loggerOwing;
   const needsProof = proofRequired(cat, rules);
   type RulesDraft = { cap: string; approvals: string; noCash: boolean; receipt: boolean; proof: boolean };
@@ -207,7 +207,7 @@ export default function Finances() {
   const iApprove = approvers.some((a) => a.id === me.id);
   const locked = state.members
     .filter((m) => !m.left && (m.id === me.id || iApprove))
-    .map((m) => ({ m, r: owingRequest(state.financeRequests, m.id, rules) }))
+    .map((m) => ({ m, r: myMoneyLock(state.financeRequests, m.id, state.members, approverIds, rules) }))
     .filter((x): x is { m: typeof x.m; r: FinanceRequest } => !!x.r);
 
   // Back on the list after a lost answer: it saved, so the form starts fresh and the next request gets its own id.
@@ -393,7 +393,7 @@ export default function Finances() {
             {proofErr ? <Small style={{ color: colors.coralDeep }}>{proofErr}</Small> : null}
           </Card>
         ) : cat && receiptsOn(rules) ? (
-          <Small>{t(receiptScreenshotOk(cat) ? 'sheet.receiptLater.screenshot' : 'sheet.receiptLater.camera')}</Small>
+          <Small>{t(receiptScreenshotOk(cat) ? 'sheet.receiptLater.screenshot' : Platform.OS === 'web' ? 'sheet.receiptLater.cameraWeb' : 'sheet.receiptLater.camera')}</Small>
         ) : null}
         <Field
           label={t('sheet.amount')}

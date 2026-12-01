@@ -54,6 +54,7 @@ function mount(path: string, store: any, given: Record<string, any> = {}, mode =
     'expo-router': { Stack: { Screen: 'SS' }, router: { replace() {}, push() {} }, useLocalSearchParams: () => ({}) },
     '@/components/ui': new Proxy({ isPickable: () => true }, { get: (o: any, k) => (k in o ? o[k] : String(k)) }),
     '@/lib/errors': { friendlyError: (m: string) => `friendly:${m}` },
+    '@/lib/ratingPrompt': { noteGoodMoment: async () => false, markFirstUse: async () => {} },
     '@/lib/newRow': loadModule('src/lib/newRow.ts', {}),
     '@/lib/locationRules': loadModule('src/lib/locationRules.ts', {}),
     '@/lib/shifts': { familyShifts: () => ({ shifts: [], trajectory: 'unknown', enough: false }), shiftsToRaise: () => [] },

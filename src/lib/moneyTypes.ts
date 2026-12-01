@@ -89,13 +89,32 @@ export function receiptsToLookAt(requests: FinanceRequest[], meId: string, appro
 }
 
 /**
+ * The receipt that keeps this person from asking (the database's insert check): one they owe, or, unless they are a
+ * parent or partner, one owed on a request they logged for a member with no account.
+ */
+export function myMoneyLock(requests: FinanceRequest[], meId: string, members: Pick<Member, 'id' | 'userId'>[], approverIds: string[], rules: Partial<FinanceRules> | null | undefined): FinanceRequest | undefined {
+  const noAccount = (id: string) => !members.find((m) => m.id === id)?.userId;
+  return owingRequest(requests, meId, rules)
+    ?? (approverIds.includes(meId) ? undefined : requests.find((x) => x.loggedBy === meId && x.requesterId !== meId && noAccount(x.requesterId) && locksNewRequests(x, rules)));
+}
+
+/**
  * The receipt that keeps this request from being approved (the database's money_approval_blocked): one the person who
- * asked owes, or one owed by whoever logged it for them (not a parent or partner), including requests they logged for
- * a member with no account. Undefined when it can be approved.
+ * asked owes (for someone who isn't a parent or partner, also one they logged for a member with no account), or one owed
+ * by whoever logged it for them (not a parent or partner). Undefined when it can be approved.
  */
 export function approvalBlockedBy(requests: FinanceRequest[], r: FinanceRequest, members: Pick<Member, 'id' | 'userId'>[], approverIds: string[], rules: Partial<FinanceRules> | null | undefined): FinanceRequest | undefined {
-  const noAccount = (id: string) => !members.find((m) => m.id === id)?.userId;
-  const owedBy = (id: string) =>
-    owingRequest(requests, id, rules) ?? requests.find((x) => x.loggedBy === id && x.requesterId !== id && noAccount(x.requesterId) && locksNewRequests(x, rules));
-  return owedBy(r.requesterId) ?? (r.loggedBy && r.loggedBy !== r.requesterId && !approverIds.includes(r.loggedBy) ? owedBy(r.loggedBy) : undefined);
+  return myMoneyLock(requests, r.requesterId, members, approverIds, rules)
+    ?? (r.loggedBy && r.loggedBy !== r.requesterId && !approverIds.includes(r.loggedBy) ? myMoneyLock(requests, r.loggedBy, members, approverIds, rules) : undefined);
 }
+
+/**
+ * Where this receipt may come from on this device. On a phone: as receiptSources. In a browser (the only app on Android),
+ * where a live camera photo can't be promised: a bill's receipt from a photo, screenshot or file as on a phone; an
+ * in-person purchase's from a photo ('web_photo'), which a parent always confirms.
+ */
+export const receiptSourcesOn = (category: string | null | undefined, web: boolean): readonly ReceiptSource[] =>
+  !web ? receiptSources(category) : receiptScreenshotOk(category) ? ['library', 'file'] : ['web_photo'];
+
+/** A member who can be sent for: no account of their own and still in the family (one who left is not). */
+export const sendsForThem = (m: Pick<Member, 'userId' | 'left'> | undefined) => !!m && !m.userId && !m.left;

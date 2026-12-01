@@ -7,7 +7,7 @@ import { Body, Button, Field, Pill, Row, Small } from '@/components/ui';
 import { dayKey } from '@/lib/dates';
 import { friendlyError } from '@/lib/errors';
 import { forFamily } from '@/lib/familyGuard';
-import { locksNewRequests, receiptScreenshotOk, receiptSources, receiptState, requesterCanSend } from '@/lib/moneyTypes';
+import { locksNewRequests, receiptScreenshotOk, receiptSourcesOn, receiptState, requesterCanSend, sendsForThem } from '@/lib/moneyTypes';
 import { checkOnce, markSaving, pickMoneyFile, uploadReceipt } from '@/lib/receipts';
 import { moneyApprovers } from '@/lib/scores';
 import { supabase } from '@/lib/supabase';
@@ -68,15 +68,17 @@ export function ReceiptAttach({ request }: { request: FinanceRequest }) {
   const asker = member(request.requesterId);
   // The person who asked sends it; so may a parent (who may have paid the bill), or anyone for a member with no account
   // (exactly who guard_finance_request and the money-proof function allow).
-  const canSend = me.id === request.requesterId || approvers.some((a) => a.id === me.id) || (!!asker && !asker.userId);
+  const canSend = me.id === request.requesterId || approvers.some((a) => a.id === me.id) || sendsForThem(asker);
   const st = receiptState(request);
   const legacy = st === 'none';
   const final = st === 'accepted' || st === 'unlocked';
   const name = (id: string | undefined) => member(id ?? '')?.name;
 
   // The web can't promise a live photo: a receipt that must be one is sent from the phone app.
-  const sources = receiptSources(request.category).filter((s) => s !== 'camera' || Platform.OS !== 'web');
-  const cameraOnlyOnWeb = sources.length === 0;
+  // In a browser (the only app on Android) an in-person purchase's receipt is a photo a parent always confirms.
+  const web = Platform.OS === 'web';
+  const sources = receiptSourcesOn(request.category, web);
+  const webPhoto = web && !receiptScreenshotOk(request.category);
 
   const attach = async (source: ReceiptSource) => {
     // The family the request is in: a file picked or uploaded after a move to another family is not stored there.
@@ -160,7 +162,7 @@ export function ReceiptAttach({ request }: { request: FinanceRequest }) {
   // someone sending it for a member with no account, or a parent or partner who didn't ask (they may have paid the
   // vendor and hold the receipt). Only while one is still needed: none sent yet, or a parent asked for a new photo
   // (never under a receipt already sent, so a flagged one can't be swapped until then).
-  const sender = me.id === request.requesterId || (!!asker && !asker.userId && canSend) || iDecide;
+  const sender = me.id === request.requesterId || (sendsForThem(asker) && canSend) || iDecide;
   const showSend = sender && !final && (legacy ? !request.receiptPath : requesterCanSend(request));
   // Earlier photos' checks, for whoever decides: "Earlier photo: This needs a look — …".
   const earlier = iDecide ? (request.receiptChecks ?? []).filter((c) => c.path !== request.receiptPath || st === 'retake') : [];
@@ -170,7 +172,7 @@ export function ReceiptAttach({ request }: { request: FinanceRequest }) {
   };
   // A check of an earlier file says nothing about the one there now.
   const currentCheck = request.receiptCheck && (!request.receiptCheck.path || request.receiptCheck.path === request.receiptPath) ? request.receiptCheck : undefined;
-  const label = (s: ReceiptSource) => (busy ? t('uploading') : s === 'camera' ? (request.receiptPath ? t('sendNew') : t('takePhoto')) : s === 'library' ? t('chooseScreenshot') : t('chooseFile'));
+  const label = (s: ReceiptSource) => (busy ? t('uploading') : s === 'camera' ? (request.receiptPath ? t('sendNew') : t('takePhoto')) : s === 'web_photo' ? t('chooseWebPhoto') : s === 'library' ? t('chooseScreenshot') : t('chooseFile'));
 
   return (
     <View style={{ gap: 6 }}>
@@ -185,10 +187,10 @@ export function ReceiptAttach({ request }: { request: FinanceRequest }) {
       {showSend ? (
         <>
           {!legacy && st === 'owed' ? <Small>{t('owedHint')}</Small> : null}
-          <Small>{cameraOnlyOnWeb ? t('webCameraOnly') : receiptScreenshotOk(request.category) ? t('screenshotOk') : t('liveOnly')}</Small>
+          <Small>{webPhoto ? t('webPhotoNote') : receiptScreenshotOk(request.category) ? t('screenshotOk') : t('liveOnly')}</Small>
           <Row style={{ flexWrap: 'wrap', gap: 8 }}>
             {sources.map((s) => (
-              <Button key={s} small kind="secondary" icon={s === 'camera' ? 'camera' : s === 'library' ? 'image' : 'document'} title={label(s)} disabled={busy} onPress={() => attach(s)} />
+              <Button key={s} small kind="secondary" icon={s === 'camera' ? 'camera' : s === 'library' || s === 'web_photo' ? 'image' : 'document'} title={label(s)} disabled={busy} onPress={() => attach(s)} />
             ))}
           </Row>
         </>

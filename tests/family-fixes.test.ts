@@ -32,6 +32,7 @@ function mount(path: string, given: Record<string, any>, globals: Record<string,
     '@/lib/locationRules': loadModule('src/lib/locationRules.ts', {}),
     // Proof for money requests: the receipt rules are plain functions (the real ones).
     '@/lib/moneyTypes': loadModule('src/lib/moneyTypes.ts', {}),
+    '@/lib/ratingPrompt': { noteGoodMoment: async () => false, markFirstUse: async () => {} },
     '@/lib/serverClock': { serverNowMs: (ms: number = Date.now()) => ms },
     '@/components/useBusy': { useOncePerRender: () => (fn: any) => fn, useBusy: () => ({ busy: false, isBusy: () => false, guard: (fn: any) => fn() }) },
     '@/lib/shifts': { familyShifts: () => ({ shifts: [], trajectory: 'unknown', enough: false }), shiftsToRaise: () => [] },
