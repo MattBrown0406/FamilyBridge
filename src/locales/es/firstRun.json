@@ -1,0 +1,104 @@
+{
+  "title": "¿Qué está pasando?",
+  "intro": "Elige lo que más se parezca. Recibirás palabras y un plan para hoy, solo para ti. Nadie más tiene que unirse primero.",
+  "situations": {
+    "using": {
+      "title": "Alguien que quiero está bebiendo o consumiendo",
+      "sub": "Y todavía no está buscando ayuda"
+    },
+    "scary": {
+      "title": "Acaba de pasar algo que me asustó o me alteró",
+      "sub": "Una pelea, un arresto, un susto, una llamada en la noche"
+    },
+    "money": {
+      "title": "Me pide dinero o un lugar donde quedarse",
+      "sub": "O que lo saque de algún problema"
+    },
+    "treatment": {
+      "title": "Está en tratamiento ahora",
+      "sub": "Desintoxicación, residencial o ambulatorio"
+    },
+    "recovery": {
+      "title": "Ya está en casa, en recuperación temprana",
+      "sub": "Y quiero ayudar sin hacerlo más difícil"
+    },
+    "myself": {
+      "title": "Necesito apoyo para mí",
+      "sub": "Estoy agotada, con miedo, o sola en esto"
+    },
+    "inRecovery": {
+      "title": "Yo soy quien está en recuperación",
+      "sub": "Mis propios días y logros, y reglas justas con mi familia"
+    }
+  },
+  "haveCode": "¿Tienes un código de tu familia?",
+  "ownWords": "Con tus propias palabras (opcional)",
+  "ownWordsPlaceholder": "¿Qué pasó? ¿Qué es lo que más te preocupa?",
+  "ownWordsHint": "Se guarda en este teléfono. Después de configurar, tú decides si se lo envías al Coach.",
+  "dangerNow": "Si alguien está en peligro ahora mismo, busca ayuda primero. Tu plan estará aquí después.",
+  "aboutYou": "Un poco sobre ti",
+  "defaultFamilyName": "Familia de {{name}}",
+  "plan": {
+    "label": "Tu plan para hoy",
+    "wordsLabel": "Palabras que puedes usar",
+    "wordsLabelSelf": "Palabras para ti",
+    "wordsLabelFamily": "Palabras para tu familia",
+    "stepsLabel": "Tres pasos",
+    "yourWords": "Lo que escribiste",
+    "ask": "Enviar lo que escribí al Coach",
+    "askHint": "El Coach responde a lo que escribiste: qué decir y qué hacer primero.",
+    "asked": "Enviado al Coach. La respuesta está en tu conversación con el Coach.",
+    "openCoach": "Abrir la conversación",
+    "askPrompt": "Esto es lo que está pasando: {{situation}}. Con mis propias palabras: {{text}}\n\n¿Qué puedo decir, y qué debo hacer primero?",
+    "done": "Entendido",
+    "alone": "Puedes empezar esto por tu cuenta. Cuando estés lista, invita a tu familia: es más fácil cuando todos trabajan con el mismo plan.",
+    "aloneRecovery": "Cuando estés lista, invita a tu familia: tus días y tus logros quedan en un solo lugar para todos, y las reglas del dinero son las mismas para todos.",
+    "inviteButton": "Invitar a mi familia",
+    "danger": "Si alguien está en peligro ahora mismo, busca ayuda primero.",
+    "dangerButton": "Ayuda de crisis",
+    "situations": {
+      "using": {
+        "words": "Te quiero, y me preocupas. No voy a discutir esta noche. Cuando estés listo para hablar de buscar ayuda, aquí estoy, y te voy a ayudar a llegar.",
+        "s1": "No discutas cuando esté tomado o drogado. Di lo que tienes que decir cuando esté sobrio, tú estés tranquila y haya tiempo.",
+        "s2": "Anota lo que has visto últimamente: fechas y hechos, no etiquetas. Te ayuda a ti y a cualquier profesional con quien hables.",
+        "s3": "Busca a una persona con quien hacer esto: un familiar de confianza, una reunión de apoyo para familias como Al-Anon o Nar-Anon, o un profesional."
+      },
+      "scary": {
+        "words": "No me voy a ir, y no voy a gritar. Ahora mismo solo necesito que estemos a salvo.",
+        "s1": "Primero la seguridad: si alguien está herido, no despierta o amenaza con hacer daño, llama al 911. Si hay pensamientos de suicidio, llama o escribe al 988.",
+        "s2": "Si podría haber opioides de por medio, consigue naloxona (Narcan) y tenla donde todos la encuentren.",
+        "s3": "Cuando todo esté más tranquilo, anota lo que pasó mientras lo recuerdas, y cuéntaselo a una persona de confianza."
+      },
+      "money": {
+        "words": "Te quiero, y ahora no voy a darte efectivo. Si es para algo real, muéstrame la cuenta y veo si la pago directamente.",
+        "s1": "No tienes que responder hoy. \"Déjame pensarlo\" es una respuesta completa.",
+        "s2": "Decide tus reglas de dinero antes de la próxima solicitud: nada de efectivo, las cuentas se pagan directamente y un recibo por todo lo que pagues.",
+        "s3": "Pónganse de acuerdo con cualquier otra persona que le dé dinero, para que nadie sea el \"sí\" fácil."
+      },
+      "treatment": {
+        "words": "Estoy orgullosa de que hayas ido. Mientras estás allí, yo también estoy trabajando en mí, y voy a seguir el plan de tu equipo.",
+        "s1": "Sigue las reglas del programa sobre llamadas y visitas, aunque cueste escuchar \"todavía no\".",
+        "s2": "Participa en las sesiones para familias del programa, o en una reunión de apoyo para familias, mientras está allí.",
+        "s3": "Empieza a planear su regreso a casa: qué va a cambiar, y cuáles serán las reglas de la casa."
+      },
+      "recovery": {
+        "words": "Estoy orgullosa del trabajo que estás haciendo. No estoy aquí para vigilarte. Estoy aquí para apoyarte, y yo también estoy trabajando en mí.",
+        "s1": "Pregunta cómo puedes ayudar en vez de adivinar, y luego sigue el plan de su equipo de tratamiento, no tu miedo.",
+        "s2": "Planeen juntos los días difíciles mientras hay calma: las señales de alerta, y lo que hará cada quien.",
+        "s3": "Cuídate tú también: una reunión para familias, un consejero o una amiga honesta."
+      },
+      "myself": {
+        "words": "Yo no causé esto, y no lo puedo controlar. Puedo elegir lo que hago ahora, y no tengo que hacerlo sola.",
+        "s1": "Revisa cómo estás hoy: el sueño, la comida y una cosa que te dé un respiro.",
+        "s2": "Busca esta semana una reunión de apoyo para familias, como Al-Anon o Nar-Anon. Vas a escuchar a personas que saben de esto.",
+        "s3": "Elige una cosa que vas a dejar de hacer por miedo, y una cosa que vas a hacer por ti."
+      },
+      "inRecovery": {
+        "words": "Estoy trabajando en mi recuperación. Me gustaría que usemos FamilyBridge, para que vean mi progreso y acordemos reglas claras y justas.",
+        "s1": "Regístrate hoy. Toma treinta segundos, y tu racha empieza ahora.",
+        "s2": "Comparte un logro, por pequeño que sea. Tu familia puede animarte.",
+        "s3": "Mira tu progreso: tus días, la confianza que vas recuperando y las reglas del dinero, todo en un solo lugar."
+      }
+    }
+  }
+}

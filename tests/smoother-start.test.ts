@@ -55,7 +55,8 @@ test('Start our family asks three things: family name, your name, your role', as
   const m = onboarding();
   m.render().filter((n) => n.type === 'CP')[0].props.onPress();
   const fields = m.render().filter((n) => n.type === 'Field').map((n) => n.props.label);
-  assert.deepEqual(fields, ['onboarding.familyName', 'onboarding.firstName']);
+  // 7.0: their own words about what's happening come first (optional), then the same three answers.
+  assert.deepEqual(fields, ['ownWords', 'onboarding.familyName', 'onboarding.firstName']);
   assert.equal(m.render().filter((n) => n.type === 'Chips').length, 1, 'the role, and no "what\'s hardest" chips');
   assert.equal(m.render().some((n) => n.props?.children === 'onboarding.stage.question'), false, 'no stage question');
   // The practice code and the relationship are one tap away.
@@ -79,7 +80,8 @@ test('a helper\'s family is made as "still using" with no day count; the button 
   assert.equal(familyName, 'The Lees');
   assert.equal(you.role, 'parent');
   assert.equal(start, undefined, 'no start day');
-  assert.deepEqual(stage, { stage: 'active' }, 'without a stage the store would start the count today');
+  // 7.0: "Someone I love is drinking or using" (the first answer) says where things are and what's hardest.
+  assert.deepEqual(stage, { stage: 'active', focus: 'treatment' }, 'without a stage the store would start the count today');
   assert.deepEqual(m.saved, ['cleared'], 'no code typed: nothing kept');
 });
 

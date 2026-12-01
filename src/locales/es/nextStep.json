@@ -1,0 +1,165 @@
+{
+  "label": "Tu siguiente paso",
+  "safetyLabel": "Primero, la seguridad",
+  "start": "Empezar",
+  "notNow": "Ahora no",
+  "cta": {
+    "crisisWords": "Abrir ayuda de crisis",
+    "overdoseRisk": "Prepararme",
+    "huddle": "Ver las señales",
+    "helpWindow": "Abrir el plan",
+    "locationAsked": "Responder",
+    "someoneStruggling": "Comunicarme",
+    "joinRequest": "Revisar",
+    "moneyVote": "Decidir",
+    "receiptToLook": "Revisarlo",
+    "receiptOwed": "Enviarlo",
+    "apptCheckIn": "Responder",
+    "unreadChat": "Abrir el chat",
+    "checkIn": "Registrarme",
+    "pactToSign": "Leer y firmar",
+    "boundaryToAgree": "Responder",
+    "invite": "Invitar",
+    "restProgress": "Ver mi progreso",
+    "handoff": "Revisar",
+    "careMessage": "Abrir",
+    "careTask": "Abrir"
+  },
+  "why": {
+    "crisisWords": "Lo que escribiste suena a que podría ser una emergencia. Primero la ayuda; todo lo demás puede esperar.",
+    "overdoseRisk": "Después de un tiempo sin consumir, el cuerpo ya no aguanta lo de antes. Ten la naloxona lista.",
+    "huddle": "Varias señales de alerta esta semana. Una charla familiar tranquila ahora es mejor que una crisis después.",
+    "helpWindow": "Cuando alguien pide ayuda, esa puerta puede no quedarse abierta mucho tiempo. Ten listo el siguiente paso.",
+    "locationAsked": "Alguien de tu familia está esperando. Responder siempre es tu decisión.",
+    "someoneStruggling": "Alguien de tu familia dijo que le está costando sostener lo acordado. Una llamada corta puede ayudar.",
+    "joinRequest": "Alguien está esperando que lo dejen entrar.",
+    "moneyVote": "Decidir juntos evita que el dinero se vuelva una pelea.",
+    "receiptToLook": "Revisarlo le permite volver a pedir cuando lo necesite.",
+    "receiptOwed": "Enviarlo mantiene las cosas justas, y después puedes volver a pedir.",
+    "apptCheckIn": "Una respuesta rápida mantiene a todos con información honesta.",
+    "unreadChat": "Tu familia escribió mientras no estabas.",
+    "firstStep": "Elegido según lo que dijiste que está pasando.",
+    "apptToday": "Es hoy.",
+    "meetingSoon": "Unos minutos de preparación la hacen más tranquila.",
+    "outreachDay": "Hoy te toca comunicarte. Un mensaje amable, sin presión.",
+    "doses": "Te faltan hoy.",
+    "checkIn": "Treinta segundos. Tú también importas.",
+    "kit": "La naloxona vencida puede no funcionar cuando se necesite.",
+    "pactToSign": "El acuerdo familiar cambió. Firmarlo dice que estás de acuerdo.",
+    "boundaryToAgree": "Un límite funciona cuando la familia puede sostenerlo unida.",
+    "carrying": "Has estado cargando mucho últimamente. Hoy cuídate a ti.",
+    "alignmentCheck": "Dos minutos privados. Muestra en qué está de acuerdo la familia.",
+    "planGap": "Es más fácil decidirlo ahora, con calma, que en el momento.",
+    "lesson": "Cinco minutos esta semana.",
+    "shift": "Algo cambió en las últimas dos semanas.",
+    "locationAnswered": "Te respondieron.",
+    "refill": "Se acerca un resurtido.",
+    "receiptWaiting": "Solo queda esperar: después puedes volver a pedir.",
+    "invite": "FamilyBridge funciona mejor cuando quienes ayudan a tu ser querido trabajan con un mismo plan. Cuando estés lista.",
+    "restPractice": "No tienes nada pendiente. Buen día para practicar las palabras de tu próxima conversación.",
+    "restLetter": "No tienes nada pendiente. Una carta puede decir lo que cuesta decir en voz alta.",
+    "restWin": "No tienes nada pendiente. Fíjate en algo que va bien, y dilo.",
+    "restProgress": "No tienes nada pendiente. Mira todo lo que has avanzado.",
+    "handoff": "Tu equipo de atención recomienda un siguiente paso. Tú eliges qué se comparte.",
+    "careMessage": "Tu equipo de atención te escribió.",
+    "careTask": "De tu equipo de atención.",
+    "handoffInfo": "Esto lo decide uno de tus padres o tu pareja."
+  },
+  "steps": {
+    "crisisWords": {
+      "title": "Busca ayuda ahora",
+      "sub": "Llama al 911 · Llama o escribe al 988 · Usa naloxona (Narcan) si sospechas una sobredosis de opioides."
+    },
+    "unreadChat": {
+      "title_one": "{{count}} mensaje nuevo de la familia",
+      "title_other": "{{count}} mensajes nuevos de la familia",
+      "sub": "En el chat familiar."
+    },
+    "meetingSoon": {
+      "title": "Se acerca su reunión familiar",
+      "sub": "Revisen juntos la agenda."
+    },
+    "planGap": {
+      "pact": {
+        "title": "Escriban su acuerdo familiar",
+        "sub": "Hacia dónde van, y lo que ya no van a hacer."
+      },
+      "boundaries": {
+        "title": "Escribe tu primer límite",
+        "sub": "\"Si ___, entonces yo ___\": algo que de verdad puedas cumplir."
+      },
+      "money": {
+        "title": "Acuerden sus reglas de dinero",
+        "sub": "Cómo funcionan las solicitudes, antes de que llegue la próxima."
+      },
+      "relapse": {
+        "title": "Hagan un plan para los días difíciles",
+        "sub": "Las señales de alerta y lo que hará cada quien, decidido con calma."
+      },
+      "trust": {
+        "title": "Empiecen la Escalera de confianza",
+        "sub": "Qué se puede volver a ganar, y qué hace falta."
+      }
+    },
+    "restPractice": {
+      "title": "Practica lo que vas a decir",
+      "sub": "Ensaya una conversación difícil, sin riesgo."
+    },
+    "restLetter": {
+      "title": "Escribe una carta",
+      "sub": "Di lo que importa, a tu ritmo."
+    },
+    "restWin": {
+      "title": "Comparte algo que va bien",
+      "sub": "Los logros pequeños cuentan."
+    },
+    "restProgress": {
+      "title": "Ver mi progreso",
+      "sub": "Tus días, tus logros, la confianza que vas recuperando y las reglas del dinero."
+    },
+    "careMessage": {
+      "title": "Nuevo de {{name}}"
+    },
+    "careTask": {
+      "title_one": "{{count}} tarea de tu equipo de atención",
+      "title_other": "{{count}} tareas de tu equipo de atención"
+    }
+  },
+  "tell": {
+    "title": "Cuéntame qué pasó",
+    "sub": "Con tus propias palabras. El Coach te responde qué decir y qué hacer después, y te lleva a la herramienta indicada.",
+    "subRecovery": "Con tus propias palabras. El Coach te responde qué puedes hacer ahora.",
+    "placeholder": "¿Qué pasó? ¿Qué te preocupa?",
+    "send": "Preguntar al Coach",
+    "private": "Solo tú ves tus conversaciones con el Coach. No se comparten con tu familia."
+  },
+  "also": {
+    "title": "También hoy",
+    "more_one": "Ver {{count}} más",
+    "more_other": "Ver {{count}} más",
+    "less": "Ver menos",
+    "none": "No hay nada más pendiente hoy.",
+    "rightNow": "¿Qué está pasando ahora mismo?"
+  },
+  "routes": {
+    "title": "Herramientas para esto",
+    "crisis": "Ayuda de crisis",
+    "rightNow": "Qué hacer ahora mismo",
+    "talkPlan": "Planear la conversación",
+    "rehearse": "Practicarla",
+    "replyCheck": "Revisar mi respuesta",
+    "debrief": "¿Cómo te fue?",
+    "boundaries": "Límites",
+    "money": "Dinero",
+    "findProfessional": "Buscar un profesional",
+    "treatmentPlan": "Plan de tratamiento",
+    "meetings": "Buscar una reunión",
+    "relapsePlan": "Plan ante una recaída",
+    "trust": "Escalera de confianza",
+    "letters": "Escribir una carta",
+    "naloxone": "Naloxona",
+    "support": "Apoyo para ti",
+    "familyMeeting": "Reunión familiar",
+    "checkIn": "Registrarme"
+  }
+}

@@ -27,7 +27,7 @@ test('onboarding: switching path clears the last path\'s error', async () => {
   const render = () => { at = 0; return all(Onboarding()); };
   const radio = () => render().filter((n) => n.type === 'CP');
   const shows = (s: string) => render().some((n) => n.props?.children === s);
-  radio()[1].props.onPress(); // Join my family
+  radio().find((n) => n.props.testID === 'path-join').props.onPress(); // Join my family
   render().find((n) => n.props?.label === 'onboarding.inviteCode').props.onChangeText('WRONG1');
   render().find((n) => n.props?.label === 'onboarding.firstName').props.onChangeText('Ana');
   await render().find((n) => n.props?.title === 'onboarding.joinSubmit').props.onPress();

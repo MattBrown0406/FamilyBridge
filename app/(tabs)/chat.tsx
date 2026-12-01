@@ -12,6 +12,7 @@ import { dayKey, fmtDay, fmtTime } from '@/lib/dates';
 import { CrisisNotice } from '@/components/safety/CrisisNotice';
 import { useEasyView } from '@/components/EasyView';
 import { looksLikeCrisis } from '@/lib/coach';
+import { useCrisisCheck } from '@/lib/crisisCheck';
 import { friendlyError } from '@/lib/errors';
 import { forFamily } from '@/lib/familyGuard';
 import { uid } from '@/lib/id';
@@ -54,6 +55,8 @@ export default function Chat() {
   const retry = useRef<{ text: string; id: string } | null>(null);
   const pauseRetry = useRef<{ text: string; id: string } | null>(null);
   const [crisis, setCrisis] = useState(false);
+  // The AI crisis check behind the word check (7.0): it only ever adds the crisis card, later, never holds a message.
+  const aiCrisis = useCrisisCheck();
   const [crisisHeld, setCrisisHeld] = useState(false);
   // Today's "Ask for a pause" opens the sheet, not just the chat.
   const { pause } = useLocalSearchParams<{ pause?: string }>();
@@ -109,7 +112,7 @@ export default function Chat() {
       setCrisis(true);
       // A helper is told before it posts that the person it may be about can read this chat. They can still send it.
       if (me.role !== 'recovery' && !force && !crisisOk) return setCrisisHeld(true);
-    }
+    } else aiCrisis(body, () => setCrisis(true));
     setCrisisHeld(false);
     const result = moderate(body);
     if (result.level === 'block') {

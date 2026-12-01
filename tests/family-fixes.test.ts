@@ -803,41 +803,45 @@ test('the App Store link is the real listing, and the web welcome always offers 
 
 /* ---------- 11, 23. Today ---------- */
 
-function today(over: any, me: any = { id: 'dana', name: 'Dana', role: 'parent', userId: 'u1' }, days: number | null = 12) {
-  const state = family({ pacts: [], checkIns: [], appointments: [], medications: [], doseLogs: [], insights: [], ...over });
-  const finance = loadModule('src/lib/financeRules.ts', {});
-  // Home shows Today unless Easy view is on (easy-view.test.ts): Today itself is mounted here.
-  const m = mount('app/(tabs)/index.tsx', {
-    '@/components/PlusUpsell': { usePlus: () => true },
+// 7.0: the days counter moved from Today to What's going on (FamilyGlance), and the money card to Life (MoneyCard).
+function glance(over: any, days: number | null = 12) {
+  const state = family({ wins: [], ...over });
+  const m = mount('src/components/today/FamilyGlance.tsx', {
     '@/components/together/useTogether': { useTogether: () => ({ ...usable, lovedName: 'your loved one', round: 'r' }) },
-    '@/lib/dates': { addDays: (d: Date) => d, dayKey: () => 'd', fmtDay: () => '', fmtDayYear: () => '', fmtWhen: () => '', money: (n: number) => `$${n}`, parseDay: () => new Date(0), relTime: () => '' },
-    '@/lib/financeRules': finance, '@/lib/handoffs': { familyPendingHandoffs: () => [] }, '@/lib/labels': { apptName: () => '' },
-    '@/lib/pendingRequest': { forgetPendingRequest: async () => {} }, '@/lib/recoveryDays': { daysInRecovery: () => days },
-    '@/lib/scores': { beforeMedStart: () => false, canManageFamily: () => false, milestone: () => ({ next: 30, prev: 0 }), moneyApprovers: () => [], moneyThisMonth: () => 0, pct: () => '', recoveryMember: (s: any) => s.members.find((m: any) => m.role === 'recovery'), unityScore: () => ({ score: null, parts: [] }), visibleMeds: () => [] },
-    '@/lib/together': { carryingALot: () => false, currentPact: () => null, doneBy: () => [], hasSignedLatest: () => true, helpRequest: () => undefined, lessonOfWeek: () => 'l', myResponse: () => true, signers: () => [], trackFor: () => 't' },
-    '@/lib/safety': { kitStatus: () => 'ok', lowerTolerance: () => null, onDuty: () => undefined, radar: () => ({ level: 'calm', signs: [] }) },
-    '@/store/FamilyStore': { useFamily: () => ({ state, me, member: () => undefined, mode: 'synced' }) },
+    '@/lib/dates': { relTime: () => '' }, '@/lib/recoveryDays': { daysInRecovery: () => days },
+    '@/lib/scores': { milestone: () => ({ next: 30, prev: 0 }), pct: () => '', recoveryMember: (s: any) => s.members.find((x: any) => x.role === 'recovery'), unityScore: () => ({ score: null, parts: [] }) },
+    '@/store/FamilyStore': { useFamily: () => ({ state, member: () => undefined }) },
     'expo-router': { router: {} }, 'expo-linear-gradient': { LinearGradient: 'LG' },
-    '@/components/StartDetailsCard': { StartDetailsCard: () => null, useStartDetails: () => ({ pending: false, finish() {} }) },
   });
-  return { ...m, render: () => m.run(() => m.mod.Today()) };
+  return { render: () => m.run(() => m.mod.FamilyGlance()) };
 }
 
-test('Today: a family a parent started counts the days without a recovery member; no saved start day, no counter', () => {
+test('the days counter (What\'s going on): a family a parent started counts the days without a recovery member; no saved start day, no counter', () => {
   const parentOnly = { members: [{ id: 'dana', name: 'Dana', role: 'parent', userId: 'u1' }] };
   const has = (t: any) => all(t).some((n) => n.type === 'LG');
-  assert.equal(has(today(parentOnly).render()), true);
-  assert.equal(has(today(parentOnly, undefined, null).render()), false);
-  assert.equal(has(today({}).render()), true);
+  assert.equal(has(glance(parentOnly).render()), true);
+  assert.equal(has(glance(parentOnly, null).render()), false);
+  assert.equal(has(glance({}).render()), true);
+  // Not on Today any more: Today leads with one next step.
+  assert.doesNotMatch(readFileSync('app/(tabs)/index.tsx', 'utf8'), /LinearGradient|money\.ofSuggested/);
 });
 
-test('Today: the money card calls the starting rules suggested until they are changed', () => {
-  const start = textOf(today({}).render());
-  assert.ok(start.includes('money.ofSuggested'));
-  assert.ok(start.includes('money.noCashSuggested'));
-  const changed = textOf(today({ financeRules: { monthlyCap: 400, noCash: true, requireReceipt: true, approvalsNeeded: 2 } }).render());
-  assert.ok(changed.includes('money.ofLimit'));
-  assert.ok(changed.includes('"money.noCash"'));
+test('the money card (Life) calls the starting rules suggested until they are changed', () => {
+  const money = (over: any) => {
+    const state = family(over);
+    const m = mount('src/components/hubs/MoneyCard.tsx', {
+      '@/lib/financeRules': loadModule('src/lib/financeRules.ts', {}), '@/lib/dates': { money: (n: number) => `$${n}` },
+      '@/lib/hubs': { moneySummary: () => ({ pending: 0, receiptsWaiting: 0, iOwe: false }) }, '@/lib/scores': { moneyThisMonth: () => 0 },
+      '@/store/FamilyStore': { useFamily: () => ({ state, me: { id: 'dana', role: 'parent' } }) }, 'expo-router': { router: {} },
+    });
+    return textOf(m.run(() => m.mod.MoneyCard()));
+  };
+  const start = money({});
+  assert.ok(start.includes('today:money.ofSuggested'));
+  assert.ok(start.includes('today:money.noCashSuggested'));
+  const changed = money({ financeRules: { monthlyCap: 400, noCash: true, requireReceipt: true, approvalsNeeded: 2 } });
+  assert.ok(changed.includes('life.money.thisMonth'));
+  assert.ok(changed.includes('"today:money.noCash"'));
 });
 
 /* ---------- 17, 19, 20, 22, 8: strings and data ---------- */
@@ -885,7 +889,8 @@ test('every key added for these fixes exists in both languages, with the same pl
 
 test('narrow phones: the Insights headline and a section\'s action can wrap, and the chat tab label fits', () => {
   assert.match(readFileSync('src/components/ui.tsx', 'utf8'), /sectionHead: \{ flexDirection: 'row', flexWrap: 'wrap'/);
-  assert.match(readFileSync('app/(tabs)/index.tsx', 'utf8'), /<Row style=\{\{ flexWrap: 'wrap' \}\}>\s*<Ionicons name="sparkles"/);
+  // 7.0: Today has no Insights card (no headline pill to wrap): D1's "What's going on" card is in its place.
+  assert.doesNotMatch(readFileSync('app/(tabs)/index.tsx', 'utf8'), /window\.headline/);
   assert.equal(en('common').tabs.chat, 'Chat');
 });
 

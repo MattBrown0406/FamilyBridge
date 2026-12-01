@@ -15,6 +15,8 @@ export const SWITCH_DEFAULTS = {
   coach_front_door: true,
   /** Today: one next step instead of a dashboard. */
   one_next_step: true,
+  /** The AI crisis check behind the word check (src/lib/crisisCheck.ts). Off: the word check alone, as before. */
+  ai_crisis_check: true,
   /** The Talk tab (plan, practice, Live Coaching, debrief, reply check, letters in one place). */
   talk_tab: true,
   /** "What's going on" (insights, radar, patterns, outcomes in one place). */

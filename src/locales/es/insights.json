@@ -42,18 +42,9 @@
     "closed": "Cerrada",
     "opening": "Abriéndose",
     "open": "Abierta",
-    "headline": {
-      "closed": "Ahora no: construyan conexión",
-      "opening": "Puede estar abriéndose una ventana",
-      "open": "Hay una ventana abierta: actúen con suavidad, pronto"
-    },
     "confidence": "Confianza: {{level}}",
     "move": "Qué hacer",
     "practice": "Practicar esta conversación"
-  },
-  "messengers": {
-    "title": "A quién escuchará {{name}}",
-    "you": "Tú podrías ser la mejor persona ahora mismo"
   },
   "coaching": {
     "forYou": "Orientación para ti",
@@ -99,10 +90,6 @@
     "withdrawn": "Retraído/a"
   },
   "privacy": "Los insights usan el chat familiar, las notas de conversaciones, los registros diarios, las pruebas y los acuerdos de los últimos 30 días. {{name, cap}} nunca ve los insights ni las notas. Es orientación, no un diagnóstico: confía en lo que sabes y, en una emergencia, llama al 911.",
-  "today": {
-    "empty": "Recibe orientación sobre cómo hablar con {{name}}: qué se dijo y cuándo, y un siguiente paso.",
-    "open": "Abrir insights"
-  },
   "off": {
     "title": "Activa Family Insights",
     "body": "Family Insights lee el chat reciente de tu familia, los registros diarios, las notas de conversaciones y el plan para orientar a cada uno sobre cómo hablar con {{name}} y cumplir lo que dicen: qué se dijo y cuándo, y un siguiente paso.",
