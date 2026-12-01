@@ -88,7 +88,8 @@
     },
     "receiptLater": {
       "camera": "No hace falta factura. Cuando esté pagado, tomarás una foto del recibo con la cámara aquí.",
-      "screenshot": "Cuando esté pagado, enviarás el recibo: una foto o una captura de la confirmación del pago."
+      "screenshot": "Cuando esté pagado, enviarás el recibo: una foto o una captura de la confirmación del pago.",
+      "cameraWeb": "No hace falta factura. Cuando esté pagado, enviarás una foto del recibo. Desde un navegador, uno de los padres confirma el recibo."
     },
     "lockedHere": "Todavía no se puede enviar una nueva solicitud para esta persona."
   },

@@ -53,5 +53,7 @@
     "alreadySent": "Ya se envió un recibo. Uno de los padres puede pedir otra foto.",
     "newPhoto": "Llegó una foto nueva: revísala primero."
   },
-  "waitingParent": "Enviado. Ahora lo revisa uno de los padres; si hace falta otra foto, te la pedirán."
+  "waitingParent": "Enviado. Ahora lo revisa uno de los padres; si hace falta otra foto, te la pedirán.",
+  "chooseWebPhoto": "Elegir una foto del recibo",
+  "webPhotoNote": "Envía una foto clara del recibo en papel. Desde un navegador, uno de los padres confirma el recibo (la IA solo da su opinión)."
 }
