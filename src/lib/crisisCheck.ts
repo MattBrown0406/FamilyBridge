@@ -1,4 +1,5 @@
 import { looksLikeCrisis } from '@/lib/coach';
+import { useFeature } from '@/lib/featureSwitches';
 import { supabase } from '@/lib/supabase';
 
 // The AI crisis check (7.0). The word check (looksLikeCrisis) always runs first, on the phone, instantly and offline,
@@ -23,11 +24,8 @@ export const AI_CHECK_TIMEOUT_MS = 10_000;
 /** Shorter texts ("ok", "fine") aren't sent: too little to read, and the word check has them. */
 export const AI_CHECK_MIN_CHARS = 8;
 
-/**
- * Feature switch `ai_crisis_check` (default ON). The one seam for the switches track: point it at
- * useFeature('ai_crisis_check').
- */
-export const useAiCrisisSwitch = (): boolean => true;
+/** Feature switch `ai_crisis_check` (default ON; src/lib/featureSwitches.ts). Off: the word check alone. */
+export const useAiCrisisSwitch = (): boolean => useFeature('ai_crisis_check');
 
 /** Whether a verdict calls for the crisis help. */
 export const showsCrisis = (v: CrisisVerdict | null | undefined): boolean => v?.level === 'emergency' || v?.level === 'concern';
