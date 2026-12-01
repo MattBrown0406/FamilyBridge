@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Text, View } from 'react-native';
 import { CrisisNotice } from '@/components/safety/CrisisNotice';
 import { looksLikeCrisis } from '@/lib/coach';
+import { useCrisisCheck } from '@/lib/crisisCheck';
 import { Avatar, Body, Button, Card, Field, H2, Intro, Label, Row, Screen, Section, Small } from '@/components/ui';
 import { friendlyError } from '@/lib/errors';
 import { dayKey, fmtDay } from '@/lib/dates';
@@ -90,6 +91,8 @@ export default function CheckIn() {
   }, [existingId]);
   const inRecovery = me.role === 'recovery';
   const [crisis, setCrisis] = useState(false);
+  // The model's crisis check, after the instant word check (src/lib/crisisCheck.ts).
+  const aiCrisis = useCrisisCheck();
 
   const save = async () => {
     if (saving) return;
@@ -101,6 +104,7 @@ export default function CheckIn() {
     setSaved(false);
     // The person writing may be the one in danger, and no one reads this at once: help comes up right here.
     setCrisis(looksLikeCrisis(note));
+    aiCrisis(note, () => setCrisis(true));
     let refused: string | null;
     try {
       refused = await saveFamily((s) => {

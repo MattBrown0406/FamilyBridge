@@ -7,6 +7,7 @@ import { Platform, Switch, View } from 'react-native';
 import { CrisisNotice } from '@/components/safety/CrisisNotice';
 import { Body, Button, Card, Chips, Field, Intro, Label, Row, Screen, Small } from '@/components/ui';
 import { looksLikeCrisis } from '@/lib/coach';
+import { useCrisisCheck } from '@/lib/crisisCheck';
 import i18n from '@/i18n';
 import { dayKey } from '@/lib/dates';
 import { forFamily } from '@/lib/familyGuard';
@@ -46,6 +47,8 @@ export default function TalkDebrief() {
   const [listening, setListening] = useState(false);
   const [micError, setMicError] = useState(false);
   const [crisis, setCrisis] = useState(false);
+  // The model's crisis check, after the instant word check (src/lib/crisisCheck.ts).
+  const aiCrisis = useCrisisCheck();
   const before = useRef('');
   const mounted = useRef(true);
   // Dictation belongs to this screen while it's in view: another screen's microphone (Live Coaching) mustn't write here.
@@ -146,6 +149,7 @@ export default function TalkDebrief() {
     const text = clip(story.trim(), LIMITS.conversationSummary);
     // A note that sounds like an emergency: help is offered as it's saved (as in Family Insights' note).
     if (looksLikeCrisis(text)) setCrisis(true);
+    else aiCrisis(text, () => setCrisis(true));
     if (canLog && !saved) {
       const fid = state.familyId;
       update(forFamily(fid, (s) => ({
