@@ -33,17 +33,17 @@ test('an overdose-risk window with usable naloxone is still listed, beside today
 });
 
 test('the full order: safety, the loved one asking for help, people waiting, the first step, today, the plan, the rest', () => {
-  const kinds = ['invite', 'receiptWaiting', 'refill', 'locationAnswered', 'shift', 'lesson', 'alignmentCheck', 'carrying', 'boundaryToAgree', 'pactToSign', 'kit', 'checkIn', 'doses', 'outreachDay', 'apptToday',
-    'apptCheckIn', 'receiptOwed', 'receiptToLook', 'moneyVote', 'joinRequest', 'someoneStruggling', 'locationAsked', 'helpWindow', 'huddle', 'overdoseRisk'];
+  const kinds = ['invite', 'handoffInfo', 'receiptWaiting', 'refill', 'locationAnswered', 'shift', 'lesson', 'alignmentCheck', 'carrying', 'boundaryToAgree', 'pactToSign', 'careTask', 'kit', 'checkIn', 'doses', 'outreachDay', 'apptToday',
+    'careMessage', 'apptCheckIn', 'receiptOwed', 'receiptToLook', 'moneyVote', 'handoff', 'joinRequest', 'someoneStruggling', 'locationAsked', 'helpWindow', 'huddle', 'overdoseRisk'];
   const f = base({ todos: kinds.map((k) => todo(k)), crisisWords: true, unreadChat: 2, meetingSoon: true, firstStep: { key: 'askStart', href: '/(tabs)/coach' }, plan: { pact: false, boundaries: 0, relapsePlan: false, trustSteps: 0, moneyRulesSet: true } });
   assert.deepEqual(order(f), [
     'crisisWords', 'overdoseRisk', 'huddle',
     'helpWindow',
-    'locationAsked', 'someoneStruggling', 'joinRequest', 'moneyVote', 'receiptToLook', 'receiptOwed', 'apptCheckIn', 'unreadChat',
+    'locationAsked', 'someoneStruggling', 'joinRequest', 'handoff', 'moneyVote', 'receiptToLook', 'receiptOwed', 'apptCheckIn', 'unreadChat', 'careMessage',
     'firstStep',
-    'apptToday', 'meetingSoon', 'outreachDay', 'doses', 'checkIn', 'kit',
+    'apptToday', 'meetingSoon', 'outreachDay', 'doses', 'checkIn', 'kit', 'careTask',
     'pactToSign', 'boundaryToAgree', 'carrying', 'alignmentCheck', 'planGap', 'lesson',
-    'shift', 'locationAnswered', 'refill', 'receiptWaiting', 'invite',
+    'shift', 'locationAnswered', 'refill', 'receiptWaiting', 'handoffInfo', 'invite',
   ]);
 });
 
@@ -128,15 +128,28 @@ test('every to-do Today makes has a kind the next step knows, and every step has
   }
 });
 
-test('Today leads with the one next step and the Coach\'s front door; everything it showed before is still on it', () => {
+test('Today is one next step, not a dashboard; what it showed before is still reachable where it moved', () => {
   const today = readFileSync('app/(tabs)/index.tsx', 'utf8');
-  const at = (s: string) => today.indexOf(s);
+  const at = (x: string) => today.indexOf(x);
   assert.ok(at('<TodayFocus') > 0 && at('<TellMeCard') > at('<TodayFocus') && at('<TellMeCard') < at('</TodayFocus>'));
   assert.ok(at('<FirstRunCard />') < at('<TodayFocus'), 'the first-run plan above it');
   assert.ok(at('<InviteNextCard />') > at('</TodayFocus>'), 'inviting the family is an offer after the next step, not a gate');
-  for (const kept of ['<ChatReleasePrompt />', '<IntakePrompt />', '<AuthorizationPrompt />', '<FamilyPlanEnded', '<StartDetailsCard', '<CoachingAfterSosOffer />', '<HandoffReview', '<ConsultOffer', '<CareTeamCard />', "t('quick.title')", "t('money.title')", "t('latestWin.title')", "t('unity.title')", '<LinearGradient', '<MyProgressCard />', '<WhatsGoingOnPlaceholder />']) {
-    assert.ok(at(kept) > 0, kept);
-  }
+  assert.match(today, /\{me\.role === 'recovery' \? <MyProgressCard \/> : <WhatsGoingOnCard \/>\}/, "D1's card; the person in recovery's own progress in its place");
+  for (const kept of ['<ChatReleasePrompt />', '<IntakePrompt />', '<AuthorizationPrompt />', '<FamilyPlanEnded', '<StartDetailsCard', '<CoachingAfterSosOffer />', '<ConsultOffer']) assert.ok(at(kept) > 0, kept);
+  // The dashboard parts left Today ...
+  for (const gone of ['<LinearGradient', "t('unity.title')", "t('latestWin.title')", "t('quick.title')", "t('money.title')", '<CareTeamCard', '<HandoffReview', 'WhatsGoingOnPlaceholder', "'window.headline", 'messengers.you']) assert.equal(at(gone), -1, gone);
+  // ... to What's going on (days, latest win, unity score) ...
+  assert.match(readFileSync('app/whats-going-on.tsx', 'utf8'), /<FamilyGlance \/>/);
+  const glance = readFileSync('src/components/today/FamilyGlance.tsx', 'utf8');
+  for (const k of ['<LinearGradient', "t('latestWin.title')", "t('unity.title')"]) assert.ok(glance.includes(k), k);
+  // ... Life (money: the suggested-rules wording came along) and the next step's own rows (care team, handoffs).
+  assert.match(readFileSync('src/components/hubs/MoneyCard.tsx', 'utf8'), /today:money\.ofSuggested/);
+  const care = readFileSync('src/components/today/useCareTodos.ts', 'utf8');
+  for (const k of ["kind: decides ? 'handoff' : 'handoffInfo'", "kind: 'careMessage'", "kind: 'careTask'"]) assert.ok(care.includes(k), k);
+  // The old quick actions: meetings, wins and money are Life tools; "I was asked" is on Plan; a pause is in the chat.
+  const hubs = readFileSync('src/lib/hubs.ts', 'utf8');
+  for (const k of ["meetings: 'life'", "wins: 'life'", "finances: 'life'", "ask: 'plan'"]) assert.ok(hubs.includes(k), k);
+  assert.match(readFileSync('app/(tabs)/chat.tsx', 'utf8'), /pauseOpen/);
   // The to-dos list ("For you today") is the next step plus "Also today" now, with Right now at its top for helpers.
   const focus = readFileSync('src/components/today/TodayFocus.tsx', 'utf8');
   assert.match(focus, /router\.push\('\/tools\/right-now'\)/);
@@ -229,8 +242,9 @@ test('Tell me what happened: nothing typed sends nothing; words go to the Coach 
 
 /* ---------- Today's focus, mounted ---------- */
 
-function focus(over: { state?: any; me?: any; first?: any; seen?: string | null; crisis?: RegExp } = {}) {
+function focus(over: { state?: any; me?: any; first?: any; seen?: string | null; crisis?: RegExp; care?: any[]; off?: string[]; aside?: string[] } = {}) {
   const slots: any[] = []; let at = 0;
+  const aside: string[] = [];
   const react = { useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = init; return [slots[k], (v: any) => { slots[k] = typeof v === 'function' ? v(slots[k]) : v; }]; }, useCallback: (f: any) => f };
   const pushed: any[] = [];
   const el = (type: any, props: any) => ({ type, props });
@@ -245,6 +259,9 @@ function focus(over: { state?: any; me?: any; first?: any; seen?: string | null;
     'react-native': { Pressable: 'Pressable', StyleSheet: { create: (s: any) => s }, Text: 'Text', View: 'View' },
     'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' }, '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
     '@/components/FirstStepCard': { useFirstStep: () => over.first ?? null }, '@/components/today/NextStepCard': { NextStepCard: 'NextStepCard' },
+    '@/components/today/useCareTodos': { useCareTodos: () => over.care ?? [] }, '@/lib/dayKeys': loadModule('src/lib/dayKeys.ts', {}),
+    '@/lib/featureSwitches': { useFeature: (k: string) => !(over.off ?? []).includes(k) },
+    '@/lib/stepAside': { readAside: async () => over.aside ?? [], putAside: async (_f: string, _d: string, k: string) => { aside.push(k); return [k]; } },
     '@/lib/chatSeen': { readChatSeen: async () => (over.seen === undefined ? null : over.seen), unreadCount: loadModule('src/lib/chatSeen.ts', { '@react-native-async-storage/async-storage': { default: {} } }).unreadCount },
     '@/lib/coach': { looksLikeCrisis: (s: string) => (over.crisis ?? /overdos/i).test(s) }, '@/lib/financeRules': loadModule('src/lib/financeRules.ts', {}),
     '@/lib/firstRun': { readFirstRun: async () => null, typedWithinADay: (at: string, now: number) => now - Date.parse(at) < 864e5 },
@@ -255,7 +272,7 @@ function focus(over: { state?: any; me?: any; first?: any; seen?: string | null;
   const render = (todos: any[] = [], helper = me.role !== 'recovery') => { at = 0; return all(TodayFocus({ todos, helper, hold: false, children: el('Between', {}) })); };
   const card = (todos: any[] = [], helper?: boolean) => render(todos, helper).find((n) => n.type === 'NextStepCard').props;
   const also = (todos: any[] = [], helper?: boolean) => render(todos, helper).filter((n) => n.type === 'Pressable' && n.props.accessibilityHint !== undefined).map((n) => all(n).find((x) => x.type === 'Text').props.children);
-  return { render, card, also, pushed };
+  return { render, card, also, pushed, aside };
 }
 const td = (key: string, kind: string, title = key) => ({ key, kind, icon: 'i', color: 'c', title, sub: `${title} sub`, href: `/tools/${key}` });
 
@@ -313,4 +330,76 @@ test('coachRoutes: short words match whole words only ("urgent" is no urge, "cas
   assert.equal(routes('She works as a cashier and handles billing').includes('money'), false);
   assert.ok(routes('He has urges at night', '', { role: 'recovery' }).includes('checkIn'));
   assert.ok(routes('Should I pay his bills?').includes('money'));
+});
+
+test('Today\'s focus: "Not now" lasts the rest of the day (kept on the phone), and what was put aside earlier today stays aside', async () => {
+  const m = focus();
+  const todos = [td('r1', 'moneyVote', 'Sam asked for $40'), td('checkin', 'checkIn', 'Daily check-in')];
+  m.card(todos).onSkip();
+  assert.deepEqual(m.aside, ['r1']);
+  const later = focus({ aside: ['r1'] });
+  later.render(todos);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(later.card(todos).step.kind, 'checkIn');
+  assert.deepEqual(later.also(todos), ['Sam asked for $40'], 'still listed');
+});
+
+test('Today\'s focus: the care team\'s handoff, message and tasks are steps too; switch one_next_step off lists everything as before', () => {
+  const care = [td('handoff-h1', 'handoff', 'Harbor recommends Pathways'), td('care-msg-1', 'careMessage', 'New from Rachel')];
+  const m = focus({ care });
+  assert.equal(m.card([td('checkin', 'checkIn')]).step.kind, 'handoff');
+  assert.deepEqual(m.also([td('checkin', 'checkIn')]), ['New from Rachel', 'checkin']);
+  const off = focus({ off: ['one_next_step'] });
+  const nodes = off.render([td('r1', 'moneyVote', 'Sam asked for $40'), td('checkin', 'checkIn', 'Daily check-in')]);
+  assert.equal(nodes.some((n) => n.type === 'NextStepCard'), false);
+  assert.deepEqual(off.also([td('r1', 'moneyVote', 'Sam asked for $40'), td('checkin', 'checkIn', 'Daily check-in')]), ['Sam asked for $40', 'Daily check-in']);
+});
+
+test('the care team\'s rows: a handoff a parent decides (news for anyone else), the newest message, and open tasks', () => {
+  const rows = (opts: { manage: boolean; news?: any; handoffs?: any[] }) => loadModule('src/components/today/useCareTodos.ts', {
+    'react-i18next': { useTranslation: () => ({ t: (k: string, o?: any) => (o ? `${k}${JSON.stringify(o)}` : k) }) },
+    '@/components/care/CareTeamCard': { careNews: () => opts.news ?? { links: [], myTasks: [], fresh: undefined } },
+    '@/lib/handoffs': { familyPendingHandoffs: () => opts.handoffs ?? [] }, '@/lib/orgName': { orgName: (o: any) => o?.name ?? 'Practice' },
+    '@/lib/scores': { canManageFamily: () => opts.manage },
+    '@/store/FamilyStore': { useFamily: () => ({ state: { members: [], care: {} }, me: { id: 'me', role: 'parent' }, mode: 'synced' }) },
+    '@/store/useCare': { useCare: () => ({ care: { orgs: [{ id: 'A', name: 'Harbor' }], staff: [{ id: 's1', name: 'Rachel' }] }, canToggleTask: () => true }) },
+    '@/theme': { colors: {} },
+  }).useCareTodos();
+  const h = { id: 'h1', kind: 'handoff', fromOrgName: 'Harbor', toOrgName: 'Pathways' };
+  assert.deepEqual(rows({ manage: true, handoffs: [h] }).map((r: any) => [r.key, r.kind, r.href]), [['handoff-h1', 'handoff', '/tools/professionals']]);
+  assert.equal(rows({ manage: false, handoffs: [h] })[0].kind, 'handoffInfo');
+  const news = { links: [{ orgId: 'A' }], myTasks: [{ id: 't', orgId: 'A', title: 'Go to Al-Anon' }], fresh: { id: 'm1', orgId: 'A', senderStaffId: 's1', text: 'How did it go?' } };
+  const r = rows({ manage: true, news });
+  assert.deepEqual(r.map((x: any) => x.kind), ['careMessage', 'careTask']);
+  assert.equal(r[0].title, 'steps.careMessage.title{"name":"Rachel"}');
+  assert.equal(r[0].sub, 'How did it go?');
+  assert.deepEqual(r[1].href, { pathname: '/tools/professional/[orgId]', params: { orgId: 'A', tab: 'tasks' } });
+});
+
+test('"Not now" storage: today\'s keys for this family only; a new day or another family starts clean', async () => {
+  const disk = new Map<string, string>();
+  const SA = loadModule('src/lib/stepAside.ts', { '@react-native-async-storage/async-storage': { __esModule: true, default: { getItem: async (k: string) => disk.get(k) ?? null, setItem: async (k: string, v: string) => { disk.set(k, v); } } } });
+  assert.deepEqual(await SA.putAside('fam', '2026-12-01', 'r1'), ['r1']);
+  assert.deepEqual(await SA.putAside('fam', '2026-12-01', 'checkin'), ['r1', 'checkin']);
+  assert.deepEqual(await SA.readAside('fam', '2026-12-01'), ['r1', 'checkin']);
+  assert.deepEqual(await SA.readAside('fam', '2026-12-02'), [], 'a new day');
+  assert.deepEqual(await SA.readAside('other', '2026-12-01'), []);
+  assert.deepEqual(await SA.readAside(undefined, '2026-12-01'), []);
+  disk.set('fb.nextStepAside', '{nope');
+  assert.deepEqual(await SA.readAside('fam', '2026-12-01'), []);
+});
+
+test('the AI crisis check sits behind the word check in the Coach and the family chat, behind its own switch', () => {
+  const coach = readFileSync('app/(tabs)/coach.tsx', 'utf8');
+  assert.match(coach, /if \(looksLikeCrisis\(body\)\) setCrisis\(true\);\n\s*else aiCrisis\(body, \(\) => setCrisis\(true\)\);/);
+  const chat = readFileSync('app/(tabs)/chat.tsx', 'utf8');
+  assert.match(chat, /\} else aiCrisis\(body, \(\) => setCrisis\(true\)\);/);
+  assert.match(readFileSync('src/lib/crisisCheck.ts', 'utf8'), /useAiCrisisSwitch = \(\): boolean => useFeature\('ai_crisis_check'\)/);
+  const sw = loadModule('src/lib/featureSwitches.ts', { '@react-native-async-storage/async-storage': { default: { getItem: async () => null, setItem: async () => {} } }, react: { useSyncExternalStore: () => true }, '@/lib/supabase': { supabase: null } });
+  assert.equal(sw.SWITCH_DEFAULTS.ai_crisis_check, true);
+  assert.equal(sw.PROTECTED.has('ai_crisis_check'), false, 'Matt can turn it off; the word check stays either way');
+  for (const lang of ['en', 'es']) assert.equal(typeof JSON.parse(readFileSync(`src/locales/${lang}/switches.json`, 'utf8')).admin.keys.ai_crisis_check, 'string');
+  // The Today box and the tool buttons follow coach_front_door.
+  assert.match(readFileSync('src/components/today/TellMeCard.tsx', 'utf8'), /const on = useFeature\('coach_front_door'\);[\s\S]*if \(!on\) return null;/);
+  assert.match(readFileSync('src/components/today/CoachNextTools.tsx', 'utf8'), /if \(!on \|\| !routes\.length\) return null;/);
 });

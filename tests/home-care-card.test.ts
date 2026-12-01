@@ -100,11 +100,13 @@ test("two practices: a reply to one practice doesn't hide the other's unanswered
   assert.ok(both.out.includes('How did it go?'));
 });
 
-test('the home screen uses this card', () => {
+test('Today makes rows from the same rules (7.0: a new message and open tasks, no card of their own)', () => {
   assert.ok(existsSync('src/components/care/CareTeamCard.tsx'));
-  const home = readFileSync('app/(tabs)/index.tsx', 'utf8');
-  assert.match(home, /import \{ CareTeamCard \} from '@\/components\/care\/CareTeamCard'/);
-  assert.match(home, /<CareTeamCard \/>/);
+  const rows = readFileSync('src/components/today/useCareTodos.ts', 'utf8');
+  assert.match(rows, /import \{ careNews \} from '@\/components\/care\/CareTeamCard'/);
+  assert.match(rows, /const \{ links, myTasks, fresh \} = careNews\(care, me\.id, canToggleTask\);/);
+  assert.match(readFileSync('src/components/today/TodayFocus.tsx', 'utf8'), /const todos = \[\.\.\.own, \.\.\.useCareTodos\(\)\];/);
+  assert.doesNotMatch(readFileSync('app/(tabs)/index.tsx', 'utf8'), /<CareTeamCard \/>/);
 });
 
 test('a 24-hour SOS link shows its messages but counts no tasks or sessions: the family has no tab to open them in', () => {

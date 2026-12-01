@@ -54,7 +54,8 @@ test('the first-run answer is kept for the family it was made for only, cut to w
   assert.equal(FR.typedWithinADay('2026-11-30T10:00:00Z', now), true);
   assert.equal(FR.typedWithinADay('2026-11-29T11:00:00Z', now), false);
   assert.equal(FR.typedWithinADay('', now), false);
-  assert.equal(FR.milestone('onboarding_finished'), undefined, 'the analytics seam is a no-op until track B');
+  // Usage counts (track B) come from the store and the screens' routes and rows, not from here.
+  assert.equal(FR.milestone, undefined);
 });
 
 test('every answer has its words, its plan and its own title in both languages, with no mention of a loved one dying', () => {
@@ -322,7 +323,7 @@ test('My progress is the person in recovery\'s own; Today shows its card to them
   assert.match(readFileSync('src/components/recovery/MyProgress.tsx', 'utf8'), /if \(!p\.mine\) return <Intro icon="information-circle">\{t\('page\.notYours'\)\}<\/Intro>;/);
   assert.match(readFileSync('src/components/recovery/MyProgressCard.tsx', 'utf8'), /if \(!p\.mine\) return null;/);
   assert.match(readFileSync('app/tools/my-progress.tsx', 'utf8'), /<MyProgress \/>/);
-  assert.match(readFileSync('app/(tabs)/index.tsx', 'utf8'), /\{me\.role === 'recovery' \? <MyProgressCard \/> : <WhatsGoingOnPlaceholder \/>\}/);
+  assert.match(readFileSync('app/(tabs)/index.tsx', 'utf8'), /\{me\.role === 'recovery' \? <MyProgressCard \/> : <WhatsGoingOnCard \/>\}/);
   const dig = (o: any, p: string) => p.split('.').reduce((x, k) => x?.[k], o);
   const en = JSON.parse(readFileSync('src/locales/en/recovery.json', 'utf8'));
   const es = JSON.parse(readFileSync('src/locales/es/recovery.json', 'utf8'));
