@@ -20,7 +20,7 @@ export type Vote = 'yes' | 'no';
 /** The kinds of help (supabase/functions/_shared/moneyTypes.ts MONEY_TYPES: the one list of what each takes). */
 export type MoneyCategory = 'utility' | 'rent' | 'phone' | 'medical' | 'legal' | 'fuel' | 'food' | 'transport' | 'other';
 /** How a receipt was taken: a live photo in the app, a photo or screenshot from the library, or a file. */
-export type ReceiptSource = 'camera' | 'library' | 'file';
+export type ReceiptSource = 'camera' | 'library' | 'file' | 'web_photo';
 
 /**
  * The AI's check of a bill or receipt (set by the server only: functions/money-proof). It flags things for a parent to
@@ -304,11 +304,22 @@ export interface ConversationLog {
 }
 
 export type WindowState = 'closed' | 'opening' | 'open';
+/** A moment from the family's records: the words, where and when, and what it could mean. */
+export interface InsightMoment { quote: string; source: string; meaning: string }
 export interface InsightData {
+  /** 2 since 7.0: no readiness rating, stage or ranking of relatives (stage, window and messengers are kept neutral). */
+  version?: 2;
   headline: string;
   safety: string | null;
+  /** What was said, and when (7.0 on; older reads carry these in window.signals). */
+  said?: InsightMoment[];
+  /** One next step (7.0 on; older reads carry it in window.move). */
+  nextStep?: string;
+  /** @deprecated Not shown since 7.0 (a readiness verdict); kept for builds up to 6.3.x. Always 'unknown' from version 2. */
   stage: 'precontemplation' | 'contemplation' | 'preparation' | 'action' | 'maintenance' | 'unknown';
-  window: { state: WindowState; confidence: 'low' | 'medium' | 'high'; why: string; signals: { quote: string; source: string; meaning: string }[]; move: string; timing: string };
+  /** @deprecated The readiness rating is not shown since 7.0; kept for builds up to 6.3.x. Always 'closed' from version 2. */
+  window: { state: WindowState; confidence: 'low' | 'medium' | 'high'; why: string; signals: InsightMoment[]; move: string; timing: string };
+  /** @deprecated Not shown since 7.0 (a ranking of relatives); kept for builds up to 6.3.x. Always empty from version 2. */
   messengers: { memberId: string; why: string }[];
   coaching: { memberId: string; working: string; shifts: { said: string; instead: string }[]; nextLine: string }[];
   drift: { area: string; title: string; detail: string; severity: 'low' | 'medium' | 'high'; memberId: string | null }[];

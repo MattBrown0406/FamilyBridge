@@ -125,6 +125,9 @@ async function handle(req: Request): Promise<Response> {
   let recipients: Member[] = [];
   // Set when this call claimed a once-every-few-days alert: undoes the claim if no push was accepted.
   let unclaim: (() => Promise<void>) | null = null;
+  // Set by an event announced once per row (and per state that makes a second push legitimate): claimed in push_claims
+  // after the event's own checks, so calling again with the same id sends nothing more (20261128000100).
+  let onceKey: string | null = null;
   const copy: Record<'en' | 'es', { title: string; message: string }> = { en: { title: 'FamilyBridge', message: '' }, es: { title: 'FamilyBridge', message: '' } };
   const set = (en: [string, string], es: [string, string]) => {
     copy.en = { title: en[0], message: en[1] };
@@ -407,6 +410,8 @@ async function handle(req: Request): Promise<Response> {
     const helpers = everyone.filter((m) => m.role !== 'recovery' && m.id !== row.member_id);
     // The loved one may have no account of their own: they're found among every current member.
     const loved = current.find((m) => m.role === 'recovery');
+    // An ask once per answer, a pact once per version, trust earned once.
+    onceKey = event === 'ask' ? `${row.id}:${row.kind ?? ''}:${row.response ?? ''}` : event === 'pact_updated' ? `${row.id}:${row.version ?? ''}` : row.id;
     if (event === 'ask') {
       if (row.kind === 'help') {
         if (row.member_id !== me.id) return json({ error: 'forbidden' }, 403);
@@ -441,6 +446,7 @@ async function handle(req: Request): Promise<Response> {
     const helpers = (await membersOf(familyId!)).filter((m) => isCurrent(m) && m.user_id && m.role !== 'recovery');
     if (event === 'moment') {
       if (!row.told_family) return json({ sent: 0 });
+      onceKey = row.id;
       recipients = helpers;
       set([`${me.name} needs the family right now`, 'Open FamilyBridge to see what’s happening and back them up.'], [`${me.name} necesita a la familia ahora mismo`, 'Abre FamilyBridge para ver qué está pasando y darle tu apoyo.']);
     } else {
@@ -513,6 +519,8 @@ async function handle(req: Request): Promise<Response> {
     const { data: fam } = await admin.from('families').select('came_home').eq('id', familyId).maybeSingle();
     const home = fam?.came_home as { from?: string; day?: string } | null;
     if (!home?.day || Math.abs(Date.now() - new Date(`${home.day}T12:00:00Z`).getTime()) > 4 * 864e5) return json({ sent: 0 });
+    // Once per homecoming (the day home and where from).
+    onceKey = `${familyId}:${home.day}:${home.from ?? ''}`;
     const current = (await membersOf(familyId)).filter((m) => m.status === 'active' && !m.left_at);
     const everyone = current.filter((m) => m.user_id);
     // The loved one may have no account of their own: they're found among every current member.
@@ -536,6 +544,8 @@ async function handle(req: Request): Promise<Response> {
     const all = active.filter((m) => m.id !== me.id);
     const name = (mid: string) => others.find((m) => m.id === mid)?.name ?? me.name;
 
+    // Once per row; a vote once per outcome. (finance_receipt has its own claim, claim_receipt_push.)
+    if (event !== 'finance_receipt') onceKey = event === 'finance_vote' ? `${row.id}:${row.status}` : row.id;
     if (event === 'finance_request') {
       recipients = approversOf(active).filter((m) => m.id !== me.id && m.id !== row.requester_id);
       set(['Money request', `${name(row.requester_id)} made a money request. Open FamilyBridge to vote.`], ['Solicitud de dinero', `${name(row.requester_id)} hizo una solicitud de dinero. Abre FamilyBridge para votar.`]);
@@ -583,6 +593,17 @@ async function handle(req: Request): Promise<Response> {
       recipients = all;
       set(['New boundary proposed', 'Your family proposed a boundary. Open FamilyBridge to answer.'], ['Nuevo límite propuesto', 'Tu familia propuso un límite. Abre FamilyBridge para responder.']);
     }
+  }
+
+  if (onceKey) {
+    const key = onceKey;
+    const { data: first, error: claimErr } = await admin.rpc('claim_push', { p_event: event, p_key: key });
+    if (claimErr) throw claimErr; // not "already sent": answered as a 5xx, so the app can try again
+    if (first !== true) return json({ sent: 0 });
+    unclaim = async () => {
+      const { error } = await admin.rpc('release_push_claim', { p_event: event, p_key: key });
+      if (error) console.error('notify: could not put back the push claim', event, key, error.message);
+    };
   }
 
   if (emailTo.length) {

@@ -39,7 +39,7 @@ function setup(msg: Row, callerUser = 'u-al') {
     };
     return q;
   };
-  const db = { from, auth: { getUser: async () => ({ data: { user: { id: callerUser } } }) } };
+  const db = { from, rpc: async () => ({ data: true, error: null }), auth: { getUser: async () => ({ data: { user: { id: callerUser } } }) } };
   const pushes: Row[] = [];
   let handler: any;
   const env: Record<string, string> = { SUPABASE_URL: 'http://x', SUPABASE_SERVICE_ROLE_KEY: 'k', SUPABASE_ANON_KEY: 'a' };

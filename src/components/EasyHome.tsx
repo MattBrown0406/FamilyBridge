@@ -22,7 +22,7 @@ import { familyPendingHandoffs } from '@/lib/handoffs';
 import { waitingFor } from '@/lib/locationRules';
 import { serverNowMs } from '@/lib/serverClock';
 import { canManageFamily, moneyApprovers, recoveryMember } from '@/lib/scores';
-import { owingRequest, receiptsToLookAt, requesterMustAct } from '@/lib/moneyTypes';
+import { myMoneyLock, receiptsToLookAt, requesterMustAct } from '@/lib/moneyTypes';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 import type { IconName } from '@/components/ui';
@@ -114,7 +114,7 @@ export function EasyHome() {
   const receipts: Big[] = receiptsToLookAt(state.financeRequests, me.id, approverIds, state.financeRules).map((r) => ({
     key: `receipt-${r.id}`, icon: 'receipt', title: t('buttons.receiptLook', { name: member(r.requesterId)?.name ?? t('buttons.someone') }), sub: t('buttons.receiptLookSub'), href: '/tools/finances',
   }));
-  const owed = owingRequest(state.financeRequests, me.id, state.financeRules);
+  const owed = myMoneyLock(state.financeRequests, me.id, state.members, approverIds, state.financeRules);
   const myReceipt: Big[] = owed
     ? [requesterMustAct(owed)
         ? { key: 'my-receipt', icon: 'camera', title: t('buttons.sendReceipt', { amount: money(owed.amount) }), sub: t('buttons.sendReceiptSub'), href: '/tools/finances' }

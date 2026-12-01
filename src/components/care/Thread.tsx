@@ -7,6 +7,7 @@ import { fmtTime, relTime } from '@/lib/dates';
 import { LIMITS, limitTyped, overLimit } from '@/lib/limits';
 import { CrisisNotice } from '@/components/safety/CrisisNotice';
 import { looksLikeCrisis } from '@/lib/coach';
+import { useCrisisCheck } from '@/lib/crisisCheck';
 import { moderate } from '@/lib/moderation';
 import { restoreDraft } from '@/lib/refusedDraft';
 import type { Draft } from '@/lib/tabDrafts';
@@ -50,6 +51,8 @@ export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, d
   const [tooLong, setTooLong] = useState(false);
   const [notSent, setNotSent] = useState(false);
   const [crisis, setCrisis] = useState(false);
+  // The model's crisis check, after the instant word check (src/lib/crisisCheck.ts): shows help, never holds a message.
+  const aiCrisis = useCrisisCheck();
   const sorted = [...messages].sort((a, b) => a.at.localeCompare(b.at));
 
   const send = async () => {
@@ -60,6 +63,7 @@ export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, d
     // A family writing to a practice that "usually replies within 8h" may be in danger now, sent or filtered.
     const danger = mineIs === 'family' && looksLikeCrisis(body);
     if (danger) setCrisis(true);
+    else if (mineIs === 'family') aiCrisis(body, () => setCrisis(true));
     // Words of danger go through (they're sent as urgent, which the server lets through): they often quote a threat.
     const r = unfiltered || danger ? null : moderate(body);
     if (r?.level === 'block') {

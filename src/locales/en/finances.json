@@ -88,7 +88,8 @@
     },
     "receiptLater": {
       "camera": "No bill needed. Once it’s paid, you’ll take a photo of the receipt with the camera here.",
-      "screenshot": "Once it’s paid, you’ll send the receipt: a photo, or a screenshot of the payment confirmation."
+      "screenshot": "Once it’s paid, you’ll send the receipt: a photo, or a screenshot of the payment confirmation.",
+      "cameraWeb": "No bill needed. Once it’s paid, you’ll send a photo of the receipt. From a browser a parent confirms the receipt."
     },
     "lockedHere": "A new request can’t be sent for this person yet."
   },

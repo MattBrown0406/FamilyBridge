@@ -16,6 +16,7 @@ import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space, textColor } from '@/theme';
 import { ASK_KINDS, PACT_ANSWER_KINDS, type AskKind, type AskResponse, type PactAnswerKind } from '@/types';
 import { ChoicePressable } from '@/components/ChoicePressable';
+import { noteGoodMoment } from '@/lib/ratingPrompt';
 
 const KIND_ICON: Record<AskKind, IconName> = { money: 'cash', housing: 'home', ride: 'car', bills: 'receipt', legal: 'hammer', help: 'heart', other: 'ellipsis-horizontal-circle' };
 const RESPONSES: AskResponse[] = ['holding', 'family', 'yes', 'struggling'];
@@ -24,7 +25,7 @@ const RESPONSE_COLOR: Record<AskResponse, string> = { holding: colors.sage, fami
 /** "Before you say yes": ten seconds with the family's plan before answering the loved one. */
 export default function BeforeYouSayYes() {
   const { t } = useTranslation('together');
-  const { state, me, member, save: saveEdit } = useFamily();
+  const { state, me, member, mode, save: saveEdit } = useFamily();
   // Easy view: the choices' words grow with the rest of the screen.
   const { scale: z } = useEasyView();
   const askRow = useRef<string | null>(null);
@@ -73,6 +74,8 @@ export default function BeforeYouSayYes() {
       // "Logged" only once it has: a refused save was taken back, and what was typed stays to try again.
       if (refused) return setFailed(friendlyError(refused));
       askRow.current = null;
+      // Holding the family's line, or bringing it to the family: a good moment to ask for a rating (rarely, see ratingPrompt).
+      if (response === 'holding' || response === 'family') void noteGoodMoment(mode === 'synced');
       setSaved({ kind, response });
       setKind(null);
       setNote('');

@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { Body, Card, H2, Intro, Label, Pill, Row, Section, Small } from '@/components/ui';
@@ -6,11 +5,10 @@ import { INSIGHT_SCOPES } from '@/lib/accessLog';
 import { everyoneReleased } from '@/lib/chatRelease';
 import { dayKey, fmtDay, relTime } from '@/lib/dates';
 import { serverNowMs } from '@/lib/serverClock';
+import { insightMoments, insightNextStep } from '@/lib/insightView';
 import type { CaseRow } from '@/store/useCaseload';
 import type { Scope } from '@/types';
-import { colors, space, textColor } from '@/theme';
-
-const WIN = { closed: colors.muted, opening: colors.sunrise, open: colors.sage };
+import { colors, space } from '@/theme';
 
 /** Family Insights (when the family shares everything they're built from, and has them on) and letters they shared. */
 export function ProInsights({ row }: { row: CaseRow }) {
@@ -43,36 +41,26 @@ export function ProInsights({ row }: { row: CaseRow }) {
       ) : (
         <>
           <Card style={{ gap: space(2.5) }}>
-            <Row style={{ justifyContent: 'space-between' }}>
-              <Label>{t('updated', { when: relTime(ins.createdAt, new Date(serverNowMs())) })}</Label>
-              <Pill text={t(`stage.${d.stage}`)} color={colors.plum} />
-            </Row>
+            <Label>{t('updated', { when: relTime(ins.createdAt, new Date(serverNowMs())) })}</Label>
             {d.safety ? <Body style={{ color: colors.coralDeep, fontWeight: '700' }}>{d.safety}</Body> : null}
             <H2 style={{ fontSize: 16 }}>{d.headline}</H2>
           </Card>
-          <Card style={{ gap: space(2) }}>
-            <Row>
-              <Ionicons name="sunny" size={18} color={WIN[d.window.state]} />
-              <H2 style={{ fontSize: 15, flex: 1, color: textColor(WIN[d.window.state]) }}>{t(`window.headline.${d.window.state}`)}</H2>
-              <Small>{t('window.confidence', { level: t(`confidence.${d.window.confidence}`) })}</Small>
-            </Row>
-            <Small style={{ color: colors.ink }}>{d.window.why}</Small>
-            {d.window.signals.map((s) => (
-              <Small key={s.quote} style={{ color: colors.ink, fontStyle: 'italic' }}>
-                “{s.quote}” — {s.source}
-              </Small>
-            ))}
-            <Label>{t('window.move')}</Label>
-            <Small style={{ color: colors.ink }}>{d.window.move}</Small>
-          </Card>
-          {d.messengers.length ? (
-            <Section title={t('messengers.title', { name })}>
-              {d.messengers.map((m, i) => (
-                <Small key={m.memberId} style={{ color: colors.ink }}>
-                  {i + 1}. <Small style={{ fontWeight: '800', color: colors.ink }}>{memberName(m.memberId)}</Small> — {m.why}
+          {/* What was said, and when, and a next step: no readiness rating or ranking of relatives (the coaching playbook). */}
+          {insightMoments(d).length || insightNextStep(d) ? (
+            <Card style={{ gap: space(2) }}>
+              {insightMoments(d).length ? <H2 style={{ fontSize: 15 }}>{t('said.title')}</H2> : null}
+              {insightMoments(d).map((s) => (
+                <Small key={s.quote} style={{ color: colors.ink, fontStyle: 'italic' }}>
+                  “{s.quote}” — {s.source}
                 </Small>
               ))}
-            </Section>
+              {insightNextStep(d) ? (
+                <>
+                  <Label>{t('nextStep.title')}</Label>
+                  <Small style={{ color: colors.ink }}>{insightNextStep(d)}</Small>
+                </>
+              ) : null}
+            </Card>
           ) : null}
           {d.drift.length ? (
             <Section title={t('drift')}>

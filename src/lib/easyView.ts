@@ -13,8 +13,11 @@ export const EASY_META = 'easy_view';
 /** How much bigger text gets in Easy view (on top of the phone's own text size, which is always respected). */
 export const EASY_SCALE = 1.25;
 
-/** Tabs in the full app, and the three in Easy view. Hidden tabs keep their routes: links and notifications still open them. */
-export const FULL_TABS = ['index', 'plan', 'chat', 'coach', 'tools'] as const;
+/**
+ * Tabs in the full app (7.0's six jobs: Today, Plan, Talk, Life, Chat, Help), and the three in Easy view. Hidden tabs
+ * keep their routes: links and notifications still open them (the AI Coach at /coach, and /tools, which opens Life).
+ */
+export const FULL_TABS = ['index', 'plan', 'talk', 'life', 'chat', 'help'] as const;
 export const EASY_TABS = ['index', 'chat', 'help'] as const;
 
 export function tabShown(name: string, easy: boolean): boolean {

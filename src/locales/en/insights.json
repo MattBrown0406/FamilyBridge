@@ -1,6 +1,6 @@
 {
   "title": "Family Insights",
-  "intro": "Your family's AI coach reads recent chat, conversation notes, check-ins and your agreements, then coaches each of you on how to talk with {{name}} — and watches for a window when {{name}} may be ready to accept help.",
+  "intro": "Your family's AI coach reads recent chat, conversation notes, check-ins and your agreements, then coaches each of you on how to talk with {{name}} and follow through: what was said and when, and one next step.",
   "lovedOne": "your loved one",
   "you": "(you)",
   "notForYou": {
@@ -17,6 +17,13 @@
   "refresh": "Update insights now",
   "updated": "Updated {{when}}",
   "safety": "Safety first",
+  "said": {
+    "title": "What was said, and when"
+  },
+  "nextStep": {
+    "title": "Next step",
+    "practice": "Practice this conversation"
+  },
   "stage": {
     "precontemplation": "Not ready yet",
     "contemplation": "Thinking about it",
@@ -93,12 +100,12 @@
   },
   "privacy": "Insights use your family chat, conversation notes, check-ins, tests and agreements from the last 30 days. {{name, cap}} never sees insights or notes. This is coaching, not a diagnosis — trust what you know, and in an emergency call 911.",
   "today": {
-    "empty": "Get coaching on how to talk with {{name}} — and a heads-up when {{name}} may be ready to accept help.",
+    "empty": "Get coaching on how to talk with {{name}}: what was said and when, and one next step.",
     "open": "Open insights"
   },
   "off": {
     "title": "Turn on Family Insights",
-    "body": "Family Insights reads your family's recent chat, check-ins, conversation notes and plan to coach each of you on talking with {{name}} — and to spot when {{name}} may be ready to accept help.",
+    "body": "Family Insights reads your family's recent chat, check-ins, conversation notes and plan to coach each of you on talking with {{name}} and following through: what was said and when, and one next step.",
     "note": "It uses AI (Claude by Anthropic). Anyone in the family can see that the chat is read for coaching, and you can turn it off anytime.",
     "turnOn": "Turn on Family Insights",
     "turnOff": "Turn off Family Insights"

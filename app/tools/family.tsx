@@ -22,6 +22,8 @@ import { ConfirmButton } from '@/components/ConfirmButton';
 import { StagePicker } from '@/components/together/StagePicker';
 import { inviteLink } from '@/lib/links';
 import { shareText } from '@/lib/shareText';
+import { track } from '@/lib/usage';
+import { UsageOptOut } from '@/components/usage/UsageOptOut';
 import { savedStartDay } from '@/lib/recoveryDays';
 import { removeMemberErrorKey } from '@/lib/removeErrors';
 
@@ -133,6 +135,7 @@ export default function Family() {
     const message = t('shareMessageLink', { code: inviteCode, link: inviteLink(inviteCode ?? '') });
     // On the web without a share sheet it's copied, and the page itself says so (Alert does nothing there).
     void shareText(message).then((r) => {
+      if (r !== 'failed') track('family_invited');
       if (r === 'copied') { setCopied(true); setCopyFailed(false); }
       else if (r === 'failed') { setCopied(false); setCopyFailed(true); }
     });
@@ -247,6 +250,7 @@ export default function Family() {
           <EasyViewSwitch />
         </View>
       )}
+      <UsageOptOut />
 
       <Section title="FamilyBridge Plus">
         <Pressable accessibilityRole="button" onPress={() => router.push('/tools/subscription')}>

@@ -2,6 +2,7 @@ import { parseDay } from '@/lib/dates';
 import { daysInRecovery } from '@/lib/recoveryDays';
 import { serverNowMs } from '@/lib/serverClock';
 import { median, replyWaits } from '@/lib/signals';
+import { practiceProof, type PracticeProof, type StageChange } from '@/lib/outcomes7';
 import type { CareMessage, CareSession, CareTask, ProCase } from '@/types';
 
 /**
@@ -24,6 +25,8 @@ export interface OutcomesReport {
   medianReplyHours: number | null;
   /** Median days since the recovery start date at the end of the month (families in treatment or recovery). */
   medianDaysSober: number | null;
+  /** 7.0 outcomes proof: alignment trend, lines held, treatment started (src/lib/outcomes7.ts), ongoing families only. */
+  proof: PracticeProof;
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -55,7 +58,7 @@ export const linkStartedAt = (link: { connectedAt?: string; createdAt: string })
 
 /** `today` (YYYY-MM-DD, local) caps the current month, so days sober aren't counted past today. */
 export function outcomesReport(
-  input: { cases: ProCase[]; sessions: CareSession[]; tasks: CareTask[]; messages: CareMessage[] },
+  input: { cases: ProCase[]; sessions: CareSession[]; tasks: CareTask[]; messages: CareMessage[]; stageChanges?: StageChange[] | null },
   month: string,
   today: string = localDay(new Date().toISOString()),
 ): OutcomesReport {
@@ -115,6 +118,7 @@ export function outcomesReport(
     tests: { total: testsTotal, negative },
     medianReplyHours: median(replies),
     medianDaysSober: median(sober),
+    proof: practiceProof(ongoing.map((c) => ({ ...c.family, familyId: c.link.familyId })), month, input.stageChanges ?? null, asOf),
   };
 }
 

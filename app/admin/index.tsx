@@ -6,6 +6,8 @@ import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { ConfirmSwitch } from '@/components/admin/ConfirmSwitch';
 import { DangerConfirm } from '@/components/admin/DangerConfirm';
 import { DirectoryAdmin } from '@/components/admin/DirectoryAdmin';
+import { FeatureSwitchesAdmin } from '@/components/admin/FeatureSwitchesAdmin';
+import { UsageReportAdmin } from '@/components/admin/UsageReportAdmin';
 import { useAdminApi, useAdminQuery } from '@/components/admin/useAdmin';
 import { AdminLoading as Loading } from '@/components/admin/AdminLoading';
 import { Segmented } from '@/components/care/Segmented';
@@ -246,6 +248,7 @@ function Settings() {
   // As the database reads it (a hand-written "true" or 1 also turns it on).
   const requiresPlus = flagOn(data.config.crisis_requires_plus);
   return (
+    <View style={{ gap: space(3) }}>
     <Card style={{ gap: space(2) }}>
       <ConfirmSwitch
         title={t('settings.crisisPlus')}
@@ -268,6 +271,9 @@ function Settings() {
       />
       {settingErr ? <Small style={{ color: colors.coralDeep }}>{settingErr}</Small> : null}
     </Card>
+    <FeatureSwitchesAdmin />
+    <UsageReportAdmin />
+    </View>
   );
 }
 

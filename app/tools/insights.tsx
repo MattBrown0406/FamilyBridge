@@ -1,6 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
 import { callNumber } from '@/components/callNumber';
-import { ConsultOffer } from '@/components/ServiceOffers';
 import { CrisisNotice } from '@/components/safety/CrisisNotice';
 import { looksLikeCrisis } from '@/lib/coach';
 import { Stack, router } from 'expo-router';
@@ -11,11 +10,12 @@ import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, Pill
 import { dayKey, fmtDay, relTime } from '@/lib/dates';
 import { serverNowMs } from '@/lib/serverClock';
 import { uid } from '@/lib/id';
-import { memberRelation } from '@/lib/labels';
 import { forFamily } from '@/lib/familyGuard';
 import { LIMITS, limitTyped } from '@/lib/limits';
 import { friendlyError } from '@/lib/errors';
 import { InsightsFreeLimit, refreshInsights } from '@/lib/insights';
+import { insightMoments, insightNextStep } from '@/lib/insightView';
+import { useCrisisCheck } from '@/lib/crisisCheck';
 import { supabase } from '@/lib/supabase';
 import { useAiConsent } from '@/components/AiConsent';
 import { FreeLeft, PlusUpsell, usePlus } from '@/components/PlusUpsell';
@@ -24,43 +24,19 @@ import { FamilyPatternsCard } from '@/components/insights/FamilyPatternsCard';
 import { useFreeAi } from '@/lib/freeAi';
 import { recoveryMember } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
-import { colors, space, textColor } from '@/theme';
-import type { ConversationLog, InsightData, LovedOneMood, WindowState } from '@/types';
+import { colors, space } from '@/theme';
+import type { ConversationLog, InsightData, LovedOneMood } from '@/types';
 
-const WINDOW: Record<WindowState, { color: string; icon: 'lock-closed' | 'partly-sunny' | 'sunny'; step: number }> = {
-  closed: { color: colors.muted, icon: 'lock-closed', step: 0 },
-  opening: { color: colors.sunrise, icon: 'partly-sunny', step: 1 },
-  open: { color: colors.sage, icon: 'sunny', step: 2 },
-};
 const SEV = { low: colors.muted, medium: colors.sunrise, high: colors.coral };
 const CHANNELS: readonly ConversationLog['channel'][] = ['in_person', 'phone', 'text', 'other'];
 const MOODS: readonly LovedOneMood[] = ['calm', 'receptive', 'remorseful', 'defensive', 'angry', 'intoxicated', 'withdrawn'];
-
-function WindowMeter({ state }: { state: WindowState }) {
-  const { t } = useTranslation('insights');
-  const w = WINDOW[state];
-  return (
-    <View style={{ gap: space(2) }}>
-      <View style={{ flexDirection: 'row', gap: 6 }}>
-        {(['closed', 'opening', 'open'] as const).map((s, i) => (
-          <View key={s} style={{ flex: 1, height: 8, borderRadius: 4, backgroundColor: i <= w.step ? WINDOW[state].color : colors.line }} />
-        ))}
-      </View>
-      <Row style={{ justifyContent: 'space-between' }}>
-        {(['closed', 'opening', 'open'] as const).map((s) => (
-          <Small key={s} style={{ color: s === state ? textColor(w.color) : colors.muted, fontWeight: s === state ? '800' : '400' }}>
-            {t(`window.${s}`)}
-          </Small>
-        ))}
-      </Row>
-    </View>
-  );
-}
 
 export default function Insights() {
   const { t } = useTranslation('insights');
   const { state, me, member, mode, update, refresh: reload } = useFamily();
   const ai = useAiConsent();
+  // The model's crisis check, after the instant word check (src/lib/crisisCheck.ts).
+  const aiCrisis = useCrisisCheck();
   const plus = usePlus();
   // Free families: one on-demand read a month, so they can see what Insights does.
   const free = useFreeAi('insights', plus);
@@ -151,8 +127,9 @@ export default function Insights() {
     const x: ConversationLog = { id: uid(), memberId: me.id, day: dayKey(), channel, theirMood: mood, helpMentioned: help, summary: summary.trim(), source: 'manual' };
     update((s) => ({ ...s, conversations: [x, ...(s.conversations ?? [])] }));
     setLogCrisis(looksLikeCrisis(x.summary));
+    aiCrisis(x.summary, () => setLogCrisis(true));
     setLogOpen(false);
-    // A mention of help can mean a window is opening: with Plus, re-read the family's situation right away. (A free
+    // A mention of help matters for the family's next step: with Plus, re-read the family's situation right away. (A free
     // family's one read a month stays theirs to start.)
     // Only for the family the note was saved in: after a move to another family the read is not started at all.
     const fid = state.familyId;
@@ -166,7 +143,9 @@ export default function Insights() {
 
   const myCoaching = d?.coaching.find((c) => c.memberId === me.id);
   const others = d?.coaching.filter((c) => c.memberId !== me.id) ?? [];
-  const iAmTop = d?.messengers[0]?.memberId === me.id;
+  // What was said, and when, and one next step. No readiness rating or ranking of relatives (the coaching playbook).
+  const moments = insightMoments(d);
+  const step = insightNextStep(d);
 
   return (
     <Screen>
@@ -209,69 +188,30 @@ export default function Insights() {
       ) : (
         <>
           <Card style={{ gap: space(3) }}>
-            <Row style={{ justifyContent: 'space-between' }}>
-              <Label>{t('updated', { when: latest ? relTime(latest.createdAt, new Date(serverNowMs())) : '' })}</Label>
-              <Pill text={t(`stage.${d.stage}`)} color={colors.plum} />
-            </Row>
+            <Label>{t('updated', { when: latest ? relTime(latest.createdAt, new Date(serverNowMs())) : '' })}</Label>
             <H2>{d.headline}</H2>
           </Card>
 
-          <Section title={t('window.title', { name: lovedName })}>
-            <Card style={{ gap: space(3) }}>
-              <Row>
-                <Ionicons name={WINDOW[d.window.state].icon} size={24} color={WINDOW[d.window.state].color} />
-                <View style={{ flex: 1 }}>
-                  <H2 style={{ color: textColor(WINDOW[d.window.state].color) }}>{t(`window.headline.${d.window.state}`)}</H2>
-                  <Small>{t('window.confidence', { level: t(`confidence.${d.window.confidence}`) })}</Small>
-                </View>
-              </Row>
-              <WindowMeter state={d.window.state} />
-              <Body>{d.window.why}</Body>
-              {d.window.signals.map((s) => (
-                <View key={s.quote} style={{ borderLeftWidth: 3, borderLeftColor: WINDOW[d.window.state].color, paddingLeft: space(3), gap: 2 }}>
-                  <Body style={{ fontStyle: 'italic' }}>“{s.quote}”</Body>
-                  <Small>{s.source}</Small>
-                  <Small style={{ color: colors.ink }}>{s.meaning}</Small>
-                </View>
-              ))}
-              {d.window.state !== 'closed' ? (
-                <Card tint={`${WINDOW[d.window.state].color}18`} style={{ gap: space(1.5) }}>
-                  <Label>{t('window.move')}</Label>
-                  <Body>{d.window.move}</Body>
-                  <Row>
-                    <Ionicons name="time" size={15} color={colors.muted} />
-                    <Small style={{ flex: 1 }}>{d.window.timing}</Small>
-                  </Row>
-                  <Button small kind="secondary" icon="chatbubbles" title={t('window.practice')} onPress={() => router.push({ pathname: '/tools/rehearse', params: { topic: d.window.move } })} />
-                </Card>
-              ) : (
-                <Small style={{ color: colors.ink }}>{d.window.move}</Small>
-              )}
-            </Card>
-            <ConsultOffer window={d.window.state} />
-          </Section>
+          {moments.length ? (
+            <Section title={t('said.title')}>
+              <Card style={{ gap: space(3) }}>
+                {moments.map((s) => (
+                  <View key={s.quote} style={{ borderLeftWidth: 3, borderLeftColor: colors.plum, paddingLeft: space(3), gap: 2 }}>
+                    <Body style={{ fontStyle: 'italic' }}>“{s.quote}”</Body>
+                    <Small>{s.source}</Small>
+                    {s.meaning ? <Small style={{ color: colors.ink }}>{s.meaning}</Small> : null}
+                  </View>
+                ))}
+              </Card>
+            </Section>
+          ) : null}
 
-          {d.messengers.length ? (
-            <Section title={t('messengers.title', { name: lovedName })}>
-              {iAmTop ? <Pill text={t('messengers.you')} color={colors.sage} icon="star" /> : null}
-              {d.messengers.map((m, i) => {
-                const p = member(m.memberId);
-                return (
-                  <Card key={m.memberId} style={{ gap: space(1.5) }}>
-                    <Row>
-                      <Avatar member={p} />
-                      <View style={{ flex: 1 }}>
-                        <H2 style={{ fontSize: 15 }}>
-                          {i + 1}. {p?.name}
-                          {m.memberId === me.id ? ` ${t('you')}` : ''}
-                        </H2>
-                        <Small>{p ? memberRelation(p, t) : null}</Small>
-                      </View>
-                    </Row>
-                    <Small style={{ color: colors.ink }}>{m.why}</Small>
-                  </Card>
-                );
-              })}
+          {step ? (
+            <Section title={t('nextStep.title')}>
+              <Card tint={colors.bridgeSoft} style={{ gap: space(1.5) }}>
+                <Body>{step}</Body>
+                <Button small kind="secondary" icon="chatbubbles" title={t('nextStep.practice')} onPress={() => router.push({ pathname: '/tools/rehearse', params: { topic: step } })} />
+              </Card>
             </Section>
           ) : null}
 

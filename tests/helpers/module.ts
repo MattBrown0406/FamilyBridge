@@ -28,6 +28,13 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     if (!(name in deps) && /(^|\/)_shared\/mat\.ts$/.test(name)) return loadModule('supabase/functions/_shared/mat.ts', {});
     // square.ts's admin email goes through the real sender, with the test's own Deno and fetch.
     if (!(name in deps) && name === './email.ts' && path.endsWith('_shared/square.ts')) return loadModule('supabase/functions/_shared/email.ts', {}, globals);
+    // The shared coaching playbook (7.0) is frozen text with no imports: the real one.
+    if (!(name in deps) && /(^|\/)_shared\/playbook\.ts$/.test(name)) return loadModule('supabase/functions/_shared/playbook.ts', {});
+    // Insights' "what was said" and "next step" readers are plain functions: the real ones.
+    if (!(name in deps) && name === '@/lib/insightView') return loadModule('src/lib/insightView.ts', {});
+    // The model's crisis check (7.0) runs in the background after the word check: off in tests of other things
+    // (crisis-check.test.ts tests it).
+    if (!(name in deps) && name === '@/lib/crisisCheck') return { useCrisisCheck: () => () => {}, checkCrisisInBackground: () => {} };
     // useCare keeps a purchase's mark on the device; a test that cares passes its own storage.
     if (!(name in deps) && name === '@react-native-async-storage/async-storage' && path === 'src/store/useCare.ts') return { __esModule: true, default: { getItem: async () => null, setItem: async () => {} } };
     // Screens' crisis checks (the real wording is tested in crisis-wording.test.ts).
@@ -63,6 +70,8 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     if (!(name in deps) && name === '@/components/safety/EmergencyFooter') return { EmergencyFooter: () => null };
     // The real shape check (src/lib/responseLike.ts, Nov 25): tests of errors, edge calls and timeouts exercise it as shipped.
     if (!(name in deps) && name === '@/lib/responseLike') return loadModule('src/lib/responseLike.ts', {});
+    // Asking for an App Store rating (Nov 30): screens' tests don't ask Apple for anything.
+    if (!(name in deps) && name === '@/lib/ratingPrompt') return { noteGoodMoment: async () => false, markFirstUse: async () => {} };
     if (!(name in deps) && name === '@/lib/practiceCode') return { practiceNameForCode: async () => null, checkPracticeCode: async () => 'failed' };
     // Smoother start (November 24): the share sheet, and Today's start cards (tests of their own: smoother-start.test.ts).
     if (!(name in deps) && name === '@/lib/shareText') return { shareText: async () => 'shared' };
@@ -115,10 +124,33 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     // Easy view (November 24): off unless a test turns it on (easy-view.test.ts tests it on its own).
     if (!(name in deps) && name === '@/components/EasyView') return { useEasyView: () => ({ on: false, scale: 1, set: async () => null }), EasyViewProvider: ({ children }: any) => children, EasyViewSwitch: () => null, EasyHomeButton: () => null };
     if (!(name in deps) && name === '@/lib/easyView') return loadModule('src/lib/easyView.ts', {});
+    // 7.0 switches + numbers (track B): anonymous usage counts do nothing, every switch is on, and the outcome pieces
+    // are stand-ins, unless a test gives its own (usage.test.ts, feature-switches.test.ts, outcomes7.test.ts test them).
+    if (!(name in deps) && name === '@/lib/usage') return { track() {}, startUsage() {}, setUsageDemo() {}, flushUsage: async () => 0, eventsFromChange: () => [], usageOff: async () => false, setUsageOff: async () => {} };
+    if (!(name in deps) && name === '@/lib/featureSwitches') return { useFeature: () => true, featureOn: () => true, loadFeatureSwitches: async () => {}, PROTECTED: new Set(), SWITCH_KEYS: [], SWITCH_DEFAULTS: {} };
+    if (!(name in deps) && name === '@/lib/outcomes7') return loadOutcomes7();
+    if (!(name in deps) && name === '@/components/SwitchesAndUsage') return { SwitchesAndUsage: () => null };
+    if (!(name in deps) && name === '@/components/usage/UsageOptOut') return { UsageOptOut: () => null };
+    if (!(name in deps) && name === '@/components/admin/FeatureSwitchesAdmin') return { FeatureSwitchesAdmin: 'FeatureSwitchesAdmin' };
+    if (!(name in deps) && name === '@/components/admin/UsageReportAdmin') return { UsageReportAdmin: 'UsageReportAdmin' };
+    if (!(name in deps) && name === '@/components/outcomes/PracticeOutcomes') return { ProofLines: () => null, proofLines: () => [] };
+    if (!(name in deps) && name === '@/components/outcomes/useStageChanges') return { useStageChanges: () => ({ changes: null, loading: false }) };
+    if (!(name in deps) && name === '@/components/outcomes/FamilyOutcomes') return { FamilyOutcomes: () => null };
     assert.ok(name in deps, `Missing dependency: ${name}`);
     return deps[name];
   }, exports, ...Object.values(globals));
   return exports;
+}
+
+/**
+ * The real outcomes proof (src/lib/outcomes7.ts) over the real Alignment Check analysis (together.ts), with the real
+ * day keys and a dates module whose formatting needs no i18n.
+ */
+export function loadOutcomes7(extra: Record<string, any> = {}) {
+  const dayKeys = loadModule('src/lib/dayKeys.ts', {});
+  const dates = loadModule('src/lib/dates.ts', { '@/i18n': { __esModule: true, default: { t: (k: string) => k, language: 'en' } }, './dayKeys': dayKeys });
+  const together = loadModule('src/lib/together.ts', { '@/lib/dates': dates, '@/lib/recoveryDays': loadModule('src/lib/recoveryDays.ts', { '@/lib/dates': dates }) });
+  return loadModule('src/lib/outcomes7.ts', { '@/lib/dayKeys': dayKeys, '@/lib/together': together, ...extra });
 }
 
 export function deferred<T = any>() {
