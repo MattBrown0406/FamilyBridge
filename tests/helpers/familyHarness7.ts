@@ -154,7 +154,7 @@ export function familyHarness7(o: HarnessOptions = {}): Harness7 {
     '@/data/features': features, '@/data/queryClient': queryClientModule, '@/data/writeQueue': writeQueue,
   });
   const online = loadModule('src/data/online.ts', { '@react-native-community/netinfo': { addEventListener: () => () => {} }, '@tanstack/react-query': reactQuery });
-  const familyData = loadModule('src/data/familyData.ts', { '@/data/familyCache': familyCache, '@/data/online': online, '@/data/writeQueue': writeQueue });
+  const familyData = loadModule('src/data/familyData.ts', { '@/data/familyCache': familyCache, '@/data/features': features, '@/data/online': online, '@/data/writeQueue': writeQueue });
   if (o.storeless) return { disk, client, familyCache, writeQueue, unmount: () => client.unmount() } as unknown as Harness7;
 
   const mod = loadModule('src/store/FamilyStore.tsx', {
@@ -176,6 +176,17 @@ export function familyHarness7(o: HarnessOptions = {}): Harness7 {
     '@/store/sync': {
       findMyFamily: async (_sb: any, uid: string) => { await tick(); io.network.push('read:membership'); if (!io.online) throw new Error('Network request failed'); const f = io.memberships[uid]; return f ? { familyId: f, memberId: 'm1', status: 'active' } : null; },
       loadFamily: load,
+      loadFeature: async (_sb: any, familyId: string, feature: any) => {
+        io.busy++;
+        try {
+          await tick();
+          io.network.push(`read:${feature.name}`);
+          if (!io.online) throw new Error('Network request failed');
+          const snapshot = Object.fromEntries(Object.keys(feature.specs).map((k) => [k, structuredClone(families[familyId][k])]));
+          if (io.featureHold) await io.featureHold;
+          return snapshot;
+        } finally { io.busy--; }
+      },
       subscribeFamily: (_: any, _familyId: string, cb: any) => { onChange = cb; return { main: { name: 'main' }, events: { name: 'events' } }; },
       pushDiff: (_sb: any, prev: any, next: any) => syncModule.pushDiff(sbFor(), prev, next),
     },

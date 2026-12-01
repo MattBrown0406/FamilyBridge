@@ -299,3 +299,59 @@ test('privacy: a stored copy is restored only for the account (and app version) 
   assert.equal(same.familyCache.cachedFamilyNow('u1')?.familyName, 'The Riveras', 'the same account gets its own back');
   same.unmount();
 });
+
+test('live: a change to a feature\'s own table reads only that feature; anything else reads the whole family', async () => {
+  const h = familyHarness7();
+  await signedIn(h);
+  await h.runTimers(); // the channel's first SUBSCRIBED-style read, if any
+  h.io.network.length = 0;
+  // A spouse adds a win and a money request on their phone.
+  h.families.fam.wins.push({ id: 'w9', memberId: 'm1', text: 'x', cheers: [], at: '2026-11-30T11:00:00.000Z' });
+  h.families.fam.financeRequests.push({ id: 'r9', requesterId: 'm1', amount: 10, purpose: 'Bus', category: 'transport', payTo: 'Metro', status: 'pending', votes: {}, receiptConfirmed: false, createdAt: '2026-11-30T11:00:00.000Z' });
+  h.remoteChange({ table: 'wins', eventType: 'INSERT' });
+  h.remoteChange({ table: 'finance_requests', eventType: 'INSERT' });
+  await h.runTimers();
+  let v = h.render();
+  assert.deepEqual(v.state.wins.map((w: any) => w.id), ['w9']);
+  assert.deepEqual(v.state.financeRequests.map((r: any) => r.id), ['r9']);
+  assert.deepEqual(h.io.network.filter((n: string) => n.startsWith('read:')).sort(), ['read:money', 'read:wins'], 'two small reads, not the whole family');
+
+  // A boundary changed (not a feature of the data layer yet): the whole family, as before.
+  h.io.network.length = 0;
+  h.families.fam.boundaries.push({ id: 'b1', ownerId: 'm1', category: 'money', ifText: 'a', thenText: 'b', agreements: {}, log: [] });
+  h.remoteChange({ table: 'boundaries', eventType: 'INSERT' });
+  h.remoteChange({ table: 'wins', eventType: 'UPDATE' });
+  await h.runTimers();
+  v = h.render();
+  assert.deepEqual(v.state.boundaries.map((b: any) => b.id), ['b1']);
+  assert.ok(h.io.network.includes('read:family'));
+  assert.ok(!h.io.network.includes('read:wins'), 'folded into the whole read');
+  h.unmount();
+});
+
+test('live: a feature read that overlaps an edit here is not shown over it (the whole family is read once it lands)', async () => {
+  const h = familyHarness7();
+  await signedIn(h);
+  await h.runTimers();
+  h.families.fam.wins.push({ id: 'w9', memberId: 'm1', text: 'x', cheers: [], at: '2026-11-30T11:00:00.000Z' });
+  let release!: () => void;
+  h.io.featureHold = new Promise<void>((r) => { release = r; });
+  h.io.network.length = 0;
+  h.remoteChange({ table: 'wins', eventType: 'INSERT' });
+  const timers = h.runTimers();
+  for (let i = 0; i < 50 && !h.io.network.includes('read:wins'); i++) await tick();
+  // The read went out (without w1); the person adds a win of their own before it answers.
+  h.render().update(win('w1'));
+  release();
+  h.io.featureHold = null;
+  await timers;
+  await h.idle();
+  await h.runTimers();
+  const v = h.render();
+  assert.deepEqual(v.state.wins.map((w: any) => w.id).sort(), ['w1', 'w9'], 'the older answer never took w1 off the screen');
+  const reads = h.io.network.filter((n: string) => n.startsWith('read:'));
+  assert.equal(reads[0], 'read:wins');
+  assert.ok(reads.includes('read:family'), 'it was dropped and the whole family read instead');
+  assert.deepEqual(h.families.fam.wins.map((w: any) => w.id).sort(), ['w1', 'w9']);
+  h.unmount();
+});

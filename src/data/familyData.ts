@@ -3,6 +3,7 @@
  * phone (familyCache.ts), the online manager (online.ts) and the edits that wait while offline (writeQueue.ts).
  */
 export { cachedFamilyNow, closeAccount, forgetFamilies, openAccount, remember, restoringAccount } from '@/data/familyCache';
+export { featureForTable, featureNamed } from '@/data/features';
 export { isOnline, onReconnect } from '@/data/online';
 export { compactEdit, editId, mayWait, onEditsChange, queueEdit, sendWaiting, setEditSender, waitingEdits, type QueuedEdit } from '@/data/writeQueue';
 

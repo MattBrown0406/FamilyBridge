@@ -4,7 +4,7 @@ import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { seedFamily } from '@/data/seed';
 import {
-  cachedFamilyNow, closeAccount, compactEdit, editId, forgetFamilies, isNetworkFailure, isOnline, mayWait, onEditsChange, onReconnect, openAccount,
+  cachedFamilyNow, closeAccount, compactEdit, editId, featureForTable, featureNamed, forgetFamilies, isNetworkFailure, isOnline, mayWait, onEditsChange, onReconnect, openAccount,
   queueEdit, remember, restoringAccount, sendWaiting, setEditSender, waitingEdits, type QueuedEdit,
 } from '@/data/familyData';
 import { dayKey } from '@/lib/dates';
@@ -22,7 +22,7 @@ import { registerForPush, unregisterPush } from '@/lib/push';
 import { withEditedStart } from '@/lib/recoveryDays';
 import { supabase } from '@/lib/supabase';
 import { findMyStaff } from '@/store/proSync';
-import { findMyFamily, loadFamily, pushDiff, subscribeFamily, type FamilyChannels, type LocalPart } from '@/store/sync';
+import { findMyFamily, loadFamily, loadFeature, pushDiff, subscribeFamily, type FamilyChannels, type LocalPart } from '@/store/sync';
 import { track } from '@/lib/usage';
 import type { FamilyFocus, FamilyStage, FamilyState, Member, Role } from '@/types';
 
@@ -372,6 +372,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // The live channel's debounced background reload (also used when the app comes back to the foreground).
   const reloadSoon = useRef<(() => void) | null>(null);
+  // The features changed since the live channel's reload timer was set (null: read the whole family). See reload.
+  const changedFeatures = useRef<Set<string> | null>(new Set());
   // Bumped on sign-out: a load that started before it must not bring the old session back.
   const epoch = useRef(0);
   const loadSequence = useRef(0);
@@ -471,6 +473,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     reloadTimer.current = null;
     reloadSoon.current = null;
     reloadAgain.current = false;
+    changedFeatures.current = new Set();
     // Both of the family's channels (its tables, and the delete cues).
     const chans = channel.current;
     channel.current = null;
@@ -612,6 +615,28 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
    * of features that allow it wait on the phone meanwhile; others fail and are undone, as when offline before.
    * Answers false at once when there is nothing to show.
    */
+  /**
+   * 7.0: read only the features whose tables changed (a live change from someone else) and put them on screen. Under the
+   * same rule as a whole read: dropped if it overlaps an edit here, or a whole read was shown meanwhile, or the family on
+   * screen changed. Answers false when it wasn't shown (the caller then reads the whole family).
+   */
+  const readFeatures = useCallback(async (uid: string, familyId: string, names: string[]): Promise<boolean> => {
+    if (!supabase) return false;
+    const started = epoch.current;
+    const writesBefore = writeCount.current;
+    const shownBefore = readsShown.current;
+    const parts: Partial<FamilyState> = {};
+    for (const name of names) {
+      const feature = featureNamed(name);
+      if (!feature) return false;
+      Object.assign(parts, await loadFeature(supabase, familyId, feature));
+    }
+    const current = epoch.current === started && identity.current === uid && modeRef.current === 'synced' && stateRef.current.familyId === familyId;
+    if (!current || writeCount.current !== writesBefore || writesInFlight.current > 0 || readsShown.current !== shownBefore) return false;
+    setBoth({ ...stateRef.current, ...parts });
+    return true;
+  }, [setBoth]);
+
   const showCachedFamily = useCallback((uid: string, e: unknown, stale: () => boolean): false | Promise<boolean> => {
     if (sessionUnconfirmed.current || !isNetworkFailure(e instanceof Error ? e.message : String(e))) return false;
     const restoring = restoringAccount(uid);
@@ -809,9 +834,18 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           // Still subscribed to another family (removed from it, then joined this one elsewhere): move to this one.
           if (channel.current && channelFamily.current !== familyId) stopRealtime();
           if (!channel.current) {
-            const reload = () => {
+            // 7.0: what changed, by feature, since the timer was set: a live change to a feature's own table (its row,
+            // from the channel) reads only that feature. Anything else (no row: a reconnect, a delete cue, a read asked
+            // for after a save; or a table no feature owns) reads the whole family, as before.
+            const reload = (payload?: unknown) => {
+              const table = (payload as { table?: unknown } | null | undefined)?.table;
+              const feature = typeof table === 'string' ? featureForTable(table) : undefined;
+              if (!feature) changedFeatures.current = null;
+              else changedFeatures.current?.add(feature.name);
               if (reloadTimer.current) clearTimeout(reloadTimer.current);
               reloadTimer.current = setTimeout(async () => {
+                const features = changedFeatures.current;
+                changedFeatures.current = new Set();
                 // The subscription outlives individual reads; fence identity, not request order.
                 if (epoch.current !== started || identity.current !== uid || modeRef.current !== 'synced' || !supabase) return;
                 // Saves in flight: a read now would be dropped. Read once they land, without holding this timer (a save
@@ -827,6 +861,9 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
                   return;
                 }
                 try {
+                  // A feature read that fails or isn't shown falls back to the whole read (which keeps what is on screen
+                  // if it fails too).
+                  if (features?.size && (await readFeatures(uid, familyId, [...features]).catch(() => false))) return;
                   await loadSynced(s, true);
                 } catch {
                   /* keep showing what we have; next change retries */
@@ -882,7 +919,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         }
       }
     },
-    [confirmSession, go, registerPush, setBoth, settleShown, settled, showCachedFamily, stopRealtime, writesLanded],
+    [confirmSession, go, readFeatures, registerPush, setBoth, settleShown, settled, showCachedFamily, stopRealtime, writesLanded],
   );
 
   /**

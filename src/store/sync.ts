@@ -4,7 +4,7 @@ import { accessFrom, handoffFrom, serverNowMs, syncServerClock, linkFrom, messag
 import { chat } from '@/data/features/chat';
 import { appointments, checkIns, doseLogs, goals, medications, meetings, wins } from '@/data/features/daily';
 import { finance } from '@/data/features/money';
-import { num, opt, ts, type Row, type Spec } from '@/data/features/spec';
+import { num, opt, ts, type Feature, type Row, type Spec } from '@/data/features/spec';
 import type {
   FamilyCare, FamilyFocus,
   AgendaItem, AlignmentResponse, AlignmentRound, Ask, CareContact, ChatRelease, ConversationLog, DrugTest, FamilyInsight,
@@ -532,6 +532,20 @@ async function readFamily(sb: SupabaseClient, familyId: string, userId: string, 
     care: await reads.race(carePromise),
     ...local,
   };
+}
+
+/**
+ * One feature's lists, read on their own (7.0 data layer: a live change to one of its tables reads only it). Every row,
+ * as the whole read reads them; a failed table fails the read (never shown as an empty list).
+ */
+export async function loadFeature(sb: SupabaseClient, familyId: string, feature: Feature): Promise<Partial<FamilyState>> {
+  const out: Record<string, unknown> = {};
+  await Promise.all(Object.entries(feature.specs).map(async ([key, spec]) => {
+    const res = await readAll(() => sb.from(spec.table).select('*').eq('family_id', familyId));
+    if (res.error) throw res.error;
+    out[key] = res.data.map((r) => spec.fromRow(r));
+  }));
+  return out as Partial<FamilyState>;
 }
 
 /** How the family answered the Alignment Check, month by month (counts only — never who). */

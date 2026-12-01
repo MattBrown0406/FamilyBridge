@@ -172,6 +172,6 @@ export function familyDataOff() {
     cachedFamilyNow: () => null, closeAccount: async () => {}, forgetFamilies() {}, openAccount: () => undefined, remember() {}, restoringAccount: () => null,
     isOnline: () => true, onReconnect: () => () => {}, compactEdit: (prev: any, next: any) => ({ prev, next }), editId: () => 'edit', mayWait: () => false,
     onEditsChange: () => () => {}, queueEdit: async () => null, sendWaiting: async () => {}, setEditSender() {}, waitingEdits: () => 0,
-    isNetworkFailure: () => false,
+    isNetworkFailure: () => false, featureForTable: () => undefined, featureNamed: () => undefined,
   };
 }
