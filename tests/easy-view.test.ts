@@ -331,7 +331,10 @@ function tabs(on: boolean) {
     '@/store/FamilyStore': { useFamily: () => ({ state: { familyId: 'fam', chat: [] }, me: { id: 'gran' } }) }, '@/theme': { colors: {} },
   });
   const screens = all(Layout()).filter((n) => n.type === 'Screen');
-  const shown = screens.filter((s) => s.props.options.href !== null).map((s) => s.props.name);
+  // A route without a tab has no tab button (not href: null, which since SDK 58 redirects to the first tab).
+  for (const s of screens) assert.equal(s.props.options.href, undefined, `${s.props.name}: no href: null`);
+  const shown = screens.filter((s) => !s.props.options.tabBarButton).map((s) => s.props.name);
+  for (const s of screens.filter((x) => x.props.options.tabBarButton)) assert.equal(s.props.options.tabBarButton(), null);
   const titles = Object.fromEntries(screens.map((s) => [s.props.name, s.props.options.title]));
   return { shown, titles, screens, marked };
 }
@@ -342,9 +345,11 @@ test('Easy view shows three tabs (Home, Family, Help); the others stay as routes
   assert.equal(easy.titles.index, 'easy:tabs.home');
   assert.equal(easy.titles.chat, 'easy:tabs.family');
   assert.equal(easy.titles.help, 'easy:tabs.help');
-  assert.equal(easy.screens.length, 6, 'hidden, not removed: links and notifications still open them');
+  assert.equal(easy.screens.length, 8, 'hidden, not removed: links and notifications still open them');
   const full = tabs(false);
-  assert.deepEqual(full.shown, ['index', 'plan', 'chat', 'coach', 'tools']);
+  // 7.0's six jobs: the AI Coach (Today's front door) and /tools (now Life) keep their routes without a tab.
+  assert.deepEqual(full.shown, ['index', 'plan', 'talk', 'life', 'chat', 'help']);
+  assert.deepEqual(full.screens.map((s) => s.props.name).filter((n) => !full.shown.includes(n)), ['coach', 'tools']);
   assert.equal(full.titles.index, 'common:tabs.today');
   // Opening the chat marks it seen (Easy Home's count).
   full.screens.find((s) => s.props.name === 'chat').props.listeners.focus();
@@ -352,11 +357,11 @@ test('Easy view shows three tabs (Home, Family, Help); the others stay as routes
 });
 
 test('the Help tab is Crisis & Safety; a screen opened from a notification or link in Easy view has a big Home button', () => {
-  assert.match(readFileSync('app/(tabs)/help.tsx', 'utf8'), /import Crisis from '\.\.\/tools\/crisis';[\s\S]*<Crisis inTab \/>/);
+  assert.match(readFileSync('app/(tabs)/help.tsx', 'utf8'), /import Crisis from '\.\.\/tools\/crisis';[\s\S]*const links = easy \? \[\] : helpLinks\(me\.role\);[\s\S]*<Crisis inTab quick=\{quick\} \/>/, 'Easy view: the Help tab as before');
   const layout = readFileSync('app/_layout.tsx', 'utf8');
   assert.match(layout, /easy && route\.name\.startsWith\('tools\/'\) \? \{ headerRight: \(\) => <EasyHomeButton \/> \}/);
   assert.match(layout, /<EasyViewProvider>[\s\S]*<Gate \/>[\s\S]*<NotificationTaps \/>[\s\S]*<\/EasyViewProvider>/, 'the gate and notification taps see it');
-  assert.deepEqual(easyLib.FULL_TABS.filter((n: string) => easyLib.tabShown(n, true)), ['index', 'chat']);
+  assert.deepEqual(easyLib.FULL_TABS.filter((n: string) => easyLib.tabShown(n, true)), ['index', 'chat', 'help']);
 });
 
 /* ---------- 5. Switching off restores everything ---------- */
@@ -437,7 +442,7 @@ test('every Easy view string is in English and Spanish (tú), with no jargon and
   const esText = JSON.stringify(es);
   assert.doesNotMatch(esText, /\busted\b/i);
   assert.doesNotMatch(JSON.stringify(en) + esText, /Alignment|Insights|doctor|médico/i);
-  assert.match(readFileSync('src/i18n/index.ts', 'utf8'), /'talk', 'easy'\] as const/);
+  assert.match(readFileSync('src/i18n/index.ts', 'utf8'), /'talk', 'easy'(, '[a-zA-Z]+')*\] as const/);
   for (const lang of ['en', 'es']) assert.match(JSON.parse(readFileSync(`src/locales/${lang}/family.json`, 'utf8')).shareMessageLink, lang === 'en' ? /Easy view/ : /Vista fácil/);
 });
 

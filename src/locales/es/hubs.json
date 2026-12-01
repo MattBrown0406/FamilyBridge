@@ -1,0 +1,129 @@
+{
+  "tabs": {
+    "plan": "Plan",
+    "talk": "Hablar",
+    "life": "Día a día"
+  },
+  "open": "Abrir",
+  "showLess": "Mostrar menos",
+  "plan": {
+    "title": "Nuestro plan",
+    "intro": "El plan de tu familia en un solo documento vivo. Lo que va primero cambia según dónde están las cosas; lo demás está a un toque.",
+    "forStage": "Primero, por ahora: {{stage}}",
+    "more_one": "Más del plan ({{count}})",
+    "more_other": "Más del plan ({{count}})",
+    "together": "Trabajarlo en familia",
+    "members": "Miembros de la familia",
+    "membersSub_one": "{{count}} persona en tu círculo · invitar, roles, ajustes",
+    "membersSub_other": "{{count}} personas en tu círculo · invitar, roles, ajustes",
+    "membersWaiting_one": "{{count}} en espera",
+    "membersWaiting_other": "{{count}} en espera",
+    "summary": {
+      "boundariesNone": "Todavía no hay acuerdos. Empieza con un límite que todos puedan sostener.",
+      "boundaries_one": "{{count}} acuerdo",
+      "boundaries_other": "{{count}} acuerdos",
+      "boundariesDiscuss_one": "{{count}} por conversar",
+      "boundariesDiscuss_other": "{{count}} por conversar",
+      "goalsNone": "Todavía no hay metas compartidas.",
+      "goals_one": "{{count}} meta · {{done}} de {{steps}} pasos hechos",
+      "goals_other": "{{count}} metas · {{done}} de {{steps}} pasos hechos",
+      "relapseNone": "Todavía no está escrito: las señales de alerta y quién hace qué.",
+      "relapse": "{{signs}} señales de alerta · {{steps}} pasos"
+    }
+  },
+  "talk": {
+    "intro": "Todo para hablar, en orden: prepárate, recibe ayuda discreta mientras hablas y luego mira cómo fue. Revisa un mensaje antes de enviarlo.",
+    "steps": {
+      "before": {
+        "title": "Antes",
+        "sub": "Ten claro lo que quieres decir antes de empezar."
+      },
+      "during": {
+        "title": "Durante",
+        "sub": "Ayuda discreta mientras hablas: en persona, por teléfono o por mensaje."
+      },
+      "after": {
+        "title": "Después",
+        "sub": "Cómo te fue y qué sigue."
+      },
+      "check": {
+        "title": "Revisar un mensaje",
+        "sub": "Antes de enviarlo."
+      }
+    },
+    "items": {
+      "talkPlan": {
+        "title": "Planea una conversación",
+        "blurb": "Tu meta, tus palabras y qué hacer si se pone difícil"
+      },
+      "debrief": {
+        "title": "¿Cómo te fue?",
+        "blurb": "Cuéntale al coach sobre una conversación y recibe el siguiente paso"
+      },
+      "replyCheck": {
+        "title": "Revisar mi respuesta",
+        "blurb": "Pega su mensaje y el tuyo: con calma, claro, una sola voz"
+      }
+    },
+    "live": {
+      "inPerson": "En persona",
+      "phone": "Por teléfono",
+      "text": "Por mensaje"
+    },
+    "more_one": "Más para hablar ({{count}})",
+    "more_other": "Más para hablar ({{count}})",
+    "coach": {
+      "section": "Algo más",
+      "title": "Pregúntale al Coach IA",
+      "blurb": "Cuéntale qué pasó o qué quieres decir"
+    }
+  },
+  "life": {
+    "title": "Día a día",
+    "first": "Por ahora",
+    "firstSub": "Elegido según dónde están las cosas: {{stage}}.",
+    "mine": "Lo que tú registras",
+    "rest_one": "Todo lo demás ({{count}})",
+    "rest_other": "Todo lo demás ({{count}})",
+    "money": {
+      "title": "Dinero",
+      "thisMonth": "{{spent}} de {{cap}} este mes",
+      "pending_one": "{{count}} solicitud esperando votos",
+      "pending_other": "{{count}} solicitudes esperando votos",
+      "receipts_one": "{{count}} recibo pendiente",
+      "receipts_other": "{{count}} recibos pendientes",
+      "none": "Nada pendiente.",
+      "iOwe": "Envía tu recibo para volver a pedir ayuda.",
+      "rules": "Reglas claras que todos pueden ver: el límite mensual, quién aprueba y los recibos.",
+      "open": "Abrir Dinero y solicitudes"
+    }
+  },
+  "wgo": {
+    "title": "Qué está pasando",
+    "intro": "Qué cambió últimamente, qué muestran las notas de la familia sobre {{name}} y cuánto han avanzado.",
+    "introOwn": "Señales de alerta y momentos de riesgo, y cuánto has avanzado.",
+    "cardSub": "Qué cambió últimamente, patrones e ideas",
+    "cardSubOwn": "Señales de alerta y tu progreso",
+    "insights": {
+      "section": "Ideas",
+      "title": "Family Insights",
+      "sub": "Orientación a partir de las notas de tu familia sobre {{name}}",
+      "latest": "Lo último: {{headline}}"
+    },
+    "radar": {
+      "section": "Señales de alerta",
+      "title": "Radar de alerta temprana",
+      "sub": "Señales de alerta y momentos de riesgo",
+      "recent_one": "{{count}} señal anotada en las últimas dos semanas",
+      "recent_other": "{{count}} señales anotadas en las últimas dos semanas"
+    },
+    "progress": {
+      "section": "Progreso",
+      "title": "Nuestro progreso",
+      "sub": "Ir en la misma dirección, límites sostenidos, tratamiento iniciado: con el tiempo"
+    }
+  },
+  "help": {
+    "quick": "De inmediato"
+  }
+}
