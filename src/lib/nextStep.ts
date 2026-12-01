@@ -1,0 +1,172 @@
+import type { FamilyStage, Role } from '@/types';
+
+/**
+ * Today's ONE next step (7.0): the single most useful thing for this person in this family right now, picked from what
+ * Today already works out (its to-dos) and a few facts around them. Pure: Today gathers the facts, this ranks them.
+ *
+ * The order, first wins:
+ * 1. Safety. Words that look like an emergency, an overdose-risk window with no usable naloxone, warning signs adding
+ *    up. Crisis always wins.
+ * 2. The loved one asking for help (the window may be open).
+ * 3. Someone waiting on this person: asked where they are, a relative struggling, someone asking to join, a money
+ *    request to decide, a receipt to look at or to send, an appointment to check in on, family messages not read.
+ * 4. A new family's first step (from what they said is happening at sign-up).
+ * 5. Today's own, time-bound things: an appointment today, a family meeting in the next day, their outreach day,
+ *    doses left, today's check-in, naloxone to replace.
+ * 6. The plan: the family agreement to sign, a boundary to answer, taking care of themselves, this month's Alignment
+ *    Check, the part of the plan that isn't written yet for the stage, this week's lesson.
+ * 7. Everything else on the list (what changed lately, an answer to "where are you", a refill, a receipt waiting on a
+ *    parent), then the offer to bring the family in.
+ * 8. Nothing waiting: a calm suggestion for the stage (practise the words, write a letter, share a win), or for the
+ *    person in recovery, their own progress.
+ */
+
+/** Kinds of to-do Today makes, and the steps that come from facts rather than a to-do. */
+export type StepKind =
+  | 'crisisWords' | 'overdoseRisk' | 'huddle'
+  | 'helpWindow'
+  | 'locationAsked' | 'someoneStruggling' | 'joinRequest' | 'moneyVote' | 'receiptToLook' | 'receiptOwed' | 'apptCheckIn' | 'unreadChat'
+  | 'firstStep'
+  | 'apptToday' | 'meetingSoon' | 'outreachDay' | 'doses' | 'checkIn' | 'kit'
+  | 'pactToSign' | 'boundaryToAgree' | 'carrying' | 'alignmentCheck' | 'planGap' | 'lesson'
+  | 'shift' | 'locationAnswered' | 'refill' | 'receiptWaiting' | 'invite'
+  | 'restPractice' | 'restLetter' | 'restWin' | 'restProgress';
+
+/** The ranking, first wins. `overdoseRisk` moves down to `checkIn`'s neighbourhood when naloxone is ready (see rank). */
+export const STEP_ORDER: readonly StepKind[] = [
+  'crisisWords', 'overdoseRisk', 'huddle',
+  'helpWindow',
+  'locationAsked', 'someoneStruggling', 'joinRequest', 'moneyVote', 'receiptToLook', 'receiptOwed', 'apptCheckIn', 'unreadChat',
+  'firstStep',
+  'apptToday', 'meetingSoon', 'outreachDay', 'doses', 'checkIn', 'kit',
+  'pactToSign', 'boundaryToAgree', 'carrying', 'alignmentCheck', 'planGap', 'lesson',
+  'shift', 'locationAnswered', 'refill', 'receiptWaiting', 'invite',
+  'restPractice', 'restLetter', 'restWin', 'restProgress',
+];
+
+/** Safety steps: shown as "Safety first", never below anything else. */
+export const CRISIS_KINDS: readonly StepKind[] = ['crisisWords', 'overdoseRisk', 'huddle'];
+
+/** One of Today's to-dos, tagged with its kind (the title and words stay Today's own). */
+export interface StepTodo {
+  key: string;
+  kind: StepKind;
+  href: string;
+}
+
+/** The plan sections a family helper can start, by what's written so far. */
+export interface PlanFacts {
+  pact: boolean;
+  boundaries: number;
+  relapsePlan: boolean;
+  trustSteps: number;
+  /** The money rules were changed from the starting suggestion (nothing records an explicit save). */
+  moneyRulesSet: boolean;
+}
+
+export type PlanSection = 'pact' | 'boundaries' | 'money' | 'relapse' | 'trust';
+
+export interface NextStepFacts {
+  role: Role;
+  stage: FamilyStage;
+  /** A family helper (not the person in recovery, not a professional). */
+  helper: boolean;
+  /** A parent or partner (or anyone while none has an account): sets the money rules. */
+  canManage: boolean;
+  /** Today's to-dos for this person, each tagged by kind. */
+  todos: readonly StepTodo[];
+  /** Words that look like an emergency, typed by this person in the last day (the regex check, as the Coach uses). */
+  crisisWords?: boolean;
+  /** At least one naloxone kit in the family that hasn't expired. */
+  naloxoneReady?: boolean;
+  /** Family chat messages from others since this person last opened the chat here. */
+  unreadChat?: number;
+  /** A family meeting is scheduled in the next 24 hours. */
+  meetingSoon?: boolean;
+  /** The new family's first step, while it applies (FirstStepCard's rules). */
+  firstStep?: { key: string; href: string } | null;
+  /** What's written in the family's plan (helpers only; leave out to skip the plan step). */
+  plan?: PlanFacts;
+  /** Steps put aside for now ("Not now"), by key. They stay in the list below. */
+  skip?: readonly string[];
+}
+
+export interface NextStep {
+  kind: StepKind;
+  /** Unique: a to-do's own key, or the kind (plan steps: `plan-<section>`). */
+  key: string;
+  href: string;
+  /** The to-do this step is (its title and words show on the card). */
+  todoKey?: string;
+  /** The plan section, for planGap. */
+  section?: PlanSection;
+  /** How many (unread messages). */
+  count?: number;
+}
+
+const PLAN_HREF: Record<PlanSection, string> = {
+  pact: '/tools/pact',
+  boundaries: '/tools/boundaries',
+  money: '/tools/finances',
+  relapse: '/tools/relapse-plan',
+  trust: '/tools/trust',
+};
+
+/** The first part of the plan that isn't written yet, for the stage. Only helpers start plan sections. */
+export function planGap(stage: FamilyStage, plan: PlanFacts, canManage: boolean): PlanSection | null {
+  const order: PlanSection[] =
+    stage === 'recovery' ? ['relapse', 'trust', 'boundaries', 'money']
+    : stage === 'treatment' ? ['boundaries', 'relapse', 'pact', 'money']
+    : ['pact', 'boundaries', 'money'];
+  const missing = (s: PlanSection) =>
+    s === 'pact' ? !plan.pact
+    : s === 'boundaries' ? plan.boundaries === 0
+    : s === 'relapse' ? !plan.relapsePlan
+    : s === 'trust' ? plan.trustSteps === 0
+    // Only a parent or partner sets the money rules.
+    : canManage && !plan.moneyRulesSet;
+  return order.find(missing) ?? null;
+}
+
+/** The calm step when nothing is waiting. */
+function restStep(f: NextStepFacts): NextStep {
+  if (f.role === 'recovery') return { kind: 'restProgress', key: 'restProgress', href: '/tools/my-progress' };
+  if (f.stage === 'treatment') return { kind: 'restLetter', key: 'restLetter', href: '/tools/letters' };
+  if (f.stage === 'recovery') return { kind: 'restWin', key: 'restWin', href: '/tools/wins' };
+  return { kind: 'restPractice', key: 'restPractice', href: '/tools/rehearse' };
+}
+
+/** Where a step sits in the ranking (lower comes first). */
+function rank(step: NextStep, f: NextStepFacts): number {
+  // An overdose-risk window is a crisis while the family has no usable naloxone; with a kit at hand it is still on the
+  // list, beside today's other things, rather than the one step for a month.
+  if (step.kind === 'overdoseRisk' && f.naloxoneReady) return STEP_ORDER.indexOf('checkIn') + 0.5;
+  return STEP_ORDER.indexOf(step.kind);
+}
+
+/** Every candidate step for this person right now, best first (skipped ones left out). */
+export function rankSteps(f: NextStepFacts): NextStep[] {
+  const out: NextStep[] = [];
+  if (f.crisisWords) out.push({ kind: 'crisisWords', key: 'crisisWords', href: '/tools/crisis' });
+  for (const t of f.todos) out.push({ kind: t.kind, key: t.key, href: t.href, todoKey: t.key });
+  if ((f.unreadChat ?? 0) > 0) out.push({ kind: 'unreadChat', key: 'unreadChat', href: '/(tabs)/chat', count: f.unreadChat });
+  if (f.meetingSoon && f.role !== 'professional') out.push({ kind: 'meetingSoon', key: 'meetingSoon', href: '/tools/family-meeting' });
+  if (f.firstStep) out.push({ kind: 'firstStep', key: `first-${f.firstStep.key}`, href: f.firstStep.href });
+  const gap = f.helper && f.plan ? planGap(f.stage, f.plan, f.canManage) : null;
+  if (gap) out.push({ kind: 'planGap', key: `plan-${gap}`, href: PLAN_HREF[gap], section: gap });
+  const skip = new Set(f.skip ?? []);
+  // Stable: two to-dos of one kind keep Today's order (oldest money request first, and so on).
+  return out
+    .map((s, i) => ({ s, i, r: rank(s, f) }))
+    .filter(({ s }) => !skip.has(s.key))
+    .sort((a, b) => a.r - b.r || a.i - b.i)
+    .map(({ s }) => s);
+}
+
+/** The one next step. Crisis always wins; with nothing waiting, a calm step for the stage. */
+export function nextStep(f: NextStepFacts): NextStep {
+  return rankSteps(f)[0] ?? restStep(f);
+}
+
+/** Whether a step is a safety step (the card says "Safety first"). */
+export const isCrisisStep = (s: Pick<NextStep, 'kind'>) => CRISIS_KINDS.includes(s.kind);
