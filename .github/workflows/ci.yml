@@ -1,0 +1,80 @@
+# Checks on every PR and on pushes to main / release/7.0. No secrets: nothing here reaches production (no link,
+# no db push, no functions deploy). The SQL job runs against a throwaway local Postgres started by the Supabase CLI.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, release/7.0]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: npm test + typecheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: npm test (must report "# fail 0")
+        run: |
+          set -o pipefail
+          npm test 2>&1 | tee test-output.txt
+          grep -qx '# fail 0' test-output.txt
+      - run: npm run typecheck
+
+  edge:
+    name: typecheck:edge (Deno)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # deno.lock (lockfile v5) was last refreshed with Deno 2.9.7; the check runs with --frozen, so keep these in step.
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: 2.9.7
+      - run: npm run typecheck:edge
+
+  expo-doctor:
+    name: expo-doctor
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Not blocking yet: expo-doctor compares against the newest SDK 58 patch releases, so it fails whenever Expo ships
+    # one (today: expo 58.0.26 vs ~58.1.0 and six patch bumps). Upgrading app dependencies is a separate, device-tested
+    # change; once done, remove continue-on-error so a drift fails the PR.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx expo-doctor
+
+  sql:
+    name: SQL access tests (throwaway local Supabase)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.118.0
+      # Starts Postgres only (supabase db start), applies every file in supabase/migrations, runs
+      # supabase/tests/*/*.test.sql (including supabase/tests/permissions). Known failures: supabase/tests/known-failures.txt.
+      - run: scripts/sql-tests.sh

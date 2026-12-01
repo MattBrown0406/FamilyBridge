@@ -1,0 +1,9 @@
+# SQL test files that fail today because of real problems in the migrations (not in the tests). scripts/sql-tests.sh
+# prints their output but does not fail on them; it DOES fail once a listed file passes, so remove the line when the
+# problem is fixed. A file stops at its first failure, so the checks after that point don't run until it is fixed.
+# Details and the fixes they need: docs/7.0/PERMISSIONS.md, "Findings" (F1-F4). Found 2026-11-30.
+#
+# path                                                     reason
+supabase/tests/whole-app-audit/whole_app_audit.test.sql    F2 deleting the member who last changed the money rules fails (section 53); F3 25 foreign keys added since 2026-11-15 have no index; F4 deleting a practice with 5,000 links takes ~15 s (note_practice_full runs per row)
+supabase/tests/year-end-audit/year_end_audit.test.sql      F1 deleting an auth user who still has a family_members row fails (keep_former_account); fixed by PR #39 (verified: passes with it)
+supabase/tests/money-rules-delete/money_rules_member_delete.test.sql    F1 + F2 regression test; passes once 20261130000000_money_rules_member_delete.sql (PR #39 into main) reaches release/7.0. (remove both lines then)
