@@ -31,7 +31,7 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     // useCare keeps a purchase's mark on the device; a test that cares passes its own storage.
     if (!(name in deps) && name === '@react-native-async-storage/async-storage' && path === 'src/store/useCare.ts') return { __esModule: true, default: { getItem: async () => null, setItem: async () => {} } };
     // Screens' crisis checks (the real wording is tested in crisis-wording.test.ts).
-    const checksCrisis = ['src/components/care/Thread.tsx', 'app/tools/professional/[orgId].tsx', 'app/tools/outreach.tsx', 'app/tools/check-in.tsx'].includes(path);
+    const checksCrisis = ['src/components/care/Thread.tsx', 'app/tools/professional/[orgId].tsx', 'app/tools/outreach.tsx', 'app/tools/check-in.tsx', 'app/onboarding.tsx'].includes(path);
     if (!(name in deps) && checksCrisis && name === '@/components/safety/CrisisNotice') return { CrisisNotice: 'CrisisNotice' };
     if (!(name in deps) && checksCrisis && name === '@/lib/coach') return { looksLikeCrisis: () => false };
     // Small screens' pieces a test of something else needn't name.
@@ -71,6 +71,15 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     if (!(name in deps) && name === '@/lib/confirmLink') return { CONFIRM_REDIRECT: 'https://app.familybridgeapp.com/email-confirmed', confirmResult: () => 'ok' };
     // The Coach tab's one-time send token and the earbud check's native piece (November 20 audit).
     if (!(name in deps) && name === '@/lib/talk' && path === 'app/(tabs)/coach.tsx') return { takeAutoSend: () => null, TALK_QUESTION_MAX: 3000 };
+    // 7.0 Today: the tools under a Coach answer (tests of their own: today-next-step.test.ts).
+    if (!(name in deps) && name === '@/components/today/CoachNextTools') return { CoachNextTools: () => null };
+    if (!(name in deps) && name === '@/lib/coachRoutes') return loadModule('src/lib/coachRoutes.ts', {});
+    if (!(name in deps) && name === '@/lib/nextStep') return loadModule('src/lib/nextStep.ts', {});
+    // 7.0 first run: the real answers and rules, over a storage of the test's own (empty unless it gives one).
+    if (!(name in deps) && name === '@/lib/firstRun') {
+      const disk = new Map<string, string>();
+      return loadModule('src/lib/firstRun.ts', { '@react-native-async-storage/async-storage': deps['@react-native-async-storage/async-storage'] ?? { __esModule: true, default: { getItem: async (k: string) => disk.get(k) ?? null, setItem: async (k: string, v: string) => { disk.set(k, v); }, removeItem: async (k: string) => { disk.delete(k); } } } });
+    }
     if (!(name in deps) && name === '../../modules/audio-route') return { onRouteLost: () => () => {}, currentOutputs: () => [] };
     if (!(name in deps) && name === '@/components/insights/FamilyPatternsCard') return { FamilyPatternsCard: () => null, patternsForCoach: () => null, patternHelperIds: () => [] };
     // Intake and reports' parts have tests of their own (intake.test.ts, reports.test.ts).

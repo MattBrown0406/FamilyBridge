@@ -884,7 +884,8 @@ test('every key added for these fixes exists in both languages, with the same pl
 
 test('narrow phones: the Insights headline and a section\'s action can wrap, and the chat tab label fits', () => {
   assert.match(readFileSync('src/components/ui.tsx', 'utf8'), /sectionHead: \{ flexDirection: 'row', flexWrap: 'wrap'/);
-  assert.match(readFileSync('app/(tabs)/index.tsx', 'utf8'), /<Row style=\{\{ flexWrap: 'wrap' \}\}>\s*<Ionicons name="sparkles"/);
+  // 7.0: Today's Insights card is the small "What's going on" card now (until track D1's hub card replaces it).
+  assert.match(readFileSync('src/components/today/WhatsGoingOnPlaceholder.tsx', 'utf8'), /<Row style=\{\{ flexWrap: 'wrap' \}\}>\s*<Ionicons name="sparkles"/);
   assert.equal(en('common').tabs.chat, 'Chat');
 });
 
