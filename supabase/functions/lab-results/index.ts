@@ -66,6 +66,10 @@ Deno.serve(async (req) => {
     const { data: kit, error: kitError } = await admin.from('lab_kits').select('*').eq('lab_id', lab.id).eq('kit_code', r.kitCode).maybeSingle();
     if (kitError) { out.push({ kit_code: r.kitCode, ok: false, error: 'temporary error, please retry' }); continue; }
     if (!kit) { out.push({ kit_code: r.kitCode, ok: false, error: 'unknown kit (not registered in FamilyBridge)' }); continue; }
+    // TODO (partner-lab decision): the result goes to whichever family registered this code first, and nothing proves
+    // that family holds the kit. register_lab_kit only limits how many codes a family or account can claim
+    // (20261128000100). The real fix is a secret printed inside the kit (checked at registration), or the lab
+    // confirming the order (which family, which person) before a result is filed here.
     // The tested person agreed to share results with the family they were in: once they have left it, no new result
     // is saved there and nobody is told (a permanent refusal: resending can't change it). A result already saved for
     // this kit before they left can still be corrected (a wrong positive mustn't stay), in place, telling no one.

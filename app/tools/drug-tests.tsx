@@ -163,7 +163,9 @@ export default function DrugTests() {
     try {
       if (live && supabase && state.familyId) {
         const { error } = await supabase.rpc('register_lab_kit', { p_family: state.familyId, p_member: who, p_lab: kitLab, p_code: code });
-        if (error) return setKitErr(error.message.includes('already') ? t('kits.duplicate') : t('kits.failed'));
+        // The server gives one answer for a code that's taken and one that isn't valid (so codes can't be probed), and
+        // says when the family or this account has registered as many kits as it may for now.
+        if (error) return setKitErr(/kit_limit/.test(error.message) ? t('kits.limit') : /kit not accepted|already/.test(error.message) ? t('kits.notAccepted') : t('kits.failed'));
         // Registered: a reload that fails (offline) doesn't make it a failure.
         await refresh().catch(() => {});
       } else {

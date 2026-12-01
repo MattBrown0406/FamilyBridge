@@ -15,7 +15,7 @@ const cutEnd = (s: string, n: number) => (s.length <= n ? s : Array.from(s.slice
 
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
 // The platform ends a request at 150 s. The model call (with its retry, if any) gives up well before that, so a failure is
-// answered (and a free use given back) instead of the worker being stopped mid-call: 60 s, 1 retry.
+// answered instead of the worker being stopped mid-call: 60 s, 1 retry.
 const AI_REQUEST = { timeout: 60_000, maxRetries: 1 };
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -103,10 +103,14 @@ Deno.serve(async (req) => {
   const guidance = cut((links ?? []).filter((l: { expires_at: string | null }) => !l.expires_at || new Date(l.expires_at) > new Date()).map((l: { guidance: string }) => l.guidance).join('\n'), 1500);
 
   // Fails closed: if the daily count can't be checked, don't run unmetered. Only cues count against the daily cues
-  // (help and debrief have their own count), and an answer the person never gets is given back (noAnswer).
+  // (help and debrief have their own count), and every call also counts against a daily ceiling on attempts that is
+  // never given back (bump_live_usage, 20261128000100).
   const { data: allowed, error: usageError } = await sb.rpc('bump_live_usage', { p_kind: kind });
   if (usageError) return json({ error: 'Live Coaching is busy. Try again in a minute.' }, 503);
   if (allowed !== true) return json({ error: "You've reached today's Live Coaching limit. It resets tomorrow." }, 429);
+  // A use is given back only when the model was never reached (see notReached). Once it ran (an empty answer, a
+  // refusal, a cut-off debrief), the use counts: otherwise a client could loop calls the model answers emptily and
+  // never reach the daily limit.
   const noAnswer = () => refundLiveUsage(u.user.id, kind);
 
   const setting = body.setting === 'in_person' ? 'in person, in the same room' : 'a phone call on speaker';
@@ -133,7 +137,7 @@ Deno.serve(async (req) => {
       messages: [{ role: 'user', content: prompt }],
     }, AI_REQUEST);
     if (r.stop_reason === 'refusal') {
-      await noAnswer();
+      // The model ran, so the use counts.
       // No debrief to show or save (the app would store it as a real conversation): the usual "couldn't answer" error.
       if (kind === 'debrief') return json({ error: 'Live Coaching is unavailable right now.' }, 502);
       // Someone may be in danger and the AI said nothing: they're told what to do, in the coach's words.
@@ -151,10 +155,9 @@ Deno.serve(async (req) => {
     const cue = m ? `${rest}\n${nl < 0 ? '' : text.slice(nl + 1)}` : text;
     // Nothing to show: a debrief cut off at max_tokens or empty (the app would show a blank debrief and couldn't log
     // it), or an empty cue or help (the card would go blank instead of keeping the last cue). The same 502 as when the
-    // AI can't answer; the use is given back, as on that path.
+    // AI can't answer. The model ran, so the use counts.
     if ((kind === 'debrief' && r.stop_reason === 'max_tokens') || !cue.trim()) {
       console.error('live-coach empty answer', kind, r.stop_reason);
-      await noAnswer();
       return json({ error: 'Live Coaching is unavailable right now.' }, 502);
     }
     // A cue may carry its earbud version on a line of its own ("EAR: Slow down. Listen.", also "**EAR**:" and the like):
@@ -170,12 +173,11 @@ Deno.serve(async (req) => {
     if (!shown && lastEar) shown = lastEar;
     if (!shown) {
       console.error('live-coach empty answer', kind, 'nothing to show');
-      await noAnswer();
       return json({ error: 'Live Coaching is unavailable right now.' }, 502);
     }
     return json({ state: (m?.[1] ?? 'tense').toLowerCase(), cue: shown, ...(ear ? { ear } : {}) });
   } catch (error) {
-    await noAnswer();
+    if (notReached(error)) await noAnswer();
     // The AI provider is busy, not the person's daily limit (429, above): 503, which the app shows as a passing failure.
     if (error instanceof Anthropic.RateLimitError) return json({ error: 'Live Coaching is busy. Try again in a moment.' }, 503);
     console.error('live-coach error', error instanceof Anthropic.APIError ? error.status : error);
@@ -183,7 +185,20 @@ Deno.serve(async (req) => {
   }
 });
 
-/** Gives back a use (see refund_live_usage) when the AI produced nothing. Best effort: never throws. */
+/**
+ * Whether a failed model call never reached the model: the connection failed, or the API refused the request with an
+ * error status (rate limit, overloaded, server error, bad request), so no answer was produced or billed. A timeout is
+ * not: the model may have run (and been billed) after the request was sent.
+ */
+function notReached(error: unknown): boolean {
+  // Never throws while an error is being handled (an error class missing from the SDK build is just "no").
+  const is = (k: unknown) => typeof k === 'function' && error instanceof (k as abstract new (...args: never[]) => unknown);
+  if (is(Anthropic.APIConnectionTimeoutError)) return false;
+  if (is(Anthropic.APIConnectionError)) return true;
+  return is(Anthropic.APIError) && typeof (error as { status?: unknown }).status === 'number';
+}
+
+/** Gives back a use (see refund_live_usage) when the model was never reached. Best effort: never throws. */
 async function refundLiveUsage(userId: string, kind: string): Promise<void> {
   try {
     const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);

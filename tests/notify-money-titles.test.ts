@@ -16,7 +16,7 @@ function db(tables: Record<string, Row[]>, user: { id: string }) {
       maybeSingle: () => ((one = true), q), single: () => ((one = true), q), then: (res: any) => res(run()) };
     return q;
   };
-  return { from, auth: { getUser: async () => ({ data: { user } }), admin: { getUserById: async () => ({ data: { user: { email: 'x@example.com' } } }) } } };
+  return { from, rpc: async () => ({ data: true, error: null }), auth: { getUser: async () => ({ data: { user } }), admin: { getUserById: async () => ({ data: { user: { email: 'x@example.com' } } }) } } };
 }
 function setup(tables: Record<string, Row[]>, globals: Row = {}) {
   const sent: Row[] = [];
