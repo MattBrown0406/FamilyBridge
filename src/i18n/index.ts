@@ -120,7 +120,7 @@ export const LANGUAGES: { code: Language; label: string }[] = [
   { code: 'en', label: 'English' },
   { code: 'es', label: 'Español' },
 ];
-export const NAMESPACES = ['common', 'auth', 'approval', 'today', 'chat', 'coach', 'plan', 'tools', 'finances', 'meetings', 'appointments', 'medications', 'boundaries', 'goals', 'relapse', 'familyMeeting', 'wins', 'checkin', 'care', 'crisis', 'family', 'subscription', 'moderation', 'reminders', 'receipts', 'pro', 'careTeam', 'admin', 'live', 'tests', 'aftercare', 'letters', 'insights', 'ai', 'account', 'rehearse', 'together', 'program', 'safety', 'finder', 'location', 'documents', 'shifts', 'directory', 'listing', 'intake', 'reports', 'outcomes', 'switches', 'usage', 'talk', 'easy', 'hubs', 'nextStep', 'firstRun', 'recovery'] as const;
+export const NAMESPACES = ['common', 'auth', 'approval', 'today', 'chat', 'coach', 'plan', 'tools', 'finances', 'meetings', 'appointments', 'medications', 'boundaries', 'goals', 'relapse', 'familyMeeting', 'wins', 'checkin', 'care', 'crisis', 'family', 'subscription', 'moderation', 'reminders', 'receipts', 'pro', 'careTeam', 'admin', 'live', 'tests', 'aftercare', 'letters', 'insights', 'ai', 'account', 'rehearse', 'together', 'program', 'safety', 'finder', 'location', 'documents', 'shifts', 'directory', 'listing', 'intake', 'reports', 'outcomes', 'switches', 'usage', 'talk', 'easy', 'nextStep', 'firstRun', 'recovery', 'hubs'] as const;
 const KEY = 'familybridge:language';
 
 // The website's demo sits beside a tour written in English that names the app's buttons, so it opens in English
