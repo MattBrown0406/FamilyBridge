@@ -7,12 +7,14 @@ import { StyleSheet, Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
-import { Body, Button, Card, Chips, Field, H1, Label, Small } from '@/components/ui';
+import { Body, Button, Card, Chips, Field, H1, Label, Row, Small } from '@/components/ui';
 import { addDays, dayKey } from '@/lib/dates';
 import { clearPendingConnect, clearPendingInvite, markFreshFamily, readPendingConnect, readPendingInvite, savePendingConnect } from '@/lib/pendingConnect';
 import { takeEndedRequest } from '@/lib/pendingRequest';
 import { checkPracticeCode, practiceNameForCode } from '@/lib/practiceCode';
 import { asksStage, createReady, MAX_DAYS, parseDays } from '@/lib/onboardingForm';
+import { looksLikeCrisis } from '@/lib/coach';
+import { asksDaysFor, familyStart, HELPER_SITUATIONS, milestone, OWN_WORDS_MAX, saveFirstRun, SITUATION_START, type Situation } from '@/lib/firstRun';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 import type { Role } from '@/types';
@@ -20,6 +22,11 @@ import { ChoicePressable } from '@/components/ChoicePressable';
 import { EmergencyFooter } from '@/components/safety/EmergencyFooter';
 
 const ROLES: readonly Role[] = ['parent', 'spouse', 'sibling', 'child', 'grandparent', 'recovery'];
+/** "What's happening?" (7.0): a helper's answers, then the person in recovery's own. Each starts a family. */
+const SITUATION_CHOICES: readonly Situation[] = [...HELPER_SITUATIONS, 'inRecovery'];
+const SITUATION_ICON: Record<Situation, 'heart' | 'warning' | 'wallet' | 'medkit' | 'sunny' | 'leaf' | 'person'> = {
+  using: 'heart', scary: 'warning', money: 'wallet', treatment: 'medkit', recovery: 'sunny', myself: 'leaf', inRecovery: 'person',
+};
 const ORG_KINDS = ['interventionist', 'treatment_center', 'outpatient', 'sober_living', 'therapist', 'coach', 'other'] as const;
 
 export default function Onboarding() {
@@ -35,7 +42,12 @@ export default function Onboarding() {
     grandparent: t('common:roles.grandparent'),
     professional: t('common:roles.professional'),
   };
+  const { t: tf } = useTranslation('firstRun');
+  const { t: tr } = useTranslation('recovery');
   const [path, setPath] = useState<'create' | 'join' | 'practice' | 'staff' | null>(null);
+  // "What's happening?": their answer (a family starts from it), and their own words, kept on the phone for Today.
+  const [situation, setSituation] = useState<Situation | null>(null);
+  const [ownWords, setOwnWords] = useState('');
   const [orgName, setOrgName] = useState('');
   const [orgKind, setOrgKind] = useState<(typeof ORG_KINDS)[number]>('interventionist');
   const [title, setTitle] = useState('');
@@ -111,11 +123,31 @@ export default function Onboarding() {
     setMovedToJoin(true);
   };
 
+  // A "What's happening?" answer starts a family. The person in recovery's own answer picks their role; a helper's answer
+  // after it goes back to a helper's role.
+  const chooseSituation = (k: Situation) => {
+    choosePath('create');
+    setSituation(k);
+    if (SITUATION_START[k].role === 'recovery') setRole('recovery');
+    else if (role === 'recovery') setRole('parent');
+    milestone('situation_picked');
+  };
+  // The role chips can say otherwise: picking "I'm in recovery" there is their own answer too.
+  const pickRole = (r: Role) => {
+    setRole(r);
+    setRolePicked(true);
+    if (path === 'create' && r === 'recovery') setSituation('inRecovery');
+    else if (path === 'create' && situation === 'inRecovery') setSituation(null);
+  };
+  // Words that sound like an emergency, or "something scary just happened": help is shown first, before any setup.
+  const danger = path === 'create' && (situation === 'scary' || looksLikeCrisis(ownWords));
+
   const go = async () => {
     // The person in recovery is asked only their start day. A family helper isn't asked the stage here: the family starts
     // as "still using" with no day count (as create_family leaves it), and Today asks where things are right after.
     const helper = asksStage(role);
-    const n = helper ? undefined : parseDays(days);
+    // A helper whose loved one has stopped (in treatment, or in recovery) may give the days so far, as Today would ask.
+    const n = helper && !asksDaysFor(situation) ? undefined : parseDays(days);
     // A count that can't be a start day (1000000, 1e12): say so before the family is made, not after.
     if (path === 'create' && n === null) return setErr(t('onboarding.daysInvalid', { max: MAX_DAYS }));
     setBusy(true);
@@ -140,8 +172,11 @@ export default function Onboarding() {
     }
     // A code they cleared from the field is forgotten, so Today doesn't offer it back.
     if (path === 'create' && role !== 'recovery') await (typed ? savePendingConnect(typed) : clearPendingConnect());
-    // A helper's family is saved as "still using" (no start day): without a stage the store would start the count today.
-    const made = path === 'create' ? await createFamily(familyName, you, start, helper ? { stage: 'active' } : undefined) : null;
+    // A helper's family is saved with the stage their answer gives, else as "still using" (no start day): without a stage
+    // the store would start the count today. No family name typed: "<their name>'s family" (it can be renamed later).
+    const helperStart = familyStart(situation);
+    const focus = situation ? SITUATION_START[situation].focus ?? null : null;
+    const made = path === 'create' ? await createFamily(familyName.trim() || tf('defaultFamilyName', { name: name.trim() }), you, start, helper ? helperStart : undefined) : null;
     const e =
       made ? made.error
       : path === 'join' ? await joinFamily(code, you)
@@ -171,48 +206,65 @@ export default function Onboarding() {
     if (offersEasyView(role) && easyChoice === 'yes' && (path === 'join' ? !e : made?.created)) void easy.set(true);
     if (made?.created) {
       void clearPendingInvite();
-      // Marked fresh with no focus yet: Today asks it (StartDetailsCard), then shows the first step.
-      if (role !== 'recovery' && made.familyId) void markFreshFamily(made.familyId, null);
+      // Marked fresh with what's hardest when their answer said it (Today asks where things are when it didn't), then
+      // Today shows the first step.
+      if (role !== 'recovery' && made.familyId) void markFreshFamily(made.familyId, helper && !helperStart.focus ? focus : null);
+      // Today opens with words and a plan for their answer (and their own words, for the Coach if they choose).
+      if (situation && made.familyId) void saveFirstRun({ familyId: made.familyId, situation, text: ownWords.trim(), at: new Date().toISOString() });
+      milestone('onboarding_finished');
     }
     // Already in the person's language (a wrong invite code and a wrong staff code each have their own message).
     if (e) setErr(e);
   };
 
-  const valid = name.trim() && (path === 'create' ? createReady(name, familyName) : path === 'practice' ? orgName.trim() : (path === 'staff' ? staffCode : code).trim().length >= 6 && (path !== 'join' || rolePicked));
+  const valid = name.trim() && (path === 'create' ? createReady(name, familyName.trim() || name) : path === 'practice' ? orgName.trim() : (path === 'staff' ? staffCode : code).trim().length >= 6 && (path !== 'join' || rolePicked));
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
       {/* Keeps the focused field and the button above the keyboard on small phones, as Screen does. */}
       <KeyboardAwareScrollView contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled" bottomOffset={24}>
-        <H1>{t('onboarding.title')}</H1>
-        <Body style={{ color: colors.muted }}>{t('onboarding.intro')}</Body>
+        <H1>{tf('title')}</H1>
+        <Body style={{ color: colors.muted }}>{tf('intro')}</Body>
         {syncError ? <Small style={{ color: colors.coralDeep }}>{syncError}</Small> : null}
         {ended ? <Small style={{ color: colors.ink }}>{t('onboarding.requestEnded', { family: ended.family ?? t('approval:yourFamily') })}</Small> : null}
 
-        <View style={{ gap: space(3), marginTop: space(2) }}>
-          {([
-            ['create', 'home', t('onboarding.createTitle'), t('onboarding.createSub')],
-            ['join', 'key', t('onboarding.joinTitle'), t('onboarding.joinSub')],
-          ] as const).map(([k, icon, title, sub]) => (
-            <ChoicePressable key={k} accessibilityRole="radio" aria-checked={path === k} onPress={() => choosePath(k)}>
-              <Card style={[styles.choice, path === k && { borderColor: colors.bridge, borderWidth: 2 }]}>
-                <View style={styles.choiceIcon}>
-                  <Ionicons name={icon} size={22} color={colors.bridge} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.choiceTitle}>{title}</Text>
-                  <Small>{sub}</Small>
-                </View>
-                <Ionicons name={path === k ? 'radio-button-on' : 'radio-button-off'} size={22} color={path === k ? colors.bridge : colors.muted} />
-              </Card>
-            </ChoicePressable>
-          ))}
+        <View style={{ gap: space(2.5), marginTop: space(2) }} accessibilityRole="radiogroup">
+          {SITUATION_CHOICES.map((k) => {
+            const on = path === 'create' && situation === k;
+            return (
+              <ChoicePressable key={k} testID={`situation-${k}`} accessibilityRole="radio" aria-checked={on} onPress={() => chooseSituation(k)}>
+                <Card style={[styles.choice, on && { borderColor: colors.bridge, borderWidth: 2 }]}>
+                  <View style={styles.choiceIcon}>
+                    <Ionicons name={SITUATION_ICON[k]} size={22} color={colors.bridge} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.choiceTitle}>{tf(`situations.${k}.title`)}</Text>
+                    <Small>{tf(`situations.${k}.sub`)}</Small>
+                  </View>
+                  <Ionicons name={on ? 'radio-button-on' : 'radio-button-off'} size={22} color={on ? colors.bridge : colors.muted} />
+                </Card>
+              </ChoicePressable>
+            );
+          })}
+          <Label style={{ marginTop: space(2) }}>{tf('haveCode')}</Label>
+          <ChoicePressable testID="path-join" accessibilityRole="radio" aria-checked={path === 'join'} onPress={() => choosePath('join')}>
+            <Card style={[styles.choice, path === 'join' && { borderColor: colors.bridge, borderWidth: 2 }]}>
+              <View style={styles.choiceIcon}>
+                <Ionicons name="key" size={22} color={colors.bridge} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.choiceTitle}>{t('onboarding.joinTitle')}</Text>
+                <Small>{t('onboarding.joinSub')}</Small>
+              </View>
+              <Ionicons name={path === 'join' ? 'radio-button-on' : 'radio-button-off'} size={22} color={path === 'join' ? colors.bridge : colors.muted} />
+            </Card>
+          </ChoicePressable>
           <Label style={{ marginTop: space(2) }}>{t('pro:onboarding.forPros')}</Label>
           {([
             ['practice', 'business', t('pro:onboarding.practiceTitle'), t('pro:onboarding.practiceSub')],
             ['staff', 'id-card', t('pro:onboarding.staffTitle'), t('pro:onboarding.staffSub')],
           ] as const).map(([k, icon, ttl, sub]) => (
-            <ChoicePressable key={k} accessibilityRole="radio" aria-checked={path === k} onPress={() => choosePath(k)}>
+            <ChoicePressable key={k} testID={`path-${k}`} accessibilityRole="radio" aria-checked={path === k} onPress={() => choosePath(k)}>
               <Card style={[styles.choice, path === k && { borderColor: colors.bridgeDeep, borderWidth: 2 }]}>
                 <View style={[styles.choiceIcon, { backgroundColor: colors.plumSoft }]}>
                   <Ionicons name={icon} size={22} color={colors.plum} />
@@ -245,6 +297,17 @@ export default function Onboarding() {
           </Card>
         ) : path ? (
           <Card style={{ gap: space(3.5) }}>
+            {/* Danger first: the emergency numbers and crisis help before anything else is asked. */}
+            {danger ? (
+              <View accessibilityLiveRegion="polite" style={styles.danger}>
+                <Small style={{ color: colors.coralDeep, fontWeight: '700', textAlign: 'center' }}>{tf('dangerNow')}</Small>
+                <EmergencyFooter />
+              </View>
+            ) : null}
+            {path === 'create' ? (
+              <Field label={tf('ownWords')} value={ownWords} onChangeText={setOwnWords} placeholder={tf('ownWordsPlaceholder')} multiline maxLength={OWN_WORDS_MAX} />
+            ) : null}
+            {path === 'create' && ownWords.trim() ? <Small>{tf('ownWordsHint')}</Small> : null}
             {path === 'create' && movedCode ? (
               <View accessibilityLiveRegion="polite" style={styles.moved}>
                 <Ionicons name="information-circle" size={20} color={colors.bridge} />
@@ -258,14 +321,26 @@ export default function Onboarding() {
               </View>
             ) : null}
             {path === 'create' ? (
-              <Field label={t('onboarding.familyName')} value={familyName} onChangeText={setFamilyName} placeholder={t('onboarding.familyNamePlaceholder')} />
+              <Field label={t('onboarding.familyName')} value={familyName} onChangeText={setFamilyName} placeholder={name.trim() ? tf('defaultFamilyName', { name: name.trim() }) : t('onboarding.familyNamePlaceholder')} />
             ) : (
               <Field label={t('onboarding.inviteCode')} value={code} onChangeText={(v) => setCode(v.toUpperCase())} autoCapitalize="characters" placeholder={t('onboarding.inviteCodePlaceholder')} />
             )}
             <Field label={t('onboarding.firstName')} value={name} onChangeText={setName} />
             <Label>{t('onboarding.role')}</Label>
-            <Chips options={ROLES} value={path === 'join' && !rolePicked ? null : role} onChange={(r) => { setRole(r); setRolePicked(true); }} labels={ROLE_LABEL} />
+            <Chips options={ROLES} value={path === 'join' && !rolePicked ? null : role} onChange={pickRole} labels={ROLE_LABEL} />
             {path === 'join' && !rolePicked ? <Small>{t('onboarding.pickRole')}</Small> : null}
+            {/* The person in recovery joining their family: what's in it for them (dignity, never pressure). */}
+            {path === 'join' && rolePicked && role === 'recovery' ? (
+              <View style={styles.why}>
+                <Text style={styles.easyTitle}>{tr('join.title')}</Text>
+                {(['days', 'trust', 'money'] as const).map((k) => (
+                  <Row key={k} style={{ alignItems: 'flex-start' }}>
+                    <Ionicons name="checkmark-circle" size={18} color={colors.sage} />
+                    <Small style={{ flex: 1, color: colors.ink }}>{tr(`join.${k}`)}</Small>
+                  </Row>
+                ))}
+              </View>
+            ) : null}
             {offersEasyView(role) && (path === 'create' || rolePicked) ? (
               <View style={styles.easy}>
                 <Text style={styles.easyTitle}>{t('easy:setup.question')}</Text>
@@ -282,6 +357,9 @@ export default function Onboarding() {
             {path === 'create' && !asksStage(role) ? (
               // The person in recovery: only their start day (the stage is a helper's answer).
               <Field label={t('onboarding.days')} value={days} onChangeText={setDays} keyboardType="number-pad" maxLength={5} placeholder={t('onboarding.daysPlaceholder')} />
+            ) : path === 'create' && asksDaysFor(situation) ? (
+              // A helper whose loved one has stopped (their answer says so): the days so far, as Today would ask.
+              <Field label={t('onboarding.daysTreatment')} value={days} onChangeText={setDays} keyboardType="number-pad" maxLength={5} placeholder={t('onboarding.daysPlaceholder')} />
             ) : null}
             {/* The connect step afterwards is for family helpers (the person in recovery doesn't choose what's shared). */}
             {path === 'create' && asksStage(role) ? (
@@ -338,4 +416,6 @@ const styles = StyleSheet.create({
   easy: { gap: space(2), padding: space(4), borderRadius: radius.md, backgroundColor: colors.bridgeSoft },
   easyTitle: { fontSize: 19, fontWeight: '800', color: colors.ink },
   moved: { flexDirection: 'row', gap: space(2), padding: space(3), borderRadius: radius.md, backgroundColor: colors.bridgeSoft },
+  danger: { gap: space(2), padding: space(3), borderRadius: radius.md, backgroundColor: colors.coralSoft },
+  why: { gap: space(2), padding: space(4), borderRadius: radius.md, backgroundColor: colors.sageSoft },
 });
