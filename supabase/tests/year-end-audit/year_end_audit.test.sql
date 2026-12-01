@@ -63,7 +63,7 @@ insert into lab_partners(id, name, slug, key_hash) values ('00000000-0000-0000-0
 
 -- One or more rows in every table the bundle reads. Guards are off for the seed only.
 set session_replication_role = replica;
-insert into finance_requests(family_id, requester_id, amount, purpose, category, pay_to) values (:fa, '00000000-0000-0000-0000-0000000001a3', 5, 'p', 'c', 'vendor');
+insert into finance_requests(family_id, requester_id, amount, purpose, category, pay_to) values (:fa, '00000000-0000-0000-0000-0000000001a3', 5, 'p', 'other', 'vendor');
 insert into meeting_logs(family_id, member_id, type, name, date) values (:fa, '00000000-0000-0000-0000-0000000001a3', 'AA', 'n', current_date);
 insert into appointments(family_id, member_id, kind, title, at) values (:fa, '00000000-0000-0000-0000-0000000001a3', 'therapy', 't', now());
 insert into medications(id, family_id, member_id, name, share_with_family) values
@@ -191,7 +191,7 @@ select pg_temp.be(null);
 -- Family B (no parent): Cal asks; both sisters vote; two are needed.
 select pg_temp.be('08');
 insert into finance_requests(id, family_id, requester_id, amount, purpose, category, pay_to) values
-  ('00000000-0000-0000-0000-00000000fa01', :fb, '00000000-0000-0000-0000-0000000001b3', 5, 'p', 'c', 'vendor');
+  ('00000000-0000-0000-0000-00000000fa01', :fb, '00000000-0000-0000-0000-0000000001b3', 5, 'p', 'other', 'vendor');
 select pg_temp.be('06');
 update finance_requests set votes = votes || '{"00000000-0000-0000-0000-0000000001b1":"yes"}' where id = '00000000-0000-0000-0000-00000000fa01';
 select pg_temp.ok((select status = 'pending' from finance_requests where id = '00000000-0000-0000-0000-00000000fa01'), 'one yes of two is pending');
@@ -201,7 +201,7 @@ select pg_temp.ok((select status = 'approved' from finance_requests where id = '
 -- Ann asks: Bea is the only other approver, one yes is enough, and Ann can't vote.
 select pg_temp.be('06');
 insert into finance_requests(id, family_id, requester_id, amount, purpose, category, pay_to) values
-  ('00000000-0000-0000-0000-00000000fa02', :fb, '00000000-0000-0000-0000-0000000001b1', 5, 'p', 'c', 'vendor');
+  ('00000000-0000-0000-0000-00000000fa02', :fb, '00000000-0000-0000-0000-0000000001b1', 5, 'p', 'other', 'vendor');
 do $$ begin
   update finance_requests set votes = votes || '{"00000000-0000-0000-0000-0000000001b1":"yes"}' where id = '00000000-0000-0000-0000-00000000fa02';
   raise exception 'FAIL: the requester voted on their own request';
@@ -219,7 +219,7 @@ end $$;
 select pg_temp.be('06');
 do $$ begin
   insert into finance_requests(family_id, requester_id, amount, purpose, category, pay_to) values
-    ('00000000-0000-0000-0000-0000000000f2', '00000000-0000-0000-0000-0000000001b2', 5, 'p', 'c', 'vendor');
+    ('00000000-0000-0000-0000-0000000000f2', '00000000-0000-0000-0000-0000000001b2', 5, 'p', 'other', 'vendor');
   raise exception 'FAIL: logged a request for another approver';
 exception when others then
   if sqlerrm not like '%logs their own money requests%' then raise; end if;
@@ -230,14 +230,14 @@ select pg_temp.ok((select status = 'declined' from finance_requests where id = '
 -- A recovery-only couple: Roy asks, Rae (the approver) decides.
 select pg_temp.be('10');
 insert into finance_requests(id, family_id, requester_id, amount, purpose, category, pay_to) values
-  ('00000000-0000-0000-0000-00000000fa03', :fc, '00000000-0000-0000-0000-0000000001c2', 5, 'p', 'c', 'vendor');
+  ('00000000-0000-0000-0000-00000000fa03', :fc, '00000000-0000-0000-0000-0000000001c2', 5, 'p', 'other', 'vendor');
 select pg_temp.be('09');
 update finance_requests set votes = votes || '{"00000000-0000-0000-0000-0000000001c1":"yes"}' where id = '00000000-0000-0000-0000-00000000fa03';
 select pg_temp.ok((select status = 'approved' from finance_requests where id = '00000000-0000-0000-0000-00000000fa03'), 'the recovery-only family''s approver decides');
 -- Family A is as before: a sibling can't vote; two parents decide; a parent's no with two needed declines.
 select pg_temp.be('03');
 insert into finance_requests(id, family_id, requester_id, amount, purpose, category, pay_to) values
-  ('00000000-0000-0000-0000-00000000fa04', :fa, '00000000-0000-0000-0000-0000000001a3', 5, 'p', 'c', 'vendor');
+  ('00000000-0000-0000-0000-00000000fa04', :fa, '00000000-0000-0000-0000-0000000001a3', 5, 'p', 'other', 'vendor');
 select pg_temp.be('04');
 do $$ begin
   update finance_requests set votes = votes || '{"00000000-0000-0000-0000-0000000001a4":"yes"}' where id = '00000000-0000-0000-0000-00000000fa04';
