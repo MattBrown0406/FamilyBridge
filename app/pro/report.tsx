@@ -10,6 +10,10 @@ import { serverNowMs } from '@/lib/serverClock';
 import { usePro } from '@/store/ProStore';
 import { colors, space } from '@/theme';
 import { ProNotLoaded } from '@/components/pro/ProNotLoaded';
+import { ProofLines, proofLines } from '@/components/outcomes/PracticeOutcomes';
+import { useStageChanges } from '@/components/outcomes/useStageChanges';
+import { useFeature } from '@/lib/featureSwitches';
+import { useFamily } from '@/store/FamilyStore';
 
 const pct = (n: number | null) => (n === null ? '–' : `${Math.round(n * 100)}%`);
 
@@ -22,7 +26,12 @@ export default function OutcomesReportScreen() {
   const [copyFailed, setCopyFailed] = useState(false);
   // "Copied" is about the month that was copied.
   useEffect(() => setCopied(false), [month]);
-  const r = useMemo(() => (pro ? outcomesReport(pro, month) : null), [pro, month]);
+  // 7.0 outcomes proof: the stage history of the families connected now (the live practice only; the demo has none).
+  const { mode } = useFamily();
+  const proofOn = useFeature('practice_outcomes');
+  const familyIds = useMemo(() => (pro ? pro.cases.filter((c) => c.link.kind !== 'crisis').map((c) => c.link.familyId) : []), [pro]);
+  const { changes } = useStageChanges(familyIds, proofOn && mode === 'pro');
+  const r = useMemo(() => (pro ? outcomesReport({ ...pro, stageChanges: changes }, month) : null), [pro, month, changes]);
   if (!pro || !r) return <ProNotLoaded title={t('report.title')} />;
   const thisMonth = dayKey().slice(0, 7);
   // The practice only loads live links, so SOS sessions are reported as those open now, on this month's report.
@@ -47,6 +56,7 @@ export default function OutcomesReportScreen() {
     t('report.line.reply', { reply }),
     r.medianDaysSober !== null ? t('report.line.sober', { days: r.medianDaysSober }) : null,
     sos ? t('report.line.sos', { count: sos }) : null,
+    ...(proofOn ? proofLines(r.proof, t) : []),
     t('report.footnote'),
   ].filter(Boolean).join('\n');
 
@@ -98,6 +108,7 @@ export default function OutcomesReportScreen() {
         {sos ? <Body>{t('report.line.sos', { count: sos })}</Body> : null}
         <Small>{t('report.footnote')}</Small>
       </Card>
+      {proofOn ? <ProofLines proof={r.proof} /> : null}
       <Button small kind="secondary" icon={copied ? 'checkmark' : 'share-outline'} title={copied ? t('copied') : t('report.share')} onPress={share} />
       {copyFailed ? <Small style={{ color: colors.coralDeep }}>{t('common:errors.copyFailed')}</Small> : null}
 
