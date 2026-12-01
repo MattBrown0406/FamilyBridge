@@ -42,18 +42,9 @@
     "closed": "Closed",
     "opening": "Opening",
     "open": "Open",
-    "headline": {
-      "closed": "Not right now — build connection",
-      "opening": "A window may be opening",
-      "open": "A window is open — act gently, soon"
-    },
     "confidence": "Confidence: {{level}}",
     "move": "The move",
     "practice": "Practice this conversation"
-  },
-  "messengers": {
-    "title": "Who {{name}} will hear",
-    "you": "You may be the best person right now"
   },
   "coaching": {
     "forYou": "Coaching for you",
@@ -99,10 +90,6 @@
     "withdrawn": "Withdrawn"
   },
   "privacy": "Insights use your family chat, conversation notes, check-ins, tests and agreements from the last 30 days. {{name, cap}} never sees insights or notes. This is coaching, not a diagnosis — trust what you know, and in an emergency call 911.",
-  "today": {
-    "empty": "Get coaching on how to talk with {{name}}: what was said and when, and one next step.",
-    "open": "Open insights"
-  },
   "off": {
     "title": "Turn on Family Insights",
     "body": "Family Insights reads your family's recent chat, check-ins, conversation notes and plan to coach each of you on talking with {{name}} and following through: what was said and when, and one next step.",

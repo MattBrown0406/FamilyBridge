@@ -1,10 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
-import { CareTeamCard } from '@/components/care/CareTeamCard';
 import { ChatReleasePrompt } from '@/components/care/ChatRelease';
 import { IntakePrompt } from '@/components/intake/IntakeParts';
 import { AuthorizationPrompt } from '@/components/reports/ReportParts';
 import { FamilyPlanEnded } from '@/components/plan/PlanNotices';
-import { HandoffReview } from '@/components/care/HandoffReview';
 import { CoachingAfterSosOffer, ConsultOffer } from '@/components/ServiceOffers';
 import { EasyHome } from '@/components/EasyHome';
 import { useEasyView } from '@/components/EasyView';
@@ -13,20 +11,16 @@ import { MyProgressCard } from '@/components/recovery/MyProgressCard';
 import { FirstRunCard } from '@/components/today/FirstRunCard';
 import { TellMeCard } from '@/components/today/TellMeCard';
 import { TodayFocus, type TodayTodo } from '@/components/today/TodayFocus';
-import { WhatsGoingOnPlaceholder } from '@/components/today/WhatsGoingOnPlaceholder';
+import { WhatsGoingOnCard } from '@/components/hubs/WhatsGoingOnCard';
 import { StartDetailsCard, useStartDetails } from '@/components/StartDetailsCard';
-import { LinearGradient } from 'expo-linear-gradient';
-import { router, type Href } from 'expo-router';
 import { useEffect } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { Avatar, Body, Button, Card, type IconName, Label, Pill, Progress, Row, Screen, Section, Small } from '@/components/ui';
-import { addDays, dayKey, fmtDay, fmtDayYear, fmtWhen, money, parseDay, relTime } from '@/lib/dates';
+import { Screen, Small } from '@/components/ui';
+import { addDays, dayKey, fmtDay, fmtDayYear, fmtWhen, money, parseDay } from '@/lib/dates';
 import { apptName } from '@/lib/labels';
-import { familyPendingHandoffs } from '@/lib/handoffs';
 import { forgetPendingRequest } from '@/lib/pendingRequest';
-import { daysInRecovery } from '@/lib/recoveryDays';
-import { beforeMedStart, canManageFamily, milestone, moneyApprovers, moneyThisMonth, pct, recoveryMember, unityScore, visibleMeds } from '@/lib/scores';
+import { beforeMedStart, canManageFamily, moneyApprovers, visibleMeds } from '@/lib/scores';
 import { useTogether } from '@/components/together/useTogether';
 import { carryingALot, currentPact, doneBy, hasSignedLatest, helpRequest, lessonOfWeek, lessonOpen, myResponse, signers, trackFor } from '@/lib/together';
 import { usePlus } from '@/components/PlusUpsell';
@@ -34,11 +28,10 @@ import { kitStatus, lowerTolerance, onDuty, radar } from '@/lib/safety';
 import { waitingFor } from '@/lib/locationRules';
 import { serverNowMs } from '@/lib/serverClock';
 import { familyShifts, shiftsToRaise } from '@/lib/shifts';
-import { DEFAULT_FINANCE_RULES } from '@/lib/financeRules';
 import { myMoneyLock, receiptsToLookAt, requesterMustAct } from '@/lib/moneyTypes';
 import { remindsApptCheckIn, remindsDoses, remindsKit } from '@/lib/todayReminders';
 import { useFamily } from '@/store/FamilyStore';
-import { colors, radius, space } from '@/theme';
+import { colors } from '@/theme';
 
 /** One of Today's to-dos: the next step is picked from these (src/lib/nextStep.ts), the rest are "Also today". */
 type Todo = TodayTodo;
@@ -58,7 +51,7 @@ export function Today() {
   const { t: tl } = useTranslation('location');
   const { t: tsh } = useTranslation('shifts');
   const { state, me, member, mode } = useFamily();
-  const { lovedName, helper, current, demo, round } = useTogether();
+  const { lovedName, helper, demo, round } = useTogether();
   // A family just started on this phone: where things are is asked here, the first time it matters (not at setup).
   const details = useStartDetails(helper);
   // In the family: a request this account was waiting on was approved, whenever that happened.
@@ -67,21 +60,6 @@ export function Today() {
   }, [mode]);
   const now = new Date();
   const today = dayKey(now);
-  const r = recoveryMember(state);
-  // The days counter shows only when a start day is saved, whatever the stage: a family that signed up while still
-  // using has none until a helper moves the stage on; families from before stage-first onboarding keep theirs.
-  const days = daysInRecovery(state, now);
-  const counting = days !== null;
-  const sober = days ?? 0;
-  const { next, prev } = milestone(sober);
-  const baseUnity = unityScore(state, now);
-  // "On the same page" comes from the Alignment Check once the family has taken it.
-  const unity = (() => {
-    if (current?.score == null) return baseUnity;
-    const parts = baseUnity.parts.map((p) => (p.key === 'align' ? { ...p, value: current.score! / 100 } : p));
-    const known = parts.filter((p) => p.value !== null) as { value: number }[];
-    return { score: Math.round((known.reduce((x, p) => x + p.value, 0) / known.length) * 100), parts };
-  })();
   const hour = now.getHours();
   const greeting = hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening';
 
@@ -198,13 +176,6 @@ export function Today() {
     todos.push({ key: 'checkin', icon: 'heart', color: colors.coral, title: t('todo.checkin'), sub: t('todo.checkinSub'), href: '/tools/check-in', kind: 'checkIn' });
   }
 
-  const spent = moneyThisMonth(state, now);
-  const cap = state.financeRules.monthlyCap;
-  // Nothing records whether a family saved its rules: the starting rules read as a suggestion until they're changed.
-  const rules = state.financeRules;
-  const startingRules = rules.monthlyCap === DEFAULT_FINANCE_RULES.monthlyCap && rules.noCash === DEFAULT_FINANCE_RULES.noCash && rules.requireReceipt === DEFAULT_FINANCE_RULES.requireReceipt && rules.approvalsNeeded === DEFAULT_FINANCE_RULES.approvalsNeeded;
-  const latestWin = [...state.wins].sort((a, b) => b.at.localeCompare(a.at))[0];
-
   return (
     <Screen>
       <View style={{ gap: 2 }}>
@@ -223,131 +194,23 @@ export function Today() {
       {/* Right after sign-up: words and a plan for what they said is happening, for this one person. */}
       <FirstRunCard />
 
-      {/* 7.0: ONE next step (crisis always wins), the Coach as the front door, then everything else as "Also today". */}
+      {/* 7.0: ONE next step (crisis always wins), the Coach as the front door, What's going on (or, for the person in
+          recovery, their own progress), then everything else waiting as "Also today". The rest of the old dashboard is
+          on What's going on (days, latest win, unity score) and Life (care team, money). */}
       <TodayFocus todos={todos} helper={helper} hold={details.pending}>
         <TellMeCard recovery={me.role === 'recovery'} />
-        {me.role === 'recovery' ? <MyProgressCard /> : <WhatsGoingOnPlaceholder />}
+        {me.role === 'recovery' ? <MyProgressCard /> : <WhatsGoingOnCard />}
       </TodayFocus>
-
-      {/* A family a parent started may have no one in recovery on the app yet: the count is still theirs. The person in
-          recovery sees their own days on My progress, just above. */}
-      {counting && me.role !== 'recovery' ? (
-        <LinearGradient colors={[colors.bridgeDeep, colors.bridge]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
-          <Row style={{ justifyContent: 'space-between' }}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.heroLabel}>{t('hero.label', { name: (r?.name ?? lovedName).toUpperCase() })}</Text>
-              <Row style={{ alignItems: 'flex-end', gap: 8 }}>
-                <Text style={styles.heroNum}>{sober}</Text>
-                <Text style={styles.heroUnit}>{t('hero.days', { count: sober })}</Text>
-              </Row>
-            </View>
-            <Image source={require('../../assets/logo.png')} style={styles.bridgeIcon} accessibilityLabel="FamilyBridge" />
-          </Row>
-          <View style={{ gap: 6, marginTop: space(2) }}>
-            <Progress value={(sober - prev) / (next - prev)} color={colors.sunrise} height={5} />
-            <Text style={styles.heroSub}>{t('hero.toMilestone', { count: next - sober, next })}</Text>
-          </View>
-        </LinearGradient>
-      ) : null}
 
       {/* Inviting the family is an offer, after the person's own next step (it never holds anything up). */}
       <InviteNextCard />
+      {/* Each shows only when it applies (an SOS session just ended; a practice's consult window). */}
       <CoachingAfterSosOffer />
-
-      {familyPendingHandoffs(state.care?.handoffs, state.care?.links).map((h) => (
-        <HandoffReview key={h.id} h={h} compact />
-      ))}
-
       {state.insightsEnabled && me.role !== 'recovery' ? <ConsultOffer window={state.insights?.[0]?.data?.window.state} readAt={state.insights?.[0]?.createdAt} /> : null}
-
-      <CareTeamCard />
-
-      <Section title={t('quick.title')}>
-        <View style={styles.quick}>
-          {(
-            [
-              ['people', t('quick.logMeeting'), '/tools/meetings', colors.bridge],
-              ['trophy', t('quick.shareWin'), '/tools/wins', colors.sunrise],
-              ['hand-left', t('quick.askPause'), '/(tabs)/chat?pause=1', colors.plum],
-              helper ? ['hand-left', tt('today.askQuick'), '/tools/ask', colors.plum] : ['wallet', t('quick.moneyRequest'), '/tools/finances', colors.sage],
-            ] as [IconName, string, Href, string][]
-          ).map(([icon, label, href, color]) => (
-            <Pressable accessibilityRole="button" key={href as string} onPress={() => router.push(href)} style={({ pressed }) => [styles.quickBtn, { opacity: pressed ? 0.7 : 1 }]}>
-              <Ionicons name={icon} size={20} color={color} />
-              <Text style={styles.quickText}>{label}</Text>
-            </Pressable>
-          ))}
-        </View>
-      </Section>
-
-      <Section title={t('money.title')}>
-        <Pressable accessibilityRole="button" onPress={() => router.push('/tools/finances')}>
-          <Card>
-            <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
-              <Body>
-                <Text style={{ fontWeight: '800' }}>{money(spent)}</Text> {t(startingRules ? 'money.ofSuggested' : 'money.ofLimit', { cap: money(cap) })}
-              </Body>
-              {state.financeRules.noCash ? <Pill text={t(startingRules ? 'money.noCashSuggested' : 'money.noCash')} icon="ban" color={startingRules ? colors.muted : colors.coral} /> : null}
-            </Row>
-            <View style={{ marginTop: space(2) }}>
-              <Progress value={cap ? spent / cap : 0} color={spent > cap ? colors.coral : colors.sage} />
-            </View>
-          </Card>
-        </Pressable>
-      </Section>
-
-      {latestWin ? (
-        <Section title={t('latestWin.title')} action={<Button small kind="ghost" title={t('common:actions.seeAll')} onPress={() => router.push('/tools/wins')} />}>
-          <Card tint={colors.sunriseSoft}>
-            <Row style={{ alignItems: 'flex-start' }}>
-              <Avatar member={member(latestWin.memberId)} />
-              <View style={{ flex: 1, gap: 2 }}>
-                <Body>{latestWin.text}</Body>
-                <Small>
-                  {member(latestWin.memberId)?.name} · {relTime(latestWin.at)} · {t('latestWin.cheers', { count: latestWin.cheers.length })}
-                </Small>
-              </View>
-            </Row>
-          </Card>
-        </Section>
-      ) : null}
-
-      {/* How the whole family is following through (moved below: Today leads with one next step now). */}
-      <Card>
-        <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-          <View style={{ flex: 1, gap: 2 }}>
-            <Label>{t('unity.title')}</Label>
-            <Small>{t('unity.sub')}</Small>
-          </View>
-          {/* Nothing known yet (a new family): a neutral dash, not a red 0. */}
-          <Text style={[styles.score, { color: unity.score === null ? colors.muted : unity.score >= 75 ? colors.sageDeep : unity.score >= 50 ? colors.sunriseDeep : colors.coralDeep }]}>{unity.score ?? '—'}</Text>
-        </Row>
-        <View style={{ gap: space(2.5), marginTop: space(3) }}>
-          {unity.parts.map((p) => (
-            <View key={p.key} style={{ gap: 4 }}>
-              <Row style={{ justifyContent: 'space-between' }}>
-                <Small style={{ color: colors.ink }}>{t(`unity.${p.key}`)}</Small>
-                <Small style={{ fontWeight: '700', color: colors.ink }}>{pct(p.value)}</Small>
-              </Row>
-              <Progress value={p.value ?? 0} />
-            </View>
-          ))}
-        </View>
-      </Card>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   greeting: { fontSize: 26, fontWeight: '800', color: colors.ink, letterSpacing: -0.5 },
-  hero: { borderRadius: radius.lg, paddingHorizontal: space(4), paddingVertical: space(3.5) },
-  heroLabel: { color: 'rgba(255,255,255,0.75)', fontSize: 12, fontWeight: '800', letterSpacing: 1 },
-  heroNum: { color: '#fff', fontSize: 36, fontWeight: '900', letterSpacing: -1.5, lineHeight: 42 },
-  heroUnit: { color: 'rgba(255,255,255,0.85)', fontSize: 16, fontWeight: '700', marginBottom: 6 },
-  heroSub: { color: 'rgba(255,255,255,0.85)', fontSize: 13, fontWeight: '600' },
-  bridgeIcon: { width: 40, height: 40 },
-  score: { fontSize: 40, fontWeight: '900', letterSpacing: -1 },
-  quick: { flexDirection: 'row', flexWrap: 'wrap', gap: space(3) },
-  quickBtn: { flexGrow: 1, flexBasis: '45%', backgroundColor: colors.card, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, padding: space(3), gap: space(1.5) },
-  quickText: { fontWeight: '700', color: colors.ink, fontSize: 14 },
 });

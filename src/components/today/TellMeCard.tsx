@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Card, Row, Small } from '@/components/ui';
 import { looksLikeCrisis } from '@/lib/coach';
+import { useFeature } from '@/lib/featureSwitches';
 import { clip } from '@/lib/limits';
 import { armAutoSend, TALK_QUESTION_MAX } from '@/lib/talk';
 import { colors, radius, space } from '@/theme';
@@ -18,6 +19,8 @@ import { colors, radius, space } from '@/theme';
 export function TellMeCard({ recovery }: { recovery: boolean }) {
   const { t } = useTranslation('nextStep');
   const [text, setText] = useState('');
+  // Switch coach_front_door off: no box on Today (the Coach is still its own screen).
+  const on = useFeature('coach_front_door');
   const send = () => {
     const q = text.trim();
     if (!q) return;
@@ -28,6 +31,7 @@ export function TellMeCard({ recovery }: { recovery: boolean }) {
     if (looksLikeCrisis(q)) router.push('/tools/crisis');
   };
   const empty = !text.trim();
+  if (!on) return null;
   return (
     <Card style={{ gap: space(2.5) }}>
       <Row style={{ alignItems: 'flex-start' }}>

@@ -5,14 +5,18 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFirstStep } from '@/components/FirstStepCard';
 import { NextStepCard, type StepView } from '@/components/today/NextStepCard';
+import { useCareTodos } from '@/components/today/useCareTodos';
 import { type IconName, Section, Small } from '@/components/ui';
 import { readChatSeen, unreadCount } from '@/lib/chatSeen';
 import { looksLikeCrisis } from '@/lib/coach';
+import { dayKey } from '@/lib/dayKeys';
+import { useFeature } from '@/lib/featureSwitches';
 import { DEFAULT_FINANCE_RULES } from '@/lib/financeRules';
 import { readFirstRun, typedWithinADay, type FirstRun } from '@/lib/firstRun';
 import { nextStep, rankSteps, type NextStep, type NextStepFacts, type PlanSection, type StepKind } from '@/lib/nextStep';
 import { kitStatus } from '@/lib/safety';
 import { canManageFamily } from '@/lib/scores';
+import { putAside as keepAside, readAside } from '@/lib/stepAside';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 import type { FamilyState } from '@/types';
@@ -42,10 +46,14 @@ const startingRules = (r: FamilyState['financeRules']) =>
  * Today's focus (7.0): ONE next step (src/lib/nextStep.ts picks it), then whatever Today puts beside it (the Coach's
  * front door, "What's going on"), then everything else that is waiting, in the same order, as a compact "Also today".
  */
-export function TodayFocus({ todos, helper, hold, children }: { todos: TodayTodo[]; helper: boolean; hold: boolean; children?: ReactNode }) {
+export function TodayFocus({ todos: own, helper, hold, children }: { todos: TodayTodo[]; helper: boolean; hold: boolean; children?: ReactNode }) {
   const { t } = useTranslation('nextStep');
   const { t: ta } = useTranslation('auth');
   const { state, me, mode } = useFamily();
+  // Switch one_next_step off: Today lists everything waiting, as before 7.0.
+  const one = useFeature('one_next_step');
+  // The care team's recommended next step, new message and tasks are to-dos too (no card of their own on Today).
+  const todos = [...own, ...useCareTodos()];
   // A new family's first step (FirstStepCard's rules): Today's next step while it applies and nothing more urgent waits.
   const first = useFirstStep(helper, hold);
   const [skip, setSkip] = useState<string[]>([]);
@@ -53,15 +61,18 @@ export function TodayFocus({ todos, helper, hold, children }: { todos: TodayTodo
   const [run, setRun] = useState<FirstRun | null>(null);
   const [all, setAll] = useState(false);
   const familyId = state.familyId;
+  const today = dayKey();
   useFocusEffect(
     useCallback(() => {
       let live = true;
       void readChatSeen(familyId, me.id).then((v) => live && setSeenAt(v));
       void readFirstRun(familyId).then((r) => live && setRun(r));
+      // "Not now" lasts the rest of the day on this phone.
+      void readAside(familyId, today).then((k) => live && setSkip((s) => [...new Set([...s, ...k])]));
       return () => {
         live = false;
       };
-    }, [familyId, me.id]),
+    }, [familyId, me.id, today]),
   );
 
   const now = Date.now();
@@ -123,17 +134,20 @@ export function TodayFocus({ todos, helper, hold, children }: { todos: TodayTodo
     router.push(s.href as Href);
   };
   const putAside = (s: NextStep) => {
-    // The first step is put away as its own card always did (for good); anything else only for this visit.
+    // The first step is put away as its own card always did (for good); anything else for the rest of today.
     if (s.kind === 'firstStep' && first) return first.done();
     setSkip((k) => [...k, s.key]);
+    void keepAside(familyId, today, s.key);
   };
 
-  const shown = all ? others : others.slice(0, ALSO_SHOWN);
+  // Without the one next step: every step waiting is in the list (the first one too), as Today listed them before.
+  const listed = one ? others : rankSteps({ ...facts, skip: [] });
+  const shown = all ? listed : listed.slice(0, ALSO_SHOWN);
   return (
     <>
-      <NextStepCard step={step} view={view(step)} onStart={() => start(step)} onSkip={() => putAside(step)} />
+      {one ? <NextStepCard step={step} view={view(step)} onStart={() => start(step)} onSkip={() => putAside(step)} /> : null}
       {children}
-      <Section title={t('also.title')}>
+      <Section title={one ? t('also.title') : t('today:forYou', { n: listed.length })}>
         {helper ? (
           <Pressable accessibilityRole="button" onPress={() => router.push('/tools/right-now')} style={({ pressed }) => [styles.row, { borderColor: `${colors.coral}55`, backgroundColor: colors.coralSoft, opacity: pressed ? 0.75 : 1 }]}>
             <Ionicons name="flash" size={18} color={colors.coral} />
@@ -141,7 +155,7 @@ export function TodayFocus({ todos, helper, hold, children }: { todos: TodayTodo
             <Ionicons name="chevron-forward" size={16} color={colors.coral} />
           </Pressable>
         ) : null}
-        {others.length === 0 ? <Small>{t('also.none')}</Small> : null}
+        {listed.length === 0 ? <Small>{t('also.none')}</Small> : null}
         {shown.map((s) => {
           const v = view(s);
           return (
@@ -154,9 +168,9 @@ export function TodayFocus({ todos, helper, hold, children }: { todos: TodayTodo
             </Pressable>
           );
         })}
-        {others.length > ALSO_SHOWN ? (
+        {listed.length > ALSO_SHOWN ? (
           <Pressable accessibilityRole="button" aria-expanded={all} onPress={() => setAll((x) => !x)} style={{ alignSelf: 'flex-start', paddingVertical: space(1.5) }}>
-            <Text style={{ color: colors.bridgeDeep, fontWeight: '700' }}>{all ? t('also.less') : t('also.more', { count: others.length - ALSO_SHOWN })}</Text>
+            <Text style={{ color: colors.bridgeDeep, fontWeight: '700' }}>{all ? t('also.less') : t('also.more', { count: listed.length - ALSO_SHOWN })}</Text>
           </Pressable>
         ) : null}
       </Section>

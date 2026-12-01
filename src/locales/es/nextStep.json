@@ -20,7 +20,10 @@
     "pactToSign": "Leer y firmar",
     "boundaryToAgree": "Responder",
     "invite": "Invitar",
-    "restProgress": "Ver mi progreso"
+    "restProgress": "Ver mi progreso",
+    "handoff": "Revisar",
+    "careMessage": "Abrir",
+    "careTask": "Abrir"
   },
   "why": {
     "crisisWords": "Lo que escribiste suena a que podría ser una emergencia. Primero la ayuda; todo lo demás puede esperar.",
@@ -56,7 +59,11 @@
     "restPractice": "No tienes nada pendiente. Buen día para practicar las palabras de tu próxima conversación.",
     "restLetter": "No tienes nada pendiente. Una carta puede decir lo que cuesta decir en voz alta.",
     "restWin": "No tienes nada pendiente. Fíjate en algo que va bien, y dilo.",
-    "restProgress": "No tienes nada pendiente. Mira todo lo que has avanzado."
+    "restProgress": "No tienes nada pendiente. Mira todo lo que has avanzado.",
+    "handoff": "Tu equipo de atención recomienda un siguiente paso. Tú eliges qué se comparte.",
+    "careMessage": "Tu equipo de atención te escribió.",
+    "careTask": "De tu equipo de atención.",
+    "handoffInfo": "Esto lo decide uno de tus padres o tu pareja."
   },
   "steps": {
     "crisisWords": {
@@ -109,6 +116,13 @@
     "restProgress": {
       "title": "Ver mi progreso",
       "sub": "Tus días, tus logros, la confianza que vas recuperando y las reglas del dinero."
+    },
+    "careMessage": {
+      "title": "Nuevo de {{name}}"
+    },
+    "careTask": {
+      "title_one": "{{count}} tarea de tu equipo de atención",
+      "title_other": "{{count}} tareas de tu equipo de atención"
     }
   },
   "tell": {
@@ -126,13 +140,6 @@
     "less": "Ver menos",
     "none": "No hay nada más pendiente hoy.",
     "rightNow": "¿Qué está pasando ahora mismo?"
-  },
-  "whatsGoingOn": {
-    "title": "Qué está pasando",
-    "sub": "Lo que cambió últimamente, los patrones y Family Insights.",
-    "shifts_one": "{{count}} cosa cambió en las últimas dos semanas.",
-    "shifts_other": "{{count}} cosas cambiaron en las últimas dos semanas.",
-    "open": "Abrir"
   },
   "routes": {
     "title": "Herramientas para esto",

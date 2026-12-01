@@ -20,7 +20,10 @@
     "pactToSign": "Read and sign",
     "boundaryToAgree": "Answer",
     "invite": "Invite",
-    "restProgress": "See my progress"
+    "restProgress": "See my progress",
+    "handoff": "Review",
+    "careMessage": "Open",
+    "careTask": "Open"
   },
   "why": {
     "crisisWords": "What you wrote sounds like it could be an emergency. Help comes first; everything else can wait.",
@@ -56,7 +59,11 @@
     "restPractice": "Nothing is waiting on you. A good day to practice the words for your next talk.",
     "restLetter": "Nothing is waiting on you. A letter can say what's hard to say out loud.",
     "restWin": "Nothing is waiting on you. Notice something going right, and say so.",
-    "restProgress": "Nothing is waiting on you. See how far you've come."
+    "restProgress": "Nothing is waiting on you. See how far you've come.",
+    "handoff": "Your care team recommends a next step. You choose what's shared.",
+    "careMessage": "Your care team wrote to you.",
+    "careTask": "From your care team.",
+    "handoffInfo": "A parent or partner decides this one."
   },
   "steps": {
     "crisisWords": {
@@ -109,6 +116,13 @@
     "restProgress": {
       "title": "See my progress",
       "sub": "Your days, your wins, trust earned back, and the money rules."
+    },
+    "careMessage": {
+      "title": "New from {{name}}"
+    },
+    "careTask": {
+      "title_one": "{{count}} task from your care team",
+      "title_other": "{{count}} tasks from your care team"
     }
   },
   "tell": {
@@ -126,13 +140,6 @@
     "less": "Show less",
     "none": "Nothing else waiting today.",
     "rightNow": "What's happening right now?"
-  },
-  "whatsGoingOn": {
-    "title": "What's going on",
-    "sub": "What changed lately, patterns and Family Insights.",
-    "shifts_one": "{{count}} thing changed in the last two weeks.",
-    "shifts_other": "{{count}} things changed in the last two weeks.",
-    "open": "Open"
   },
   "routes": {
     "title": "Next tools for this",

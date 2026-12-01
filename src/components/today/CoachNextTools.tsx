@@ -4,6 +4,7 @@ import { View } from 'react-native';
 import { Button, type IconName, Small } from '@/components/ui';
 import { looksLikeCrisis } from '@/lib/coach';
 import { coachRoutes, type CoachRouteId } from '@/lib/coachRoutes';
+import { useFeature } from '@/lib/featureSwitches';
 import type { FamilyStage, Role } from '@/types';
 import { space } from '@/theme';
 
@@ -19,8 +20,10 @@ const ICON: Record<CoachRouteId, IconName> = {
  */
 export function CoachNextTools({ question, answer, role, stage }: { question: string; answer: string; role: Role; stage: FamilyStage }) {
   const { t } = useTranslation('nextStep');
+  // Part of the front door (switch coach_front_door): off, answers have no tool buttons, as before 7.0.
+  const on = useFeature('coach_front_door');
   const routes = coachRoutes({ question, answer, role, stage, crisis: looksLikeCrisis(question) });
-  if (!routes.length) return null;
+  if (!on || !routes.length) return null;
   return (
     <View style={{ gap: space(1.5), alignSelf: 'flex-start', maxWidth: '90%' }}>
       <Small style={{ fontWeight: '700' }}>{t('routes.title')}</Small>

@@ -8,15 +8,16 @@ import type { FamilyStage, Role } from '@/types';
  * 1. Safety. Words that look like an emergency, an overdose-risk window with no usable naloxone, warning signs adding
  *    up. Crisis always wins.
  * 2. The loved one asking for help (the window may be open).
- * 3. Someone waiting on this person: asked where they are, a relative struggling, someone asking to join, a money
- *    request to decide, a receipt to look at or to send, an appointment to check in on, family messages not read.
+ * 3. Someone waiting on this person: asked where they are, a relative struggling, someone asking to join, a practice's
+ *    recommended next step to decide, a money request to decide, a receipt to look at or to send, an appointment to
+ *    check in on, family messages not read, a new message from the care team.
  * 4. A new family's first step (from what they said is happening at sign-up).
  * 5. Today's own, time-bound things: an appointment today, a family meeting in the next day, their outreach day,
- *    doses left, today's check-in, naloxone to replace.
+ *    doses left, today's check-in, naloxone to replace, tasks from the care team.
  * 6. The plan: the family agreement to sign, a boundary to answer, taking care of themselves, this month's Alignment
  *    Check, the part of the plan that isn't written yet for the stage, this week's lesson.
  * 7. Everything else on the list (what changed lately, an answer to "where are you", a refill, a receipt waiting on a
- *    parent), then the offer to bring the family in.
+ *    parent, a practice's recommendation a parent decides), then the offer to bring the family in.
  * 8. Nothing waiting: a calm suggestion for the stage (practise the words, write a letter, share a win), or for the
  *    person in recovery, their own progress.
  */
@@ -25,22 +26,22 @@ import type { FamilyStage, Role } from '@/types';
 export type StepKind =
   | 'crisisWords' | 'overdoseRisk' | 'huddle'
   | 'helpWindow'
-  | 'locationAsked' | 'someoneStruggling' | 'joinRequest' | 'moneyVote' | 'receiptToLook' | 'receiptOwed' | 'apptCheckIn' | 'unreadChat'
+  | 'locationAsked' | 'someoneStruggling' | 'joinRequest' | 'handoff' | 'moneyVote' | 'receiptToLook' | 'receiptOwed' | 'apptCheckIn' | 'unreadChat' | 'careMessage'
   | 'firstStep'
-  | 'apptToday' | 'meetingSoon' | 'outreachDay' | 'doses' | 'checkIn' | 'kit'
+  | 'apptToday' | 'meetingSoon' | 'outreachDay' | 'doses' | 'checkIn' | 'kit' | 'careTask'
   | 'pactToSign' | 'boundaryToAgree' | 'carrying' | 'alignmentCheck' | 'planGap' | 'lesson'
-  | 'shift' | 'locationAnswered' | 'refill' | 'receiptWaiting' | 'invite'
+  | 'shift' | 'locationAnswered' | 'refill' | 'receiptWaiting' | 'handoffInfo' | 'invite'
   | 'restPractice' | 'restLetter' | 'restWin' | 'restProgress';
 
 /** The ranking, first wins. `overdoseRisk` moves down to `checkIn`'s neighbourhood when naloxone is ready (see rank). */
 export const STEP_ORDER: readonly StepKind[] = [
   'crisisWords', 'overdoseRisk', 'huddle',
   'helpWindow',
-  'locationAsked', 'someoneStruggling', 'joinRequest', 'moneyVote', 'receiptToLook', 'receiptOwed', 'apptCheckIn', 'unreadChat',
+  'locationAsked', 'someoneStruggling', 'joinRequest', 'handoff', 'moneyVote', 'receiptToLook', 'receiptOwed', 'apptCheckIn', 'unreadChat', 'careMessage',
   'firstStep',
-  'apptToday', 'meetingSoon', 'outreachDay', 'doses', 'checkIn', 'kit',
+  'apptToday', 'meetingSoon', 'outreachDay', 'doses', 'checkIn', 'kit', 'careTask',
   'pactToSign', 'boundaryToAgree', 'carrying', 'alignmentCheck', 'planGap', 'lesson',
-  'shift', 'locationAnswered', 'refill', 'receiptWaiting', 'invite',
+  'shift', 'locationAnswered', 'refill', 'receiptWaiting', 'handoffInfo', 'invite',
   'restPractice', 'restLetter', 'restWin', 'restProgress',
 ];
 
