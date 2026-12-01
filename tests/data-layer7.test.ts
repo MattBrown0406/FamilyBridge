@@ -258,7 +258,7 @@ test('online manager: NetInfo\'s "no connection" is offline; "connected, interne
   onlineManager.setEventListener(() => () => {});
 });
 
-test('write queue: only edits of features that allow it may wait, cut down to the lists they changed', () => {
+test('write queue: only edits of features that allow it may wait, cut down to the rows they changed', async () => {
   const features = loadModule('src/data/features/index.ts', { '@/lib/dates': { dayKey: () => '2026-11-30' }, '@/store/careMap': careMap });
   const wq = loadModule('src/data/writeQueue.ts', { '@/data/features': features, '@/data/queryClient': { appQueryClient: () => null } });
   const s = baseFamily();
@@ -271,6 +271,23 @@ test('write queue: only edits of features that allow it may wait, cut down to th
   const c = wq.compactEdit(s, win('w')(s));
   assert.deepEqual(Object.keys(c.next).sort(), ['familyId', 'meetingGoals', 'members', 'version', 'wins']);
   assert.deepEqual(c.prev.wins, []);
+  // Years of dose logs, one more dose taken, one cheered win, one deleted: only those rows are kept.
+  const many = { ...s, doseLogs: Array.from({ length: 2000 }, (_, i) => ({ medId: 'med', day: `2025-${i}`, time: '08:00', takenAt: '2025-01-01T08:00:00.000Z' })), wins: [{ id: 'a', memberId: 'm1', text: 'a', cheers: [], at: '2026-11-01T00:00:00.000Z' }, { id: 'b', memberId: 'm1', text: 'b', cheers: [], at: '2026-11-01T00:00:00.000Z' }, { id: 'c', memberId: 'm1', text: 'c', cheers: [], at: '2026-11-01T00:00:00.000Z' }] };
+  const after = { ...many, doseLogs: [...many.doseLogs, { medId: 'med', day: '2026-11-30', time: '08:00', takenAt: '2026-11-30T08:00:00.000Z' }], wins: [{ ...many.wins[0], cheers: ['m1'] }, many.wins[1]] };
+  const small = wq.compactEdit(many, after);
+  assert.deepEqual(small.prev.doseLogs, []);
+  assert.deepEqual(small.next.doseLogs.map((d: any) => d.day), ['2026-11-30']);
+  assert.deepEqual(small.prev.wins.map((w: any) => w.id), ['a', 'c'], 'the changed and the deleted row');
+  assert.deepEqual(small.next.wins.map((w: any) => w.id), ['a']);
+  // pushDiff sends the same requests for the small copies as for the whole ones.
+  const sync = loadModule('src/store/sync.ts', { '@/lib/dates': { dayKey: () => '2026-11-30' }, '@/store/careMap': careMap });
+  const sent = async (a: any, b: any) => {
+    const log: string[] = [];
+    const q = (table: string, op: string, value?: any) => { const where: any = {}; const chain: any = { eq: (c: string, v: any) => { where[c] = v; return chain; }, select: () => chain, then: (r: any) => { log.push(`${op}:${table}:${JSON.stringify(value ?? null)}:${JSON.stringify(where)}`); return r({ error: null, data: [{}] }); } }; return chain; };
+    await sync.pushDiff({ from: (t: string) => ({ insert: (v: any) => q(t, 'insert', v), update: (v: any) => q(t, 'update', v), delete: () => q(t, 'delete') }) }, a, b);
+    return log.sort();
+  };
+  assert.deepEqual(await sent(small.prev, small.next), await sent(many, after));
 });
 
 test('privacy: a stored copy is restored only for the account (and app version) it was stored for', async () => {

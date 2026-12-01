@@ -69,16 +69,31 @@ export function mayWait(prev: FamilyState, next: FamilyState): boolean {
 }
 
 /**
- * The two copies cut down to what the edit changed: the family id and the changed lists. Everything else is left out
- * of both (pushDiff sends nothing for a part that is the same on both sides), so what is kept on the phone is small.
+ * The two copies cut down to what the edit changed: the family id and, of each changed list, only the rows that were
+ * added, removed or changed (a row the same on both sides is left out of both). pushDiff sends exactly the same
+ * inserts, updates and deletes for these as for the whole copies, and sends nothing for a part missing from both, so
+ * what is kept on the phone is small (one dose taken, not years of dose logs).
  */
 export function compactEdit(prev: FamilyState, next: FamilyState): { prev: FamilyState; next: FamilyState } {
+  const fid = next.familyId ?? '';
   const base = { version: 1, familyId: next.familyId, members: [], meetingGoals: {} };
   const p: Record<string, unknown> = { ...base };
   const n: Record<string, unknown> = { ...base };
   for (const k of changedKeys(prev, next)) {
-    p[k] = (prev as unknown as Record<string, unknown>)[k];
-    n[k] = (next as unknown as Record<string, unknown>)[k];
+    const a = (prev as unknown as Record<string, unknown>)[k];
+    const b = (next as unknown as Record<string, unknown>)[k];
+    const spec = featureForKey(k)?.specs[k];
+    if (!spec || !Array.isArray(a) || !Array.isArray(b)) {
+      p[k] = a;
+      n[k] = b;
+      continue;
+    }
+    const row = (x: unknown) => JSON.stringify(spec.toRow(x, fid));
+    const before = new Map(a.map((x) => [spec.key(x), x]));
+    const after = new Map(b.map((x) => [spec.key(x), x]));
+    const same = (key: string) => before.has(key) && after.has(key) && row(before.get(key)) === row(after.get(key));
+    p[k] = a.filter((x) => !same(spec.key(x)));
+    n[k] = b.filter((x) => !same(spec.key(x)));
   }
   return { prev: p as unknown as FamilyState, next: n as unknown as FamilyState };
 }
