@@ -40,8 +40,9 @@ test('each goal card has a Delete that asks first and removes only that goal', (
 });
 
 test('a removed goal is deleted on the server by id (no deleteMatch on the goals spec)', () => {
-  const sync = readFileSync('src/store/sync.ts', 'utf8');
-  const spec = sync.match(/const goals: Spec<Goal> = \{[\s\S]*?\n\};/)?.[0] ?? '';
+  // The goals spec lives with its feature since the 7.0 data layer (src/data/features/daily.ts).
+  const sync = readFileSync('src/data/features/daily.ts', 'utf8');
+  const spec = sync.match(/export const goals: Spec<Goal> = \{[\s\S]*?\n\};/)?.[0] ?? '';
   assert.match(spec, /table: 'goals'/);
   assert.doesNotMatch(spec, /insertOnly|deleteMatch/);
 });

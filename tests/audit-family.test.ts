@@ -23,6 +23,8 @@ function loadModule(path: string, deps: Record<string, any>, globals: Record<str
     if (name === '@/lib/demoAge' && !(name in deps)) return { demoIsStale: () => false };
     // 7.0 anonymous usage counts: nothing is sent from these tests (usage.test.ts tests them).
     if (name === '@/lib/usage' && !(name in deps)) return { track() {} };
+    // 7.0 data layer: the features' table specs (src/data/features) load with the importer's own dependencies.
+    if (/^@\/data\/features\/[a-z]+$/i.test(name) && !(name in deps)) return loadModule(`src/${name.slice(2)}.ts`, deps);
     assert.ok(name in deps, `Missing dependency double: ${name}`);
     return deps[name];
   };
