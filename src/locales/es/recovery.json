@@ -1,0 +1,101 @@
+{
+  "card": {
+    "label": "Mi progreso",
+    "open": "Ver mi progreso",
+    "days_one": "{{count}} día",
+    "days_other": "{{count}} días",
+    "noDays": "Todavía sin día de inicio",
+    "streak_one": "Racha de registros: {{count}} día",
+    "streak_other": "Racha de registros: {{count}} días",
+    "noStreak": "Regístrate hoy para empezar una racha",
+    "trustNext": "Siguiente paso de confianza: {{title}}",
+    "trustAll": "Todos los pasos de confianza ganados",
+    "trustNone": "Todavía no hay pasos de confianza"
+  },
+  "page": {
+    "title": "Mi progreso",
+    "intro": "Esto es tuyo: lo que has hecho, la confianza que vas recuperando y las reglas de dinero que acordó tu familia. Sin puntajes, sin juicios.",
+    "notYours": "Esta página es para la persona en recuperación, sobre su propio progreso.",
+    "days": {
+      "label": "Días",
+      "count_one": "{{count}} día",
+      "count_other": "{{count}} días",
+      "none": "Todavía no hay un día de inicio guardado. Se puede agregar en la pantalla Miembros de la familia.",
+      "toYear_one": "Falta {{count}} día para {{next}}",
+      "toYear_other": "Faltan {{count}} días para {{next}}"
+    },
+    "checkins": {
+      "label": "Registros",
+      "streak_one": "{{count}} día seguido",
+      "streak_other": "{{count}} días seguidos",
+      "none": "Regístrate hoy para empezar tu racha.",
+      "today": "Hoy ya te registraste.",
+      "notToday": "Todavía no te registras hoy.",
+      "button": "Registrarme"
+    },
+    "wins": {
+      "label": "Logros",
+      "count_one": "{{count}} logro compartido",
+      "count_other": "{{count}} logros compartidos",
+      "cheers_one": "{{count}} aplauso de tu familia",
+      "cheers_other": "{{count}} aplausos de tu familia",
+      "none": "Comparte tu primer logro. Los pequeños cuentan.",
+      "latest": "El último: {{text}}",
+      "button": "Compartir un logro"
+    },
+    "meetings": {
+      "label": "Reuniones esta semana",
+      "count_one": "{{count}} reunión registrada en los últimos 7 días",
+      "count_other": "{{count}} reuniones registradas en los últimos 7 días",
+      "none": "No hay reuniones registradas en los últimos 7 días.",
+      "button": "Registrar una reunión"
+    },
+    "trust": {
+      "label": "Confianza recuperada",
+      "earned_one": "{{count}} de {{total}} pasos ganados",
+      "earned_other": "{{count}} de {{total}} pasos ganados",
+      "none": "Tu familia todavía no ha agregado pasos de confianza. Son cosas como las llaves del carro o llegar más tarde a casa, que se vuelven a ganar con tiempo y constancia. Puedes sugerirles uno.",
+      "next": "Siguiente: {{title}}",
+      "needs": "Lo que hace falta: {{requirement}}",
+      "daysLeft_one": "Falta {{count}} día",
+      "daysLeft_other": "Faltan {{count}} días",
+      "daysReached": "Los días ya están. Cuando la familia esté de acuerdo en que lo ganaste, es tuyo.",
+      "paused": "En pausa por ahora. Habla con tu familia sobre qué lo vuelve a poner en marcha.",
+      "allEarned": "Ganaste todos los pasos de la escalera.",
+      "earnedList": "Ganados",
+      "button": "Abrir la Escalera de confianza"
+    },
+    "money": {
+      "label": "Dinero justo",
+      "rules": "Las reglas de tu familia",
+      "cap": "Hasta {{cap}} al mes",
+      "capSuggested": "Hasta {{cap}} al mes (la sugerencia inicial, todavía sin acordar)",
+      "noCash": "Sin efectivo: las cuentas se pagan directamente",
+      "cashOk": "Se permite efectivo",
+      "receipt": "Un recibo por todo lo que se pague",
+      "noReceipt": "No hace falta recibo",
+      "approvals_one": "{{count}} persona decide cada solicitud",
+      "approvals_other": "{{count}} personas deciden cada solicitud",
+      "unlock": {
+        "canAsk": "No hay nada pendiente. Puedes pedir cuando necesites algo.",
+        "waitDecision": "Tu solicitud de {{amount}} está esperando la decisión de la familia.",
+        "sendReceipt": "Envía el recibo de {{amount}}. Después puedes volver a pedir.",
+        "waitReceiptLook": "Tu recibo de {{amount}} ya llegó. Ahora lo revisa uno de tus padres o tu pareja, y después puedes volver a pedir."
+      },
+      "accepted_one": "{{count}} recibo aceptado",
+      "accepted_other": "{{count}} recibos aceptados",
+      "button": "Abrir dinero"
+    }
+  },
+  "invite": {
+    "button": "Invitar a la persona en recuperación",
+    "why": "También es para ella o para él: sus propios días y logros, la confianza que va recuperando y reglas de dinero claras y siempre iguales.",
+    "message": "Me gustaría que estés con nosotros en FamilyBridge. También es tuyo: tus propios días y logros, la confianza que vas recuperando paso a paso, y reglas de dinero claras y siempre iguales. Únete aquí: {{link}}\n\nO en la app FamilyBridge: crea una cuenta, elige \"Unirme a mi familia\" y escribe nuestro código de invitación familiar {{code}}."
+  },
+  "join": {
+    "title": "Lo que tienes aquí para ti",
+    "days": "Tus propios días, logros y registros, en un solo lugar.",
+    "trust": "La confianza que vas recuperando, paso a paso, y lo que sigue.",
+    "money": "Reglas de dinero claras: lo que se acordó, cómo van tus recibos y cuándo puedes volver a pedir."
+  }
+}

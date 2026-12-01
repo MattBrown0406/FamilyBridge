@@ -1,0 +1,104 @@
+{
+  "title": "What's happening?",
+  "intro": "Pick what's closest. You'll get words and a plan for today, just for you. Nobody else has to join first.",
+  "situations": {
+    "using": {
+      "title": "Someone I love is drinking or using",
+      "sub": "And they aren't getting help yet"
+    },
+    "scary": {
+      "title": "Something scary or upsetting just happened",
+      "sub": "A fight, an arrest, a scare, a call in the night"
+    },
+    "money": {
+      "title": "They're asking for money or a place to stay",
+      "sub": "Or to be bailed out of something"
+    },
+    "treatment": {
+      "title": "They're in treatment right now",
+      "sub": "Detox, residential or outpatient"
+    },
+    "recovery": {
+      "title": "They're home and in early recovery",
+      "sub": "And I want to help without making it harder"
+    },
+    "myself": {
+      "title": "I need support for myself",
+      "sub": "I'm worn out, scared, or alone in this"
+    },
+    "inRecovery": {
+      "title": "I'm the one in recovery",
+      "sub": "My own days and wins, and fair rules with my family"
+    }
+  },
+  "haveCode": "Have a code from your family?",
+  "ownWords": "In your own words (optional)",
+  "ownWordsPlaceholder": "What happened? What worries you most?",
+  "ownWordsHint": "Kept on this phone. After setup, you choose whether to send it to the Coach.",
+  "dangerNow": "If anyone is in danger right now, get help first. Your plan will be here after.",
+  "aboutYou": "A little about you",
+  "defaultFamilyName": "{{name}}'s family",
+  "plan": {
+    "label": "Your plan for today",
+    "wordsLabel": "Words you can use",
+    "wordsLabelSelf": "Words for yourself",
+    "wordsLabelFamily": "Words for your family",
+    "stepsLabel": "Three steps",
+    "yourWords": "What you wrote",
+    "ask": "Send what I wrote to the Coach",
+    "askHint": "The Coach answers what you wrote, with what to say and what to do next.",
+    "asked": "Sent to the Coach. The answer is in your Coach conversation.",
+    "openCoach": "Open the conversation",
+    "askPrompt": "Here's what's happening: {{situation}}. In my own words: {{text}}\n\nWhat can I say, and what should I do first?",
+    "done": "Got it",
+    "alone": "You can start this on your own. When you're ready, bring your family in: it's easier when everyone works from the same plan.",
+    "aloneRecovery": "When you're ready, invite your family: your days and wins are in one place for all of you, and the money rules are the same for everyone.",
+    "inviteButton": "Invite my family",
+    "danger": "If anyone is in danger right now, get help first.",
+    "dangerButton": "Crisis help",
+    "situations": {
+      "using": {
+        "words": "I love you, and I'm worried about you. I'm not going to argue tonight. When you're ready to talk about getting help, I'm here, and I'll help you get there.",
+        "s1": "Don't argue while they're drunk or high. Say your piece when they're sober, you're calm, and there's time.",
+        "s2": "Write down what you've seen lately: dates and facts, not labels. It helps you, and any professional you talk to.",
+        "s3": "Find one person to do this with: a relative you trust, a family support meeting like Al-Anon or Nar-Anon, or a professional."
+      },
+      "scary": {
+        "words": "I'm not going anywhere, and I'm not going to yell. Right now, I just need us to be safe.",
+        "s1": "Safety first: if anyone is hurt, won't wake up, or is threatening harm, call 911. For thoughts of suicide, call or text 988.",
+        "s2": "If opioids could be involved, get naloxone (Narcan) and keep it where everyone can find it.",
+        "s3": "Once things are calm, write down what happened while you remember it, then tell one person you trust."
+      },
+      "money": {
+        "words": "I love you, and I'm not giving cash right now. If it's for something real, show me the bill and I'll look at paying it directly.",
+        "s1": "You don't have to answer today. \"Let me think about it\" is a complete answer.",
+        "s2": "Decide your money rules before the next request: no cash, bills paid directly, and a receipt for anything you pay.",
+        "s3": "Agree on the rules with anyone else who gives them money, so nobody becomes the easy yes."
+      },
+      "treatment": {
+        "words": "I'm proud of you for going. While you're there, I'm working on myself too, and I'll follow your team's plan.",
+        "s1": "Follow the program's rules on calls and visits, even when \"not yet\" is hard to hear.",
+        "s2": "Join the program's family sessions, or a family support meeting, while they're there.",
+        "s3": "Start planning for when they come home: what changes, and what the house rules will be."
+      },
+      "recovery": {
+        "words": "I'm proud of the work you're doing. I'm not here to watch you. I'm here to support you, and I'm working on myself too.",
+        "s1": "Ask how you can help instead of guessing, then follow their care team's plan, not your fear.",
+        "s2": "Plan for the hard days together while it's calm: the warning signs, and what each of you will do.",
+        "s3": "Look after yourself too: a family meeting, a counselor, or one honest friend."
+      },
+      "myself": {
+        "words": "I didn't cause this, and I can't control it. I can choose what I do next, and I don't have to do it alone.",
+        "s1": "Check in on yourself today: sleep, food, and one thing that gives you a break.",
+        "s2": "Find a family support meeting this week, like Al-Anon or Nar-Anon. You'll hear from people who know.",
+        "s3": "Pick one thing you'll stop doing out of fear, and one thing you'll do for you."
+      },
+      "inRecovery": {
+        "words": "I'm working on my recovery. I'd like us to use FamilyBridge, so you can see my progress and we can agree on clear, fair rules.",
+        "s1": "Check in today. It takes thirty seconds, and your streak starts now.",
+        "s2": "Share one win, however small. Your family can cheer you on.",
+        "s3": "See your progress: your days, the trust you're earning back, and the money rules, all in one place."
+      }
+    }
+  }
+}
