@@ -1,0 +1,129 @@
+{
+  "tabs": {
+    "plan": "Plan",
+    "talk": "Talk",
+    "life": "Life"
+  },
+  "open": "Open",
+  "showLess": "Show less",
+  "plan": {
+    "title": "Our plan",
+    "intro": "Your family's plan in one living document. What comes first changes with where things are; the rest is one tap away.",
+    "forStage": "First for now: {{stage}}",
+    "more_one": "More of the plan ({{count}})",
+    "more_other": "More of the plan ({{count}})",
+    "together": "Working on it together",
+    "members": "Family members",
+    "membersSub_one": "{{count}} person in your circle · invite, roles, settings",
+    "membersSub_other": "{{count}} people in your circle · invite, roles, settings",
+    "membersWaiting_one": "{{count}} waiting",
+    "membersWaiting_other": "{{count}} waiting",
+    "summary": {
+      "boundariesNone": "No agreements yet. Start with one line everyone can hold.",
+      "boundaries_one": "{{count}} agreement",
+      "boundaries_other": "{{count}} agreements",
+      "boundariesDiscuss_one": "{{count}} still to talk about",
+      "boundariesDiscuss_other": "{{count}} still to talk about",
+      "goalsNone": "No shared goals yet.",
+      "goals_one": "{{count}} goal · {{done}} of {{steps}} steps done",
+      "goals_other": "{{count}} goals · {{done}} of {{steps}} steps done",
+      "relapseNone": "Not written yet: the warning signs, and who does what.",
+      "relapse": "{{signs}} warning signs · {{steps}} steps"
+    }
+  },
+  "talk": {
+    "intro": "Everything about talking, in order: get ready, get quiet help while you talk, then look back. Check a message before you send it.",
+    "steps": {
+      "before": {
+        "title": "Before",
+        "sub": "Know what you want to say before it starts."
+      },
+      "during": {
+        "title": "During",
+        "sub": "Quiet help while you talk: in person, on the phone or by text."
+      },
+      "after": {
+        "title": "After",
+        "sub": "How did it go, and what comes next."
+      },
+      "check": {
+        "title": "Check a message",
+        "sub": "Before you send it."
+      }
+    },
+    "items": {
+      "talkPlan": {
+        "title": "Plan a talk",
+        "blurb": "Your goal, your words, and what to do if it gets hard"
+      },
+      "debrief": {
+        "title": "How did it go?",
+        "blurb": "Tell the coach about a talk and get the next step"
+      },
+      "replyCheck": {
+        "title": "Check my reply",
+        "blurb": "Paste their message and yours: calm, clear, one voice"
+      }
+    },
+    "live": {
+      "inPerson": "In person",
+      "phone": "On the phone",
+      "text": "By text"
+    },
+    "more_one": "More for talking ({{count}})",
+    "more_other": "More for talking ({{count}})",
+    "coach": {
+      "section": "Something else",
+      "title": "Ask the AI Coach",
+      "blurb": "Tell it what happened or what you want to say"
+    }
+  },
+  "life": {
+    "title": "Daily life",
+    "first": "For now",
+    "firstSub": "Picked for where things are now: {{stage}}.",
+    "mine": "What you keep track of",
+    "rest_one": "Everything else ({{count}})",
+    "rest_other": "Everything else ({{count}})",
+    "money": {
+      "title": "Money",
+      "thisMonth": "{{spent}} of {{cap}} this month",
+      "pending_one": "{{count}} request waiting for votes",
+      "pending_other": "{{count}} requests waiting for votes",
+      "receipts_one": "{{count}} receipt waiting",
+      "receipts_other": "{{count}} receipts waiting",
+      "none": "Nothing waiting.",
+      "iOwe": "Send your receipt to ask for help again.",
+      "rules": "Clear rules everyone can see: the monthly limit, who approves, and receipts.",
+      "open": "Open Money & Requests"
+    }
+  },
+  "wgo": {
+    "title": "What's going on",
+    "intro": "What changed lately, what the family's notes show about {{name}}, and how far you've come.",
+    "introOwn": "Warning signs and high-risk times, and how far you've come.",
+    "cardSub": "What changed lately, patterns and insights",
+    "cardSubOwn": "Warning signs and your progress",
+    "insights": {
+      "section": "Insights",
+      "title": "Family Insights",
+      "sub": "Coaching from your family's notes about {{name}}",
+      "latest": "Latest: {{headline}}"
+    },
+    "radar": {
+      "section": "Warning signs",
+      "title": "Early-Warning Radar",
+      "sub": "Warning signs and high-risk times",
+      "recent_one": "{{count}} sign noted in the last two weeks",
+      "recent_other": "{{count}} signs noted in the last two weeks"
+    },
+    "progress": {
+      "section": "Progress",
+      "title": "Our progress",
+      "sub": "Pulling together, lines held, treatment started: over time"
+    }
+  },
+  "help": {
+    "quick": "Right away"
+  }
+}
