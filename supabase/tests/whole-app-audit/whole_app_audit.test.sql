@@ -720,14 +720,14 @@ end $$;
 set local role authenticated;
 set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000b103';
 insert into finance_requests(id, family_id, requester_id, amount, purpose, category, pay_to) values
-  ('00000000-0000-0000-0000-0000000b12f1', '00000000-0000-0000-0000-0000000b10fa', '00000000-0000-0000-0000-0000000b11a3', 500, 'rent', 'housing', 'cash');
+  ('00000000-0000-0000-0000-0000000b12f1', '00000000-0000-0000-0000-0000000b10fa', '00000000-0000-0000-0000-0000000b11a3', 500, 'rent', 'other', 'cash');
 do $$ begin
   assert pg_temp.f17_move('00000000-0000-0000-0000-0000000b12f1', '00000000-0000-0000-0000-0000000b10fb', '00000000-0000-0000-0000-0000000b11b3')
          = 'a money request stays in its family', 'a parent can''t move their request to another family';
 end $$;
 set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000b104';
 insert into finance_requests(id, family_id, requester_id, amount, purpose, category, pay_to) values
-  ('00000000-0000-0000-0000-0000000b12f2', '00000000-0000-0000-0000-0000000b10fa', '00000000-0000-0000-0000-0000000b11a4', 500, 'rent', 'housing', 'cash');
+  ('00000000-0000-0000-0000-0000000b12f2', '00000000-0000-0000-0000-0000000b10fa', '00000000-0000-0000-0000-0000000b11a4', 500, 'rent', 'other', 'cash');
 do $$ begin
   assert pg_temp.f17_move('00000000-0000-0000-0000-0000000b12f2', '00000000-0000-0000-0000-0000000b10fc', '00000000-0000-0000-0000-0000000b11c4')
          = 'a money request stays in its family', 'the person in recovery can''t move their request to another family';
@@ -1310,8 +1310,8 @@ insert into outreach_messages(family_id, member_id, channel, body) values
   ('00000000-0000-0000-0000-0000000d0050', '00000000-0000-0000-0000-0000000e0050', 'text', 'thinking of you'),
   ('00000000-0000-0000-0000-0000000d0055', '00000000-0000-0000-0000-0000000e0055', 'text', 'thinking of you');
 insert into finance_requests(family_id, requester_id, amount, purpose, category, pay_to) values
-  ('00000000-0000-0000-0000-0000000d0051', '00000000-0000-0000-0000-0000000e0051', 12, 'rent', 'housing', 'vendor'),
-  ('00000000-0000-0000-0000-0000000d0055', '00000000-0000-0000-0000-0000000e0055', 12, 'rent', 'housing', 'vendor');
+  ('00000000-0000-0000-0000-0000000d0051', '00000000-0000-0000-0000-0000000e0051', 12, 'rent', 'other', 'vendor'),
+  ('00000000-0000-0000-0000-0000000d0055', '00000000-0000-0000-0000-0000000e0055', 12, 'rent', 'other', 'vendor');
 insert into meeting_logs(family_id, member_id, type, name, date) values
   ('00000000-0000-0000-0000-0000000d0052', '00000000-0000-0000-0000-0000000e0052', 'alanon', 'Tuesday group', current_date),
   ('00000000-0000-0000-0000-0000000d0055', '00000000-0000-0000-0000-0000000e0055', 'alanon', 'Tuesday group', current_date - 2);
@@ -2231,7 +2231,12 @@ reset role;
 reset role;
 grant usage on schema storage to authenticated;
 grant select, insert, update, delete on storage.objects to authenticated;
-alter table storage.objects enable row level security;  -- as on hosted Supabase
+-- As on hosted Supabase (a Supabase CLI database already has it on, and there postgres doesn't own storage.objects).
+do $$ begin
+  if not (select relrowsecurity from pg_class where oid = 'storage.objects'::regclass) then
+    execute 'alter table storage.objects enable row level security';
+  end if;
+end $$;
 insert into auth.users(id) values ('00000000-0000-0000-0000-0000000401a1'), ('00000000-0000-0000-0000-0000000401a2'),
   ('00000000-0000-0000-0000-0000000401b1');
 insert into organizations(id, name, kind) values ('00000000-0000-0000-0000-00000040a000', 'Brand X', 'therapist'),
@@ -2242,7 +2247,16 @@ insert into org_staff(org_id, user_id, name, role, status) values
   ('00000000-0000-0000-0000-00000040b000', '00000000-0000-0000-0000-0000000401b1', 'Y owner', 'owner', 'active');
 insert into storage.objects(bucket_id, name) values ('branding', '00000000-0000-0000-0000-00000040a000/old.png'),
   ('branding', '00000000-0000-0000-0000-00000040a000/new.png'), ('branding', '00000000-0000-0000-0000-00000040b000/y.png');
-create unique index on storage.objects(bucket_id, name);  -- as on hosted Supabase (Storage upserts on it)
+-- As on hosted Supabase (Storage upserts on it), unless the database already has a plain unique index on the pair.
+do $$ begin
+  if not exists (select 1 from pg_index i where i.indrelid = 'storage.objects'::regclass and i.indisunique and i.indpred is null
+                  and i.indkey::text = (select string_agg(attnum::text, ' ' order by array_position(array['bucket_id', 'name'], attname::text))
+                                          from pg_attribute where attrelid = 'storage.objects'::regclass and attname in ('bucket_id', 'name'))) then
+    execute 'create unique index on storage.objects(bucket_id, name)';
+  end if;
+end $$;
+-- The Storage API sets this when it deletes (newer Storage schemas refuse other direct deletes).
+set local storage.allow_delete_query = 'true';
 set local role authenticated;
 do $$ declare n int; u uuid; begin
   perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000401a2', true);
@@ -2963,8 +2977,8 @@ do $$ declare
   q3 uuid := '00000000-0000-0000-0000-0000000531e3'; q4 uuid := '00000000-0000-0000-0000-0000000531e4'; begin
   perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000531a4', true);
   insert into finance_requests(id, family_id, requester_id, amount, purpose, category, pay_to) values
-    (q1, F, R, 20, 'gas', 'transport', 'vendor'), (q2, F, R, 30, 'phone', 'bills', 'vendor'),
-    (q3, F, R, 40, 'food', 'food', 'vendor'), (q4, F, R, 50, 'rent', 'housing', 'vendor');
+    (q1, F, R, 20, 'gas', 'transport', 'vendor'), (q2, F, R, 30, 'phone', 'other', 'vendor'),
+    (q3, F, R, 40, 'food', 'food', 'vendor'), (q4, F, R, 50, 'rent', 'other', 'vendor');
   -- A says yes to q1, q2 and q4, no to q3 (three approvers, two needed: still pending).
   perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000531a1', true);
   update finance_requests set votes = jsonb_build_object('00000000-0000-0000-0000-0000000531b1', 'yes') where id in (q1, q2, q4);
@@ -3029,7 +3043,7 @@ insert into family_members(id, family_id, user_id, name, role, status) values
 insert into finance_requests(id, family_id, requester_id, amount, purpose, category, pay_to) values
   ('00000000-0000-0000-0000-0000000551e1', '00000000-0000-0000-0000-0000000551f1', '00000000-0000-0000-0000-0000000551b3', 10, 'gas', 'transport', 'vendor'),
   ('00000000-0000-0000-0000-0000000551e2', '00000000-0000-0000-0000-0000000551f1', '00000000-0000-0000-0000-0000000551b3', 20, 'food', 'food', 'vendor'),
-  ('00000000-0000-0000-0000-0000000551e3', '00000000-0000-0000-0000-0000000551f1', '00000000-0000-0000-0000-0000000551b2', 30, 'phone', 'bills', 'vendor');
+  ('00000000-0000-0000-0000-0000000551e3', '00000000-0000-0000-0000-0000000551f1', '00000000-0000-0000-0000-0000000551b2', 30, 'phone', 'other', 'vendor');
 create function public.t55_probe() returns trigger language plpgsql as $$
 begin
   if old.family_id = '00000000-0000-0000-0000-0000000551f1'
@@ -3068,7 +3082,7 @@ insert into family_members(id, family_id, user_id, name, role, status) values
 insert into finance_requests(id, family_id, requester_id, amount, purpose, category, pay_to) values
   ('00000000-0000-0000-0000-0000000552e1', '00000000-0000-0000-0000-0000000552f1', '00000000-0000-0000-0000-0000000552b4', 10, 'gas', 'transport', 'vendor'),
   ('00000000-0000-0000-0000-0000000552e2', '00000000-0000-0000-0000-0000000552f1', '00000000-0000-0000-0000-0000000552b4', 20, 'food', 'food', 'vendor'),
-  ('00000000-0000-0000-0000-0000000552e3', '00000000-0000-0000-0000-0000000552f1', '00000000-0000-0000-0000-0000000552b2', 30, 'phone', 'bills', 'vendor');
+  ('00000000-0000-0000-0000-0000000552e3', '00000000-0000-0000-0000-0000000552f1', '00000000-0000-0000-0000-0000000552b2', 30, 'phone', 'other', 'vendor');
 set local role authenticated;
 set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000552a1';
 update finance_requests set votes = jsonb_build_object('00000000-0000-0000-0000-0000000552b1', 'yes') where id = '00000000-0000-0000-0000-0000000552e3';
@@ -3413,7 +3427,7 @@ insert into medications(id, family_id, member_id, name, share_with_family) value
   ('00000000-0000-0000-0000-0000000591d1', '00000000-0000-0000-0000-0000000591f1', '00000000-0000-0000-0000-0000000591b4', 'grandma private', false);
 insert into dose_logs(family_id, med_id, day, time) values ('00000000-0000-0000-0000-0000000591f1', '00000000-0000-0000-0000-0000000591d1', current_date, '08:00');
 insert into finance_requests(id, family_id, requester_id, amount, purpose, category, pay_to) values
-  ('00000000-0000-0000-0000-0000000591e1', '00000000-0000-0000-0000-0000000591f1', '00000000-0000-0000-0000-0000000591b4', 12, 'pharmacy', 'health', 'vendor');
+  ('00000000-0000-0000-0000-0000000591e1', '00000000-0000-0000-0000-0000000591f1', '00000000-0000-0000-0000-0000000591b4', 12, 'pharmacy', 'other', 'vendor');
 set local role authenticated;
 do $$ declare who text; ok boolean;
   G uuid := '00000000-0000-0000-0000-0000000591b4';
@@ -4228,7 +4242,7 @@ end $$;
 --      sent_at in the future (a phone clock ahead), and sent_at otherwise. Re-run here on a table without the column.
 reset role;
 drop trigger stamp_outreach_created on public.outreach_messages;
-alter table public.outreach_messages drop column created_at;
+alter table public.outreach_messages drop column created_at cascade;  -- also drops outreach_read (20261121 reads created_at); rolled back with the rest
 insert into auth.users(id) values ('00000000-0000-0000-0000-00000005a0a1');
 insert into families(id, name) values ('00000000-0000-0000-0000-00000005a0f1', 'Backfill 59q');
 insert into family_members(id, family_id, user_id, name, role, status) values
