@@ -19,6 +19,7 @@ import { withEditedStart } from '@/lib/recoveryDays';
 import { supabase } from '@/lib/supabase';
 import { findMyStaff } from '@/store/proSync';
 import { findMyFamily, loadFamily, pushDiff, subscribeFamily, type FamilyChannels, type LocalPart } from '@/store/sync';
+import { track } from '@/lib/usage';
 import type { FamilyFocus, FamilyStage, FamilyState, Member, Role } from '@/types';
 
 const DEMO_KEY = 'familybridge:v1';
@@ -1267,6 +1268,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         return opened ? made(null, stateRef.current.familyId!) : { error: null, created: false };
       }
       if (error) return notMade(friendlyError(error.message));
+      track('onboarding_finished');
       if (stale()) return notMade(i18n.t('auth:errors.signInFirst'));
       const dateError = await saveStart(fid);
       if (stale()) return notMade(i18n.t('auth:errors.signInFirst'));
@@ -1297,6 +1299,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         return modeRef.current === 'noFamily' ? friendlyError(error.message) : null;
       }
       if (error) return friendlyError(error.message);
+      track('invite_accepted');
+      track('onboarding_finished');
       if (stale()) return i18n.t('auth:errors.signInFirst');
       // Joined another family: not one made here, so no first step from an earlier one.
       void clearFreshFamily();

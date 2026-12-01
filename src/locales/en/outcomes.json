@@ -1,0 +1,51 @@
+{
+  "title": "Our progress",
+  "intro": "Three signs of how your family is doing over time, from what your family has logged. A professional you're connected with sees the agreement score and lines held only if your family shares its plan; the stage is part of every connection.",
+  "off": "Progress isn't available right now.",
+  "loading": "Reading your family's history…",
+  "alignment": {
+    "title": "How much we agree",
+    "body": "From the monthly Alignment Check: 100 means everyone answered the same way on what to do.",
+    "score": "{{score}} of 100",
+    "month": "{{month}}",
+    "up": "Up {{points}} since {{month}}",
+    "down": "Down {{points}} since {{month}}",
+    "same": "The same as {{month}}",
+    "empty": "Once three of you answer the monthly Alignment Check, your agreement score shows here.",
+    "emptyRecovery": "Your family's helpers take the Alignment Check; their combined score shows to them here.",
+    "open": "Take this month's check"
+  },
+  "lines": {
+    "title": "Lines held",
+    "body": "Each time someone logs whether one of your lines held or not.",
+    "recent": "Last 30 days: held {{held}} of {{total}} times ({{rate}})",
+    "earlier": "The 30 days before: held {{held}} of {{total}} times ({{rate}})",
+    "noEarlier": "Nothing logged in the 30 days before.",
+    "noRecent": "Nothing logged in the last 30 days.",
+    "monthHeld": "{{month}}: held {{held}}, not held {{broken}}",
+    "empty": "When a line is tested, log whether it held. It shows here over time.",
+    "open": "Open our lines"
+  },
+  "treatment": {
+    "title": "Treatment started",
+    "started": "Treatment started on {{day}}.",
+    "startedAfter_one": "That was {{count}} day after your family joined FamilyBridge.",
+    "startedAfter_other": "That was {{count}} days after your family joined FamilyBridge.",
+    "atStart": "Your family was already in treatment or recovery when it joined FamilyBridge.",
+    "before": "In treatment or recovery since before FamilyBridge kept these dates.",
+    "notYet": "Not yet. When treatment starts, change where your family is on Family Members, and the day is kept here.",
+    "unknown": "In treatment or recovery.",
+    "nowActive": "Right now your family's stage says still using. Starting again is part of the road; the day treatment started is kept.",
+    "openSettings": "Family Members"
+  },
+  "pro": {
+    "title": "Outcomes",
+    "alignment": "Alignment Check: {{families}} families with a score this month, median {{median}} of 100 ({{improved}} up, {{worse}} down from their last score).",
+    "alignmentNone": "Alignment Check: no family with a score this month.",
+    "lines": "Lines held: {{held}} of {{total}} logged times ({{rate}}) across {{families}} families.",
+    "linesNone": "Lines held: nothing logged this month.",
+    "footnote": "Agreement scores and lines come only from families that share their plan with you.",
+    "treatment": "Treatment: started this month: {{started}}; in treatment or recovery at the month's end: {{inCare}} of {{families}} families.",
+    "treatmentUnknown": "Treatment: in treatment or recovery: {{inCare}} of {{families}} families."
+  }
+}
