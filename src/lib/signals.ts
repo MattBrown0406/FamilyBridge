@@ -86,12 +86,8 @@ export function computeSignals({ family: s, scopes, tasks, messages, orgId, now 
     if (dilute.length) out.push({ key: 'testDilute', level: 'medium', params: { count: dilute.length } });
   }
 
-  // Family Insights (only present when the family shares chat): a readiness window is actionable now. Not once the
-  // family has turned Insights off: the practice can't read the last one any more either.
-  const insight = s.insightsEnabled === false ? undefined : s.insights?.[0];
-  if (insight && t - new Date(insight.createdAt).getTime() < 3 * DAY && insight.data.window.state !== 'closed') {
-    out.push({ key: 'windowOpen', level: insight.data.window.state === 'open' ? 'high' : 'medium', params: { context: insight.data.window.state } });
-  }
+  // Family Insights no longer rates a "readiness window" (the coaching playbook, 7.0), so nothing is raised from it, not
+  // even from a read stored before the change. ('windowOpen' stays in SignalKey for older code that names it.)
 
   // As scores.ts beforeMedStart (kept here so this module needs only its relative imports).
   const beforeStart = (startedAt: string | undefined, day: string, time: string) => {

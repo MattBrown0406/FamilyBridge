@@ -116,8 +116,10 @@ test('never checked in: only someone with an account who could have', () => {
   assert.equal(caseStatus(placeholder), 'green', JSON.stringify(placeholder));
 });
 
-test('the readiness window signal respects the family turning Insights off', () => {
+// 7.0 (the coaching playbook): Insights no longer rate readiness, so no signal is raised from one, not even from a read
+// stored before the change that still says "open".
+test('no readiness window signal, whatever an older stored read says', () => {
   const insights = [{ id: 'i', createdAt: new Date(NOW.getTime() - 864e5).toISOString(), trigger: 't', data: { window: { state: 'open' } } }] as unknown as FamilyState['insights'];
-  assert.ok(run(family({ insights, insightsEnabled: true })).some((x) => x.key === 'windowOpen'));
+  assert.ok(!run(family({ insights, insightsEnabled: true })).some((x) => x.key === 'windowOpen'));
   assert.ok(!run(family({ insights, insightsEnabled: false })).some((x) => x.key === 'windowOpen'));
 });

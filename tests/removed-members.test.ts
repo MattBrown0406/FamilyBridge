@@ -48,7 +48,7 @@ const quiet = async <T>(fn: () => Promise<T>) => {
   try { return await fn(); } finally { console.error = e; }
 };
 
-test('insights: removed members are not listed, coded or ranked; no one in recovery is a messenger', async () => {
+test('insights: removed members are not listed or coded; nobody is ranked (7.0), and no one in recovery is coached as a helper', async () => {
   const sent: string[] = [];
   const pushes: Row[] = [];
   const tables: Record<string, Row[]> = {
@@ -76,9 +76,10 @@ test('insights: removed members are not listed, coded or ranked; no one in recov
   assert.match(members, /M1 "Dad"/);
   assert.match(members, /M2 "Sam New" — THE LOVED ONE/);
   assert.match(sent[0], /A former member: "from before I left"/);
-  assert.deepEqual(out.insight.data.messengers.map((m: Row) => m.memberId), ['dad']);
+  // The model's ranking is never kept, and its "window" sends no push (the coaching playbook, answer A).
+  assert.deepEqual(out.insight.data.messengers, []);
   assert.deepEqual(out.insight.data.coaching.map((c: Row) => c.memberId), ['dad']);
-  assert.match(pushes[0]?.title ?? '', /with Sam New$/);
+  assert.equal(pushes.length, 0);
 });
 
 function rehearse() {
@@ -130,18 +131,18 @@ test('outreach: the loved one is the current person in recovery, whatever order 
   }
 });
 
-test('insights: with no current person in recovery, the push says "your loved one" / "tu ser querido"', async () => {
+test('insights: a rated window sends no push (7.0); the safety push goes out in each reader\'s language', async () => {
   const pushes: Row[] = [];
   const tables: Record<string, Row[]> = {
     family_members: MEMBERS.filter((m) => m.id !== 'sam'), families: [{ id: 'f1', name: 'F', insights_enabled: true }],
     check_ins: [{ family_id: 'f1', day: '2026-10-30', member_id: 'dad', mood: 3, stress: 2 }],
     push_tokens: [{ user_id: 'u2', token: 't1', locale: 'en' }, { user_id: 'u2', token: 't2', locale: 'es' }],
   };
-  for (const state of ['open', 'opening']) {
+  for (const [state, safety] of [['open', null], ['opening', null], ['closed', 'Call 911 now.']] as const) {
     pushes.length = 0;
     class Anthropic {
       static RateLimitError = class {}; static APIError = class {};
-      messages = { create: async () => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ headline: 'h', window: { state }, messengers: [], coaching: [], drift: [], safety: null }) }] }) };
+      messages = { create: async () => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ headline: 'h', window: { state }, messengers: [], coaching: [], drift: [], safety }) }] }) };
     }
     let handler: any;
     loadModule('supabase/functions/insights/index.ts', {
@@ -153,8 +154,11 @@ test('insights: with no current person in recovery, the push says "your loved on
     }, { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } }, EdgeRuntime: { waitUntil: () => {} } });
     await quiet(() => handler(new Request('https://x', { method: 'POST', headers: { Authorization: 'Bearer t' }, body: JSON.stringify({ familyId: 'f1' }) })));
     const titles = Object.fromEntries(pushes.map((p) => [p.to, p.title]));
-    assert.match(titles.t1 ?? '', /with your loved one$/, state);
-    assert.match(titles.t2 ?? '', /con tu ser querido$/, state);
+    if (!safety) assert.equal(pushes.length, 0, state);
+    else {
+      assert.equal(titles.t1, 'Family Insights: safety check');
+      assert.equal(titles.t2, 'Family Insights: revisa esto');
+    }
   }
 });
 
