@@ -4,19 +4,19 @@ import type { Session } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { seedFamily } from '@/data/seed';
 import { clearSettledDeletion, deletingKey, forgetAllDeleting, forgetIfDeleting, forgetStoredSession, localKey, localOnly, localPart, ownRows, privateKeysToForget, storedLocal } from '@/data/accountData';
-import { saveStartIfFresh, saveStartPatch, startFresh, type UnsavedStart } from '@/data/familyStart';
+import { saveStartIfFresh, startFresh, type UnsavedStart } from '@/data/familyStart';
+import { createFamilyIn, createOrgIn, joinFamilyIn, joinOrgIn, type CreateFamilyResult, type JoinInfo, type Mode, type OnboardingCtx } from '@/store/familyOnboarding';
 import { askSession, readSession, SESSION_READ_MS, SESSION_SLOW, sessionToken, within, type SessionAnswer, type SessionRead } from '@/data/sessionRead';
 import {
   cachedFamilyNow, closeAccount, compactEdit, editId, featureForTable, featureNamed, forgetFamilies, isNetworkFailure, isOnline, mayWait, onEditsChange, onReconnect, openAccount,
   queueEdit, remember, restoringAccount, sendWaiting, setEditSender, waitingEdits, type QueuedEdit,
 } from '@/data/familyData';
-import { dayKey } from '@/lib/dates';
 import { demoIsStale } from '@/lib/demoAge';
 import { notifyFamily } from '@/lib/notify';
 import { clearFreshFamily, clearPendingCodes, clearPendingInvite, markFreshFamily } from '@/lib/pendingConnect';
 import { friendlyAuthError, CONFIRM_EMAIL } from '@/lib/authErrors';
 import { CONFIRM_REDIRECT } from '@/lib/confirmLink';
-import { alreadySetUp, friendlyError } from '@/lib/errors';
+import { friendlyError } from '@/lib/errors';
 import { configurePurchases, logOutPurchases } from '@/lib/purchases';
 import { AppState } from 'react-native';
 import { clearReminders, retryReminderCleanup } from '@/lib/reminders';
@@ -26,18 +26,16 @@ import { withEditedStart } from '@/lib/recoveryDays';
 import { supabase } from '@/lib/supabase';
 import { findMyStaff } from '@/store/proSync';
 import { findMyFamily, loadFamily, loadFeature, pushDiff, subscribeFamily, type FamilyChannels, type LocalPart } from '@/store/sync';
-import { track } from '@/lib/usage';
-import type { FamilyFocus, FamilyStage, FamilyState, Member, Role } from '@/types';
+import type { FamilyFocus, FamilyStage, FamilyState, Member } from '@/types';
 
 // Moved to src/data (7.0): what an account keeps on the phone, a new family's start, the session read.
 export { privateKeysToForget, SESSION_READ_MS };
+export type { CreateFamilyResult, JoinInfo, Mode };
 
 const DEMO_KEY = 'familybridge:v1';
 const MODE_KEY = 'familybridge:mode';
 // Read at the moment it's shown, so it's in the current language.
 const reminderCleanupError = () => i18n.t('common:reminderCleanup');
-/** Between tries of the lookup after joining a family (1 s, then 2 s). */
-const JOIN_LOOKUP_RETRY_MS = 1000;
 
 /** How long an explicit read (Retry, pull to refresh, after connecting) waits for saves in flight before it stops. */
 export const EXPLICIT_WAIT_MS = 12_000;
@@ -56,33 +54,6 @@ export const SPLASH_LIMIT_MS = 6_000;
 export const READ_DEADLINE_MS = 45_000;
 /** How long after a new row's failed save its announcement goes out, in case it landed with its answer lost. */
 const UNSURE_NOTIFY_MS = 4_000;
-
-/**
- * loading   – restoring session
- * signedOut – show welcome (sign in / sign up / demo)
- * demo      – local-only demo family on this device
- * noFamily  – signed in, needs to create or join a family
- * pending   – joined with a code, waiting for a parent/partner to approve
- * synced    – signed in, live family data from Supabase
- * pro       – signed in as practice staff (Professional Hub)
- * proPending – joined a practice, waiting for the owner to approve
- * proDemo   – local-only Professional Hub demo
- * adminDemo – local-only admin portal demo
- */
-export type Mode = 'loading' | 'signedOut' | 'demo' | 'noFamily' | 'pending' | 'synced' | 'pro' | 'proPending' | 'proDemo' | 'adminDemo' | 'offline';
-
-export interface CreateFamilyResult {
-  error: string | null;
-  created: boolean;
-  /** The family made, when created (its fresh mark is kept with it). */
-  familyId?: string;
-}
-
-export interface JoinInfo {
-  name: string;
-  role: Role;
-  relation: string;
-}
 
 interface Store {
   state: FamilyState;
@@ -1263,157 +1234,35 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     });
   };
 
+  /** What making or joining a family or a practice needs (src/store/familyOnboarding.ts), for the signed-in account. */
+  const onboarding = (): OnboardingCtx | null => {
+    if (!supabase || !session || epoch.current !== renderEpoch || identity.current !== session.user.id) return null;
+    const s = session;
+    return {
+      sb: supabase, session: s, stale: () => epoch.current !== renderEpoch || identity.current !== s.user.id, go, loadSynced,
+      mode: () => modeRef.current, shown: () => stateRef.current, setSyncError, unsavedStart,
+    };
+  };
+  const signInFirst = () => i18n.t('auth:errors.signInFirst');
   const createFamily = useCallback(
-    async (familyName: string, you: JoinInfo, recoveryStartDay?: string, start?: { stage: FamilyStage; focus?: FamilyFocus }): Promise<CreateFamilyResult> => {
-      const made = (error: string | null, familyId: string) => ({ error, created: true, familyId });
-      const notMade = (error: string) => ({ error, created: false });
-      if (!supabase || !session || epoch.current !== renderEpoch || identity.current !== session.user.id) return notMade(i18n.t('auth:errors.signInFirst'));
-      const stale = () => epoch.current !== renderEpoch || identity.current !== session.user.id;
-      const sb = supabase;
-      const uid = session.user.id;
-      // A family whose loved one is still using has no recovery start yet: no date, so no "days in recovery" count.
-      const date: { recovery_start_day?: string } = recoveryStartDay ? { recovery_start_day: recoveryStartDay } : start?.stage === 'active' ? {} : { recovery_start_day: dayKey() };
-      // Only family helpers may set the stage and focus (guard_family_update), so the person in recovery saves the date.
-      // A server without the focus column yet (migration not applied) still keeps the date and stage; any other failure
-      // (a dropped connection, a timeout) stops and is reported, rather than quietly saving less.
-      const helper = you.role !== 'recovery';
-      const attempts = [
-        ...(start && helper ? [{ ...date, stage: start.stage, focus: start.focus ?? null }, { ...date, stage: start.stage }] : []),
-        ...(Object.keys(date).length ? [date] : []),
-      ];
-      const saveStart = (familyId: string) => saveStartPatch(sb, familyId, attempts, stale);
-      // Not saved now: keep it to save after the next read that still shows this family as just made.
-      const keepStart = (message: string, familyId?: string) => {
-        if (attempts.length) unsavedStart.current = { uid, familyName: familyName.trim(), familyId, attempts, error: friendlyError(message) };
-      };
-      const { data: fid, error } = await sb.rpc('create_family', { p_name: familyName.trim(), p_member_name: you.name.trim(), p_role: you.role, p_relation: you.relation.trim() });
-      if (error && alreadySetUp(error.message)) {
-        // A retry after the first attempt went through (e.g. a dropped response): open the family that exists.
-        // Its start (date, stage, focus) was never saved. Keep it, so the read below (or, if that one can't reach the
-        // server, the next one that does) saves it when the family is plainly the one that attempt just made.
-        // Its warning says the start isn't saved (a lost connection), not create_family's "already in a family".
-        // Signed out while this was on its way: nothing to open (the read below would leave the app loading).
-        if (stale()) return notMade(i18n.t('auth:errors.signInFirst'));
-        keepStart('Network request failed');
-        go('loading');
-        await loadSynced(session);
-        if (stale()) return notMade(i18n.t('auth:errors.signInFirst'));
-        if (modeRef.current === 'noFamily') {
-          unsavedStart.current = null;
-          return notMade(friendlyError(error.message));
-        }
-        // Made by this attempt only when what opened is plainly the family it just made (startFresh). A pending join,
-        // or a family with other members or another name, isn't theirs to mark fresh.
-        // Offline, the copy on screen isn't this family's, so that can't be told yet: the next read that reaches the
-        // server tells it (retryStart), and the store marks it then, as the screen has moved on to /offline.
-        if (modeRef.current === 'offline') {
-          const u = unsavedStart.current?.uid === uid ? unsavedStart.current : (unsavedStart.current = { uid, familyName: familyName.trim(), attempts: [], error: '' });
-          u.fresh = { mark: helper, focus: start?.focus ?? null };
-          return { error: null, created: false };
-        }
-        const opened = modeRef.current === 'synced' && startFresh(stateRef.current, uid, familyName.trim());
-        return opened ? made(null, stateRef.current.familyId!) : { error: null, created: false };
-      }
-      if (error) return notMade(friendlyError(error.message));
-      track('onboarding_finished');
-      if (stale()) return notMade(i18n.t('auth:errors.signInFirst'));
-      const dateError = await saveStart(fid);
-      if (stale()) return notMade(i18n.t('auth:errors.signInFirst'));
-      if (dateError) keepStart(dateError.message, fid);
-      go('loading');
-      await loadSynced(session);
-      if (stale()) return notMade(i18n.t('auth:errors.signInFirst'));
-      // Creation already committed: load that family rather than offering to create
-      // another, but retain the failed date-save feedback after reconciliation.
-      if (dateError) setSyncError(friendlyError(dateError.message));
-      // Made either way, also when the read failed and the Gate has moved on (offline): the screen finishes its part.
-      return made(dateError ? friendlyError(dateError.message) : null, fid);
+    (familyName: string, you: JoinInfo, recoveryStartDay?: string, start?: { stage: FamilyStage; focus?: FamilyFocus }): Promise<CreateFamilyResult> => {
+      const ctx = onboarding();
+      return ctx ? createFamilyIn(ctx, familyName, you, recoveryStartDay, start) : Promise.resolve({ error: signInFirst(), created: false });
     },
-    [go, loadSynced, session, renderEpoch],
+    [go, loadSynced, session, renderEpoch], // eslint-disable-line react-hooks/exhaustive-deps
   );
-
-  const joinFamily = useCallback(
-    async (code: string, you: JoinInfo) => {
-      if (!supabase || !session || epoch.current !== renderEpoch || identity.current !== session.user.id) return i18n.t('auth:errors.signInFirst');
-      const stale = () => epoch.current !== renderEpoch || identity.current !== session.user.id;
-      const { data: fid, error } = await supabase.rpc('join_family', { p_code: code.trim(), p_member_name: you.name.trim(), p_role: you.role, p_relation: you.relation.trim() });
-      if (error && alreadySetUp(error.message)) {
-        // This account has a family or a practice already (set up on another device while this screen stayed open):
-        // open that instead of leaving them on a form that can't go anywhere.
-        if (stale()) return i18n.t('auth:errors.signInFirst');
-        go('loading');
-        await loadSynced(session);
-        return modeRef.current === 'noFamily' ? friendlyError(error.message) : null;
-      }
-      if (error) return friendlyError(error.message);
-      track('invite_accepted');
-      track('onboarding_finished');
-      if (stale()) return i18n.t('auth:errors.signInFirst');
-      // Joined another family: not one made here, so no first step from an earlier one.
-      void clearFreshFamily();
-      // The approvers' push needs the new member's id, which join_family doesn't return: look it up, a few times if the
-      // connection drops (nothing on the server sends this push).
-      let mine: Awaited<ReturnType<typeof findMyFamily>> = null;
-      for (let attempt = 0; attempt < 3 && !stale(); attempt++) {
-        if (attempt) await new Promise((r) => setTimeout(r, JOIN_LOOKUP_RETRY_MS * attempt));
-        try {
-          mine = await findMyFamily(supabase, session.user.id);
-          break;
-        } catch {
-          /* try again */
-        }
-      }
-      if (stale()) return i18n.t('auth:errors.signInFirst');
-      if (mine?.status === 'pending' && (!fid || mine.familyId === fid)) notifyFamily('member_pending', mine.memberId);
-      go('loading');
-      await loadSynced(session);
-      return null;
-    },
-    [go, loadSynced, session, renderEpoch],
-  );
-
-  const createOrg = useCallback(
-    async (name: string, kind: string, you: { name: string; title: string }) => {
-      if (!supabase || !session || epoch.current !== renderEpoch || identity.current !== session.user.id) return i18n.t('auth:errors.signInFirst');
-      const stale = () => epoch.current !== renderEpoch || identity.current !== session.user.id;
-      const { error } = await supabase.rpc('create_org', { p_name: name.trim(), p_kind: kind, p_staff_name: you.name.trim(), p_title: you.title.trim() });
-      if (error && alreadySetUp(error.message)) {
-        // Already on a team (e.g. a retry after the first attempt went through): open it, unless they signed out
-        // while this was on its way (the read would leave the app loading).
-        if (stale()) return i18n.t('auth:errors.signInFirst');
-        go('loading');
-        await loadSynced(session);
-        return modeRef.current === 'noFamily' ? friendlyError(error.message) : null;
-      }
-      if (error) return friendlyError(error.message);
-      if (stale()) return i18n.t('auth:errors.signInFirst');
-      go('loading');
-      await loadSynced(session);
-      return null;
-    },
-    [go, loadSynced, session, renderEpoch],
-  );
-
-  const joinOrg = useCallback(
-    async (code: string, you: { name: string; title: string }) => {
-      if (!supabase || !session || epoch.current !== renderEpoch || identity.current !== session.user.id) return i18n.t('auth:errors.signInFirst');
-      const stale = () => epoch.current !== renderEpoch || identity.current !== session.user.id;
-      const { error } = await supabase.rpc('join_org', { p_code: code.trim(), p_staff_name: you.name.trim(), p_title: you.title.trim() });
-      if (error && alreadySetUp(error.message)) {
-        // A family or a team already (set up elsewhere while this screen stayed open): open it.
-        if (stale()) return i18n.t('auth:errors.signInFirst');
-        go('loading');
-        await loadSynced(session);
-        return modeRef.current === 'noFamily' ? friendlyError(error.message) : null;
-      }
-      if (error) return friendlyError(error.message);
-      if (stale()) return i18n.t('auth:errors.signInFirst');
-      go('loading');
-      await loadSynced(session);
-      return null;
-    },
-    [go, loadSynced, session, renderEpoch],
-  );
+  const joinFamily = useCallback((code: string, you: JoinInfo) => {
+    const ctx = onboarding();
+    return ctx ? joinFamilyIn(ctx, code, you) : Promise.resolve(signInFirst());
+  }, [go, loadSynced, session, renderEpoch]); // eslint-disable-line react-hooks/exhaustive-deps
+  const createOrg = useCallback((name: string, kind: string, you: { name: string; title: string }) => {
+    const ctx = onboarding();
+    return ctx ? createOrgIn(ctx, name, kind, you) : Promise.resolve(signInFirst());
+  }, [go, loadSynced, session, renderEpoch]); // eslint-disable-line react-hooks/exhaustive-deps
+  const joinOrg = useCallback((code: string, you: { name: string; title: string }) => {
+    const ctx = onboarding();
+    return ctx ? joinOrgIn(ctx, code, you) : Promise.resolve(signInFirst());
+  }, [go, loadSynced, session, renderEpoch]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const refresh = useCallback(async () => {
     if (session) return loadSynced(session);

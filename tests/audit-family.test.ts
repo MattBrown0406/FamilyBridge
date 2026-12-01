@@ -26,7 +26,7 @@ function loadModule(path: string, deps: Record<string, any>, globals: Record<str
     if (name === '@/lib/usage' && !(name in deps)) return { track() {} };
     // 7.0 data layer: the store's cache and offline queue are off here (data-layer7.test.ts tests them).
     if (name === '@/data/familyData' && !(name in deps)) return familyDataOff();
-    if (['@/data/accountData', '@/data/familyStart', '@/data/sessionRead'].includes(name) && !(name in deps)) return loadModule(`src/${name.slice(2)}.ts`, deps, globals);
+    if (['@/data/accountData', '@/data/familyStart', '@/data/sessionRead', '@/store/familyOnboarding'].includes(name) && !(name in deps)) return loadModule(`src/${name.slice(2)}.ts`, deps, globals);
     // 7.0 data layer: the features' table specs (src/data/features) load with the importer's own dependencies.
     if (/^@\/data\/features\/[a-z]+$/i.test(name) && !(name in deps)) return loadModule(`src/${name.slice(2)}.ts`, deps);
     assert.ok(name in deps, `Missing dependency double: ${name}`);

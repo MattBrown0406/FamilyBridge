@@ -28,7 +28,7 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     // unless a test gives its own (data-layer7.test.ts runs the real ones).
     if (!(name in deps) && name === '@/data/familyData') return familyDataOff();
     // Moved out of the family store unchanged (7.0): they run for real, on the store's own doubles.
-    if (!(name in deps) && ['@/data/accountData', '@/data/familyStart', '@/data/sessionRead'].includes(name)) return loadModule(`src/${name.slice(2)}.ts`, deps, globals);
+    if (!(name in deps) && ['@/data/accountData', '@/data/familyStart', '@/data/sessionRead', '@/store/familyOnboarding'].includes(name)) return loadModule(`src/${name.slice(2)}.ts`, deps, globals);
     // 7.0 data layer: the features' table specs (src/data/features) are plain code over the importer's own dates and
     // careMap, so the real ones load with the importer's dependencies.
     if (!(name in deps) && /^@\/data\/features\/[a-z]+$/i.test(name)) return loadModule(`src/${name.slice(2)}.ts`, deps);
