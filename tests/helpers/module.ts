@@ -63,6 +63,8 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     if (!(name in deps) && name === '@/components/safety/EmergencyFooter') return { EmergencyFooter: () => null };
     // The real shape check (src/lib/responseLike.ts, Nov 25): tests of errors, edge calls and timeouts exercise it as shipped.
     if (!(name in deps) && name === '@/lib/responseLike') return loadModule('src/lib/responseLike.ts', {});
+    // Asking for an App Store rating (Nov 30): screens' tests don't ask Apple for anything.
+    if (!(name in deps) && name === '@/lib/ratingPrompt') return { noteGoodMoment: async () => false, markFirstUse: async () => {} };
     if (!(name in deps) && name === '@/lib/practiceCode') return { practiceNameForCode: async () => null, checkPracticeCode: async () => 'failed' };
     // Smoother start (November 24): the share sheet, and Today's start cards (tests of their own: smoother-start.test.ts).
     if (!(name in deps) && name === '@/lib/shareText') return { shareText: async () => 'shared' };
