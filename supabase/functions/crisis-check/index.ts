@@ -4,7 +4,7 @@
 // only catches what the words miss (indirect, misspelled, slang, Spanish).
 //   POST { text } → { level: 'none' | 'concern' | 'emergency', categories: ('overdose' | 'suicide' | 'violence' | 'medical' | 'other')[] }
 // Signed-in people who agreed to AI features only; rate-limited per person (bump_crisis_check, migration
-// 20261201000200); short timeout. Nothing is stored and the text is never logged.
+// 20261201000300); short timeout. Nothing is stored and the text is never logged.
 // Deploy: supabase functions deploy crisis-check --no-verify-jwt (auth is checked below). Secret: ANTHROPIC_API_KEY.
 import Anthropic from 'npm:@anthropic-ai/sdk@0.137.0';
 import { createClient } from 'npm:@supabase/supabase-js@2';
