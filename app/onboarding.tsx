@@ -14,7 +14,7 @@ import { takeEndedRequest } from '@/lib/pendingRequest';
 import { checkPracticeCode, practiceNameForCode } from '@/lib/practiceCode';
 import { asksStage, createReady, MAX_DAYS, parseDays } from '@/lib/onboardingForm';
 import { looksLikeCrisis } from '@/lib/coach';
-import { asksDaysFor, familyStart, HELPER_SITUATIONS, milestone, OWN_WORDS_MAX, saveFirstRun, SITUATION_START, type Situation } from '@/lib/firstRun';
+import { asksDaysFor, familyStart, HELPER_SITUATIONS, OWN_WORDS_MAX, saveFirstRun, SITUATION_START, type Situation } from '@/lib/firstRun';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 import type { Role } from '@/types';
@@ -130,7 +130,6 @@ export default function Onboarding() {
     setSituation(k);
     if (SITUATION_START[k].role === 'recovery') setRole('recovery');
     else if (role === 'recovery') setRole('parent');
-    milestone('situation_picked');
   };
   // The role chips can say otherwise: picking "I'm in recovery" there is their own answer too.
   const pickRole = (r: Role) => {
@@ -211,7 +210,6 @@ export default function Onboarding() {
       if (role !== 'recovery' && made.familyId) void markFreshFamily(made.familyId, helper && !helperStart.focus ? focus : null);
       // Today opens with words and a plan for their answer (and their own words, for the Coach if they choose).
       if (situation && made.familyId) void saveFirstRun({ familyId: made.familyId, situation, text: ownWords.trim(), at: new Date().toISOString() });
-      milestone('onboarding_finished');
     }
     // Already in the person's language (a wrong invite code and a wrong staff code each have their own message).
     if (e) setErr(e);

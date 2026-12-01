@@ -92,13 +92,3 @@ export const typedWithinADay = (at: string, now = Date.now()) => {
   const t = Date.parse(at);
   return Number.isFinite(t) && now - t >= -60e3 && now - t < 864e5;
 };
-
-/**
- * Onboarding milestones. SEAM for track B (usage analytics): point this at `track()` once it exists. Names only, never
- * what anyone typed.
- */
-export type OnboardingMilestone = 'situation_picked' | 'onboarding_finished' | 'first_plan_seen' | 'first_plan_coach' | 'first_plan_done';
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-export function milestone(_name: OnboardingMilestone): void {
-  // Intentionally empty until track B's analytics land (7.0 plan item 7).
-}

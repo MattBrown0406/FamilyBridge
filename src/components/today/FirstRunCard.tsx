@@ -6,7 +6,7 @@ import { Text, View } from 'react-native';
 import { usePlus } from '@/components/PlusUpsell';
 import { Body, Button, Card, Label, Row, Small } from '@/components/ui';
 import { looksLikeCrisis } from '@/lib/coach';
-import { clearFirstRun, markFirstRunAsked, milestone, readFirstRun, type FirstRun } from '@/lib/firstRun';
+import { clearFirstRun, markFirstRunAsked, readFirstRun, type FirstRun } from '@/lib/firstRun';
 import { useFreeAi } from '@/lib/freeAi';
 import { clip } from '@/lib/limits';
 import { armAutoSend, TALK_QUESTION_MAX } from '@/lib/talk';
@@ -30,9 +30,7 @@ export function FirstRunCard() {
     useCallback(() => {
       let live = true;
       void readFirstRun(familyId).then((r) => {
-        if (!live) return;
-        setRun(r);
-        if (r) milestone('first_plan_seen');
+        if (live) setRun(r);
       });
       return () => {
         live = false;
@@ -46,14 +44,12 @@ export function FirstRunCard() {
   const canAsk = !!run.text.trim() && (plus || (coach.left ?? 0) > 0);
   const ask = () => {
     const q = t('plan.askPrompt', { situation: t(`situations.${s}.title`), text: run.text.trim() });
-    milestone('first_plan_coach');
     void markFirstRunAsked(familyId);
     setRun({ ...run, asked: true });
     router.push({ pathname: '/(tabs)/coach', params: { send: armAutoSend(clip(q, TALK_QUESTION_MAX)) } });
     if (looksLikeCrisis(run.text)) router.push('/tools/crisis');
   };
   const done = () => {
-    milestone('first_plan_done');
     setRun(null);
     void clearFirstRun();
   };
