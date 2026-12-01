@@ -89,8 +89,10 @@ Each feature owns its table specs (moved unchanged from `sync.ts`) and can be re
   (`sendEdit`, the unchanged pre-7.0 save body): a refusal reads the family again and undoes it, with the same friendly
   error (`src/lib/errors.ts`).
 - Kept edits are persisted with the account's cache (only the rows they changed: `compactEdit`), so closing the app
-  keeps them. After the app opens again they wait for their family's read, are sent, and the family is read again. An
-  edit for a family the person has left is dropped with `common:queuedDropped`.
+  keeps them — also while they wait. After the app opens again they wait for a read of their family **from the server**
+  (the phone's copy doesn't count), are sent, and the family is read again. An edit for a family the person has left is
+  dropped with `common:queuedDropped`. One that was on its way when the app was killed is sent again: its rows carry
+  their own ids, so an insert that had landed is refused (and the family read again) rather than doubled.
 - An edit of anything else while offline (money, chat, the plan, boundaries…) fails and is undone with a warning,
   exactly as before.
 

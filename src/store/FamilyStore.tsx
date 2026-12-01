@@ -235,9 +235,12 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     shownWaiters.current = [];
     for (const w of waiters) w(loadedFamily.current);
   }, []);
-  /** Whether `familyId` is (or becomes) the family on screen; false once another family, none, or another account is. */
+  /**
+   * Whether `familyId` is (or becomes) the family a server read put on screen; false once another family, none, or another
+   * account is. The phone's copy doesn't count: an edit kept from before is sent only once the server has been reached.
+   */
   const familyShown = useCallback((familyId: string) => {
-    if (loadedFamily.current === familyId && modeRef.current === 'synced') return Promise.resolve(true);
+    if (loadedFamily.current === familyId && modeRef.current === 'synced' && !fromCache.current) return Promise.resolve(true);
     return new Promise<boolean>((resolve) => { shownWaiters.current.push((f) => resolve(f === familyId)); });
   }, []);
   /** A kept edit is no longer waiting here (being sent, or dropped). */
@@ -446,10 +449,9 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       fromCache.current = true;
       setSyncError(i18n.t('common:offlineCopy'));
       go('synced');
-      settleShown();
       return true;
     });
-  }, [go, setBoth, settleShown]);
+  }, [go, setBoth]);
 
   const loadSynced = useCallback(
     async (s: Session, background = false, attempt = 0): Promise<void> => {
@@ -715,7 +717,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
    * then send edits kept from before the app was closed, if the phone is online (each waits for its family's read).
    */
   const openAccountFor = useCallback((uid: string) => {
-    void Promise.resolve(openAccount(uid)).then(() => { if (identity.current === uid) return sendWaiting(); }).catch(() => {});
+    void Promise.resolve(openAccount(uid)).then(() => { if (identity.current === uid) return sendWaiting(uid); }).catch(() => {});
   }, []);
 
   const acceptSession = useCallback((s: Session) => {

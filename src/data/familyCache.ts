@@ -68,8 +68,10 @@ export function openAccount(uid: string): Promise<void> {
         queryClient: client, persister, buster,
         dehydrateOptions: {
           shouldDehydrateQuery: (q) => isFamilyKey(q.queryKey, uid) && q.state.status === 'success',
-          // Only this account's saves that are still waiting (sent or refused ones are done).
-          shouldDehydrateMutation: (m) => m.state.isPaused && m.options.mutationKey?.[0] === EDIT_KEY && m.options.mutationKey?.[1] === uid,
+          // Only this account's saves not done yet: waiting for the phone to be online, or for their family's read
+          // (sent or refused ones are done). One that was on its way when the app closed is sent again: its rows
+          // carry their own ids, so a second insert of a row that landed is refused rather than doubled.
+          shouldDehydrateMutation: (m) => m.state.status === 'pending' && m.options.mutationKey?.[0] === EDIT_KEY && m.options.mutationKey?.[1] === uid,
         },
       });
     });

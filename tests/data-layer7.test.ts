@@ -374,3 +374,39 @@ test('live: a feature read that overlaps an edit here is not shown over it (the 
   assert.deepEqual(h.families.fam.wins.map((w: any) => w.id).sort(), ['w1', 'w9']);
   h.unmount();
 });
+
+test('offline: an edit kept from before is not sent on the phone\'s copy alone; it waits for a read that reached the server', async () => {
+  const disk = newDisk();
+  const first = familyHarness7({ disk });
+  await signedIn(first);
+  first.setOnline(false);
+  first.render().update(win('w1'));
+  await first.idle();
+  await first.persisted();
+  first.unmount();
+
+  // Opened again: the phone says it is online, but nothing gets through (a captive Wi-Fi, the server down).
+  const again = familyHarness7({ disk, session: { user: { id: 'u1' }, access_token: 't-u1' }, families: first.families });
+  onlineManager.setOnline(true);
+  again.io.online = false;
+  again.render();
+  await again.idle();
+  await again.runTimers();
+  let v = again.render();
+  assert.equal(v.syncError, 'common:offlineCopy');
+  assert.deepEqual(v.state.wins.map((w: any) => w.id), ['w1'], 'the kept edit shows on the phone\'s copy');
+  assert.deepEqual(again.io.network.filter((n: string) => n.startsWith('insert')), [], 'and was not tried');
+  assert.equal(v.waitingToSend, 1);
+  await again.persisted();
+  assert.equal(stored(disk).clientState.mutations.length, 1, 'still kept on the phone while it waits (closing the app now loses nothing)');
+
+  again.io.online = true;
+  await again.render().refresh();
+  await again.idle();
+  await again.runTimers();
+  v = again.render();
+  assert.deepEqual(again.io.pushes, ['insert:wins:w1'], 'sent once the server was reached');
+  assert.deepEqual(v.state.wins.map((w: any) => w.id), ['w1']);
+  assert.equal(v.waitingToSend, 0);
+  again.unmount();
+});

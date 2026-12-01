@@ -113,6 +113,7 @@ export function queueEdit(edit: QueuedEdit): Promise<string | null> {
     mutationKey: [EDIT_KEY, edit.uid],
     scope: { id: `${EDIT_KEY}:${edit.uid}` },
   });
+  startedHere.add(mutation);
   return mutation.execute(edit);
 }
 
@@ -127,8 +128,17 @@ export function onEditsChange(cb: () => void): () => void {
   return appQueryClient().getMutationCache().subscribe(() => cb());
 }
 
-/** Send what waits, if the phone is online (after the account's cache is restored, for saves kept from before). */
-export function sendWaiting(): Promise<unknown> {
+/** Saves started (or made) in this run of the app; any other pending one was restored from the phone. */
+const startedHere = new WeakSet<object>();
+
+/**
+ * Start the saves of `uid` restored from the phone (after the account's cache is restored). Each is sent when the phone
+ * is online (paused until then) and once its family has been read from the server (the sender waits for that). Saves
+ * made in this run are left to the query client, which resumes them on reconnect.
+ */
+export function sendWaiting(uid: string): Promise<unknown> {
   ensureEditDefaults();
-  return appQueryClient().resumePausedMutations();
+  const restored = appQueryClient().getMutationCache().findAll({ mutationKey: [EDIT_KEY, uid], status: 'pending' }).filter((m) => !startedHere.has(m));
+  restored.forEach((m) => startedHere.add(m));
+  return Promise.all(restored.map((m) => m.continue().catch(() => {})));
 }
