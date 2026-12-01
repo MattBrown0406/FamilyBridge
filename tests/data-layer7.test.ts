@@ -246,8 +246,10 @@ test('demo: the demo family never touches the network or the account cache', asy
 
 test('online manager: NetInfo\'s "no connection" is offline; "connected, internet unknown" is not', () => {
   let listener: (s: any) => void = () => {};
-  const online = loadModule('src/data/online.ts', { '@react-native-community/netinfo': { addEventListener: (cb: any) => { listener = cb; return () => {}; } }, '@tanstack/react-query': reactQuery });
+  let config: any = null;
+  const online = loadModule('src/data/online.ts', { '@react-native-community/netinfo': { addEventListener: (cb: any) => { listener = cb; return () => {}; }, configure: (c: any) => { config = c; } }, '@tanstack/react-query': reactQuery });
   online.wireOnlineManager();
+  assert.equal(config?.reachabilityShouldRun(), false, 'no reachability pings to a third party');
   listener({ isConnected: false });
   assert.equal(online.isOnline(), false);
   listener({ isConnected: null, isInternetReachable: null });

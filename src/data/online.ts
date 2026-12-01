@@ -12,13 +12,19 @@ import { onlineManager } from '@tanstack/react-query';
  */
 export const connectedState = (s: { isConnected: boolean | null } | null | undefined): boolean => s?.isConnected !== false;
 
-type NetInfoLike = { addEventListener: (cb: (s: { isConnected: boolean | null }) => void) => () => void };
+type NetInfoLike = {
+  addEventListener: (cb: (s: { isConnected: boolean | null }) => void) => () => void;
+  configure?: (c: { reachabilityShouldRun: () => boolean }) => void;
+};
 
 let wired = false;
 /** Point the online manager at NetInfo (once; QueryProvider does it). A test passes its own NetInfo. */
 export function wireOnlineManager(netInfo: NetInfoLike = NetInfo): void {
   if (wired) return;
   wired = true;
+  // Only isConnected is used: no "internet reachable" checks, which would ping a third-party URL (Google's, by default)
+  // from the phone, or the website on the web demo, every so often.
+  netInfo.configure?.({ reachabilityShouldRun: () => false });
   onlineManager.setEventListener((setOnline) => netInfo.addEventListener((s) => setOnline(connectedState(s))));
 }
 

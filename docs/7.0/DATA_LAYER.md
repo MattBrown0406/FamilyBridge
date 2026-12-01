@@ -143,7 +143,7 @@ offline if the feature allows) and answers the friendly refusal. Existing screen
 - **Practice side** (`ProStore`, `proSync`): untouched.
 
 Line counts: `FamilyStore.tsx` 1,463 → 1,364 (while gaining the cache, queue and live-read wiring, ~200 lines);
-`sync.ts` 998 → ~910. New: `src/data` ~650 lines, `src/store/familyOnboarding.ts` 195.
+`sync.ts` 998 → 895. New: `src/data` ~650 lines, `src/store/familyOnboarding.ts` 195.
 
 ## 4. Tests
 `tests/data-layer7.test.ts` runs the real store and the real `src/data` (fresh QueryClient, in-memory AsyncStorage)
