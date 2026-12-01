@@ -1,5 +1,16 @@
 # AI instruction changes for your review
 
+> **Status (2026-11-30, branch `7.0/ai`, into `release/7.0`):** applied, as part of 7.0's "Playbook in the AI". The
+> shared stance now lives in `supabase/functions/_shared/playbook.ts` and every proposal below (sections 1–8) is in the
+> functions it names; nothing is deployed. The four questions were settled this way, following the playbook:
+> **A** the stage label is dropped too (always "unknown" for older builds, not shown in 7.0); **B** the consult offer no
+> longer appears from Insights (the rating is gone) and no new trigger was added, because principle 18 says a paid
+> service shouldn't quietly become the advice: retiring it or choosing a new trigger is yours to decide; **C** "more than
+> 20 years", no count of interventions; **D** kept: a family member who keeps a boundary is not to blame for a relapse.
+> Insights follows plan 5c: the 7.0 app shows no rating for any read, old or new; deploying the new `insights` function
+> is what changes 6.2–6.3.x (their meter then always reads "Not right now — build connection"), so per 5c deploy it
+> once most families have 7.0.
+
 Drafted 2026-11-20. **Nothing in this document is live and nothing here has been applied to the code.** It turns your
 Family Coaching Playbook (and your answers in it) into exact wording for each AI feature in FamilyBridge. You read it,
 mark what to change, and only then does an engineer copy the approved text into the app.

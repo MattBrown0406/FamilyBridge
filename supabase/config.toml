@@ -477,3 +477,6 @@ verify_jwt = false
 
 [functions.money-proof]
 verify_jwt = false
+
+[functions.crisis-check]
+verify_jwt = false
