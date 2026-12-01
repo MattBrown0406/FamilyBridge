@@ -3,7 +3,7 @@
     "name": "FamilyBridge",
     "slug": "familybridge",
     "scheme": "familybridge",
-    "version": "6.3.1",
+    "version": "6.3.2",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "ios": {
@@ -18,7 +18,7 @@
         "ITSAppUsesNonExemptEncryption": false,
         "NSLocationWhenInUseUsageDescription": "FamilyBridge uses your location only when you tap a button: to find meetings near you, to check in at a place, or to answer a family member who asked where you are. It is read once and never tracked in the background."
       },
-      "buildNumber": "6"
+      "buildNumber": "1"
     },
     "web": {
       "bundler": "metro",
