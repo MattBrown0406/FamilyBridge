@@ -1,153 +1,37 @@
 import { dayKey } from '@/lib/dates';
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
-import { accessFrom, FORMER_MEMBER_ID, FORMER_STAFF_ID, handoffFrom, serverNowMs, syncServerClock, linkFrom, messageFrom, messageTo, orgFrom, sessionFrom, staffFrom, taskFrom } from '@/store/careMap';
+import { accessFrom, handoffFrom, serverNowMs, syncServerClock, linkFrom, messageFrom, messageTo, orgFrom, sessionFrom, staffFrom, taskFrom } from '@/store/careMap';
+import { chat } from '@/data/features/chat';
+import { appointments, checkIns, doseLogs, goals, medications, meetings, wins } from '@/data/features/daily';
+import { finance } from '@/data/features/money';
+import { num, opt, ts, type Feature, type Row, type Spec } from '@/data/features/spec';
 import type {
   FamilyCare, FamilyFocus,
-  AgendaItem, AlignmentResponse, AlignmentRound, Appointment, Ask, CareContact, ChatMessage, ChatRelease, CheckIn, ConversationLog, DoseLog, DrugTest, FamilyInsight,
-  FamilyMeetingRecord, FamilyScript, FamilyState, FinanceRequest, Goal, MoneyCheck, Boundary, InterventionLetter, MeetingLog, Medication, Member, Pact, PactSignature,
-  ProgramProgress, TreatmentPlan, TrustStep, Win,
+  AgendaItem, AlignmentResponse, AlignmentRound, Ask, CareContact, ChatRelease, ConversationLog, DrugTest, FamilyInsight,
+  FamilyMeetingRecord, FamilyScript, FamilyState, Boundary, InterventionLetter, Member, Pact, PactSignature,
+  ProgramProgress, TreatmentPlan, TrustStep,
   FamilyMoment, NaloxoneKit, OutreachMessage, SafetyTraining, WarningObservation,
   FamilyDocument, InfoRelease, LocationCheckin, LocationRequest, LocationSharing,
 } from '@/types';
 
+// The money, chat and daily-life specs live with their features (src/data/features, 7.0 data layer); the rest are here.
+export { moneyProofFrom } from '@/data/features/money';
+export type { Spec } from '@/data/features/spec';
+
 // Kept here (not imported from types) so sync.ts loads without runtime deps on '@/types'; matches FAMILY_FOCUSES.
 const FOCUSES: readonly string[] = ['safety', 'treatment', 'talking', 'money', 'boundaries', 'relapse', 'myself'];
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
-type Row = Record<string, any>;
-const ts = (v: string | null | undefined) => (v ? new Date(v).toISOString() : undefined);
-const opt = <T,>(v: T | null | undefined): T | undefined => (v === null ? undefined : v);
-
-interface Spec<T> {
-  table: string;
-  key: (x: T) => string;
-  toRow: (x: T, familyId: string) => Row;
-  fromRow: (r: Row) => T;
-  /** Rows that are never edited after creation (chat) or have a composite identity (doses). */
-  insertOnly?: boolean;
-  /**
-   * The row's identity is its unique key (not an id the app makes): another phone may have saved the same row first.
-   * Its insert then meets the unique key (23505), which means the row is already saved, not a failed save.
-   */
-  sameRowSaved?: boolean;
-  deleteMatch?: (x: T) => Row;
-  /**
-   * A whole-document row (its body replaced by each save): an update also matches these columns of the copy it was
-   * edited from. A save from a stale copy (another helper saved meanwhile) then changes no row and, on a READ_BACK
-   * table, fails, is undone and read again, instead of overwriting their save.
-   */
-  updateMatch?: (old: T) => Row;
-  /**
-   * A delete that deleteMatch makes conditional on the row's state, and that must therefore be read back: when it
-   * deletes no row, the row changed on the server meanwhile (it was decided, say), so the delete counts as a failed
-   * save, is undone and read again, and the row comes back instead of vanishing on this phone only.
-   */
-  deleteReadBack?: (x: T) => boolean;
-}
-
-/** A stored check: only its known shape (a server write, but read defensively). */
-const checkFrom = (v: unknown): MoneyCheck | undefined => {
-  const c = v as Row | null | undefined;
-  if (!c || typeof c !== 'object' || !['looks_ok', 'needs_review', 'not_checked'].includes(c.verdict)) return undefined;
-  const seen = c.seen && typeof c.seen === 'object' ? { total: typeof c.seen.total === 'number' ? c.seen.total : null, date: typeof c.seen.date === 'string' ? c.seen.date : null, business: typeof c.seen.business === 'string' ? c.seen.business : null } : undefined;
-  return { verdict: c.verdict, reasons: Array.isArray(c.reasons) ? c.reasons.filter((x: unknown): x is string => typeof x === 'string') : [], seen, path: typeof c.path === 'string' ? c.path : undefined, checkedAt: typeof c.checked_at === 'string' ? c.checked_at : undefined };
-};
-/** Proof for money requests (20261127000000): columns an older database doesn't have read as nothing. */
-export const moneyProofFrom = (r: Row): Partial<FinanceRequest> => ({
-  proofPath: opt(r.proof_path), receiptSource: opt(r.receipt_source), proofCheck: checkFrom(r.proof_check), receiptCheck: checkFrom(r.receipt_check),
-  loggedBy: opt(r.logged_by), receiptChecks: Array.isArray(r.receipt_checks) ? r.receipt_checks.map(checkFrom).filter((c: MoneyCheck | undefined): c is MoneyCheck => !!c) : [],
-  receiptOwed: !!r.receipt_owed, receiptAcceptedBy: opt(r.receipt_accepted_by), receiptAcceptedAt: ts(r.receipt_accepted_at),
-  receiptRetakeBy: opt(r.receipt_retake_by), receiptRetakeAt: ts(r.receipt_retake_at),
-  receiptWaivedBy: opt(r.receipt_waived_by), receiptWaivedAt: ts(r.receipt_waived_at), receiptWaiveNote: opt(r.receipt_waive_note),
-});
-
-const finance: Spec<FinanceRequest> = {
-  table: 'finance_requests',
-  key: (x) => x.id,
-  toRow: (x, f) => ({ id: x.id, family_id: f, requester_id: x.requesterId, amount: x.amount, purpose: x.purpose, category: x.category, pay_to: x.payTo, status: x.status, votes: x.votes, receipt_confirmed: x.receiptConfirmed, receipt_path: x.receiptPath ?? null, receipt_source: x.receiptSource ?? null, proof_path: x.proofPath ?? null }),
-  // The checks, receipt_owed and a parent's accept / new photo / unlock are the server's (never sent: see toRow).
-  // Withdraw deletes a pending request. Matching its status too means a request someone else decided meanwhile (which
-  // guard_finance_delete lets an approver delete) is never deleted from a stale copy; that delete is read back.
-  deleteMatch: (x) => (x.status === 'pending' ? { id: x.id, status: 'pending' } : { id: x.id }),
-  deleteReadBack: (x) => x.status === 'pending',
-  fromRow: (r) => ({ id: r.id, requesterId: r.requester_id, amount: Number(r.amount), purpose: r.purpose, category: r.category, payTo: r.pay_to, status: r.status, votes: r.votes ?? {}, receiptConfirmed: r.receipt_confirmed, receiptPath: opt(r.receipt_path), createdAt: ts(r.created_at)!, decidedAt: ts(r.decided_at),
-    ...moneyProofFrom(r) }),
-};
-const meetings: Spec<MeetingLog> = {
-  table: 'meeting_logs',
-  key: (x) => x.id,
-  toRow: (x, f) => ({ id: x.id, family_id: f, member_id: x.memberId, type: x.type, name: x.name, date: x.date, verification: x.verification, takeaway: x.takeaway ?? null }),
-  fromRow: (r) => ({ id: r.id, memberId: r.member_id, type: r.type, name: r.name, date: r.date, verification: r.verification, takeaway: opt(r.takeaway) }),
-};
-const appointments: Spec<Appointment> = {
-  table: 'appointments',
-  // A delete the server's policy refuses changes no rows and answers no error: read back, so it isn't taken for done.
-  deleteReadBack: () => true,
-  key: (x) => x.id,
-  toRow: (x, f) => ({ id: x.id, family_id: f, member_id: x.memberId, kind: x.kind, title: x.title, provider: x.provider, at: x.at, status: x.status, note: x.note ?? null }),
-  fromRow: (r) => ({ id: r.id, memberId: r.member_id, kind: r.kind, title: r.title, provider: r.provider, at: ts(r.at)!, status: r.status, note: opt(r.note) }),
-};
-const medications: Spec<Medication> = {
-  table: 'medications',
-  key: (x) => x.id,
-  toRow: (x, f) => ({ id: x.id, family_id: f, member_id: x.memberId, name: x.name, dose: x.dose, purpose: x.purpose, times: x.times, refill_date: x.refillDate ?? null, share_with_family: x.shareWithFamily }),
-  fromRow: (r) => ({ id: r.id, memberId: r.member_id, name: r.name, dose: r.dose, purpose: r.purpose, times: r.times ?? [], refillDate: opt(r.refill_date), shareWithFamily: r.share_with_family, startDay: r.created_at ? dayKey(new Date(r.created_at)) : undefined, startedAt: ts(r.created_at) }),
-};
-const doseLogs: Spec<DoseLog> = {
-  table: 'dose_logs',
-  key: (x) => `${x.medId}|${x.day}|${x.time}`,
-  toRow: (x, f) => ({ family_id: f, med_id: x.medId, day: x.day, time: x.time, taken_at: x.takenAt }),
-  fromRow: (r) => ({ medId: r.med_id, day: r.day, time: r.time, takenAt: ts(r.taken_at)! }),
-  insertOnly: true,
-  sameRowSaved: true,
-  deleteMatch: (x) => ({ med_id: x.medId, day: x.day, time: x.time }),
-};
-const chat: Spec<ChatMessage> = {
-  table: 'chat_messages',
-  key: (x) => x.id,
-  toRow: (x, f) => ({ id: x.id, family_id: f, member_id: x.memberId === 'system' || x.memberId === FORMER_MEMBER_ID ? null : x.memberId, kind: x.kind ?? 'message', text: x.text, reply_to: x.replyTo ?? null }),
-  // A post with neither a member nor a staff member: the app's own notices are pause notices only (guard_chat_message).
-  // Any other kind with a practice (org_id, which the server sets on every professional's post) is a professional's
-  // whose staff member was removed since (sender_staff_id is set null on delete): a practice post, from a former team
-  // member. With no practice either it was a family member's, left behind by the admin's earlier member.remove
-  // (member_id set null on delete): a former family member's message.
-  fromRow: (r) => ({
-    id: r.id, memberId: r.member_id ?? (r.kind !== 'pause' && !r.sender_staff_id && !r.org_id ? FORMER_MEMBER_ID : 'system'), kind: r.kind, text: r.text, at: ts(r.at)!,
-    senderStaffId: r.sender_staff_id ?? (!r.member_id && r.kind !== 'pause' && r.org_id ? FORMER_STAFF_ID : undefined), orgId: opt(r.org_id), replyTo: opt(r.reply_to),
-    // The server sets posted_by itself (never sent from here): a pause notice is shown as its poster's.
-    postedBy: opt(r.posted_by),
-  }),
-  insertOnly: true,
-};
 const boundaries: Spec<Boundary> = {
   table: 'boundaries',
   key: (x) => x.id,
   toRow: (x, f) => ({ id: x.id, family_id: f, owner_id: x.ownerId, category: x.category, if_text: x.ifText, then_text: x.thenText, agreements: x.agreements, log: x.log }),
   fromRow: (r) => ({ id: r.id, ownerId: r.owner_id, category: r.category, ifText: r.if_text, thenText: r.then_text, agreements: r.agreements ?? {}, log: r.log ?? [] }),
 };
-const goals: Spec<Goal> = {
-  table: 'goals',
-  key: (x) => x.id,
-  toRow: (x, f) => ({ id: x.id, family_id: f, owner_id: x.ownerId === 'family' ? null : x.ownerId, title: x.title, why: x.why, steps: x.steps, due_day: x.dueDay ?? null }),
-  fromRow: (r) => ({ id: r.id, ownerId: r.owner_id ?? 'family', title: r.title, why: r.why, steps: r.steps ?? [], dueDay: opt(r.due_day) }),
-};
 const agenda: Spec<AgendaItem> = {
   table: 'agenda_items',
   key: (x) => x.id,
   toRow: (x, f) => ({ id: x.id, family_id: f, added_by: x.addedBy, text: x.text, done: x.done, source: x.source ?? 'manual', helpers_only: !!x.helpersOnly }),
   fromRow: (r) => ({ id: r.id, addedBy: r.added_by, text: r.text, done: r.done, source: r.source, helpersOnly: !!r.helpers_only }),
-};
-const wins: Spec<Win> = {
-  table: 'wins',
-  key: (x) => x.id,
-  toRow: (x, f) => ({ id: x.id, family_id: f, member_id: x.memberId, text: x.text, cheers: x.cheers, at: x.at }),
-  fromRow: (r) => ({ id: r.id, memberId: r.member_id, text: r.text, cheers: r.cheers ?? [], at: ts(r.at)! }),
-};
-const checkIns: Spec<CheckIn> = {
-  table: 'check_ins',
-  key: (x) => x.id,
-  toRow: (x, f) => ({ id: x.id, family_id: f, member_id: x.memberId, day: x.day, mood: x.mood, stress: x.stress, craving: x.craving ?? null, self_care: x.selfCare, note: x.note ?? null }),
-  fromRow: (r) => ({ id: r.id, memberId: r.member_id, day: r.day, mood: r.mood, stress: r.stress, craving: opt(r.craving), selfCare: r.self_care ?? [], note: opt(r.note) }),
 };
 const careTeam: Spec<CareContact> = {
   table: 'care_contacts',
@@ -276,7 +160,6 @@ const training: Spec<SafetyTraining> = {
 };
 
 /* ---------- Location check-ins ---------- */
-const num = (v: unknown): number | undefined => (v === null || v === undefined || !Number.isFinite(Number(v)) ? undefined : Number(v));
 const locationSharing: Spec<LocationSharing> = {
   table: 'location_sharing',
   key: (x) => x.memberId,
@@ -649,6 +532,20 @@ async function readFamily(sb: SupabaseClient, familyId: string, userId: string, 
     care: await reads.race(carePromise),
     ...local,
   };
+}
+
+/**
+ * One feature's lists, read on their own (7.0 data layer: a live change to one of its tables reads only it). Every row,
+ * as the whole read reads them; a failed table fails the read (never shown as an empty list).
+ */
+export async function loadFeature(sb: SupabaseClient, familyId: string, feature: Feature): Promise<Partial<FamilyState>> {
+  const out: Record<string, unknown> = {};
+  await Promise.all(Object.entries(feature.specs).map(async ([key, spec]) => {
+    const res = await readAll(() => sb.from(spec.table).select('*').eq('family_id', familyId));
+    if (res.error) throw res.error;
+    out[key] = res.data.map((r) => spec.fromRow(r));
+  }));
+  return out as Partial<FamilyState>;
 }
 
 /** How the family answered the Alignment Check, month by month (counts only — never who). */

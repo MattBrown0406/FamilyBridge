@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import ts from 'typescript';
 import { todayReminders } from './helpers/todayReminders';
+import { familyDataOff } from './helpers/module';
 
 /** An update double that also answers .select('id') (pushDiff reads back the rows its updates changed). */
 const selectable = (o: { eq: (...a: any[]) => Promise<any> }) => ({ eq: (...a: any[]) => { const p = o.eq(...a); return Object.assign(p, { select: () => p }); } });
@@ -23,6 +24,11 @@ function loadModule(path: string, deps: Record<string, any>, globals: Record<str
     if (name === '@/lib/demoAge' && !(name in deps)) return { demoIsStale: () => false };
     // 7.0 anonymous usage counts: nothing is sent from these tests (usage.test.ts tests them).
     if (name === '@/lib/usage' && !(name in deps)) return { track() {} };
+    // 7.0 data layer: the store's cache and offline queue are off here (data-layer7.test.ts tests them).
+    if (name === '@/data/familyData' && !(name in deps)) return familyDataOff();
+    if (['@/data/accountData', '@/data/familyStart', '@/data/sessionRead', '@/store/familyOnboarding'].includes(name) && !(name in deps)) return loadModule(`src/${name.slice(2)}.ts`, deps, globals);
+    // 7.0 data layer: the features' table specs (src/data/features) load with the importer's own dependencies.
+    if (/^@\/data\/features\/[a-z]+$/i.test(name) && !(name in deps)) return loadModule(`src/${name.slice(2)}.ts`, deps);
     assert.ok(name in deps, `Missing dependency double: ${name}`);
     return deps[name];
   };

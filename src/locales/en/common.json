@@ -67,6 +67,10 @@
     "stay": "Keep editing"
   },
   "syncError": "Couldn't save a change: {{message}}",
+  "waitingToSend_one": "1 change made offline is saved on this phone. It will be sent when you're back online.",
+  "waitingToSend_other": "{{count}} changes made offline are saved on this phone. They will be sent when you're back online.",
+  "offlineCopy": "You're offline. This is your family as this phone last saw it. It updates when you're back online.",
+  "queuedDropped": "A change made offline wasn't sent: you're no longer in that family.",
   "noAccount": "No account",
   "you": "You",
   "formerMember": "Former family member",

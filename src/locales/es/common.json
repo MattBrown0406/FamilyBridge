@@ -67,6 +67,10 @@
     "stay": "Seguir editando"
   },
   "syncError": "No se pudo guardar un cambio: {{message}}",
+  "waitingToSend_one": "1 cambio hecho sin conexión está guardado en este teléfono. Se enviará cuando vuelvas a tener conexión.",
+  "waitingToSend_other": "{{count}} cambios hechos sin conexión están guardados en este teléfono. Se enviarán cuando vuelvas a tener conexión.",
+  "offlineCopy": "No tienes conexión. Esta es tu familia como la vio este teléfono la última vez. Se actualiza cuando vuelvas a tener conexión.",
+  "queuedDropped": "Un cambio hecho sin conexión no se envió: ya no estás en esa familia.",
   "noAccount": "Sin cuenta",
   "you": "Tú",
   "formerMember": "Antiguo miembro de la familia",

@@ -515,7 +515,8 @@ test('audit 4: a new family\'s empty chat is marked when opened, so its first me
 });
 
 test('audit 5: signing out and forgetting (or deleting the account) removes Easy view\'s marks from the phone', () => {
-  const src = readFileSync('src/store/FamilyStore.tsx', 'utf8');
+  // Moved with the account's phone data to src/data/accountData.ts (7.0 data layer).
+  const src = readFileSync('src/data/accountData.ts', 'utf8');
   const fn = src.match(/export function privateKeysToForget[\s\S]*?\n}\n/)![0];
   const js = ts.transpileModule(fn.replace('export ', ''), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
   const forget = new Function('localKey', `${js}; return privateKeysToForget;`)((uid: string) => `familybridge:local:${uid}`);
