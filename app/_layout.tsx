@@ -97,6 +97,8 @@ function Gate() {
   // a no-account member's they look after). Also re-checked when the app
   // comes back to the foreground (e.g. right after they allow notifications).
   const [foreground, setForeground] = useState(0);
+  // The "waiting to send" note can be put away; it comes back when the number of waiting edits changes.
+  const [waitingSeen, setWaitingSeen] = useState(0);
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => s === 'active' && setForeground((n) => n + 1));
     return () => sub.remove();
@@ -136,11 +138,11 @@ function Gate() {
     );
   }
   // 7.0: edits made offline that are kept on this phone and not sent yet (never shown as saved to the family).
-  if (waitingToSend > 0 && (mode === 'synced' || mode === 'demo') && !isCrisisScreen(seg)) {
+  if (waitingToSend > 0 && waitingToSend !== waitingSeen && (mode === 'synced' || mode === 'demo') && !isCrisisScreen(seg)) {
     return (
-      <View style={[styles.banner, styles.waiting]} accessibilityRole="alert" accessibilityLiveRegion="polite">
+      <Pressable style={[styles.banner, styles.waiting]} accessibilityRole="button" accessibilityHint={t('actions.dismiss')} onPress={() => setWaitingSeen(waitingToSend)}>
         <Text style={styles.bannerText}>{t('waitingToSend', { count: waitingToSend })}</Text>
-      </View>
+      </Pressable>
     );
   }
   return null;
