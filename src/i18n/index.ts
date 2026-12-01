@@ -100,13 +100,21 @@ import en_reports from '@/locales/en/reports.json';
 import es_reports from '@/locales/es/reports.json';
 import en_easy from '@/locales/en/easy.json';
 import es_easy from '@/locales/es/easy.json';
+import en_outcomes from '@/locales/en/outcomes.json';
+import es_outcomes from '@/locales/es/outcomes.json';
+import en_switches from '@/locales/en/switches.json';
+import es_switches from '@/locales/es/switches.json';
+import en_usage from '@/locales/en/usage.json';
+import es_usage from '@/locales/es/usage.json';
+import en_hubs from '@/locales/en/hubs.json';
+import es_hubs from '@/locales/es/hubs.json';
 
 export type Language = 'en' | 'es';
 export const LANGUAGES: { code: Language; label: string }[] = [
   { code: 'en', label: 'English' },
   { code: 'es', label: 'Español' },
 ];
-export const NAMESPACES = ['common', 'auth', 'approval', 'today', 'chat', 'coach', 'plan', 'tools', 'finances', 'meetings', 'appointments', 'medications', 'boundaries', 'goals', 'relapse', 'familyMeeting', 'wins', 'checkin', 'care', 'crisis', 'family', 'subscription', 'moderation', 'reminders', 'receipts', 'pro', 'careTeam', 'admin', 'live', 'tests', 'aftercare', 'letters', 'insights', 'ai', 'account', 'rehearse', 'together', 'program', 'safety', 'finder', 'location', 'documents', 'shifts', 'directory', 'listing', 'intake', 'reports', 'talk', 'easy'] as const;
+export const NAMESPACES = ['common', 'auth', 'approval', 'today', 'chat', 'coach', 'plan', 'tools', 'finances', 'meetings', 'appointments', 'medications', 'boundaries', 'goals', 'relapse', 'familyMeeting', 'wins', 'checkin', 'care', 'crisis', 'family', 'subscription', 'moderation', 'reminders', 'receipts', 'pro', 'careTeam', 'admin', 'live', 'tests', 'aftercare', 'letters', 'insights', 'ai', 'account', 'rehearse', 'together', 'program', 'safety', 'finder', 'location', 'documents', 'shifts', 'directory', 'listing', 'intake', 'reports', 'outcomes', 'switches', 'usage', 'talk', 'easy', 'hubs'] as const;
 const KEY = 'familybridge:language';
 
 // The website's demo sits beside a tour written in English that names the app's buttons, so it opens in English
@@ -117,8 +125,8 @@ const device = !demoSite && getLocales()[0]?.languageCode?.startsWith('es') ? 'e
 // Resources are bundled, so init is synchronous and the first render is already translated.
 i18n.use(initReactI18next).init({
   resources: {
-    en: { common: en_common, auth: en_auth, approval: en_approval, today: en_today, chat: en_chat, coach: en_coach, plan: en_plan, tools: en_tools, finances: en_finances, meetings: en_meetings, appointments: en_appointments, medications: en_medications, boundaries: en_boundaries, goals: en_goals, relapse: en_relapse, familyMeeting: en_familyMeeting, wins: en_wins, checkin: en_checkin, care: en_care, crisis: en_crisis, family: en_family, subscription: en_subscription, moderation: en_moderation, reminders: en_reminders, receipts: en_receipts, pro: en_pro, careTeam: en_careTeam, admin: en_admin, live: en_live, tests: en_tests, aftercare: en_aftercare, letters: en_letters, insights: en_insights, ai: en_ai, account: en_account, rehearse: en_rehearse, together: en_together, program: en_program, safety: en_safety, finder: en_finder, location: en_location, documents: en_documents, shifts: en_shifts, directory: en_directory, listing: en_listing, intake: en_intake, reports: en_reports, talk: en_talk, easy: en_easy },
-    es: { common: es_common, auth: es_auth, approval: es_approval, today: es_today, chat: es_chat, coach: es_coach, plan: es_plan, tools: es_tools, finances: es_finances, meetings: es_meetings, appointments: es_appointments, medications: es_medications, boundaries: es_boundaries, goals: es_goals, relapse: es_relapse, familyMeeting: es_familyMeeting, wins: es_wins, checkin: es_checkin, care: es_care, crisis: es_crisis, family: es_family, subscription: es_subscription, moderation: es_moderation, reminders: es_reminders, receipts: es_receipts, pro: es_pro, careTeam: es_careTeam, admin: es_admin, live: es_live, tests: es_tests, aftercare: es_aftercare, letters: es_letters, insights: es_insights, ai: es_ai, account: es_account, rehearse: es_rehearse, together: es_together, program: es_program, safety: es_safety, finder: es_finder, location: es_location, documents: es_documents, shifts: es_shifts, directory: es_directory, listing: es_listing, intake: es_intake, reports: es_reports, talk: es_talk, easy: es_easy },
+    en: { common: en_common, auth: en_auth, approval: en_approval, today: en_today, chat: en_chat, coach: en_coach, plan: en_plan, tools: en_tools, finances: en_finances, meetings: en_meetings, appointments: en_appointments, medications: en_medications, boundaries: en_boundaries, goals: en_goals, relapse: en_relapse, familyMeeting: en_familyMeeting, wins: en_wins, checkin: en_checkin, care: en_care, crisis: en_crisis, family: en_family, subscription: en_subscription, moderation: en_moderation, reminders: en_reminders, receipts: en_receipts, pro: en_pro, careTeam: en_careTeam, admin: en_admin, live: en_live, tests: en_tests, aftercare: en_aftercare, letters: en_letters, insights: en_insights, ai: en_ai, account: en_account, rehearse: en_rehearse, together: en_together, program: en_program, safety: en_safety, finder: en_finder, location: en_location, documents: en_documents, shifts: en_shifts, directory: en_directory, listing: en_listing, intake: en_intake, reports: en_reports, talk: en_talk, easy: en_easy, outcomes: en_outcomes, switches: en_switches, usage: en_usage, hubs: en_hubs },
+    es: { common: es_common, auth: es_auth, approval: es_approval, today: es_today, chat: es_chat, coach: es_coach, plan: es_plan, tools: es_tools, finances: es_finances, meetings: es_meetings, appointments: es_appointments, medications: es_medications, boundaries: es_boundaries, goals: es_goals, relapse: es_relapse, familyMeeting: es_familyMeeting, wins: es_wins, checkin: es_checkin, care: es_care, crisis: es_crisis, family: es_family, subscription: es_subscription, moderation: es_moderation, reminders: es_reminders, receipts: es_receipts, pro: es_pro, careTeam: es_careTeam, admin: es_admin, live: es_live, tests: es_tests, aftercare: es_aftercare, letters: es_letters, insights: es_insights, ai: es_ai, account: es_account, rehearse: es_rehearse, together: es_together, program: es_program, safety: es_safety, finder: es_finder, location: es_location, documents: es_documents, shifts: es_shifts, directory: es_directory, listing: es_listing, intake: es_intake, reports: es_reports, talk: es_talk, easy: es_easy, outcomes: es_outcomes, switches: es_switches, usage: es_usage, hubs: es_hubs },
   },
   lng: device,
   fallbackLng: 'en',

@@ -33,7 +33,15 @@ function notifyHarness(tables: Record<string, Row[]>, o: { failRead?: string; pu
     return q;
   };
   const user = { id: o.user ?? 'u1' };
-  const db = { from, auth: { getUser: async () => ({ data: { user } }), admin: { getUserById: async (id: string) => ({ data: { user: { email: `${id}@example.com` } } }) } } };
+  // push_claims, as claim_push / release_push_claim keep it (20261128000100).
+  const claims = new Set<string>();
+  const rpc = async (name: string, a: Row) => {
+    const k = `${a.p_event}|${a.p_key}`;
+    if (name === 'claim_push') return claims.has(k) ? { data: false, error: null } : (claims.add(k), { data: true, error: null });
+    if (name === 'release_push_claim') return (claims.delete(k), { data: null, error: null });
+    return { data: null, error: { message: `unexpected rpc ${name}` } };
+  };
+  const db = { from, rpc, auth: { getUser: async () => ({ data: { user } }), admin: { getUserById: async (id: string) => ({ data: { user: { email: `${id}@example.com` } } }) } } };
   const env: Record<string, string> = { SUPABASE_URL: 'http://x', SUPABASE_SERVICE_ROLE_KEY: 'k', SUPABASE_ANON_KEY: 'a', INTERNAL_HOOK_SECRET: 'sec' };
   let handler: any;
   loadModule('supabase/functions/notify/index.ts', {
@@ -52,7 +60,7 @@ function notifyHarness(tables: Record<string, Row[]>, o: { failRead?: string; pu
       console.error = e;
     }
   };
-  return { call, pushes, updates, tables };
+  return { call, pushes, updates, tables, claims };
 }
 
 const crisisTables = (): Record<string, Row[]> => ({
@@ -205,6 +213,13 @@ test('crisis-close: each transcript line records who wrote it, so it can be reda
   assert.match(readFileSync('supabase/functions/crisis-close/index.ts', 'utf8'), /transcript = .*sender_member_id: m\.sender_member_id \?\? null/);
 });
 
+// The SDK's error classes, as @anthropic-ai/sdk shapes them: an API error carries the HTTP status; a connection error
+// (and its timeout subclass) has none.
+class APIError extends Error { constructor(readonly status?: number) { super(`api ${status}`); } }
+class RateLimitError extends APIError { constructor() { super(429); } }
+class APIConnectionError extends APIError { constructor() { super(undefined); } }
+class APIConnectionTimeoutError extends APIConnectionError {}
+
 function liveCoach(create: () => Promise<Row>) {
   const rpcs: [string, Row | undefined][] = [];
   const q: any = { select: () => q, eq: () => q, in: () => q, neq: () => q, then: (r: any) => r({ data: [], error: null }) };
@@ -213,7 +228,10 @@ function liveCoach(create: () => Promise<Row>) {
     from: () => q,
     rpc: async (name: string, args?: Row) => (rpcs.push([name, args]), { data: true, error: null }),
   };
-  class Anthropic { static RateLimitError = class extends Error {}; static APIError = class extends Error {}; messages = { create }; }
+  class Anthropic {
+    static APIError = APIError; static RateLimitError = RateLimitError; static APIConnectionError = APIConnectionError; static APIConnectionTimeoutError = APIConnectionTimeoutError;
+    messages = { create };
+  }
   let handler: any;
   loadModule('supabase/functions/live-coach/index.ts', {
     'npm:@anthropic-ai/sdk@0.137.0': { default: Anthropic, __esModule: true },
@@ -235,17 +253,88 @@ test('live-coach: each kind is counted as itself, and a good answer is not given
   }
 });
 
-test('live-coach: a failed, refused or empty AI call is given back', async () => {
-  const empties: [string, () => Promise<Row>][] = [
-    ['thrown', async () => { throw new Error('down'); }],
-    ['refused', async () => ({ stop_reason: 'refusal', content: [] })],
-    ['empty', async () => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: '' }] })],
+test('live-coach: a use is given back only when the model was never reached', async () => {
+  const unreached: [string, () => Promise<Row>][] = [
+    ['connection failed', async () => { throw new APIConnectionError(); }],
+    ['rate limited', async () => { throw new RateLimitError(); }],
+    ['overloaded', async () => { throw new APIError(529); }],
   ];
-  for (const [name, create] of empties) {
+  for (const [name, create] of unreached) {
     const h = liveCoach(create);
     await h.call('cue');
     assert.deepEqual(usage(h, 'refund_live_usage'), [{ p_user: 'u1', p_kind: 'cue' }], name);
   }
+});
+
+test('live-coach: once the model ran (refused, empty, cut off, timed out), the use counts', async () => {
+  const ran: [string, string, () => Promise<Row>][] = [
+    ['refused', 'cue', async () => ({ stop_reason: 'refusal', content: [] })],
+    ['empty', 'cue', async () => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: '' }] })],
+    ['only a state', 'help', async () => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'STATE: calm' }] })],
+    ['debrief cut off', 'debrief', async () => ({ stop_reason: 'max_tokens', content: [{ type: 'text', text: 'STATE: calm\nHow it went' }] })],
+    ['timed out', 'cue', async () => { throw new APIConnectionTimeoutError(); }],
+    ['our own bug after the answer', 'cue', async () => ({ stop_reason: 'end_turn', content: null as unknown as Row[] })],
+  ];
+  for (const [name, kind, create] of ran) {
+    const h = liveCoach(create);
+    // A loop of such calls: every one is counted and none given back.
+    for (let i = 0; i < 3; i++) await h.call(kind);
+    assert.equal(usage(h, 'bump_live_usage').length, 3, name);
+    assert.deepEqual(usage(h, 'refund_live_usage'), [], name);
+  }
+});
+
+const ann = { id: 'm1', family_id: 'f1', user_id: 'u1', name: 'Ann', role: 'parent', status: 'active' };
+const bo = { id: 'm2', family_id: 'f1', user_id: 'u2', name: 'Bo', role: 'sibling', status: 'active' };
+const sam = { id: 'm3', family_id: 'f1', user_id: 'u3', name: 'Sam', role: 'recovery', status: 'active' };
+const onceTables = (): Record<string, Row[]> => ({
+  families: [{ id: 'f1', name: 'Fam', came_home: { from: 'treatment', day: new Date().toISOString().slice(0, 10) } }],
+  family_members: [ann, bo, sam],
+  push_tokens: [{ user_id: 'u1', token: 'TA', locale: 'en' }, { user_id: 'u2', token: 'TB', locale: 'en' }, { user_id: 'u3', token: 'TS', locale: 'en' }],
+  wins: [{ id: 'w1', family_id: 'f1', member_id: 'm1', text: 'A good week' }],
+  boundaries: [{ id: 'b1', family_id: 'f1' }],
+  finance_requests: [{ id: 'r1', family_id: 'f1', requester_id: 'm3', amount: 5, purpose: 'gas', status: 'approved' }],
+  family_pacts: [{ id: 'p1', family_id: 'f1', member_id: 'm1', version: 2 }],
+  trust_steps: [{ id: 't1', family_id: 'f1', member_id: 'm1', status: 'earned', title: 'Car keys' }],
+  appointments: [{ id: 'a1', family_id: 'f1', member_id: 'm3', status: 'missed' }],
+  asks: [{ id: 'k1', family_id: 'f1', member_id: 'm1', kind: 'ask', response: 'holding' }],
+  chat_messages: [{ id: 'c1', family_id: 'f1', kind: 'pause', posted_by: null, text: 'Pause: money, 24 hours' }],
+  family_moments: [{ id: 'mo1', family_id: 'f1', member_id: 'm1', told_family: true }],
+});
+
+test('notify: an event announced once per row is not sent again with the same id', async () => {
+  const cases: [string, string][] = [
+    ['win', 'w1'], ['boundary_proposed', 'b1'], ['finance_request', 'r1'], ['finance_vote', 'r1'], ['pact_updated', 'p1'],
+    ['trust_earned', 't1'], ['came_home', 'f1'], ['appointment_missed', 'a1'], ['ask', 'k1'], ['pause', 'c1'], ['moment', 'mo1'],
+  ];
+  for (const [event, id] of cases) {
+    // Sam asks for the money (the parents are told); Ann does the rest.
+    const h = notifyHarness(onceTables(), { user: event === 'finance_request' ? 'u3' : 'u1' });
+    const first = await h.call({ Authorization: 'Bearer x' }, { event, id });
+    assert.equal(first.status, 200, event);
+    assert.equal(h.pushes.length, 1, `${event}: the first call pushes`);
+    for (let i = 0; i < 3; i++) assert.deepEqual((await h.call({ Authorization: 'Bearer x' }, { event, id })).body, { sent: 0 }, event);
+    assert.equal(h.pushes.length, 1, `${event}: and only the first`);
+  }
+});
+
+test('notify: a new pact version, a new answer or a vote outcome is a new push; one nobody got can be sent again', async () => {
+  const h = notifyHarness(onceTables(), { user: 'u1' });
+  const call = (event: string, id: string) => h.call({ Authorization: 'Bearer x' }, { event, id });
+  await call('pact_updated', 'p1');
+  h.tables.family_pacts[0].version = 3;
+  await call('pact_updated', 'p1');
+  await call('ask', 'k1');
+  h.tables.asks[0].response = 'struggling';
+  await call('ask', 'k1');
+  await call('finance_vote', 'r1');
+  h.tables.finance_requests[0].status = 'declined';
+  await call('finance_vote', 'r1');
+  assert.equal(h.pushes.length, 6);
+  // Nobody accepted it (Expo refused every message): the claim is put back.
+  const refused = notifyHarness(onceTables(), { user: 'u1', pushSent: 0, pushFailed: 2 });
+  assert.equal((await refused.call({ Authorization: 'Bearer x' }, { event: 'win', id: 'w1' })).status, 502);
+  assert.equal(refused.claims.size, 0);
 });
 
 function adminList(rows: Row[], o: { updateError?: Row } = {}) {

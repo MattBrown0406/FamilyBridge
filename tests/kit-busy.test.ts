@@ -47,9 +47,9 @@ test('Register kit: a second tap while the first saves makes no second call and 
   assert.equal(field().editable, false);
   await save().onPress(); // pressed anyway
   assert.deepEqual(calls, ['register_lab_kit'], 'one registration call');
-  assert.equal(find(render(), (p) => p.children === 'kits.duplicate'), null, 'no "already registered" for this kit');
+  assert.equal(find(render(), (p) => p.children === 'kits.notAccepted'), null, 'no "already registered" for this kit');
   readDone.resolve(); await first; await tick();
   assert.equal(sheet().visible, false, 'the sheet closes once registered');
   assert.equal(save().disabled, false);
-  assert.equal(find(render(), (p) => p.children === 'kits.duplicate'), null);
+  assert.equal(find(render(), (p) => p.children === 'kits.notAccepted'), null);
 });

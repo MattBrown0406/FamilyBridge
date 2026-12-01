@@ -17,6 +17,7 @@ import { currentPact, PACT_LINES, splitTopic } from '@/lib/together';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space, textColor } from '@/theme';
 import { ChoicePressable } from '@/components/ChoicePressable';
+import { noteGoodMoment } from '@/lib/ratingPrompt';
 
 const STEPS = ['checkin', 'wins', 'week', 'topic', 'decide', 'thanks'] as const;
 const TURN = 120;
@@ -27,7 +28,7 @@ const DECISION_MAX = 300;
 /** A guided family meeting: everyone speaks, one topic, decisions written down. */
 export default function MeetingRun() {
   const { t } = useTranslation('together');
-  const { state, me, member, save } = useFamily();
+  const { state, me, member, mode, save } = useFamily();
   const { lovedName, helper, current } = useTogether();
   const people = familyMembers(state).filter((m) => !m.left && m.status !== 'pending');
   const [step, setStep] = useState(0);
@@ -108,6 +109,8 @@ export default function MeetingRun() {
       }
       if (timer.current) clearInterval(timer.current);
       setDone(true);
+      // A family meeting held: a good moment to ask for a rating (rarely, see ratingPrompt).
+      void noteGoodMoment(mode === 'synced');
     });
   };
 

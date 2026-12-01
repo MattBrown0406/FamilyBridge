@@ -428,9 +428,12 @@ test('round 3: "Start with these" only for a stage the family chose, and only fo
   // Every tool a view leaves out of the list is one "Show all tools" brings back.
   const v = toolsView('parent', 'active');
   assert.equal(v.first.length + v.rest.length + v.hidden, TOOLS.length);
-  const tab = readFileSync('app/(tabs)/tools.tsx', 'utf8');
-  assert.match(tab, /chosenStage\(state\)/, 'the tab orders by the chosen stage, not state.stage');
-  assert.doesNotMatch(tab, /orderForStage\(shown, state\.stage\)/);
+  // 7.0: the Tools tab became the hubs (Plan, Talk, Life); each orders by the chosen stage, not state.stage.
+  for (const file of ['app/(tabs)/plan.tsx', 'app/(tabs)/talk.tsx', 'app/(tabs)/life.tsx']) {
+    const tab = readFileSync(file, 'utf8');
+    assert.match(tab, /chosenStage\(state\)/, `${file} orders by the chosen stage, not state.stage`);
+    assert.doesNotMatch(tab, /(planSections|talkFlow|lifeView)\(me\.role, state\.stage/);
+  }
 });
 
 test('round 3: practice share messages tell a relative whose family already started to join it instead', () => {

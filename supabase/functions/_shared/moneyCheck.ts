@@ -55,7 +55,8 @@ export interface CheckContext {
   decidedAt?: string | null;
   /** Today, YYYY-MM-DD, in the family's (US) time. */
   today: string;
-  /** How the receipt was taken: 'camera' (live, in the app), 'library', 'file', or null (an app from before). */
+  /** How the receipt was taken: 'camera' (live, in the app), 'web_photo' (a photo sent from a browser, where no live
+   *  camera can be promised: it always needs a parent), 'library', 'file', or null (an app from before). */
   source?: string | null;
   /** The same file is already stored for another request or check in this family. */
   duplicate: boolean;
@@ -93,7 +94,8 @@ export function verdictFrom(ai: AiReading, c: CheckContext): MoneyCheck {
   // Only a receipt that must be a live photo (an in-person purchase) can be "a screen instead of paper"; a bill, and a
   // bill's payment confirmation, may well be a screenshot.
   const liveOnly = c.kind === 'receipt' && !receiptScreenshotOk(c.category);
-  if (liveOnly && c.source && c.source !== 'camera') reasons.push('not_live_photo');
+  // A browser photo is expected not to be live (and a parent always confirms it): not a concern of its own.
+  if (liveOnly && c.source && c.source !== 'camera' && c.source !== 'web_photo') reasons.push('not_live_photo');
   if (liveOnly && ai.on_a_screen) reasons.push('screen_not_paper');
 
   const margin = amountMargin(c.amount);

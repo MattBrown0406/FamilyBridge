@@ -19,6 +19,7 @@ import { EasyHomeButton, EasyViewProvider, useEasyView } from '@/components/Easy
 import { BrandProvider } from '@/components/BrandProvider';
 import { DemoSiteBridge } from '@/components/DemoSiteBridge';
 import { NotificationTaps } from '@/components/NotificationTaps';
+import { SwitchesAndUsage } from '@/components/SwitchesAndUsage';
 import { familyScreenLayout } from '@/components/FamilyScreenLayout';
 import { colors } from '@/theme';
 
@@ -213,6 +214,7 @@ export default function RootLayout() {
         <Gate />
         {/* A tapped notification opens what it's about, once the account is loaded and the gate has settled. */}
         <NotificationTaps />
+        <SwitchesAndUsage />
         <DemoSiteBridge />
         </EasyViewProvider>
         </ProProvider>

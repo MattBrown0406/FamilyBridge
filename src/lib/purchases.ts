@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import Purchases, { PRODUCT_CATEGORY, type PurchasesPackage, type PurchasesStoreProduct } from 'react-native-purchases';
 import type { BillingPeriod, PracticePlan } from '@/types';
+import { track } from '@/lib/usage';
 
 const IOS_KEY = process.env.EXPO_PUBLIC_REVENUECAT_IOS_KEY;
 const ANDROID_KEY = process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_KEY;
@@ -44,7 +45,9 @@ export async function getPackages(): Promise<PurchasesPackage[] | null> {
 
 export async function buy(pkg: PurchasesPackage): Promise<boolean> {
   const { customerInfo } = await Purchases.purchasePackage(pkg);
-  return !!customerInfo.entitlements.active[ENTITLEMENT];
+  const active = !!customerInfo.entitlements.active[ENTITLEMENT];
+  if (active) track('subscription_started');
+  return active;
 }
 
 export async function restore(): Promise<boolean> {

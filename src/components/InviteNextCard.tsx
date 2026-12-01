@@ -6,6 +6,7 @@ import { Button, Card, H2, Label, Row, Small } from '@/components/ui';
 import { inviteLink } from '@/lib/links';
 import { dismissInviteCard, inviteCardDismissed } from '@/lib/pendingConnect';
 import { shareText } from '@/lib/shareText';
+import { track } from '@/lib/usage';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 
@@ -42,6 +43,7 @@ export function InviteNextCard() {
   const link = inviteLink(code);
   const share = () => {
     void shareText(t('shareMessageLink', { code, link })).then((r) => {
+      if (r !== 'failed') track('family_invited');
       setCopied(r === 'copied');
       setCopyFailed(r === 'failed');
     });

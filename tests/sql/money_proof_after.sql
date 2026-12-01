@@ -1,4 +1,4 @@
--- Money proof (20261127000000): run after money_proof_before.sql and the migration. Every check raises on failure
+-- Money proof (20261127000000 + 20261128000000): run after money_proof_before.sql and both migrations. Every check raises on failure
 -- (ON_ERROR_STOP), so a clean run prints "money proof sql: ok" last. Sections marked ATTACK are the November 25
 -- security review's ways around the rules; each failed on the first version of the migration.
 \set ON_ERROR_STOP 1
@@ -398,6 +398,33 @@ begin; set local role authenticated; select t.who(4);
 select t.expect_error($$select public.money_receipt_action('b0000000-0000-0000-0000-000000000027', 'accept')$$, 'did not ask');
 commit;
 select t.ok((select receipt_waived_at is null and receipt_accepted_at is null from public.finance_requests where id = 'b0000000-0000-0000-0000-000000000027'), 'Sam''s debt still stands');
+
+
+-- 14) Final audit (November 26, 20261128000000_money_final.sql). Each failed before that migration.
+select t.file(t.receipt(r, n, e)) from (values
+  ('b0000000-0000-0000-0000-000000000024', 1, 'png'), ('b0000000-0000-0000-0000-000000000024', 2, 'jpg'),
+  ('b0000000-0000-0000-0000-000000000027', 1, 'jpg'), ('b0000000-0000-0000-0000-000000000027', 2, 'jpg')) v(r, n, e);
+-- From a browser, an in-person purchase's receipt is a 'web_photo' (a PNG too); it never clears the lock by itself.
+begin; set local role authenticated; select t.who(3);
+select t.expect_error(t.set_receipt('b0000000-0000-0000-0000-000000000024', 2, 'library'), 'taken with the camera');
+do $$ begin execute t.set_receipt('b0000000-0000-0000-0000-000000000024', 1, 'web_photo', 'png'); end $$;
+commit;
+begin; set local role service_role;
+select public.record_money_check('b0000000-0000-0000-0000-000000000024', 'receipt', t.receipt('b0000000-0000-0000-0000-000000000024', 1, 'png'), '{"verdict":"looks_ok","reasons":[]}');
+commit;
+select t.ok(public.money_receipt_owing(:'F', (select id from public.family_members where user_id = '00000000-0000-0000-0000-000000000003')) = 'b0000000-0000-0000-0000-000000000024', 'a browser photo that looks OK still needs a parent');
+-- Someone who left is not a member with no account: Jordan can't send Sam's receipt, and a parent's clean camera photo
+-- of it doesn't clear it without a parent accepting.
+begin; set local role authenticated; select t.who(2);
+do $$ begin execute t.set_receipt('b0000000-0000-0000-0000-000000000027', 1, 'camera'); end $$;
+commit;
+begin; set local role service_role;
+select public.record_money_check('b0000000-0000-0000-0000-000000000027', 'receipt', t.receipt('b0000000-0000-0000-0000-000000000027', 1), '{"verdict":"looks_ok","reasons":[]}');
+commit;
+select t.ok(public.money_receipt_owing(:'F', :'SAM') = 'b0000000-0000-0000-0000-000000000027', 'a receipt owed on a left row needs a parent');
+begin; set local role authenticated; select t.who(3);
+select t.expect_error(t.set_receipt('b0000000-0000-0000-0000-000000000027', 2, 'camera'), 'only the person who asked');
+commit;
 
 -- Clean up.
 delete from storage.objects where bucket_id = 'receipts' and name like 'f0000000-0000-0000-0000-000000000001/%';

@@ -25,7 +25,7 @@ function setup() {
   const pushed: Row[] = [];
   let handler: any;
   loadModule('supabase/functions/notify/index.ts', {
-    'npm:@supabase/supabase-js@2': { createClient: () => ({ from: d.from, auth: { getUser: async () => ({ data: { user: { id: 'u1' } } }) } }) },
+    'npm:@supabase/supabase-js@2': { createClient: () => ({ from: d.from, rpc: async () => ({ data: true, error: null }), auth: { getUser: async () => ({ data: { user: { id: 'u1' } } }) } }) },
     '../_shared/email.ts': { esc: (s: string) => s, sendEach: async () => ({ sent: 0, failed: 0 }) },
     '../_shared/pause.ts': sharedPause(),
     '../_shared/push.ts': { sendPush: async (_a: unknown, m: Row[]) => (pushed.push(...m), { sent: m.length, failed: 0, dead: [] }) },

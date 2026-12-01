@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, router } from 'expo-router';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Platform, Pressable, Text, View } from 'react-native';
 import { callNumber } from '@/components/callNumber';
@@ -23,8 +24,11 @@ const LINES: { id: string; url: string; icon: React.ComponentProps<typeof Ionico
 
 const NARCAN_STEPS = ['check', 'call', 'naloxone', 'breathing', 'secondDose', 'stay'] as const;
 
-/** inTab: shown as Easy view's Help tab, where there is nothing to go back to and Home is a tab away. */
-export default function Crisis({ inTab = false }: { inTab?: boolean } = {}) {
+/**
+ * inTab: shown as the Help tab, where there is nothing to go back to and Home is a tab away. quick: the Help tab's
+ * one-tap links (Right now, Overdose Ready), right under the call buttons.
+ */
+export default function Crisis({ inTab = false, quick }: { inTab?: boolean; quick?: ReactNode } = {}) {
   const { t } = useTranslation('crisis');
   const { mode, state } = useFamily();
   // Easy view: the call buttons' words grow too.
@@ -55,6 +59,8 @@ export default function Crisis({ inTab = false }: { inTab?: boolean } = {}) {
         </Pressable>
       ))}
 
+      {/* Other screens: not offline (the Gate keeps the rest of the app on /offline) nor before there's a family. */}
+      {offline || noFamily ? null : quick}
       {noFamily ? null : <CrisisReach />}
       {offline || noFamily ? null : <CoachingAfterSosOffer />}
 
