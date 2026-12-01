@@ -28,6 +28,13 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     if (!(name in deps) && /(^|\/)_shared\/mat\.ts$/.test(name)) return loadModule('supabase/functions/_shared/mat.ts', {});
     // square.ts's admin email goes through the real sender, with the test's own Deno and fetch.
     if (!(name in deps) && name === './email.ts' && path.endsWith('_shared/square.ts')) return loadModule('supabase/functions/_shared/email.ts', {}, globals);
+    // The shared coaching playbook (7.0) is frozen text with no imports: the real one.
+    if (!(name in deps) && /(^|\/)_shared\/playbook\.ts$/.test(name)) return loadModule('supabase/functions/_shared/playbook.ts', {});
+    // Insights' "what was said" and "next step" readers are plain functions: the real ones.
+    if (!(name in deps) && name === '@/lib/insightView') return loadModule('src/lib/insightView.ts', {});
+    // The model's crisis check (7.0) runs in the background after the word check: off in tests of other things
+    // (crisis-check.test.ts tests it).
+    if (!(name in deps) && name === '@/lib/crisisCheck') return { useCrisisCheck: () => () => {}, checkCrisisInBackground: () => {} };
     // useCare keeps a purchase's mark on the device; a test that cares passes its own storage.
     if (!(name in deps) && name === '@react-native-async-storage/async-storage' && path === 'src/store/useCare.ts') return { __esModule: true, default: { getItem: async () => null, setItem: async () => {} } };
     // Screens' crisis checks (the real wording is tested in crisis-wording.test.ts).
