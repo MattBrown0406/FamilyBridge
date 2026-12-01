@@ -21,6 +21,8 @@ function loadModule(path: string, deps: Record<string, any>, globals: Record<str
   const exports: any = {};
   const require = (name: string) => {
     if (name === '@/lib/demoAge' && !(name in deps)) return { demoIsStale: () => false };
+    // 7.0 anonymous usage counts: nothing is sent from these tests (usage.test.ts tests them).
+    if (name === '@/lib/usage' && !(name in deps)) return { track() {} };
     assert.ok(name in deps, `Missing dependency double: ${name}`);
     return deps[name];
   };
