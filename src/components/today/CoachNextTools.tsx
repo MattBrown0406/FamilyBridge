@@ -1,0 +1,34 @@
+import { router, type Href } from 'expo-router';
+import { useTranslation } from 'react-i18next';
+import { View } from 'react-native';
+import { Button, type IconName, Small } from '@/components/ui';
+import { looksLikeCrisis } from '@/lib/coach';
+import { coachRoutes, type CoachRouteId } from '@/lib/coachRoutes';
+import type { FamilyStage, Role } from '@/types';
+import { space } from '@/theme';
+
+const ICON: Record<CoachRouteId, IconName> = {
+  crisis: 'call', rightNow: 'flash', talkPlan: 'map', rehearse: 'chatbubbles', replyCheck: 'checkmark-done', debrief: 'chatbubble-ellipses',
+  boundaries: 'shield-checkmark', money: 'wallet', findProfessional: 'search', treatmentPlan: 'medkit', meetings: 'people', relapsePlan: 'git-branch',
+  trust: 'trending-up', letters: 'mail', naloxone: 'medkit', support: 'heart', familyMeeting: 'people-circle', checkIn: 'heart',
+};
+
+/**
+ * The tools a Coach answer points to, as buttons under it (7.0, "Tell me what happened"): crisis help first when the
+ * question looks like an emergency, then what the question and the answer are about (src/lib/coachRoutes.ts).
+ */
+export function CoachNextTools({ question, answer, role, stage }: { question: string; answer: string; role: Role; stage: FamilyStage }) {
+  const { t } = useTranslation('nextStep');
+  const routes = coachRoutes({ question, answer, role, stage, crisis: looksLikeCrisis(question) });
+  if (!routes.length) return null;
+  return (
+    <View style={{ gap: space(1.5), alignSelf: 'flex-start', maxWidth: '90%' }}>
+      <Small style={{ fontWeight: '700' }}>{t('routes.title')}</Small>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {routes.map((r) => (
+          <Button key={r.id} small kind={r.id === 'crisis' ? 'danger' : 'secondary'} icon={ICON[r.id]} title={t(`routes.${r.id}`)} onPress={() => router.push(r.href as Href)} />
+        ))}
+      </View>
+    </View>
+  );
+}

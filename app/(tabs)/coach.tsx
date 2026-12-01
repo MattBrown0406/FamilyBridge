@@ -12,6 +12,7 @@ import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, Sc
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { CrisisNotice } from '@/components/safety/CrisisNotice';
 import { patternsForCoach } from '@/components/insights/FamilyPatternsCard';
+import { CoachNextTools } from '@/components/today/CoachNextTools';
 import { takeAutoSend, TALK_QUESTION_MAX } from '@/lib/talk';
 import { Body, Button, Card, H2, Label, Pill, Row, Small } from '@/components/ui';
 import * as ImagePicker from 'expo-image-picker';
@@ -120,6 +121,10 @@ export default function Coach() {
       router.setParams({ ask: undefined });
     }
   }, [params.ask, params.send]);
+
+  // The latest answer and the question it answers: the tools it points to show under it (7.0, the Coach as the front door).
+  const lastAnswer = state.coach[state.coach.length - 1]?.from === 'coach' ? state.coach[state.coach.length - 1] : undefined;
+  const lastQuestion = lastAnswer ? [...state.coach].reverse().find((m) => m.from === 'me') : undefined;
 
   const days = daysInRecovery(state);
   // No relation typed: the role says it (this context is in English).
@@ -330,6 +335,7 @@ export default function Coach() {
             </View>
           ))
         )}
+        {lastAnswer && lastQuestion && !busy ? <CoachNextTools question={lastQuestion.text} answer={lastAnswer.text} role={me.role} stage={state.stage} /> : null}
         {busy ? (
           <Row style={{ paddingLeft: space(2) }}>
             <ActivityIndicator color={colors.bridge} />

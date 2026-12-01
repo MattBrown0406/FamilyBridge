@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Text, View } from 'react-native';
 import { Button, Card, Label, Row, Small } from '@/components/ui';
 import { usePlus } from '@/components/PlusUpsell';
-import { firstStep } from '@/lib/firstStep';
+import { firstStep, type FirstStep } from '@/lib/firstStep';
 import { useFreeAi } from '@/lib/freeAi';
 import { canManageFamily } from '@/lib/scores';
 import { clearFreshFamily, clearPendingConnect, readFreshFamily, readPendingConnect } from '@/lib/pendingConnect';
@@ -19,6 +19,37 @@ import { FAMILY_FOCUSES, type FamilyFocus } from '@/types';
  * dismisses it. Families that signed up before this (no focus, no code, not just created here) don't see it.
  */
 export function FirstStepCard({ helper, hold }: { helper: boolean; hold?: boolean }) {
+  const { t } = useTranslation('auth');
+  const first = useFirstStep(helper, hold);
+  if (!first) return null;
+  const { step, start, done } = first;
+  return (
+    <Card tint={colors.bridgeSoft} style={{ gap: space(2.5), borderColor: `${colors.bridge}55` }}>
+      <Label>{t('firstStep.label')}</Label>
+      <Row style={{ alignItems: 'flex-start' }}>
+        <Ionicons name={step.icon} size={22} color={colors.bridge} />
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={{ fontWeight: '800', fontSize: 16, color: colors.ink }}>{t(`firstStep.steps.${step.key}.title`)}</Text>
+          <Small style={{ color: colors.ink }}>{t(`firstStep.steps.${step.key}.sub`)}</Small>
+        </View>
+      </Row>
+      <Row style={{ gap: space(2) }}>
+        <Button small icon="arrow-forward" title={t('firstStep.start')} onPress={start} />
+        <Button small kind="ghost" title={t('firstStep.dismiss')} onPress={done} />
+      </Row>
+    </Card>
+  );
+}
+
+/** The first step itself, and starting or putting it away (Today shows it as its one next step while it applies). */
+export interface FirstStepNow {
+  step: FirstStep;
+  start: () => void;
+  done: () => void;
+}
+
+/** FirstStepCard's rules: the first step while it applies to this person, or null. */
+export function useFirstStep(helper: boolean, hold?: boolean): FirstStepNow | null {
   const { t } = useTranslation('auth');
   const { state, update, mode, me } = useFamily();
   const [code, setCode] = useState<string | null>(null);
@@ -68,20 +99,5 @@ export function FirstStepCard({ helper, hold }: { helper: boolean; hold?: boolea
     if (step.ask) router.push({ pathname: '/(tabs)/coach', params: { ask: t(`firstStep.ask.${step.ask}`) } });
     else router.push(step.href as Href);
   };
-  return (
-    <Card tint={colors.bridgeSoft} style={{ gap: space(2.5), borderColor: `${colors.bridge}55` }}>
-      <Label>{t('firstStep.label')}</Label>
-      <Row style={{ alignItems: 'flex-start' }}>
-        <Ionicons name={step.icon} size={22} color={colors.bridge} />
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text style={{ fontWeight: '800', fontSize: 16, color: colors.ink }}>{t(`firstStep.steps.${step.key}.title`)}</Text>
-          <Small style={{ color: colors.ink }}>{t(`firstStep.steps.${step.key}.sub`)}</Small>
-        </View>
-      </Row>
-      <Row style={{ gap: space(2) }}>
-        <Button small icon="arrow-forward" title={t('firstStep.start')} onPress={start} />
-        <Button small kind="ghost" title={t('firstStep.dismiss')} onPress={done} />
-      </Row>
-    </Card>
-  );
+  return { step, start, done };
 }
