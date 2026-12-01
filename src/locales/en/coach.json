@@ -1,7 +1,7 @@
 {
   "coachName": "Coach",
   "rewordPrompt": "Help me say this in a calmer way that still gets my point across: \"{{text}}\"",
-  "demoUnavailable": "The Coach is available once you create a FamilyBridge account (Tools → Family Members → Leave demo). If this is urgent, tap SOS at the top for crisis lines.",
+  "demoUnavailable": "The Coach is available once you create a FamilyBridge account (Plan → Family Members → Leave demo). If this is urgent, tap SOS at the top for crisis lines.",
   "demoUnavailableSite": "The Coach is switched off in this demo. In the app it answers from what your own family has agreed. If this is urgent, tap SOS at the top for crisis lines.",
   "notConnected": "I'm not connected yet. If this is urgent, tap SOS at the top for crisis lines.",
   "error": "Sorry — I couldn't answer just now ({{message}}). Please try again.",

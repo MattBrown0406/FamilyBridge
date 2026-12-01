@@ -249,8 +249,8 @@
   "familiesCount_one": "{{count}} family",
   "familiesCount_other": "{{count}} families",
   "connectCodeLabel": "Practice code (for families)",
-  "connectCodeBody": "Give this to a family who's starting out: they create an account, choose Start our family and enter it as their practice code. A family already on FamilyBridge enters it in Tools → Our Professionals. A parent or partner chooses what to share, and can change it or disconnect anytime. It isn't a family invite code, so it doesn't work under Join my family.",
-  "connectShare": "Connect with {{name}} on FamilyBridge. New to FamilyBridge? Create an account, choose \"Start our family\" and enter practice code {{code}}. If someone in your family already uses FamilyBridge, ask them for your family invite code and choose Join my family instead. Already using it? Open Tools → Our Professionals and enter the code.",
+  "connectCodeBody": "Give this to a family who's starting out: they create an account, choose Start our family and enter it as their practice code. A family already on FamilyBridge enters it in Life → Our Professionals. A parent or partner chooses what to share, and can change it or disconnect anytime. It isn't a family invite code, so it doesn't work under Join my family.",
+  "connectShare": "Connect with {{name}} on FamilyBridge. New to FamilyBridge? Create an account, choose \"Start our family\" and enter practice code {{code}}. If someone in your family already uses FamilyBridge, ask them for your family invite code and choose Join my family instead. Already using it? Open Life → Our Professionals and enter the code.",
   "staffCodeLabel": "Staff code: for your team only",
   "staffCodeBody": "New staff join with this code and wait for your approval before they see any family. Don't give it to families: they use the practice code above.",
   "staffNewCode": {
@@ -648,6 +648,6 @@
     "staff": "Your practice owner can choose a plan."
   },
   "leadNotActive": "That person isn't active at your practice.",
-  "connectCodeBodyPaid": "Give this to a family who's starting out: they create an account, choose Start our family and enter it as their practice code. A family already on FamilyBridge enters it in Tools → Our Professionals. Your plan gives their family Family Plus. You see their family-wide areas, like money requests, the plan, meetings, appointments, drug tests and daily check-ins. Each person's own messages, location check-ins, medications and private documents reach you only with that person's signed release.",
-  "connectSharePaid": "{{name}} provides FamilyBridge to the families it works with. New to FamilyBridge? Create an account, choose \"Start our family\" and enter practice code {{code}}. If someone in your family already uses FamilyBridge, ask them for your family invite code and choose Join my family instead. Already using it? Open Tools → Our Professionals and enter the code."
+  "connectCodeBodyPaid": "Give this to a family who's starting out: they create an account, choose Start our family and enter it as their practice code. A family already on FamilyBridge enters it in Life → Our Professionals. Your plan gives their family Family Plus. You see their family-wide areas, like money requests, the plan, meetings, appointments, drug tests and daily check-ins. Each person's own messages, location check-ins, medications and private documents reach you only with that person's signed release.",
+  "connectSharePaid": "{{name}} provides FamilyBridge to the families it works with. New to FamilyBridge? Create an account, choose \"Start our family\" and enter practice code {{code}}. If someone in your family already uses FamilyBridge, ask them for your family invite code and choose Join my family instead. Already using it? Open Life → Our Professionals and enter the code."
 }
