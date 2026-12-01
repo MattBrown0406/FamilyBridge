@@ -219,6 +219,110 @@ export default function Onboarding() {
 
   const valid = name.trim() && (path === 'create' ? createReady(name, familyName.trim() || name) : path === 'practice' ? orgName.trim() : (path === 'staff' ? staffCode : code).trim().length >= 6 && (path !== 'join' || rolePicked));
 
+  // Starting or joining a family: what's asked, right under the answer picked.
+  const familyCard = (
+    <Card style={{ gap: space(3.5) }}>
+      {/* Danger first: the emergency numbers and crisis help before anything else is asked. */}
+      {danger ? (
+        <View accessibilityLiveRegion="polite" style={styles.danger}>
+          <Small style={{ color: colors.coralDeep, fontWeight: '700', textAlign: 'center' }}>{tf('dangerNow')}</Small>
+          <EmergencyFooter />
+        </View>
+      ) : null}
+      {path === 'create' ? (
+        <Field label={tf('ownWords')} value={ownWords} onChangeText={setOwnWords} placeholder={tf('ownWordsPlaceholder')} multiline maxLength={OWN_WORDS_MAX} />
+      ) : null}
+      {path === 'create' && ownWords.trim() ? <Small>{tf('ownWordsHint')}</Small> : null}
+      {path === 'create' && movedCode ? (
+        <View accessibilityLiveRegion="polite" style={styles.moved}>
+          <Ionicons name="information-circle" size={20} color={colors.bridge} />
+          <Small style={{ flex: 1, color: colors.ink }}>{t(role === 'recovery' ? 'onboarding.practiceCodeMovedRecovery' : 'onboarding.practiceCodeMoved', { practice: movedCode })}</Small>
+        </View>
+      ) : null}
+      {path === 'join' && movedToJoin ? (
+        <View accessibilityLiveRegion="polite" style={styles.moved}>
+          <Ionicons name="information-circle" size={20} color={colors.bridge} />
+          <Small style={{ flex: 1, color: colors.ink }}>{t('onboarding.codeMovedToJoin')}</Small>
+        </View>
+      ) : null}
+      {path === 'create' ? (
+        <Field label={t('onboarding.familyName')} value={familyName} onChangeText={setFamilyName} placeholder={name.trim() ? tf('defaultFamilyName', { name: name.trim() }) : t('onboarding.familyNamePlaceholder')} />
+      ) : (
+        <Field label={t('onboarding.inviteCode')} value={code} onChangeText={(v) => setCode(v.toUpperCase())} autoCapitalize="characters" placeholder={t('onboarding.inviteCodePlaceholder')} />
+      )}
+      <Field label={t('onboarding.firstName')} value={name} onChangeText={setName} />
+      <Label>{t('onboarding.role')}</Label>
+      <Chips options={ROLES} value={path === 'join' && !rolePicked ? null : role} onChange={pickRole} labels={ROLE_LABEL} />
+      {path === 'join' && !rolePicked ? <Small>{t('onboarding.pickRole')}</Small> : null}
+      {/* The person in recovery joining their family: what's in it for them (dignity, never pressure). */}
+      {path === 'join' && rolePicked && role === 'recovery' ? (
+        <View style={styles.why}>
+          <Text style={styles.easyTitle}>{tr('join.title')}</Text>
+          {(['days', 'trust', 'money'] as const).map((k) => (
+            <Row key={k} style={{ alignItems: 'flex-start' }}>
+              <Ionicons name="checkmark-circle" size={18} color={colors.sage} />
+              <Small style={{ flex: 1, color: colors.ink }}>{tr(`join.${k}`)}</Small>
+            </Row>
+          ))}
+        </View>
+      ) : null}
+      {offersEasyView(role) && (path === 'create' || rolePicked) ? (
+        <View style={styles.easy}>
+          <Text style={styles.easyTitle}>{t('easy:setup.question')}</Text>
+          <Body>{t('easy:setup.body')}</Body>
+          <Chips options={['yes', 'no'] as const} value={easyChoice} onChange={setEasyChoice} labels={{ yes: t('easy:setup.yes'), no: t('easy:setup.no') }} />
+        </View>
+      ) : null}
+      {/* Joining: the relationship shows with the rest. Starting a family: one tap away (the role label is saved without it). */}
+      {path === 'join' || relationOpen || relation ? (
+        <Field label={t('onboarding.relation')} value={relation} onChangeText={(v) => { setRelationOpen(true); setRelation(v); }} placeholder={t('onboarding.relationPlaceholder')} />
+      ) : (
+        <Button small kind="ghost" icon="add" title={t('onboarding.addRelation')} onPress={() => setRelationOpen(true)} style={{ alignSelf: 'flex-start' }} />
+      )}
+      {path === 'create' && !asksStage(role) ? (
+        // The person in recovery: only their start day (the stage is a helper's answer).
+        <Field label={t('onboarding.days')} value={days} onChangeText={setDays} keyboardType="number-pad" maxLength={5} placeholder={t('onboarding.daysPlaceholder')} />
+      ) : path === 'create' && asksDaysFor(situation) ? (
+        // A helper whose loved one has stopped (their answer says so): the days so far, as Today would ask.
+        <Field label={t('onboarding.daysTreatment')} value={days} onChangeText={setDays} keyboardType="number-pad" maxLength={5} placeholder={t('onboarding.daysPlaceholder')} />
+      ) : null}
+      {/* The connect step afterwards is for family helpers (the person in recovery doesn't choose what's shared). */}
+      {path === 'create' && asksStage(role) ? (
+        codeOpen || providerCode ? (
+          <>
+            <Field
+              label={t('onboarding.providerCode')}
+              value={providerCode}
+              onChangeText={(v) => { setCodeOpen(true); setCodeCheck(null); setProviderCode(v.toUpperCase()); }}
+              autoCapitalize="characters"
+              placeholder={t('onboarding.providerCodePlaceholder')}
+            />
+            {codeCheck && codeCheck.code === providerCode.trim().toUpperCase() ? (
+              'none' in codeCheck ? (
+                <View accessibilityLiveRegion="polite" style={{ gap: space(2) }}>
+                  <Small style={{ color: colors.coralDeep }}>{t('onboarding.codeNotPractice')}</Small>
+                  <Button small kind="secondary" icon="key" title={t('onboarding.codeToJoin')} onPress={moveCodeToJoin} style={{ alignSelf: 'flex-start' }} />
+                </View>
+              ) : codeCheck.practice ? (
+                <View accessibilityLiveRegion="polite">
+                  <Small style={{ color: colors.bridgeDeep, fontWeight: '700' }}>{t('onboarding.codeConnectsTo', { practice: codeCheck.practice })}</Small>
+                </View>
+              ) : null
+            ) : (
+              <Small>{t('onboarding.providerCodeHint')}</Small>
+            )}
+          </>
+        ) : (
+          <Button small kind="ghost" icon="key-outline" title={t('onboarding.haveCode')} onPress={() => setCodeOpen(true)} style={{ alignSelf: 'flex-start' }} />
+        )
+      ) : null}
+      {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
+      <Button title={busy ? t('common:actions.oneMoment') : path === 'create' ? t('onboarding.createSubmit') : t('onboarding.joinSubmit')} onPress={go} disabled={busy || !valid} />
+      {/* What happens next, so three questions don't feel like the whole setup was skipped. */}
+      {path === 'create' ? <Small>{t(asksStage(role) ? 'onboarding.createNext' : 'onboarding.createNextRecovery')}</Small> : null}
+    </Card>
+  );
+
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
       {/* Keeps the focused field and the button above the keyboard on small phones, as Screen does. */}
@@ -228,7 +332,7 @@ export default function Onboarding() {
         {syncError ? <Small style={{ color: colors.coralDeep }}>{syncError}</Small> : null}
         {ended ? <Small style={{ color: colors.ink }}>{t('onboarding.requestEnded', { family: ended.family ?? t('approval:yourFamily') })}</Small> : null}
 
-        <View style={{ gap: space(2.5), marginTop: space(2) }} accessibilityRole="radiogroup">
+        <View style={{ gap: space(2.5), marginTop: space(2) }}>
           {SITUATION_CHOICES.map((k) => {
             const on = path === 'create' && situation === k;
             return (
@@ -246,6 +350,8 @@ export default function Onboarding() {
               </ChoicePressable>
             );
           })}
+          {/* Each answer's card opens right under it (no scrolling past the other choices). */}
+          {path === 'create' ? familyCard : null}
           <Label style={{ marginTop: space(2) }}>{tf('haveCode')}</Label>
           <ChoicePressable testID="path-join" accessibilityRole="radio" aria-checked={path === 'join'} onPress={() => choosePath('join')}>
             <Card style={[styles.choice, path === 'join' && { borderColor: colors.bridge, borderWidth: 2 }]}>
@@ -259,6 +365,7 @@ export default function Onboarding() {
               <Ionicons name={path === 'join' ? 'radio-button-on' : 'radio-button-off'} size={22} color={path === 'join' ? colors.bridge : colors.muted} />
             </Card>
           </ChoicePressable>
+          {path === 'join' ? familyCard : null}
           <Label style={{ marginTop: space(2) }}>{t('pro:onboarding.forPros')}</Label>
           {([
             ['practice', 'business', t('pro:onboarding.practiceTitle'), t('pro:onboarding.practiceSub')],
@@ -277,126 +384,24 @@ export default function Onboarding() {
               </Card>
             </ChoicePressable>
           ))}
-        </View>
-
-        {path === 'practice' || path === 'staff' ? (
-          <Card style={{ gap: space(3.5) }}>
-            {path === 'practice' ? (
-              <>
-                <Field label={t('pro:onboarding.orgName')} value={orgName} onChangeText={setOrgName} placeholder={t('pro:onboarding.orgNamePlaceholder')} />
-                <Label>{t('pro:onboarding.orgKind')}</Label>
-                <Chips options={ORG_KINDS} value={orgKind} onChange={setOrgKind} labels={Object.fromEntries(ORG_KINDS.map((k) => [k, t(`pro:kinds.${k}`)])) as Record<(typeof ORG_KINDS)[number], string>} />
-              </>
-            ) : (
-              <Field label={t('pro:onboarding.staffCode')} value={staffCode} onChangeText={(v) => setStaffCode(v.toUpperCase())} autoCapitalize="characters" placeholder={t('pro:onboarding.staffCodePlaceholder')} />
-            )}
-            <Field label={t('pro:onboarding.yourName')} value={name} onChangeText={setName} />
-            <Field label={t('pro:onboarding.yourTitle')} value={title} onChangeText={setTitle} placeholder={t('pro:onboarding.titlePlaceholder')} />
-            {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
-            <Button title={busy ? t('common:actions.oneMoment') : path === 'practice' ? t('pro:onboarding.createPractice') : t('pro:onboarding.joinPractice')} onPress={go} disabled={busy || !valid} />
-          </Card>
-        ) : path ? (
-          <Card style={{ gap: space(3.5) }}>
-            {/* Danger first: the emergency numbers and crisis help before anything else is asked. */}
-            {danger ? (
-              <View accessibilityLiveRegion="polite" style={styles.danger}>
-                <Small style={{ color: colors.coralDeep, fontWeight: '700', textAlign: 'center' }}>{tf('dangerNow')}</Small>
-                <EmergencyFooter />
-              </View>
-            ) : null}
-            {path === 'create' ? (
-              <Field label={tf('ownWords')} value={ownWords} onChangeText={setOwnWords} placeholder={tf('ownWordsPlaceholder')} multiline maxLength={OWN_WORDS_MAX} />
-            ) : null}
-            {path === 'create' && ownWords.trim() ? <Small>{tf('ownWordsHint')}</Small> : null}
-            {path === 'create' && movedCode ? (
-              <View accessibilityLiveRegion="polite" style={styles.moved}>
-                <Ionicons name="information-circle" size={20} color={colors.bridge} />
-                <Small style={{ flex: 1, color: colors.ink }}>{t(role === 'recovery' ? 'onboarding.practiceCodeMovedRecovery' : 'onboarding.practiceCodeMoved', { practice: movedCode })}</Small>
-              </View>
-            ) : null}
-            {path === 'join' && movedToJoin ? (
-              <View accessibilityLiveRegion="polite" style={styles.moved}>
-                <Ionicons name="information-circle" size={20} color={colors.bridge} />
-                <Small style={{ flex: 1, color: colors.ink }}>{t('onboarding.codeMovedToJoin')}</Small>
-              </View>
-            ) : null}
-            {path === 'create' ? (
-              <Field label={t('onboarding.familyName')} value={familyName} onChangeText={setFamilyName} placeholder={name.trim() ? tf('defaultFamilyName', { name: name.trim() }) : t('onboarding.familyNamePlaceholder')} />
-            ) : (
-              <Field label={t('onboarding.inviteCode')} value={code} onChangeText={(v) => setCode(v.toUpperCase())} autoCapitalize="characters" placeholder={t('onboarding.inviteCodePlaceholder')} />
-            )}
-            <Field label={t('onboarding.firstName')} value={name} onChangeText={setName} />
-            <Label>{t('onboarding.role')}</Label>
-            <Chips options={ROLES} value={path === 'join' && !rolePicked ? null : role} onChange={pickRole} labels={ROLE_LABEL} />
-            {path === 'join' && !rolePicked ? <Small>{t('onboarding.pickRole')}</Small> : null}
-            {/* The person in recovery joining their family: what's in it for them (dignity, never pressure). */}
-            {path === 'join' && rolePicked && role === 'recovery' ? (
-              <View style={styles.why}>
-                <Text style={styles.easyTitle}>{tr('join.title')}</Text>
-                {(['days', 'trust', 'money'] as const).map((k) => (
-                  <Row key={k} style={{ alignItems: 'flex-start' }}>
-                    <Ionicons name="checkmark-circle" size={18} color={colors.sage} />
-                    <Small style={{ flex: 1, color: colors.ink }}>{tr(`join.${k}`)}</Small>
-                  </Row>
-                ))}
-              </View>
-            ) : null}
-            {offersEasyView(role) && (path === 'create' || rolePicked) ? (
-              <View style={styles.easy}>
-                <Text style={styles.easyTitle}>{t('easy:setup.question')}</Text>
-                <Body>{t('easy:setup.body')}</Body>
-                <Chips options={['yes', 'no'] as const} value={easyChoice} onChange={setEasyChoice} labels={{ yes: t('easy:setup.yes'), no: t('easy:setup.no') }} />
-              </View>
-            ) : null}
-            {/* Joining: the relationship shows with the rest. Starting a family: one tap away (the role label is saved without it). */}
-            {path === 'join' || relationOpen || relation ? (
-              <Field label={t('onboarding.relation')} value={relation} onChangeText={(v) => { setRelationOpen(true); setRelation(v); }} placeholder={t('onboarding.relationPlaceholder')} />
-            ) : (
-              <Button small kind="ghost" icon="add" title={t('onboarding.addRelation')} onPress={() => setRelationOpen(true)} style={{ alignSelf: 'flex-start' }} />
-            )}
-            {path === 'create' && !asksStage(role) ? (
-              // The person in recovery: only their start day (the stage is a helper's answer).
-              <Field label={t('onboarding.days')} value={days} onChangeText={setDays} keyboardType="number-pad" maxLength={5} placeholder={t('onboarding.daysPlaceholder')} />
-            ) : path === 'create' && asksDaysFor(situation) ? (
-              // A helper whose loved one has stopped (their answer says so): the days so far, as Today would ask.
-              <Field label={t('onboarding.daysTreatment')} value={days} onChangeText={setDays} keyboardType="number-pad" maxLength={5} placeholder={t('onboarding.daysPlaceholder')} />
-            ) : null}
-            {/* The connect step afterwards is for family helpers (the person in recovery doesn't choose what's shared). */}
-            {path === 'create' && asksStage(role) ? (
-              codeOpen || providerCode ? (
+          {path === 'practice' || path === 'staff' ? (
+            <Card style={{ gap: space(3.5) }}>
+              {path === 'practice' ? (
                 <>
-                  <Field
-                    label={t('onboarding.providerCode')}
-                    value={providerCode}
-                    onChangeText={(v) => { setCodeOpen(true); setCodeCheck(null); setProviderCode(v.toUpperCase()); }}
-                    autoCapitalize="characters"
-                    placeholder={t('onboarding.providerCodePlaceholder')}
-                  />
-                  {codeCheck && codeCheck.code === providerCode.trim().toUpperCase() ? (
-                    'none' in codeCheck ? (
-                      <View accessibilityLiveRegion="polite" style={{ gap: space(2) }}>
-                        <Small style={{ color: colors.coralDeep }}>{t('onboarding.codeNotPractice')}</Small>
-                        <Button small kind="secondary" icon="key" title={t('onboarding.codeToJoin')} onPress={moveCodeToJoin} style={{ alignSelf: 'flex-start' }} />
-                      </View>
-                    ) : codeCheck.practice ? (
-                      <View accessibilityLiveRegion="polite">
-                        <Small style={{ color: colors.bridgeDeep, fontWeight: '700' }}>{t('onboarding.codeConnectsTo', { practice: codeCheck.practice })}</Small>
-                      </View>
-                    ) : null
-                  ) : (
-                    <Small>{t('onboarding.providerCodeHint')}</Small>
-                  )}
+                  <Field label={t('pro:onboarding.orgName')} value={orgName} onChangeText={setOrgName} placeholder={t('pro:onboarding.orgNamePlaceholder')} />
+                  <Label>{t('pro:onboarding.orgKind')}</Label>
+                  <Chips options={ORG_KINDS} value={orgKind} onChange={setOrgKind} labels={Object.fromEntries(ORG_KINDS.map((k) => [k, t(`pro:kinds.${k}`)])) as Record<(typeof ORG_KINDS)[number], string>} />
                 </>
               ) : (
-                <Button small kind="ghost" icon="key-outline" title={t('onboarding.haveCode')} onPress={() => setCodeOpen(true)} style={{ alignSelf: 'flex-start' }} />
-              )
-            ) : null}
-            {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
-            <Button title={busy ? t('common:actions.oneMoment') : path === 'create' ? t('onboarding.createSubmit') : t('onboarding.joinSubmit')} onPress={go} disabled={busy || !valid} />
-            {/* What happens next, so three questions don't feel like the whole setup was skipped. */}
-            {path === 'create' ? <Small>{t(asksStage(role) ? 'onboarding.createNext' : 'onboarding.createNextRecovery')}</Small> : null}
-          </Card>
-        ) : null}
+                <Field label={t('pro:onboarding.staffCode')} value={staffCode} onChangeText={(v) => setStaffCode(v.toUpperCase())} autoCapitalize="characters" placeholder={t('pro:onboarding.staffCodePlaceholder')} />
+              )}
+              <Field label={t('pro:onboarding.yourName')} value={name} onChangeText={setName} />
+              <Field label={t('pro:onboarding.yourTitle')} value={title} onChangeText={setTitle} placeholder={t('pro:onboarding.titlePlaceholder')} />
+              {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
+              <Button title={busy ? t('common:actions.oneMoment') : path === 'practice' ? t('pro:onboarding.createPractice') : t('pro:onboarding.joinPractice')} onPress={go} disabled={busy || !valid} />
+            </Card>
+          ) : null}
+        </View>
 
         <AccountSection />
         <Button title={t('onboarding.signOut')} kind="ghost" onPress={signOut} style={{ alignSelf: 'center' }} />
