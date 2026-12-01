@@ -1,0 +1,119 @@
+import { featureForKey } from '@/data/features';
+import { appQueryClient } from '@/data/queryClient';
+import type { FamilyState } from '@/types';
+
+/*
+ * Edits that wait on the phone while it is offline (7.0 data layer, docs/7.0/DATA_LAYER.md).
+ *
+ * An edit of only lists whose feature allows it (features/*.ts: queueOffline) made while the phone is offline is kept
+ * as a paused TanStack mutation: in one scope per account, so they are sent one after another in the order they were
+ * made, and persisted with the account's cache (familyCache.ts), so closing the app keeps them. When the phone is back
+ * online the query client resumes them; each goes through the family store's own save (the sender), which reads the
+ * family again after a refusal and undoes what the server refused, exactly like a save made online.
+ *
+ * What waits is the difference between two copies of the family, cut down to the lists that changed (compactEdit):
+ * src/store/sync.ts pushDiff sends exactly that difference, and nothing else of the family.
+ */
+
+export const EDIT_KEY = 'familyEdit';
+
+/** One edit waiting to be sent. `prev`/`next` hold only the lists it changed (see compactEdit). */
+export interface QueuedEdit {
+  id: string;
+  uid: string;
+  familyId: string;
+  prev: FamilyState;
+  next: FamilyState;
+  queuedAt: string;
+}
+
+/** Sends one waiting edit: answers the server's refusal (its first error), or null once saved. */
+export type EditSender = (edit: QueuedEdit) => Promise<string | null>;
+
+let sender: EditSender | null = null;
+/** The family store's save, which sends what waited (set when the store mounts). */
+export function setEditSender(fn: EditSender | null): void {
+  sender = fn;
+}
+
+let defaultsSet = false;
+/** Register how a waiting save is sent; before the account's cache is restored, so restored saves have it too. */
+export function ensureEditDefaults(): void {
+  if (defaultsSet) return;
+  defaultsSet = true;
+  // A default, not an option of each save: a save restored from the phone after the app was closed has only its key.
+  appQueryClient().setMutationDefaults([EDIT_KEY], {
+    mutationFn: (edit: QueuedEdit) => {
+      if (!sender) return Promise.reject(new Error('not saved: the app is not ready to send'));
+      return sender(edit);
+    },
+    networkMode: 'online',
+    retry: false,
+  });
+}
+
+/** The phone-only part of the family state: never part of a save. */
+const LOCAL = new Set(['coach', 'chatBlockedCount']);
+
+/** The lists an edit changed (by reference; the phone-only part left out). */
+export function changedKeys(prev: FamilyState, next: FamilyState): string[] {
+  const p = prev as unknown as Record<string, unknown>;
+  const n = next as unknown as Record<string, unknown>;
+  return [...new Set([...Object.keys(p), ...Object.keys(n)])].filter((k) => !LOCAL.has(k) && p[k] !== n[k]);
+}
+
+/** Whether every part of the family an edit changed belongs to a feature whose edits may wait offline. */
+export function mayWait(prev: FamilyState, next: FamilyState): boolean {
+  const keys = changedKeys(prev, next);
+  return keys.length > 0 && keys.every((k) => !!featureForKey(k)?.queueOffline);
+}
+
+/**
+ * The two copies cut down to what the edit changed: the family id and the changed lists. Everything else is left out
+ * of both (pushDiff sends nothing for a part that is the same on both sides), so what is kept on the phone is small.
+ */
+export function compactEdit(prev: FamilyState, next: FamilyState): { prev: FamilyState; next: FamilyState } {
+  const base = { version: 1, familyId: next.familyId, members: [], meetingGoals: {} };
+  const p: Record<string, unknown> = { ...base };
+  const n: Record<string, unknown> = { ...base };
+  for (const k of changedKeys(prev, next)) {
+    p[k] = (prev as unknown as Record<string, unknown>)[k];
+    n[k] = (next as unknown as Record<string, unknown>)[k];
+  }
+  return { prev: p as unknown as FamilyState, next: n as unknown as FamilyState };
+}
+
+let count = 0;
+/** An id for a waiting edit (unique on this phone). */
+export const editId = () => `${Date.now().toString(36)}-${(count++).toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
+/**
+ * Keep an edit to send when the phone is online (now, if it is and nothing waits before it). Answers what the sender
+ * answers once it is sent; rejects only if it could not be sent at all (e.g. the account left: its saves are dropped).
+ */
+export function queueEdit(edit: QueuedEdit): Promise<string | null> {
+  ensureEditDefaults();
+  const client = appQueryClient();
+  const mutation = client.getMutationCache().build<string | null, Error, QueuedEdit, unknown>(client, {
+    mutationKey: [EDIT_KEY, edit.uid],
+    scope: { id: `${EDIT_KEY}:${edit.uid}` },
+  });
+  return mutation.execute(edit);
+}
+
+/** Saves of `uid` not done yet (waiting for the phone to be online, or being sent). */
+export function waitingEdits(uid: string | null | undefined): number {
+  if (!uid) return 0;
+  return appQueryClient().getMutationCache().findAll({ mutationKey: [EDIT_KEY, uid], status: 'pending' }).length;
+}
+
+/** `cb` whenever the waiting saves change. Answers the unsubscribe. */
+export function onEditsChange(cb: () => void): () => void {
+  return appQueryClient().getMutationCache().subscribe(() => cb());
+}
+
+/** Send what waits, if the phone is online (after the account's cache is restored, for saves kept from before). */
+export function sendWaiting(): Promise<unknown> {
+  ensureEditDefaults();
+  return appQueryClient().resumePausedMutations();
+}

@@ -24,6 +24,9 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
   new Function('require', 'exports', ...Object.keys(globals), code)((name: string) => {
     // The edge functions' shared body reader (no imports of its own) is the real one unless a test passes its own.
     if (!(name in deps) && /(^|\/)_shared\/body\.ts$/.test(name)) return loadModule('supabase/functions/_shared/body.ts', {});
+    // 7.0 data layer: the family store's cache and offline queue are off (always online, nothing kept on the phone)
+    // unless a test gives its own (data-layer7.test.ts runs the real ones).
+    if (!(name in deps) && name === '@/data/familyData') return familyDataOff();
     // 7.0 data layer: the features' table specs (src/data/features) are plain code over the importer's own dates and
     // careMap, so the real ones load with the importer's dependencies.
     if (!(name in deps) && /^@\/data\/features\/[a-z]+$/i.test(name)) return loadModule(`src/${name.slice(2)}.ts`, deps);
@@ -162,3 +165,13 @@ export function deferred<T = any>() {
   return { promise, resolve };
 }
 export const tick = () => new Promise<void>(r => setImmediate(r));
+
+/** The family store's 7.0 data layer, switched off: online, nothing kept on the phone, nothing waiting. */
+export function familyDataOff() {
+  return {
+    cachedFamilyNow: () => null, closeAccount: async () => {}, forgetFamilies() {}, openAccount: () => undefined, remember() {}, restoringAccount: () => null,
+    isOnline: () => true, onReconnect: () => () => {}, compactEdit: (prev: any, next: any) => ({ prev, next }), editId: () => 'edit', mayWait: () => false,
+    onEditsChange: () => () => {}, queueEdit: async () => null, sendWaiting: async () => {}, setEditSender() {}, waitingEdits: () => 0,
+    isNetworkFailure: () => false,
+  };
+}

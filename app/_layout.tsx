@@ -12,6 +12,7 @@ import { apptName } from '@/lib/labels';
 import { isCrisisScreen, openWhileOffline } from '@/lib/offlineRoutes';
 import { doseBodyText, syncReminders } from '@/lib/reminders';
 import { recoveryMember } from '@/lib/scores';
+import { QueryProvider } from '@/data/QueryProvider';
 import { FamilyProvider, useFamily } from '@/store/FamilyStore';
 import { ProProvider } from '@/store/ProStore';
 import { AiConsentProvider } from '@/components/AiConsent';
@@ -45,7 +46,7 @@ function takeNext(): string | null {
 
 /** Sends people to the right place for their state: welcome → onboarding → the app. */
 function Gate() {
-  const { mode, syncError, state, me, isAdmin, session, dismissSyncError } = useFamily();
+  const { mode, syncError, state, me, isAdmin, session, dismissSyncError, waitingToSend } = useFamily();
   const { on: easy } = useEasyView();
   const { t } = useTranslation();
   const segments = useSegments();
@@ -130,8 +131,16 @@ function Gate() {
     return (
       <Pressable style={styles.banner} accessibilityRole="button" accessibilityHint={t('actions.dismiss')} onPress={dismissSyncError}>
         {/* Only a failed save gets "Couldn't save": this is also where a failed read says so. */}
-        <Text style={styles.bannerText}>{syncError === t('auth:errors.loadFailed') || syncError === t('reminderCleanup') || syncError === t('signOutFailed') ? syncError : t('syncError', { message: syncError })}</Text>
+        <Text style={styles.bannerText}>{syncError === t('auth:errors.loadFailed') || syncError === t('reminderCleanup') || syncError === t('signOutFailed') || syncError === t('offlineCopy') || syncError === t('queuedDropped') ? syncError : t('syncError', { message: syncError })}</Text>
       </Pressable>
+    );
+  }
+  // 7.0: edits made offline that are kept on this phone and not sent yet (never shown as saved to the family).
+  if (waitingToSend > 0 && (mode === 'synced' || mode === 'demo') && !isCrisisScreen(seg)) {
+    return (
+      <View style={[styles.banner, styles.waiting]} accessibilityRole="alert" accessibilityLiveRegion="polite">
+        <Text style={styles.bannerText}>{t('waitingToSend', { count: waitingToSend })}</Text>
+      </View>
     );
   }
   return null;
@@ -202,6 +211,7 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <KeyboardProvider>
+      <QueryProvider>
       <FamilyProvider>
         <ProProvider>
         <EasyViewProvider>
@@ -219,6 +229,7 @@ export default function RootLayout() {
         </EasyViewProvider>
         </ProProvider>
       </FamilyProvider>
+      </QueryProvider>
       </KeyboardProvider>
     </SafeAreaProvider>
   );
@@ -229,4 +240,5 @@ const styles = StyleSheet.create({
   // At the top: lower down it sat over the composer on Chat and Coach, with what was typed underneath.
   banner: { position: 'absolute', top: 100, left: 16, right: 16, backgroundColor: colors.coralDeep, borderRadius: 12, padding: 12 },
   bannerText: { color: '#fff', fontWeight: '700', fontSize: 13, textAlign: 'center' },
+  waiting: { backgroundColor: colors.bridgeDeep },
 });
