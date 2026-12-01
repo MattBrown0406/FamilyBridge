@@ -138,6 +138,16 @@ export default function Family() {
     });
   };
 
+  // 7.0: the person in recovery is invited with what's in it for them (their own progress, trust, fair money).
+  const recoveryOnApp = state.members.some((m) => m.role === 'recovery' && !!m.userId && !m.left);
+  const shareRecoveryInvite = () => {
+    const message = t('recovery:invite.message', { code: inviteCode, link: inviteLink(inviteCode ?? '') });
+    void shareText(message).then((r) => {
+      if (r === 'copied') { setCopied(true); setCopyFailed(false); }
+      else if (r === 'failed') { setCopied(false); setCopyFailed(true); }
+    });
+  };
+
   const resetDemo = () => {
     const go = () => reset();
     if (Platform.OS === 'web') {
@@ -160,6 +170,12 @@ export default function Family() {
           <Small style={{ color: colors.ink }}>{t('inviteHelpLink')}</Small>
           <Text selectable style={{ color: colors.bridgeDeep, fontWeight: '700', fontSize: 13 }}>{inviteLink(inviteCode ?? '')}</Text>
           <Button small icon="share-outline" title={t('shareInvite')} onPress={shareInvite} />
+          {me.role !== 'recovery' && me.role !== 'professional' && !recoveryOnApp ? (
+            <>
+              <Small style={{ color: colors.ink }}>{t('recovery:invite.why')}</Small>
+              <Button small kind="secondary" icon="heart-outline" title={t('recovery:invite.button')} onPress={shareRecoveryInvite} />
+            </>
+          ) : null}
           {copied ? <Small style={{ color: colors.ink }}>{t('copiedTitle')} · {t('copiedBody')}</Small> : null}
           {copyFailed ? <Small style={{ color: colors.coralDeep }}>{t('copyFailed')}</Small> : null}
           {canManage ? <ConfirmButton icon="refresh" title={t('newCode.button')} confirmTitle={t('newCode.confirmTitle')} message={t('newCode.confirm')} onConfirm={regenerateCode} /> : null}
