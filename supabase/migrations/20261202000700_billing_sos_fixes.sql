@@ -155,3 +155,4 @@ begin
 end $$;
 revoke all on function public.start_crisis_session(uuid) from public, anon;
 grant execute on function public.start_crisis_session(uuid) to authenticated;
+notify pgrst, 'reload schema';
