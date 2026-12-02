@@ -1,4 +1,4 @@
-# App Store privacy label for FamilyBridge 6.3.1
+# App Store privacy label for FamilyBridge (6.3.1, with the 7.0 changes below)
 
 Enter in App Store Connect, App Privacy (it can't be set by API). Prepared November 20, 2026 from what the app does.
 For every type below: **linked to the user's identity: yes**; **used for tracking: no** (FamilyBridge doesn't track
@@ -31,9 +31,11 @@ Notes for the reviewer field ("App Review Information, Notes"), if asked about h
 
 7.0 adds privacy-safe usage counts (`src/lib/usage.ts`, `supabase/migrations/20261201000100_usage_events.sql`). Each
 event is only: an event name from a fixed list (for example "first check-in"), the app version, the platform, the day
-(a date, not a time), and a random id the app makes on first open. It holds no user id, family id, name, content or
-free text, is sent with the anonymous key (never the person's sign-in), and the database refuses anything else. A
-person can turn it off in Family Members → "Help improve FamilyBridge"; it is off in the website demo and in-app demo.
+(a date, not a time), and a random id the app makes the first time it sends. It holds no user id, family id, name,
+content or free text, is sent with the anonymous key (never the person's sign-in), and the database refuses anything
+else. Only signed-in accounts are counted: a signed-out visitor (the welcome screen, the website) never is, so there is
+nothing for them to turn off. A family member turns it off in Family Members → "Help improve FamilyBridge"; a practice
+account on the Practice tab (same switch). It is off in the website demo and the in-app demos.
 
 **These counts are not linked to the user's identity and are not used for tracking.** On the label:
 

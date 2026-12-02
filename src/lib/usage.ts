@@ -10,8 +10,10 @@ import type { FamilyState } from '@/types';
  * Privacy-safe usage numbers (7.0). An event is ONLY its name (from the list below, which the database also enforces),
  * the app version, the platform, the day, and a random id made on this phone's first open that is linked to nobody.
  * Never a user id, family id, name or anything typed. Events go out without the person's sign-in (the anonymous key),
- * a few at a time, and never hold up the screen: a failure drops them. Off in the website's demo and the in-app demo,
- * when the person turns them off (Family settings), and when Matt switches usage_analytics off.
+ * a few at a time, and never hold up the screen: a failure drops them. Only for a signed-in account (never a signed-out
+ * visitor); off in the website's demo and the in-app demos, when the person turns them off (Family Members, or the
+ * Practice tab for a practice account), when Matt switches usage_analytics off, and for the rest of the session once
+ * the server says it has no track_usage.
  * (supabase/migrations/20261201000100_usage_events.sql)
  */
 export const USAGE_EVENTS = [
@@ -46,7 +48,10 @@ const demoSite = process.env.EXPO_PUBLIC_DEMO_SITE === '1' || process.env.EXPO_P
 type Queued = { name: UsageEvent; day: string };
 let queue: Queued[] = [];
 let timer: ReturnType<typeof setTimeout> | null = null;
-let inDemo = false;
+/** Counting runs only for a signed-in account outside the demos (SwitchesAndUsage sets it). */
+let active = false;
+/** The server has no track_usage yet (the migration isn't applied): nothing more is sent this session. */
+let unavailable = false;
 let off: boolean | null = null;
 /** What this install has already sent (once-events) or sent today (daily ones), so a repeat isn't even queued. */
 let sent: Record<string, string> | null = null;
@@ -57,10 +62,13 @@ export function cleanVersion(v: unknown): string | null {
 }
 const platform = (): 'ios' | 'android' | 'web' | null => (Platform.OS === 'ios' || Platform.OS === 'android' || Platform.OS === 'web' ? Platform.OS : null);
 
-/** The in-app demo (and the admin and practice demos): nothing is counted while it's on. */
-export function setUsageDemo(demo: boolean): void {
-  inDemo = demo;
-  if (demo) queue = [];
+/**
+ * Count only while a real account is signed in, outside the demos: a signed-out visitor (the welcome screen, the web)
+ * is never counted, so there is nothing for them to turn off. Inactive drops anything waiting.
+ */
+export function setUsageActive(on: boolean): void {
+  active = on;
+  if (!on) queue = [];
 }
 
 async function readSent(): Promise<Record<string, string>> {
@@ -112,7 +120,7 @@ async function installId(): Promise<{ id: string; isNew: boolean } | null> {
   }
 }
 
-const allowed = () => !demoSite && !inDemo && !!url && !!anonKey && featureOn('usage_analytics');
+const allowed = () => !demoSite && active && !unavailable && !!url && !!anonKey && featureOn('usage_analytics');
 
 /**
  * Count one event. Fire and forget: returns at once, never throws, and sends later with others. A funnel step already
@@ -155,6 +163,13 @@ export async function flushUsage(fetcher: typeof fetch = (...a) => fetch(...a)):
       headers: { apikey: anonKey!, Authorization: `Bearer ${anonKey}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ p_install: install.id, p_version: version, p_platform: os, p_events: batch }),
     });
+    // 404: the server has no track_usage (PGRST202, the migration isn't applied yet). Stop for this session rather
+    // than send the same batch on every launch; any other failure drops the batch as before.
+    if (res.status === 404) {
+      unavailable = true;
+      queue = [];
+      return 0;
+    }
     if (!res.ok) return 0;
     const done = await readSent();
     for (const q of batch) done[q.name] = q.day;
@@ -206,7 +221,8 @@ export function resetUsage(): void {
   queue = [];
   if (timer) clearTimeout(timer);
   timer = null;
-  inDemo = false;
+  active = false;
+  unavailable = false;
   off = null;
   sent = null;
 }

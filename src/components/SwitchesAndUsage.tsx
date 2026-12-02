@@ -2,7 +2,7 @@ import { useSegments } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 import { loadFeatureSwitches } from '@/lib/featureSwitches';
-import { eventsFromChange, flushUsage, setUsageDemo, startUsage, track } from '@/lib/usage';
+import { eventsFromChange, flushUsage, setUsageActive, startUsage, track } from '@/lib/usage';
 import { useFamily, type Mode } from '@/store/FamilyStore';
 import type { FamilyState } from '@/types';
 
@@ -32,11 +32,14 @@ export function SwitchesAndUsage() {
     void loadFeatureSwitches(family);
   }, [family]);
 
-  // Counting waits until the mode is known, so the demo never counts.
+  // Counting runs only for a signed-in account (never a signed-out visitor, never a demo), from the first mode that says
+  // so. Offline keeps the account's counting on (events just wait or drop).
   const started = useRef(false);
   useEffect(() => {
-    setUsageDemo(DEMOS.includes(mode));
-    if (mode === 'loading' || DEMOS.includes(mode) || started.current) return;
+    if (mode === 'loading' || mode === 'offline') return;
+    const on = SIGNED_IN.includes(mode);
+    setUsageActive(on);
+    if (!on || started.current) return;
     started.current = true;
     startUsage();
   }, [mode]);
