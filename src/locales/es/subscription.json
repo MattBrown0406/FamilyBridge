@@ -87,6 +87,8 @@
   },
   "sponsoredEndingPrice": "Family Plus lo incluía {{org}} y termina el {{date}}. Suscríbete para conservar todo: {{price}} para toda tu familia.",
   "received": "Recibimos tu compra: puede tardar un minuto en aparecer.",
+  "restoreNotYet": "El App Store tiene tu compra, pero Family Plus todavía no se activa aquí. Toca Restaurar compras otra vez en unos minutos. Si sigue sin aparecer, escríbenos en familybridgeapp.com/support y lo resolvemos.",
+  "purchaseNotYet": "Tu pago se completó, pero Family Plus todavía no se activa aquí. Espera unos minutos y toca Restaurar compras para revisar de nuevo (restaurar nunca te cobra). Si sigue sin aparecer, escríbenos en familybridgeapp.com/support.",
   "free": {
     "coach_one": "Te queda {{count}} pregunta gratis",
     "coach_other": "Te quedan {{count}} preguntas gratis",

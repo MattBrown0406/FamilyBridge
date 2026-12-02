@@ -56,3 +56,51 @@ test('a sponsored family that buys Plus is read again until its own Plus shows, 
   assert.equal(reads, 2, 'read again until own Plus showed, then stopped');
   assert.ok(s.shows('thanks'));
 });
+
+test('a restore (or purchase) the server never shows stops saying "it can take a minute": after about half a minute it says what to do', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const state: any = { premium: false, plan: {} };
+  let reads = 0;
+  const s = mount(state, async () => { reads++; s.render(); });
+  // The App Store has the purchase (restore answers true), and nothing is on file for it on the server.
+  const restore = s.find(s.render(), (n) => n.props?.title === 'restore');
+  const done = restore.props.onPress();
+  await tick();
+  assert.ok(s.shows('received'), 'first, it is on its way');
+  assert.equal(s.shows('restoreNotYet'), false);
+  for (let i = 0; i < 40 && !s.shows('restoreNotYet'); i++) { t.mock.timers.tick(3000); await tick(); }
+  await done;
+  assert.ok(s.shows('restoreNotYet'), 'then: restore again in a few minutes, or write to support');
+  assert.equal(s.shows('received'), false, 'no longer "it can take a minute"');
+  assert.equal(reads, 8, 'read again 8 times, 3 seconds apart, then stopped');
+
+  // Restoring again starts over (on its way), and once the server has it the family is thanked.
+  const again = s.find(s.render(), (n) => n.props?.title === 'restore').props.onPress();
+  await tick();
+  assert.ok(s.shows('received'));
+  assert.equal(s.shows('restoreNotYet'), false);
+  state.plan = { ownUntil: '2026-12-01T15:05:00.000Z' };
+  s.render();
+  for (let i = 0; i < 4; i++) { t.mock.timers.tick(3000); await tick(); }
+  await again;
+  assert.ok(s.shows('restored'));
+  assert.equal(s.shows('restoreNotYet'), false);
+
+  // The same after a purchase, in its own words.
+  const fresh: any = { premium: false, plan: {} };
+  const p = mount(fresh, async () => { p.render(); });
+  const bought = p.find(p.render(), (n) => n.props?.title === 'subscribe').props.onPress();
+  await tick();
+  for (let i = 0; i < 40 && !p.shows('purchaseNotYet'); i++) { t.mock.timers.tick(3000); await tick(); }
+  await bought;
+  assert.ok(p.shows('purchaseNotYet'));
+  assert.equal(p.shows('restoreNotYet'), false);
+});
+
+test('the not-yet words exist in English and Spanish and say where to write', () => {
+  const { readFileSync } = require('node:fs') as typeof import('node:fs');
+  for (const lang of ['en', 'es']) {
+    const s = JSON.parse(readFileSync(`src/locales/${lang}/subscription.json`, 'utf8'));
+    for (const k of ['restoreNotYet', 'purchaseNotYet']) assert.match(s[k], /familybridgeapp\.com\/support/, `${lang} ${k}`);
+  }
+});

@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Platform } from 'react-native';
 import { Body, Button, Card, H2, Screen } from '@/components/ui';
 import { ActivityIndicator } from 'react-native';
-import { confirmResult, confirmTokenHash, confirmWithToken } from '@/lib/confirmLink';
+import { confirmationFor } from '@/lib/confirmLink';
 import { APP_STORE_URL } from '@/lib/links';
 import { colors, space } from '@/theme';
 
@@ -15,29 +15,25 @@ import { colors, space } from '@/theme';
  */
 export default function EmailConfirmed() {
   const { t } = useTranslation('auth');
-  // The address the page was opened with, kept: once the sign-in is taken out of the address bar (below), the browser
-  // reports the cleaned address on any window message, and reading it again would turn "expired" into "confirmed".
-  const [url] = useState(() => Linking.getLinkingURL());
+  // The link is read once, when the page opens, and its answer is kept outside this screen (confirmationFor): once the
+  // sign-in is taken out of the address bar (below), the browser reports the cleaned address on any window message, and
+  // a screen started over finds only that. Reading it again would turn "expired" into "confirmed".
   // A link with a one-time code is confirmed here, once; an older link (confirmed by the auth server before landing)
   // only says how it went.
-  const [token] = useState(() => confirmTokenHash(url));
-  const [checked, setChecked] = useState<'ok' | 'expired' | null>(null);
+  const [result, setResult] = useState<'ok' | 'expired' | null>(null);
   useEffect(() => {
-    if (!token) return;
     let on = true;
-    void confirmWithToken(token).then((r) => on && setChecked(r));
-    return () => {
-      on = false;
-    };
-  }, [token]);
-  const result = token ? checked : confirmResult(url);
-  // The link arrives with a sign-in in the address (#access_token=…&refresh_token=…). This page uses none of it: take it
-  // out of the address bar and the browser's history, so nobody using this browser later finds a working sign-in there.
-  useEffect(() => {
+    void confirmationFor(Linking.getLinkingURL()).then((r) => on && setResult(r));
+    // The link arrives with a sign-in in the address (#access_token=…&refresh_token=…, or a one-time code). This page
+    // keeps none of it there: take it out of the address bar and the browser's history, so nobody using this browser
+    // later finds a working sign-in there.
     if (Platform.OS === 'web' && typeof window !== 'undefined' && (window.location.hash || window.location.search)) {
       window.history.replaceState(window.history.state, '', window.location.pathname);
     }
-  }, [result]);
+    return () => {
+      on = false;
+    };
+  }, []);
   const web = Platform.OS === 'web';
   return (
     <Screen>

@@ -1262,7 +1262,11 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         // Never held up for long: the clean-up goes on by itself (a push token's release needs no session).
         await within(cleanup, CLEANUP_WAIT_MS, undefined);
         // Native cleanup failure is visible but must not trap the user in the old account.
-        const result = await supabase?.auth.signOut({ scope: 'global' });
+        // This device only ('local'). The default ('global') ends the account's sessions everywhere: signing out of the
+        // web app on a shared computer signed the person's phone out too, where the app then cleared its medication and
+        // appointment reminders, gave up its push token and dropped edits waiting to be sent. Deleting the account
+        // still ends every session (the user is gone), and a new password ends the others (app/reset-password.tsx).
+        const result = await supabase?.auth.signOut({ scope: 'local' });
         signedOut.current = null;
         if (result?.error) {
           // auth-js returns a session error (an expired token whose refresh failed offline) before it removes the

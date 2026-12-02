@@ -83,6 +83,8 @@
   },
   "sponsoredEndingPrice": "Family Plus was included by {{org}} and ends {{date}}. Subscribe to keep everything — {{price}} for your whole family.",
   "received": "Purchase received — it can take a minute to show up.",
+  "restoreNotYet": "The App Store has your purchase, but Family Plus hasn’t switched on here yet. Tap Restore purchases again in a few minutes. If it still doesn’t show, write to us at familybridgeapp.com/support and we’ll sort it out.",
+  "purchaseNotYet": "Your payment went through, but Family Plus hasn’t switched on here yet. Give it a few minutes, then tap Restore purchases to check again (restoring never charges you). If it still doesn’t show, write to us at familybridgeapp.com/support.",
   "free": {
     "coach_one": "{{count}} free question left",
     "coach_other": "{{count}} free questions left",

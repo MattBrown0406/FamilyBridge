@@ -59,3 +59,38 @@ export async function sessionFromResetLink(auth: Pick<SupabaseClient['auth'], 's
     return null;
   }
 }
+
+/**
+ * The link the reset page last read, and its sign-in, kept apart from the screen. The link's one-time code works once,
+ * and the page takes it out of the address bar once read; but signing the link in loads the account, and for a practice
+ * account or a family with a white label that redraws every screen (the app's stack is keyed by the brand,
+ * BrandProvider), which starts the reset page over with its own memory gone and nothing left in the address: it read
+ * that as "this link is invalid". Kept here, the page started over picks up the same sign-in.
+ * `done`: the new password is saved (the page says so rather than offering the form again).
+ */
+export interface ResetAttempt {
+  key: string;
+  session: Promise<Session | null>;
+  at: number;
+  done?: boolean;
+}
+/** A link read longer ago than this is forgotten: opening the page with no link then is invalid again. */
+export const RESET_ATTEMPT_MS = 30 * 60e3;
+let attempt: ResetAttempt | null = null;
+
+/** The link this page last read, if it was read recently. */
+export function resetAttempt(now = Date.now()): ResetAttempt | null {
+  if (attempt && now - attempt.at > RESET_ATTEMPT_MS) attempt = null;
+  return attempt;
+}
+/** A link's sign-in, started once per link (`session` is tried only when this link hasn't been read yet). */
+export function startResetAttempt(key: string, session: () => Promise<Session | null>, now = Date.now()): ResetAttempt {
+  const last = resetAttempt(now);
+  if (last?.key === key) return last;
+  attempt = { key, session: session(), at: now };
+  return attempt;
+}
+/** The reset is over (saved and left, or given up): the page with no link is invalid again. */
+export function endResetAttempt(): void {
+  attempt = null;
+}

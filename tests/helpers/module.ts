@@ -57,6 +57,7 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     // "Remove mine" on a hard moment or an ask (December 2): a plain confirm button, by name, for tests of the rest.
     if (!(name in deps) && name === '@/components/ConfirmButton' && ['app/tools/right-now.tsx', 'app/tools/ask.tsx'].includes(path)) return { ConfirmButton: 'ConfirmButton' };
     // Small screens' pieces a test of something else needn't name.
+    if (!(name in deps) && name === '@/components/LeaveFamily') return { LeaveFamily: 'LeaveFamily' };
     if (!(name in deps) && (name === '@/lib/recoveryRows' || name === './recoveryRows')) return loadModule('src/lib/recoveryRows.ts', {});
     if (!(name in deps) && name === '@/lib/tabDrafts') return loadModule('src/lib/tabDrafts.ts', { react: deps.react });
     if (!(name in deps) && name === '@/lib/webLink') return loadModule('src/lib/webLink.ts', {});

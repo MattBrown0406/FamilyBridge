@@ -55,6 +55,12 @@
     "lastAccount": "Eres la última cuenta de esta familia. Para salir, usa Eliminar mi cuenta en Privacidad y cuenta, que elimina los datos de la familia.",
     "changed": "No se completó porque la familia cambió. Revisa la lista de miembros."
   },
+  "leave": {
+    "button": "Salir de esta familia",
+    "confirm": "¿Salir de {{family}}? Pierdes el acceso de inmediato, en todos tus dispositivos. Lo que agregaste se queda en el historial de la familia. Para volver necesitarías el código de invitación, y un padre, madre o pareja tendría que aprobarte otra vez.",
+    "lastAccount": "Eres la única persona con cuenta en esta familia, así que no puedes salir de ella. Para cerrar la familia, usa Eliminar mi cuenta en Privacidad y cuenta, que elimina los datos de la familia.",
+    "failed": "No se pudo salir de la familia. Revisa tu conexión e inténtalo de nuevo."
+  },
   "startTodayConfirm": "Esto reinicia el conteo de días para toda la familia desde hoy. ¿Continuar?",
   "inviteHelpLink": "Comparte el enlace: abre FamilyBridge con \"Unirme a mi familia\" y tu código ya escrito (o, sin la app, una página con el código y la App Store). Cada persona crea su propia cuenta.",
   "shareMessageLink": "Únete a nuestra familia en FamilyBridge: {{link}}\n\nO usa la app FamilyBridge: crea una cuenta, elige \"Unirme a mi familia\" y escribe nuestro código de invitación familiar:\n\n{{code}}\n\n¿Prefieres letra más grande? Activa la Vista fácil en los Ajustes de FamilyBridge.",
