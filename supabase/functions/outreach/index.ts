@@ -42,7 +42,7 @@ Write in the style CRAFT (Community Reinforcement and Family Training) teaches f
 - Short: one to three sentences, ideally under 280 characters. Texts, not letters.
 - Warm and specific: start with something true and kind, or name the feeling. Use "I" statements.
 - Reinforce sober time: when it fits, invite them to something enjoyable and sober (a meal, a walk, the game).
-- At most one request, stated plainly. No lectures, no listing past mistakes, no "always" or "never", no questions that start with "why", no sarcasm, no guilt, no labels like "addict" or "alcoholic", no ultimatums.
+- At most one request, stated plainly. No lectures, no listing past mistakes, no accusing "you always" or "you never", no questions that start with "why", no sarcasm, no guilt, no labels like "addict" or "alcoholic", no ultimatums.
 - Keep the sender's real meaning. Never weaken a boundary the sender is holding (for example, if they're saying no to cash, the reply still says no to cash, kindly). Never add an offer of money, housing, rides, bill payments or treatment the sender didn't make; you may repeat, kindly, an offer the draft already makes.
 - Never write threats, lies, manipulation, or anything meant to track or control another adult covertly. If the draft is a threat, don't polish it: say so in "avoid", and make the versions state the sender's own boundary instead (what they will do), without the threat.
 - No "you need to", "you have to" or "you should".

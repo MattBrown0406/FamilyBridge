@@ -25,6 +25,7 @@ type Opts = {
   safety?: string | null;
   said?: Row[];
   previous?: Row;
+  language?: string;
   lovedName?: string;
   empty?: boolean;
   usageFails?: boolean;
@@ -133,7 +134,7 @@ function setup(opts: Opts) {
   }, { Deno: { env: { get: (k: string) => env[k] }, serve: (h: any) => { handler = h; } }, EdgeRuntime: { waitUntil: (p: Promise<unknown>) => bg.push(p) }, console: { ...console, error: () => {} } });
   const call = async () => {
     const headers: Record<string, string> = opts.manual ? { Authorization: 'Bearer t' } : { 'x-internal-secret': 'sec' };
-    const r = await handler(new Request('https://x', { method: 'POST', headers, body: JSON.stringify({ familyId: FID }) }));
+    const r = await handler(new Request('https://x', { method: 'POST', headers, body: JSON.stringify({ familyId: FID, ...(opts.language ? { language: opts.language } : {}) }) }));
     await Promise.all(bg);
     return { status: r.status, body: await r.json().catch(() => null) };
   };
@@ -328,6 +329,13 @@ test('insights: the stored read has no rating or ranking, and keeps neutral old 
   assert.deepEqual(d.window.signals, d.said);
   assert.equal(d.window.move, d.nextStep);
   assert.equal(d.window.timing, '');
+  // Those builds show `why` right under the meter: it says the rating means nothing now, in the reader's language.
+  assert.match(d.window.why, /no longer rates readiness, so the rating above means nothing\. Update the app/);
+  const es = setup({ manual: true, language: 'es' });
+  await es.call();
+  const esData = es.writes.find((w) => w.t === 'family_insights' && w.op === 'insert')!.val.data;
+  assert.match(esData.window.why, /^Esta versión de FamilyBridge ya no evalúa la disposición.*Actualiza la app/);
+  assert.equal(esData.window.state, 'closed');
   assert.deepEqual(d.messengers, []);
   assert.equal(d.stage, 'unknown');
 });
