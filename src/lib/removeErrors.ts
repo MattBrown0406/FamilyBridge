@@ -20,3 +20,10 @@ export function removeStaffErrorKey(message?: string | null): string {
   if (/^no such staff member$/i.test(m)) return 'removeStaff.changed';
   return 'removeStaff.failed';
 }
+
+/** Leaving a family yourself (src/components/LeaveFamily.tsx): remove_member's refusals, for the person leaving. */
+export function leaveFamilyErrorKey(message?: string | null): string {
+  // The last account can't leave (the family would be left with nobody able to open it): say what to do instead.
+  if (/^last_account$/.test(message ?? '')) return 'leave.lastAccount';
+  return 'leave.failed';
+}

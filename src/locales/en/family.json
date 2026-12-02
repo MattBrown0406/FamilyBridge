@@ -55,6 +55,12 @@
     "lastAccount": "You're the last account in this family. To leave, use Delete my account under Privacy & account, which deletes the family's data.",
     "changed": "That didn't go through because the family changed. Check the member list."
   },
+  "leave": {
+    "button": "Leave this family",
+    "confirm": "Leave {{family}}? You lose access right away, on every device. What you’ve added stays in the family’s history. To come back you’d need the invite code, and a parent or partner would have to approve you again.",
+    "lastAccount": "You’re the only one with an account in this family, so you can’t leave it. To close the family, use Delete my account under Privacy & account, which deletes the family’s data.",
+    "failed": "Couldn’t leave the family. Check your connection and try again."
+  },
   "startTodayConfirm": "This restarts the day count for the whole family, starting today. Continue?",
   "inviteHelpLink": "Share the link: it opens FamilyBridge with \"Join my family\" and your code filled in (or, without the app, a page with the code and the App Store). Each person creates their own account.",
   "shareMessageLink": "Join our family on FamilyBridge: {{link}}\n\nOr use the FamilyBridge app: create an account, choose \"Join my family\" and enter our family invite code:\n\n{{code}}\n\nPrefer bigger text? Turn on Easy view in FamilyBridge's Settings.",

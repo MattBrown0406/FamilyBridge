@@ -27,6 +27,7 @@ import { track } from '@/lib/usage';
 import { UsageOptOut } from '@/components/usage/UsageOptOut';
 import { savedStartDay } from '@/lib/recoveryDays';
 import { removeMemberErrorKey } from '@/lib/removeErrors';
+import { LeaveFamily } from '@/components/LeaveFamily';
 
 const ROLES: readonly Role[] = ['recovery', 'parent', 'spouse', 'sibling', 'child', 'grandparent', 'professional'];
 
@@ -310,7 +311,11 @@ export default function Family() {
       {isAdmin ? <AdminEntry /> : null}
 
       {synced ? (
-        <Button title={t('signOut')} kind="ghost" icon="log-out-outline" onPress={() => void confirmSignOut(waitingToSend).then((go) => { if (go) void signOut(); })} />
+        <>
+          {/* Leaving the family yourself (not the account): until now only a parent could remove someone. */}
+          <LeaveFamily />
+          <Button title={t('signOut')} kind="ghost" icon="log-out-outline" onPress={() => void confirmSignOut(waitingToSend).then((go) => { if (go) void signOut(); })} />
+        </>
       ) : (
         <>
           <Button title={t('resetDemo')} kind="ghost" icon="refresh" onPress={resetDemo} />
