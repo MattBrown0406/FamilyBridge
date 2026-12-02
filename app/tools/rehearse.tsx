@@ -16,6 +16,7 @@ import { clip } from '@/lib/limits';
 import { playMp3, speakWithDevice, stopVoice } from '@/lib/practiceVoice';
 import { AGES, demoDebrief, demoReply, fetchVoice, GENDERS, getDebrief, guessAge, guessGender, loadPractice, MAX_TURNS, sendLine, startPractice, TEMPERAMENTS, type Age, type Gender, type PracticeDebrief, type PracticeLine, type Temperament } from '@/lib/rehearse';
 import { recoveryMember } from '@/lib/scores';
+import { takeCarried } from '@/lib/talk';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 
@@ -40,7 +41,9 @@ export default function Rehearse() {
   const lovedName = loved?.name?.split(' ')[0] || t('lovedOne');
 
   const [phase, setPhase] = useState<Phase>('setup');
-  const [topic, setTopic] = useState(typeof params.topic === 'string' ? clip(params.topic, 600) : '');
+  // What to practice comes from memory under the one-time token the screen before made (never from the link: on the web
+  // the words, which can be the family's own or the AI's, would sit in the address bar and the browser's history).
+  const [topic, setTopic] = useState(() => clip(takeCarried(params.topic) ?? '', 600));
   const [temperament, setTemperament] = useState<Temperament>('defensive');
   const [gender, setGender] = useState<Gender>(guessGender(loved?.relation) ?? 'male');
   const [age, setAge] = useState<Age>(guessAge(loved?.relation));

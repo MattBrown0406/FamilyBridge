@@ -134,33 +134,56 @@ const plus = (n: number) => {
   return d.toISOString().slice(0, 10);
 };
 
+/** A sample's wording, in the app's language (tests / aftercare / letters : demoSample). Never the key itself. */
+function sampleWords<T extends object>(key: string): Partial<T> {
+  const v = i18n.t(key, { returnObjects: true }) as unknown;
+  return v && typeof v === 'object' ? (v as Partial<T>) : {};
+}
+const list = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+
+interface LabWords { prescribedNote: string; lab: string; summary: string }
+interface AftercareWords {
+  summary: string; psychiatry: string; therapy: string; therapyRepeats: string; familyGroup: string; familyRepeats: string;
+  medName: string; medPurpose: string; goalTitle: string; goalWhy: string; goalSteps: string[]; warningSigns: string[]; contactRole: string; caution: string;
+}
+interface LetterWords { overallBlame: string; overallKind: string; strengths: string[]; concernIssue: string; concernSuggestion: string }
+
+// Words that read as blame or a label, and words that make an ask, in English and Spanish (the sample looks at the letter itself).
+const BLAME = /(?<![\p{L}])(always|never|addict|junkie|drunk|ruined|siempre|nunca|adict[oa]|drogadict[oa]|borrach[oa]|arruinaste)(?![\p{L}])/iu;
+const ASK = /today|help|treatment|program|hoy|ayuda|tratamiento|programa/i;
+
 function demoResult(mode: keyof Results, text: string): Results[keyof Results] {
-  if (mode === 'lab')
-    return { readable: true, day: plus(-1), kind: 'urine', result: 'negative', substances: [], prescribedNote: 'Naltrexone does not show on this panel.', lab: 'Pathways IOP (sample)', summary: 'Sample reading: all substances on the 12-panel came back negative. The specimen was valid.' } satisfies LabReading;
-  if (mode === 'aftercare')
+  if (mode === 'lab') {
+    const w = sampleWords<LabWords>('tests:demoSample');
+    return { readable: true, day: plus(-1), kind: 'urine', result: 'negative', substances: [], prescribedNote: w.prescribedNote ?? null, lab: w.lab ?? null, summary: w.summary ?? '' } satisfies LabReading;
+  }
+  if (mode === 'aftercare') {
+    const w = sampleWords<AftercareWords>('aftercare:demoSample');
     return {
       readable: true,
-      summary: 'Sample plan: step down to outpatient therapy weekly, a psychiatry follow-up, 4 meetings a week, and continued naltrexone. The family is invited to a monthly family group.',
+      summary: w.summary ?? '',
       appointments: [
-        { kind: 'psychiatry', title: 'Psychiatry follow-up', provider: 'Dr. Alvarez', date: plus(9), time: '10:30', repeats: null },
-        { kind: 'therapy', title: 'Outpatient therapy', provider: 'Kim Lee, LPC', date: plus(4), time: '16:00', repeats: 'weekly on Tuesdays' },
-        { kind: 'family-therapy', title: 'Family group', provider: 'Pathways', date: null, time: null, repeats: 'first Saturday monthly' },
+        { kind: 'psychiatry', title: w.psychiatry ?? '', provider: 'Dr. Alvarez', date: plus(9), time: '10:30', repeats: null },
+        { kind: 'therapy', title: w.therapy ?? '', provider: 'Kim Lee, LPC', date: plus(4), time: '16:00', repeats: w.therapyRepeats ?? null },
+        { kind: 'family-therapy', title: w.familyGroup ?? '', provider: 'Pathways', date: null, time: null, repeats: w.familyRepeats ?? null },
       ],
-      medications: [{ name: 'Naltrexone', dose: '50 mg', purpose: 'Reduces cravings', times: ['08:00'] }],
+      medications: [{ name: w.medName ?? 'Naltrexone', dose: '50 mg', purpose: w.medPurpose ?? '', times: ['08:00'] }],
       meetingsPerWeek: 4,
       meetingTypes: ['AA', 'SMART'],
-      goals: [{ title: 'Find a sponsor within 30 days', why: 'Ongoing accountability after IOP.', steps: ['Ask at the Tuesday home group', 'Exchange numbers', 'Call once a week'] }],
-      warningSigns: ['Skipping therapy', 'Staying out late with old friends', 'Poor sleep'],
-      contacts: [{ name: 'Lisa Park', role: 'Case manager (sample)', phone: '555-0144' }],
-      cautions: ['Tolerance is lower after treatment — keep naloxone at home.'],
+      goals: [{ title: w.goalTitle ?? '', why: w.goalWhy ?? '', steps: list(w.goalSteps) }],
+      warningSigns: list(w.warningSigns),
+      contacts: [{ name: 'Lisa Park', role: w.contactRole ?? '', phone: '555-0144' }],
+      cautions: w.caution ? [w.caution] : [],
     } satisfies AftercareReading;
-  const blame = /\b(always|never|addict|junkie|drunk|ruined)\b/i.exec(text);
+  }
+  const w = sampleWords<LetterWords>('letters:demoSample');
+  const blame = BLAME.exec(text);
   return {
-    overall: blame ? 'Your love comes through clearly. A few words may sound like blame and could make them defensive right when you want them listening.' : 'Your love comes through clearly and the letter stays kind. Add a clear ask and it will be ready to read aloud.',
+    overall: (blame ? w.overallBlame : w.overallKind) ?? '',
     tone: blame ? 'mixed' : 'loving',
-    strengths: ['Opens with love', 'Uses a specific memory'],
-    concerns: blame ? [{ quote: blame[0], issue: 'Blame or a label', suggestion: 'Describe one moment and how it felt: "When …, I felt …"' }] : [],
-    missing: /today|help|treatment|program/i.test(text) ? [] : ['requestBoundary'],
+    strengths: list(w.strengths),
+    concerns: blame ? [{ quote: blame[0], issue: w.concernIssue ?? '', suggestion: w.concernSuggestion ?? '' }] : [],
+    missing: ASK.test(text) ? [] : ['requestBoundary'],
     readMinutes: Math.max(0.5, Math.round((text.split(/\s+/).length / 130) * 2) / 2),
   } satisfies LetterFeedback;
 }

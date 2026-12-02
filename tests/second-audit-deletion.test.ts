@@ -52,7 +52,8 @@ function deletionHarness(fail?: string, practice = false) {
   } };
 }
 
-for (const failing of ['org_staff.select', 'family_members.select.1', 'family_members.select.2']) {
+// (Whether the family goes on is decided by delete_account_membership under its lock, not by a read here.)
+for (const failing of ['org_staff.select', 'family_members.select.1']) {
   test(`second audit deletion: ${failing} failure must not be treated as an empty household`, async () => {
     const h = deletionHarness(failing);
     const response = await h.run();

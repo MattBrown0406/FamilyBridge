@@ -11,6 +11,7 @@ import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Row, 
 import { dayKey, parseDay, fmtDayYear } from '@/lib/dates';
 import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
+import { viewAs } from '@/lib/demoPersona';
 import { memberRelation } from '@/lib/labels';
 import { withNewRow } from '@/lib/newRow';
 import { confirmSignOut } from '@/components/signOutGuard';
@@ -112,7 +113,8 @@ export default function Family() {
 
   const switchTo = (id: string) => {
     if (synced) return; // Real accounts: everyone sees the app as themselves.
-    update((s) => ({ ...s, currentMemberId: id }));
+    // Each person's Coach conversation is their own: looking as someone else starts theirs empty.
+    update((s) => viewAs(s, id));
     if (router.canGoBack()) router.back();
     else router.replace('/');
   };

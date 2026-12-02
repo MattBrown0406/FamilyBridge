@@ -8,6 +8,7 @@ import { DateTimeField } from '@/components/DateTimeField';
 import { useTogether } from '@/components/together/useTogether';
 import { Avatar, Body, Button, Card, Chips, Field, H2, IconButton, Intro, Label, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { friendlyError } from '@/lib/errors';
+import { carryText } from '@/lib/talk';
 import { dayKey, fmtDay, relTime } from '@/lib/dates';
 import { uid } from '@/lib/id';
 import { clip } from '@/lib/limits';
@@ -142,7 +143,7 @@ export default function RadarScreen() {
             ))}
             {!plan.steps.length ? <Small>{t('radar.noPlan')}</Small> : null}
             <Button small icon="people-circle" title={t('radar.toAgenda')} onPress={toAgenda} />
-            <Button small kind="secondary" icon="chatbubbles" title={t('radar.practice', { name: lovedName })} onPress={() => router.push({ pathname: '/tools/rehearse', params: { topic: t('radar.practiceTopic', { name: lovedName }) } })} />
+            <Button small kind="secondary" icon="chatbubbles" title={t('radar.practice', { name: lovedName })} onPress={() => router.push({ pathname: '/tools/rehearse', params: { topic: carryText(t('radar.practiceTopic', { name: lovedName })) } })} />
             <Button small kind="ghost" icon="git-branch" title={t('radar.openPlan')} onPress={() => router.push('/tools/relapse-plan')} />
           </Card>
         </Section>

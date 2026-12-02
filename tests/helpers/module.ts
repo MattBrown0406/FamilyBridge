@@ -91,7 +91,10 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     if (!(name in deps) && name === '@/components/StartDetailsCard') return { StartDetailsCard: () => null, useStartDetails: () => ({ pending: false, finish() {} }) };
     if (!(name in deps) && name === '@/lib/confirmLink') return { CONFIRM_REDIRECT: 'https://app.familybridgeapp.com/email-confirmed', confirmResult: () => 'ok' };
     // The Coach tab's one-time send token and the earbud check's native piece (November 20 audit).
-    if (!(name in deps) && name === '@/lib/talk' && path === 'app/(tabs)/coach.tsx') return { takeAutoSend: () => null, TALK_QUESTION_MAX: 3000 };
+    if (!(name in deps) && name === '@/lib/talk' && path === 'app/(tabs)/coach.tsx') return { takeAutoSend: () => null, takeCarried: () => null, TALK_QUESTION_MAX: 3000 };
+    // Words handed from one screen to the next under a one-time token (src/lib/talk.ts): in other screens' tests the
+    // token is the words themselves.
+    if (!(name in deps) && name === '@/lib/talk') return { carryText: (text: string) => text, takeCarried: (token: unknown) => (typeof token === 'string' ? token : null) };
     // 7.0 Today: the tools under a Coach answer (tests of their own: today-next-step.test.ts).
     if (!(name in deps) && name === '@/components/today/CoachNextTools') return { CoachNextTools: () => null };
     if (!(name in deps) && name === '@/lib/coachRoutes') return loadModule('src/lib/coachRoutes.ts', {});
@@ -154,6 +157,9 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     if (!(name in deps) && name === '@/lib/moderation') return loadModule('src/lib/moderation.ts', {});
     // Who counts as a family helper (not the person in recovery, not a professional member) is one plain rule: the real one.
     if (!(name in deps) && name === '@/data/tools') return loadModule('src/data/tools.ts', { '@/theme': { colors: new Proxy({}, { get: () => '#000' }) } });
+    // Plain rules with nothing to stand in for: Live Coaching's "listening stopped by itself" and the demo's persona switch.
+    if (!(name in deps) && name === '@/lib/liveListening') return loadModule('src/lib/liveListening.ts', {});
+    if (!(name in deps) && name === '@/lib/demoPersona') return loadModule('src/lib/demoPersona.ts', {});
     assert.ok(name in deps, `Missing dependency: ${name}`);
     return deps[name];
   }, exports, ...Object.values(globals));

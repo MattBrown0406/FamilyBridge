@@ -15,7 +15,7 @@ import { CrisisNotice } from '@/components/safety/CrisisNotice';
 import { patternsForCoach } from '@/components/insights/FamilyPatternsCard';
 import { CoachNextTools } from '@/components/today/CoachNextTools';
 import { flagCrisis } from '@/lib/coachRoutes';
-import { takeAutoSend, TALK_QUESTION_MAX } from '@/lib/talk';
+import { takeAutoSend, takeCarried, TALK_QUESTION_MAX } from '@/lib/talk';
 import { Body, Button, Card, H2, Label, Pill, Row, Small } from '@/components/ui';
 import * as ImagePicker from 'expo-image-picker';
 import { pickWebImages, WEB_IMAGE_TYPES, webBase64 } from '@/lib/webImagePick';
@@ -117,8 +117,11 @@ export default function Coach() {
 
   useEffect(() => {
     if (params.reword) {
-      setText(t('rewordPrompt', { text: params.reword }));
+      // The message to reword comes from memory under the one-time token the chat made (never from the link: on the
+      // web the words would sit in the address bar and the browser's history).
+      const words = takeCarried(params.reword);
       router.setParams({ reword: undefined });
+      if (words) setText(t('rewordPrompt', { text: words }));
     }
   }, [params.reword]);
   // A question started from another screen (e.g. "What's happening right now?"), ready to send or edit.

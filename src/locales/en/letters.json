@@ -73,5 +73,15 @@
   },
   "deleteConfirm": "Delete this letter? This can't be undone.",
   "stopSharing": "Stop sharing",
-  "stopSharingConfirm": "Stop sharing this letter? The family and your professional will no longer see it, and only its author could share it again."
+  "stopSharingConfirm": "Stop sharing this letter? The family and your professional will no longer see it, and only its author could share it again.",
+  "demoSample": {
+    "overallBlame": "Your love comes through clearly. A few words may sound like blame and could make them defensive right when you want them listening.",
+    "overallKind": "Your love comes through clearly and the letter stays kind. Add a clear ask and it will be ready to read aloud.",
+    "strengths": [
+      "Opens with love",
+      "Uses a specific memory"
+    ],
+    "concernIssue": "Blame or a label",
+    "concernSuggestion": "Describe one moment and how it felt: \"When …, I felt …\""
+  }
 }

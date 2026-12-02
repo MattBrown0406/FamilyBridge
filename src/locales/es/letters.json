@@ -73,5 +73,15 @@
   },
   "deleteConfirm": "¿Eliminar esta carta? No se puede deshacer.",
   "stopSharing": "Dejar de compartir",
-  "stopSharingConfirm": "¿Dejar de compartir esta carta? La familia y el profesional ya no la verán, y solo su autor podría volver a compartirla."
+  "stopSharingConfirm": "¿Dejar de compartir esta carta? La familia y el profesional ya no la verán, y solo su autor podría volver a compartirla.",
+  "demoSample": {
+    "overallBlame": "Tu cariño se nota con claridad. Algunas palabras pueden sonar a reproche y ponerle a la defensiva justo cuando quieres que te escuche.",
+    "overallKind": "Tu cariño se nota con claridad y la carta se mantiene amable. Agrega una petición clara y estará lista para leerla en voz alta.",
+    "strengths": [
+      "Empieza con cariño",
+      "Usa un recuerdo concreto"
+    ],
+    "concernIssue": "Un reproche o una etiqueta",
+    "concernSuggestion": "Describe un momento y cómo te sentiste: \"Cuando …, me sentí …\""
+  }
 }
