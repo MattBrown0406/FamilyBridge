@@ -18,6 +18,8 @@ const BENEFITS = ['coach', 'program', 'sos', 'family', 'support'] as const;
 /** What sent someone here, said first: a tool's own button lands on this page. */
 const WHY = ['docs', 'letters'] as const;
 /** RevenueCat package types → how often it bills (shown next to the App Store's price). */
+/** How many times the family is read again after a purchase or restore before the screen says it hasn't shown up yet. */
+const SETTLE_TRIES = 8;
 const PERIODS: Partial<Record<string, string>> = { WEEKLY: 'week', MONTHLY: 'month', TWO_MONTH: 'twoMonths', THREE_MONTH: 'threeMonths', SIX_MONTH: 'sixMonths', ANNUAL: 'year' };
 
 export default function Subscription() {
@@ -45,6 +47,9 @@ export default function Subscription() {
   const [msg, setMsg] = useState<string | null>(null);
   // A purchase or restore went through in the App Store; the message follows what the family's plan actually shows.
   const [done, setDone] = useState<'bought' | 'restored' | null>(null);
+  // The wait for the server ended without the family's own Plus showing: say so, and what to do, rather than "it can
+  // take a minute" for good (a restore the server had nothing on file for sat there until the next renewal).
+  const [notYet, setNotYet] = useState(false);
   // The family's own Plus (the same test as ownActive): a sponsored family's premium is already true, so it can't tell
   // whether the purchase has reached the server yet.
   const ownPlus = useRef(ownActive);
@@ -73,18 +78,21 @@ export default function Subscription() {
     }
   }, [storeReady]);
 
-  // App Store → RevenueCat → our server takes a moment: reload the family until Plus shows (or give up quietly).
+  // App Store → RevenueCat → our server takes a moment: reload the family until Plus shows. About half a minute; then
+  // the screen stops saying it is on its way and says what to do (SETTLE_TRIES reads, 3 s apart).
   const settle = async () => {
-    for (let i = 0; i < 5 && !ownPlus.current; i++) {
+    for (let i = 0; i < SETTLE_TRIES && !ownPlus.current; i++) {
       await refresh().catch(() => {});
       await new Promise((r) => setTimeout(r, 3000));
     }
+    if (!ownPlus.current) setNotYet(true);
   };
 
   const purchase = async (p: PurchasesPackage) => {
     setBusy(p.identifier);
     setMsg(null);
     setDone(null);
+    setNotYet(false);
     try {
       const ok = await buy(p);
       if (ok) setDone('bought');
@@ -104,6 +112,7 @@ export default function Subscription() {
     setBusy('restore');
     setMsg(null);
     setDone(null);
+    setNotYet(false);
     try {
       if (!(await restore())) return setMsg(t('nothingToRestore'));
       setDone('restored');
@@ -196,7 +205,7 @@ export default function Subscription() {
         )
       ) : null}
 
-      {done ? <Body style={{ textAlign: 'center' }}>{ownActive ? t(done === 'restored' ? 'restored' : 'thanks') : t('received')}</Body> : null}
+      {done ? <Body style={{ textAlign: 'center' }}>{ownActive ? t(done === 'restored' ? 'restored' : 'thanks') : notYet ? t(done === 'restored' ? 'restoreNotYet' : 'purchaseNotYet') : t('received')}</Body> : null}
       {msg ? <Body style={{ textAlign: 'center' }}>{msg}</Body> : null}
 
       {storeReady ? <Button kind="ghost" title={busy === 'restore' ? t('common:actions.oneMoment') : t('restore')} onPress={restoreAll} disabled={!!busy} /> : null}
