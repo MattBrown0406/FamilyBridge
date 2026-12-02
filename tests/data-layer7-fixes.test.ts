@@ -66,7 +66,8 @@ test('1: a kept edit sent again counts a new row whose own id is already there a
   const s = baseFamily();
   const again = await sync.pushDiff(sb, s, win('w1')(s), { retry: true });
   assert.deepEqual(again.errors, []);
-  assert.deepEqual(again.events.map((e: any) => e.event), ['win']);
+  // Round 3: not announced again (it was announced when it landed, or by the "may have landed" announcement).
+  assert.deepEqual(again.events, []);
   const first = await sync.pushDiff(sb, s, win('w1')(s));
   assert.equal(first.errors.length, 1, 'a first save from the screen still reports it');
 });

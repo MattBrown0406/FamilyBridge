@@ -25,6 +25,11 @@ export const SWITCH_DEFAULTS = {
   family_progress: true,
   /** The practice report's outcome measures (alignment, lines held, treatment started). */
   practice_outcomes: true,
+  /**
+   * Edits made offline kept on the phone and sent when it is back online (src/data/writeQueue.ts). Off: saves behave as
+   * before 7.0 (an offline or failed save is undone with its error); edits already waiting are still sent.
+   */
+  offline_queue: true,
   /** Anonymous usage counts (src/lib/usage.ts). Each person can also turn them off in Family settings. */
   usage_analytics: true,
   /** Help in a crisis: always on (PROTECTED). Listed so screens can ask, but no row can turn it off. */

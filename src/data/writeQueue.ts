@@ -187,7 +187,7 @@ const startedHere = new WeakSet<object>();
  * is online (paused until then) and once its family has been read from the server (the sender waits for that). Saves
  * made in this run are left to the query client, which resumes them on reconnect.
  */
-export function sendWaiting(uid: string): Promise<unknown> {
+export function sendWaiting(uid: string, onRelease?: (ids: string[]) => void): Promise<unknown> {
   ensureEditDefaults();
   const cache = appQueryClient().getMutationCache();
   const restored = cache.findAll({ mutationKey: [EDIT_KEY, uid], status: 'pending' }).filter((m) => !startedHere.has(m));
@@ -195,5 +195,7 @@ export function sendWaiting(uid: string): Promise<unknown> {
   // Only edits that may wait are ever sent late (money and chat never are): anything else found here is not sent.
   const keep = restored.filter((m) => mayKeep(m.state.variables));
   restored.filter((m) => !keep.includes(m)).forEach((m) => cache.remove(m));
+  // The sender sends only edits handed out here (or made in this run): say which, before any can start.
+  onRelease?.(keep.map((m) => (m.state.variables as QueuedEdit | undefined)?.id).filter((id): id is string => typeof id === 'string'));
   return Promise.all(keep.map((m) => m.continue().catch(() => {})));
 }

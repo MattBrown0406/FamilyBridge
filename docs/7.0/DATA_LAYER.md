@@ -107,6 +107,22 @@ Each feature owns its table specs (moved unchanged from `sync.ts`) and can be re
 - Only the connection's failures are retried (transport words); a server's own timeout ("canceling statement due to
   statement timeout") is its answer.
 - Signing out with edits waiting asks first (`confirmSignOut`, en/es): they are only on this phone and would be lost.
+- **The `offline_queue` feature switch** (default on; admin label "Keep offline changes and send them later"). Off,
+  saves behave as in 6.3.2: nothing new is kept, an offline or failed save is undone with its error. Edits already
+  waiting when it is switched off are still sent (never dropped); the phone's copy of the family stays.
+- A save queued behind kept edits answers `null` at once (kept), online too: the answer could be far off on a connection
+  that keeps failing, and a later refusal reports itself (undo + banner).
+- While the phone's copy is on screen and NetInfo says online (a start whose first read failed at the connection), the
+  family is read again on a timer (2 s, doubling to 1 min) until a read is shown, and after any save that got through.
+  Its note (`common:offlineCopy`) stays until then.
+- Two tabs of the web app share the stored waiting edits: each tab writes its own plus the stored ones it has never had
+  (merged by edit id), so closing one never loses the other's. Both may send the same edit; the second finds its row
+  there and counts it as saved **without announcing it again** (and the notify function sends a win or a missed
+  appointment once per row anyway — `onceKey = row.id`, unchanged).
+- An edit dropped at sign-out is never sent later: only edits made in this run or restored and handed out by
+  `sendWaiting` in this run are sent (a retry still asleep after the sign-out is refused).
+- Known and accepted: a save that was on its way when the app was killed is sent again at the next start; until then it
+  shows under the phone's-copy note with nothing marking it unsent.
 - NetInfo can be wrong: any read that reaches the server marks the phone online (which sends what waits), and while
   edits wait with NetInfo saying offline, a live change asks the server (`server_now`, at most every 15 s).
 - On reconnect the query client resumes them (`resumePausedMutations`); each goes through the store's own save

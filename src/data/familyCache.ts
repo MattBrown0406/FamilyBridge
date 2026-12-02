@@ -51,13 +51,46 @@ let open: Open | null = null;
  * A persister for one key that goes quiet when its account closes: a write the throttle holds back must never land after
  * the account has left (it would put that account's family back on the phone).
  */
-function persisterFor(key: string, alive: { v: boolean }): Persister {
+function persisterFor(key: string, alive: { v: boolean }, serialize?: (client: PersistedClient) => Promise<string>): Persister {
   const storage = {
     getItem: (k: string) => AsyncStorage.getItem(k),
     setItem: (k: string, v: string) => (alive.v ? AsyncStorage.setItem(k, v) : Promise.resolve()),
     removeItem: (k: string) => AsyncStorage.removeItem(k),
   };
-  return createAsyncStoragePersister({ storage, key, throttleTime: 1000, retry: removeOldestQuery });
+  return createAsyncStoragePersister({ storage, key, throttleTime: 1000, retry: removeOldestQuery, ...(serialize ? { serialize } : {}) });
+}
+
+type StoredMutation = PersistedClient['clientState']['mutations'][number];
+/** A stored waiting edit's own id (writeQueue's QueuedEdit.id). */
+const editIdOf = (m: StoredMutation): string | undefined => {
+  const id = (m.state?.variables as { id?: unknown } | undefined)?.id;
+  return typeof id === 'string' ? id : undefined;
+};
+const queuedAtOf = (m: StoredMutation) => String((m.state?.variables as { queuedAt?: unknown } | undefined)?.queuedAt ?? '');
+
+/**
+ * Writing the waiting edits when another copy of the app shares this storage (two tabs of the web app): what is stored is
+ * this copy's waiting edits plus the stored ones it has never had (another tab's), by edit id, oldest first. An edit this
+ * copy has had and no longer holds is done here (sent, refused or dropped) and is not written back.
+ */
+function mergingEdits(known: Set<string>): (client: PersistedClient) => Promise<string> {
+  return async (client) => {
+    const mine = client.clientState.mutations;
+    for (const m of mine) {
+      const id = editIdOf(m);
+      if (id) known.add(id);
+    }
+    let others: StoredMutation[] = [];
+    try {
+      const raw = await AsyncStorage.getItem(EDITS_KEY);
+      const stored = raw ? (JSON.parse(raw) as PersistedClient) : null;
+      if (stored?.buster === client.buster) others = (stored.clientState?.mutations ?? []).filter((m) => { const id = editIdOf(m); return !!id && !known.has(id); });
+    } catch {
+      // Unreadable: this copy's own edits are written.
+    }
+    const mutations = [...others, ...mine].sort((a, b) => queuedAtOf(a).localeCompare(queuedAtOf(b)));
+    return JSON.stringify({ ...client, clientState: { ...client.clientState, mutations } });
+  };
 }
 
 /**
@@ -65,7 +98,7 @@ function persisterFor(key: string, alive: { v: boolean }): Persister {
  * is still open once it has been read (a sign-out during the read must not put it back in memory). Another copy is
  * removed unread. Answers how many of THIS account's waiting edits were thrown away (an old shape, too old).
  */
-async function restoreInto(client: QueryClient, persister: Persister, buster: string, maxAge: number, uid: string, alive: { v: boolean }): Promise<number> {
+async function restoreInto(client: QueryClient, persister: Persister, buster: string, maxAge: number, uid: string, alive: { v: boolean }, known?: Set<string>): Promise<number> {
   let stored: PersistedClient | undefined;
   try {
     stored = await persister.restoreClient();
@@ -80,6 +113,11 @@ async function restoreInto(client: QueryClient, persister: Persister, buster: st
     const lost = own ? (stored.clientState?.mutations?.length ?? 0) : 0;
     await Promise.resolve(persister.removeClient()).catch(() => {});
     return lost;
+  }
+  // Every edit read back is this copy's to send (and, once done, not to write back: mergingEdits).
+  for (const m of stored.clientState?.mutations ?? []) {
+    const id = editIdOf(m);
+    if (id) known?.add(id);
   }
   hydrate(client, stored.clientState);
   return 0;
@@ -98,11 +136,12 @@ export function openAccount(uid: string): Promise<number> {
   ensureEditDefaults();
   const alive = { v: true };
   const family = persisterFor(CACHE_KEY, alive);
-  const edits = persisterFor(EDITS_KEY, alive);
+  const known = new Set<string>();
+  const edits = persisterFor(EDITS_KEY, alive, mergingEdits(known));
   const entry: Open = { uid, alive, ready: Promise.resolve(0), restored: false, stops: [] };
   entry.ready = Promise.all([
     restoreInto(client, family, cacheBuster(uid), CACHE_MAX_AGE_MS, uid, alive),
-    restoreInto(client, edits, editsBuster(uid), EDITS_MAX_AGE_MS, uid, alive),
+    restoreInto(client, edits, editsBuster(uid), EDITS_MAX_AGE_MS, uid, alive, known),
   ]).then(([a, b]) => {
     if (!alive.v) return 0;
     entry.restored = true;

@@ -99,6 +99,8 @@ export function familyHarness7(o: HarnessOptions = {}): Harness7 {
             // An update guarded by the copy it was edited from (spec.updateMatch) changes no row once the row differs; an
             // update or delete of a row that isn't there (deleted already) changes none either.
             if ((op === 'update' && !matches(entry)) || (op !== 'insert' && !rowThere(entry))) return entry.select ? { error: null, data: [] } : { error: null };
+            // A new row whose id is already there: the server's primary key refuses it (23505).
+            if (op === 'insert' && listOf(table)?.some((x: any) => x.id === entry.value?.id)) return { error: { code: '23505', message: `duplicate key value violates unique constraint "${table}_pkey"`, details: `Key (id)=(${entry.value.id}) already exists.` } };
             io.pushes.push(`${op}:${table}:${entry.value?.id ?? entry.where.id ?? ''}`);
             apply(entry);
             return entry.select ? { error: null, data: [{ id: entry.where.id }] } : { error: null };
@@ -189,7 +191,7 @@ export function familyHarness7(o: HarnessOptions = {}): Harness7 {
     '@/data/features': features, '@/data/queryClient': queryClientModule, '@/data/writeQueue': writeQueue,
   });
   const online = loadModule('src/data/online.ts', { '@react-native-community/netinfo': { addEventListener: () => () => {} }, '@tanstack/react-query': reactQuery });
-  const familyData = loadModule('src/data/familyData.ts', { '@/data/familyCache': familyCache, '@/data/features': features, '@/data/online': online, '@/data/writeQueue': writeQueue });
+  const familyData = loadModule('src/data/familyData.ts', { '@/data/familyCache': familyCache, '@/data/features': features, '@/data/online': online, '@/data/writeQueue': writeQueue, '@/lib/featureSwitches': { featureOn: (k: string) => io.switches?.[k] ?? true } });
   if (o.storeless) return { disk, client, familyCache, writeQueue, unmount: () => client.unmount() } as unknown as Harness7;
 
   const mod = loadModule('src/store/FamilyStore.tsx', {

@@ -5,6 +5,12 @@
 export { cachedFamilyNow, closeAccount, forgetFamilies, openAccount, remember, restoringAccount } from '@/data/familyCache';
 export { featureForTable, featureNamed } from '@/data/features';
 export { isOnline, markReachable, onReconnect } from '@/data/online';
+import { featureOn } from '@/lib/featureSwitches';
+/**
+ * Whether new edits may be kept on the phone while offline (the offline_queue switch, on by default). Off: writes behave
+ * as before 7.0 (a failed save is undone with its error); edits already waiting are still sent.
+ */
+export const queueAllowed = (): boolean => featureOn('offline_queue');
 export { compactEdit, editId, mayWait, onEditsChange, queueEdit, SendLater, sendWaiting, setEditSender, touchesKeptLists, waitingEdits, type QueuedEdit } from '@/data/writeQueue';
 
 /**
