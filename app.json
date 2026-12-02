@@ -3,7 +3,7 @@
     "name": "FamilyBridge",
     "slug": "familybridge",
     "scheme": "familybridge",
-    "version": "6.3.2",
+    "version": "7.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "ios": {
