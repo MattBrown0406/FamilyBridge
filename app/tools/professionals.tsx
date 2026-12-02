@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { isFamilyHelper } from '@/data/tools';
 import { cleanCode } from '@/lib/codes';
 import { directoryHasListings } from '@/lib/directory';
 import { hasCareJourney, isLinkLive } from '@/store/careMap';
@@ -134,8 +135,9 @@ export default function Professionals() {
   return (
     <Screen>
       <Stack.Screen options={{ title: t('title') }} />
-      {/* The directory of professionals is for the family's helpers (its questions are about a loved one). */}
-      {me?.role === 'recovery' || listed === false ? null : (
+      {/* The directory of professionals is for the family's helpers (its questions are about a loved one): not the
+          person in recovery, nor a professional the family added as a member (the server refuses both). */}
+      {(me && !isFamilyHelper(me.role)) || listed === false ? null : (
         <Card tint={colors.bridgeSoft} style={{ gap: space(2) }}>
           <Row style={{ alignItems: 'flex-start' }}>
             <Ionicons name="compass" size={20} color={colors.bridge} style={{ marginTop: 1 }} />

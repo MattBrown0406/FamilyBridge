@@ -24,7 +24,7 @@ export function proStoreHarness() {
   let timerId = 0;
   const io = {
     load: async (_sb: unknown, m: any, _u: string, _local: any, _opts: any): Promise<any> => null,
-    loadFamily: async (_sb: unknown, _familyId: string, _u: string): Promise<any> => null,
+    loadFamily: async (_sb: unknown, _familyId: string, _u: string, _opts?: { licensed?: boolean }): Promise<any> => null,
     onChange: null as ((familyId?: string) => void) | null,
     push: async (..._args: any[]): Promise<any> => ({ errors: [], events: [] }),
   };
@@ -68,7 +68,7 @@ export function proStoreHarness() {
     '@/store/proSync': {
       findMyStaff: async () => ({ orgId: 'o1', staffId: 's1', status: 'active' }),
       loadPractice: (...a: [unknown, any, string, any, any]) => io.load(...a),
-      loadProFamily: (...a: [unknown, string, string]) => io.loadFamily(...a),
+      loadProFamily: (...a: [unknown, string, string, { licensed?: boolean }?]) => io.loadFamily(...a),
       pushProDiff: (...a: any[]) => io.push(...a),
       familiesToRead: proSync.familiesToRead, pollBatch: proSync.pollBatch,
       subscribePractice: (_sb: unknown, _org: string, change: (familyId?: string) => void) => { io.onChange = change; return {}; },

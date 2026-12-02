@@ -119,7 +119,8 @@
     "count": "{{count}} of {{max}}",
     "consent": "When you send this, we share your first name, your family's name, your answers to these questions and this message with {{name}} and their practice, {{practice}}. Nothing else is shared unless you choose to connect later.",
     "send": "Send request",
-    "sent": "Sent. {{name}} will answer here, under Your requests."
+    "sent": "Sent. {{name}} will answer here, under Your requests.",
+    "flagged": "Not sent yet: our respect filter flagged some of the wording in your message ({{reasons}}). Please describe what is happening another way, then send it again."
   },
   "requests": {
     "title": "Your requests",
