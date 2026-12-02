@@ -177,5 +177,21 @@ export function nextStep(f: NextStepFacts): NextStep {
   return rankSteps(f)[0] ?? restStep(f);
 }
 
+/**
+ * Whether this person's own check-in note from today or yesterday has words that look like an emergency (the word check
+ * the Coach uses, passed in). A check-in keeps its day, not its hour, so "the last day" is today's and yesterday's: a
+ * note written late at night is still Today's safety step the next morning. Only their own note is read, never anyone
+ * else's (a helper's note may be about the person in recovery, who can't read it).
+ */
+export function crisisInOwnCheckIn(
+  checkIns: readonly { memberId: string; day: string; note?: string }[],
+  memberId: string,
+  today: string,
+  yesterday: string,
+  looksLikeCrisis: (text: string) => boolean,
+): boolean {
+  return checkIns.some((c) => c.memberId === memberId && (c.day === today || c.day === yesterday) && !!c.note && looksLikeCrisis(c.note));
+}
+
 /** Whether a step is a safety step (the card says "Safety first"). */
 export const isCrisisStep = (s: Pick<NextStep, 'kind'>) => CRISIS_KINDS.includes(s.kind);

@@ -167,6 +167,7 @@ insert into perm_functions(signature, access) values
   ('member_declined(member uuid, oid uuid)', 'server'),
   ('money_approval_blocked(p_family uuid, p_requester uuid, p_logged_by uuid)', 'server'),
   ('money_file_exists(p_path text)', 'server'),
+  ('money_file_sender(p_path text)', 'server'),
   ('money_person_rows(p_family uuid, p_member uuid)', 'server'),
   ('money_receipt_owing(p_family uuid, p_member uuid, p_logged boolean)', 'server'),
   ('move_apple_plan(p_from_org uuid, p_to_org uuid, p_user uuid, p_old_ends timestamp with time zone, p_square_stopped boolean, p_stale_notes text[])', 'server'),

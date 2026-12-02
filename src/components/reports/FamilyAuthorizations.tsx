@@ -48,8 +48,13 @@ function useMyAuthorizations(familyId: string | null, withReports: boolean) {
   return { auths, reports, error, reload };
 }
 
-/** Person in recovery, on a practice's page: its requests waiting for an answer, signed ones, and reports made. */
-export function AuthorizationCards({ orgId }: { orgId: string }) {
+/**
+ * Person in recovery, on a practice's page: its requests waiting for an answer, signed ones, and reports made.
+ * `ended`: the page of a practice the family is no longer connected to. An authorization ends with the connection (the
+ * database takes it back then), but one still standing from before that rule can be taken back here, and the reports
+ * made under it stay listed; nothing new is signed for a practice that isn't connected.
+ */
+export function AuthorizationCards({ orgId, ended = false }: { orgId: string; ended?: boolean }) {
   const { t } = useTranslation('reports');
   const { state, me, mode } = useFamily();
   const mine = isMine(me, mode, state.familyId);
@@ -59,7 +64,7 @@ export function AuthorizationCards({ orgId }: { orgId: string }) {
   const practice = orgName(state.care?.orgs.find((o) => o.id === orgId)) || t('family.thePractice');
   const asker = (a: ReportAuthorization) => state.care?.staff.find((s) => s.id === a.requestedBy)?.name || practice;
   const list = auths.filter((a) => a.orgId === orgId && a.memberId === me.id);
-  const waiting = list.filter((a) => a.status === 'requested');
+  const waiting = ended ? [] : list.filter((a) => a.status === 'requested');
   const signed = list.filter((a) => authorizationState(a, today) === 'signed');
   const ids = new Set(list.map((a) => a.id));
   const made = (reports ?? []).filter((r) => r.orgId === orgId && ids.has(r.authorizationId));

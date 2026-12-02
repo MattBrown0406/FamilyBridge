@@ -56,6 +56,9 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     if (!(name in deps) && name === '@/lib/moneyLocks') return { loadMoneyLocks: async () => null };
     // "Remove mine" on a hard moment or an ask (December 2): a plain confirm button, by name, for tests of the rest.
     if (!(name in deps) && name === '@/components/ConfirmButton' && ['app/tools/right-now.tsx', 'app/tools/ask.tsx'].includes(path)) return { ConfirmButton: 'ConfirmButton' };
+    // The receipt card tells the requester how a parent decided (a push asked of the server): nothing is asked in tests
+    // of the rest (journey-fixes.test.ts passes its own to see it asked).
+    if (!(name in deps) && name === '@/lib/notify' && path === 'src/components/ReceiptAttach.tsx') return { notifyFamily: () => {} };
     // Small screens' pieces a test of something else needn't name.
     if (!(name in deps) && name === '@/components/LeaveFamily') return { LeaveFamily: 'LeaveFamily' };
     if (!(name in deps) && (name === '@/lib/recoveryRows' || name === './recoveryRows')) return loadModule('src/lib/recoveryRows.ts', {});

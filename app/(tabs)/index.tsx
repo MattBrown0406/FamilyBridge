@@ -38,6 +38,13 @@ type Todo = TodayTodo;
 
 /** Home: Easy view's simpler Home while that is on, else Today as it always was (switching back restores everything). */
 export default function Home() {
+  const { mode } = useFamily();
+  // In the family: a request this account was waiting on was approved, whenever that happened. Here, before the Easy
+  // view branch: Easy view never mounts Today, and a grandparent who joined in Easy view and later left (or was removed)
+  // was told on the next screen that the request "wasn't approved".
+  useEffect(() => {
+    if (mode === 'synced') void forgetPendingRequest();
+  }, [mode]);
   return useEasyView().on ? <EasyHome /> : <Today />;
 }
 
@@ -54,10 +61,6 @@ export function Today() {
   const { lovedName, helper, demo, round } = useTogether();
   // A family just started on this phone: where things are is asked here, the first time it matters (not at setup).
   const details = useStartDetails(helper);
-  // In the family: a request this account was waiting on was approved, whenever that happened.
-  useEffect(() => {
-    if (mode === 'synced') void forgetPendingRequest();
-  }, [mode]);
   const now = new Date();
   const today = dayKey(now);
   const hour = now.getHours();

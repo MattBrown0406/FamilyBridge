@@ -48,6 +48,7 @@ const EXPECTED: Record<string, { family: unknown; practice: unknown }> = {
   finance_request: { family: '/tools/finances', practice: null },
   finance_vote: { family: '/tools/finances', practice: null },
   finance_receipt: { family: '/tools/finances', practice: null },
+  finance_receipt_decision: { family: '/tools/finances', practice: null },
   pause: { family: '/chat', practice: null },
   appointment_missed: { family: '/tools/appointments', practice: null },
   win: { family: '/tools/wins', practice: null },
@@ -80,7 +81,7 @@ const EXPECTED: Record<string, { family: unknown; practice: unknown }> = {
 };
 
 test('every event the server pushes has a route on each side', () => {
-  assert.ok(notifyEvents.length >= 28, 'read the whole Event type');
+  assert.ok(notifyEvents.length >= 29, 'read the whole Event type');
   assert.deepEqual([...pushedElsewhere].sort(), ['insight', 'lab_result', 'pattern_shift', 'pro_digest'], 'the pushes sent by functions of their own');
   // Only an event that can't be pushed (email only) or is the other side's may stay put; none stays put on both sides.
   for (const e of ALL) if (e !== 'listing_pending' && e !== 'listing_changed') assert.ok(EXPECTED[e]?.family || EXPECTED[e]?.practice, `${e} opens something`);

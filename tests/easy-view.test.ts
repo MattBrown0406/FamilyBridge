@@ -373,6 +373,8 @@ test('Home is Easy Home while it is on and Today exactly as before when it is of
     'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' }, 'react-native': { StyleSheet: { create: (s: any) => s } },
     '@/theme': { colors: names(), radius: names(), space: (n: number) => n, textColor: (c: string) => c },
     '@/components/EasyView': { useEasyView: () => ({ on }) }, '@/components/EasyHome': { EasyHome: 'EasyHome' },
+    // Home itself reads the mode (it clears the "waiting to join" mark in both views: journey-fixes.test.ts).
+    react: { useEffect: () => {} }, '@/store/FamilyStore': { useFamily: () => ({ mode: 'synced' }) },
   };
   const mod = loadModule('app/(tabs)/index.tsx', new Proxy(base, { has: () => true, get: (o, k) => (k in o ? o[k as string] : names()) }));
   assert.equal(mod.default().type, 'EasyHome');

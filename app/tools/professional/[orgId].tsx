@@ -112,6 +112,9 @@ export default function ProfessionalDetail() {
       <Screen>
         <Stack.Screen options={{ title: t('title') }} />
         <Intro icon="unlink">{t('notConnected')}</Intro>
+        {/* The person in recovery can still take back an authorization they signed for this practice, and see the reports
+            made under it (shown only to them, and only when there is something). */}
+        {orgId ? <AuthorizationCards orgId={orgId} ended /> : null}
         {/* Care that ended can still be reviewed (the server decides who may). */}
         {orgId ? <RateProfessionals orgId={orgId} /> : null}
         <Button title={t('common:actions.back')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/tools/professionals'))} />

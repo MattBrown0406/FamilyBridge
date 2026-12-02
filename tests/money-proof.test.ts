@@ -224,14 +224,14 @@ test('the check note: "This needs a look" with the reasons, the amount gap in do
 
 /* ---------- The money-proof function ---------- */
 
-function moneyProofFn(o: { left?: boolean; source?: string | null; throwOnHash?: boolean; consent?: boolean; requesterConsent?: boolean; me?: string; approver?: boolean; cap?: boolean; ai?: () => Promise<any>; dup?: boolean; existing?: Row; bytes?: number[]; noAccount?: boolean }) {
+function moneyProofFn(o: { left?: boolean; source?: string | null; throwOnHash?: boolean; consent?: boolean; requesterConsent?: boolean; me?: string; approver?: boolean; cap?: boolean; ai?: () => Promise<any>; dup?: boolean; existing?: Row; bytes?: number[]; noAccount?: boolean; sender?: string | null; loggedBy?: string; proof?: boolean }) {
   const recorded: Row[] = [];
   const neqs: [string, unknown][] = [];
   const pushes: Row[] = [];
   const hashes: Row[] = [];
   const rpcs: string[] = [];
   let aiCalls = 0;
-  const row = { id: '11111111-1111-1111-1111-111111111111', family_id: 'fam', requester_id: 'jo', amount: 60, category: 'fuel', pay_to: 'vendor', status: 'approved', created_at: '2026-11-20T18:00:00Z', decided_at: '2026-11-20T20:00:00Z', proof_path: null, receipt_path: 'fam/r-1.jpg', receipt_source: o.source === undefined ? 'camera' : o.source, proof_check: null, receipt_check: o.existing ?? null, receipt_checks: [] };
+  const row = { id: '11111111-1111-1111-1111-111111111111', family_id: 'fam', requester_id: 'jo', amount: 60, category: 'fuel', pay_to: 'vendor', status: 'approved', created_at: '2026-11-20T18:00:00Z', decided_at: '2026-11-20T20:00:00Z', logged_by: o.loggedBy ?? null, proof_path: o.proof ? 'fam/r-proof-1.jpg' : null, receipt_path: 'fam/r-1.jpg', receipt_source: o.source === undefined ? 'camera' : o.source, proof_check: null, receipt_check: o.existing ?? null, receipt_checks: [] };
   const q = (data: any): any => { const x: any = { then: (r: any) => r({ data, error: null }), maybeSingle: async () => ({ data: Array.isArray(data) ? data[0] ?? null : data, error: null }), upsert: async (row: Row) => (hashes.push(row), { error: null }), neq: (c: string, v: unknown) => (neqs.push([c, v]), x) }; for (const m of ['select', 'eq', 'limit']) x[m] = () => x; return x; };
   const tables: Row = {
     finance_requests: [row],
@@ -250,6 +250,8 @@ function moneyProofFn(o: { left?: boolean; source?: string | null; throwOnHash?:
       if (name === 'is_family_approver') return { data: !!o.approver, error: null };
       if (name === 'take_money_check') return { data: o.cap !== false, error: null };
       if (name === 'record_money_check') { recorded.push(args); return { data: true, error: null }; }
+      // Who uploaded the file (20261202000600): not there on an older database unless a test says who.
+      if (name === 'money_file_sender' && o.sender !== undefined) return { data: o.sender, error: null };
       return { data: null, error: { message: 'unexpected rpc ' + name } };
     },
     storage: { from: () => ({ download: async () => ({ data: { arrayBuffer: async () => new Uint8Array(o.bytes ?? [0xff, 0xd8, 0xff, 1, 2, 3]).buffer }, error: null }) }) },
@@ -338,9 +340,10 @@ test('money-proof is registered like the other functions, and the AI call ends b
 const realCheckNote = () => loadModule('src/components/MoneyCheckNote.tsx', {
   'react-i18next': {}, 'react-native': {}, '@/components/ui': {}, '@/lib/dates': { money: (n: number) => `$${n}`, fmtDay: (d: string) => d }, '@/lib/moneyTypes': mt, '@/theme': { colors: {} }, 'react/jsx-runtime': {},
 });
-function receiptCard(request: Row, meId: string, opts: { os?: string; mode?: string; requests?: Row[] } = {}) {
+function receiptCard(request: Row, meId: string, opts: { os?: string; mode?: string; requests?: Row[]; members?: string[] } = {}) {
   const { react, jsx, render } = miniReact();
-  const members = [{ id: 'mom', name: 'Dana', role: 'parent', userId: 'u1' }, { id: 'dad', name: 'Mike', role: 'parent', userId: 'u2' }, { id: 'jo', name: 'Jordan', role: 'recovery', userId: 'u3' }, { id: 'sam', name: 'Sam', role: 'sibling', userId: 'u4' }, { id: 'gone', name: 'Alex', role: 'sibling', left: true }];
+  const members = [{ id: 'mom', name: 'Dana', role: 'parent', userId: 'u1' }, { id: 'dad', name: 'Mike', role: 'parent', userId: 'u2' }, { id: 'jo', name: 'Jordan', role: 'recovery', userId: 'u3' }, { id: 'sam', name: 'Sam', role: 'sibling', userId: 'u4' }, { id: 'gone', name: 'Alex', role: 'sibling', left: true }].filter((m) => !opts.members || opts.members.includes(m.id));
+  const notified: [string, string][] = [];
   let state: Row = { familyId: 'fam', members, financeRequests: opts.requests ?? [request], financeRules: { requireReceipt: true } };
   const rpc: Row[] = [];
   const t = translator('receipts');
@@ -350,14 +353,15 @@ function receiptCard(request: Row, meId: string, opts: { os?: string; mode?: str
     '@/components/MoneyCheckNote': { MoneyCheckNote: 'MoneyCheckNote', moneyCheckLines: realCheckNote().moneyCheckLines }, '@/components/MoneyFile': { MoneyFile: 'MoneyFile' },
     '@/lib/dates': { dayKey: () => '2026-11-22' }, '@/lib/errors': { friendlyError: (m: string) => m }, '@/lib/familyGuard': { forFamily: (_f: any, fn: any) => fn },
     '@/lib/receipts': { pickMoneyFile: async (source: string) => ({ uri: 'file://r.jpg', ext: 'jpg', contentType: 'image/jpeg', source }), requestMoneyCheck: async () => true, checkOnce: async () => true, checkWithRetry: async () => true, markSaving: () => {}, uploadReceipt: async () => 'fam/r1-1.jpg' },
-    '@/lib/scores': { moneyApprovers: (ms: Row[]) => ms.filter((m) => m.role === 'parent') },
+    '@/lib/scores': { moneyApprovers: (ms: Row[]) => (ms.some((m) => m.role === 'parent' && !m.left) ? ms.filter((m) => m.role === 'parent') : ms.filter((m) => !m.left).slice(0, 1)) },
+    '@/lib/notify': { notifyFamily: (event: string, id: string) => { notified.push([event, id]); } },
     '@/lib/supabase': { supabase: { rpc: async (name: string, args: Row) => (rpc.push({ name, ...args }), { error: null }) } },
     '@/store/FamilyStore': { useFamily: () => ({ state, me: members.find((m) => m.id === meId), member: (id: string) => members.find((m) => m.id === id), mode: opts.mode ?? 'synced', update: (fn: any) => { state = fn(state); }, save: async (fn: any) => { state = fn(state); return null; }, poll: async () => {} }) },
     '@/theme': { colors: {} },
   });
   const view = () => nodes(render(() => ReceiptAttach({ request: state.financeRequests.find((r: Row) => r.id === request.id) })));
   const button = (title: string) => view().find((n) => n.type === 'Button' && n.props.title === title);
-  return { view, button, texts: () => texts(render(() => ReceiptAttach({ request: state.financeRequests.find((r: Row) => r.id === request.id) }))), rpc, state: () => state, t, decideLocally };
+  return { view, button, texts: () => texts(render(() => ReceiptAttach({ request: state.financeRequests.find((r: Row) => r.id === request.id) }))), rpc, state: () => state, t, decideLocally, notified };
 }
 
 test('the person who asked sees what is owed and how to send it, but never Accept or Unlock', () => {
@@ -742,8 +746,14 @@ test('the re-check runs only on the sender\'s phone with AI on (another phone\'s
   assert.match(src, /const mine = r\.requesterId === me\.id \|\| \(noAccount\(r\.requesterId\) && r\.loggedBy === me\.id\);/);
   // December 2: with AI off, only a file on this person's own request is asked about. The answer is then "not checked
   // by AI" by their own choice (the server reads the requester's), saved, and the parents are told, instead of the file
-  // waiting on a check that never comes. A file they sent for someone else still waits for a phone with AI on.
-  assert.match(src, /if \(!mine \|\| \(!ai\.granted && r\.requesterId !== me\.id\)\) return \[\];/);
+  // waiting on a check that never comes. A receipt they sent for someone else still waits for a phone with AI on here
+  // (the server saves "not checked by AI" on the ask made right after sending it, see below).
+  assert.match(src, /const ask = mine && \(ai\.granted \|\| r\.requesterId === me\.id\);/);
+  assert.match(src, /if \(ask && r\.status === 'approved' && r\.receiptOwed && r\.receiptPath/);
+  // Round 2 journeys: the bill of a request this person logged is theirs to ask about whatever their AI choice (they
+  // sent that file): with AI off the server saves "not checked by AI", as the note under the bill says it will.
+  assert.match(src, /const askBill = ask \|\| r\.loggedBy === me\.id;/);
+  assert.match(src, /if \(askBill && r\.proofPath/);
   assert.doesNotMatch(src, /const unchecked = mode !== 'synced' \|\| !ai\.granted/);
 });
 
@@ -843,4 +853,95 @@ test('someone who left is not a member with no account: only they or a parent se
   const f = moneyProofFn({ me: 'sam', approver: false, noAccount: true, left: true });
   assert.equal((await f.call()).status, 403);
   assert.match(readFileSync('supabase/migrations/20261128000000_money_final.sql', 'utf8'), /m\.user_id is null and m\.left_at is null/);
+});
+
+/* ---------- Round 2 journeys (December 2) ---------- */
+
+test('a parent\'s decision on a receipt is announced to the person whose receipt it is (asked of the server after the decision went through)', async () => {
+  const p = 'fam/r1-1.jpg';
+  const c = receiptCard(req({ receiptPath: p, receiptCheck: { verdict: 'needs_review', reasons: ['amount_higher'], path: p } }), 'dad');
+  await c.button('Accept receipt').props.onPress();
+  await c.button('Ask for a new photo').props.onPress();
+  assert.deepEqual(c.notified, [['finance_receipt_decision', 'r1'], ['finance_receipt_decision', 'r1']]);
+  // Nothing is asked when the server refused the decision, nor in the demo (nothing is sent from it).
+  const src = readFileSync('src/components/ReceiptAttach.tsx', 'utf8');
+  assert.match(src, /if \(error\) \{[\s\S]{0,260}return void poll\(\{ afterWrite: true \}\);\s*\}[\s\S]{0,500}notifyFamily\('finance_receipt_decision', request\.id\);/);
+  const demo = receiptCard(req({ receiptPath: p }), 'dad', { mode: 'demo' });
+  await demo.button('Accept receipt').props.onPress();
+  assert.deepEqual(demo.notified, []);
+});
+
+test('the family\'s only parent can unlock her own receipt (never accept it); not while another parent is there, and never the person in recovery', async () => {
+  const p = 'fam/r1-1.jpg';
+  const owed = req({ requesterId: 'mom', category: 'rent', receiptPath: p, receiptSource: 'library', receiptCheck: { verdict: 'looks_ok', reasons: [], path: p } });
+  // Another parent is in the family: nothing to decide on her own request, as before.
+  const two = receiptCard(owed, 'mom');
+  assert.equal(two.button('Unlock new requests'), undefined);
+  assert.ok(two.texts().some((x) => /A parent looks at it next/.test(x)));
+  // She is the only one: an Unlock, with why; never Accept or Ask for a new photo.
+  const c = receiptCard(owed, 'mom', { members: ['mom', 'jo', 'sam'] });
+  assert.ok(c.texts().includes(c.t('unlockSelfWhy')));
+  assert.ok(!c.texts().some((x) => /A parent looks at it next/.test(x)), 'no parent is coming to look at it');
+  assert.equal(c.button('Accept receipt'), undefined);
+  assert.equal(c.button('Ask for a new photo'), undefined);
+  c.button('Unlock new requests').props.onPress();
+  assert.ok(c.texts().includes(c.t('unlockSelfConfirm')));
+  c.view().find((n) => n.type === 'Field').props.onChangeText('Nobody else can accept it');
+  await c.view().find((n) => n.type === 'Button' && n.props.title === 'Unlock new requests' && n.props.kind === 'primary').props.onPress();
+  assert.deepEqual(c.rpc.map((r) => [r.name, r.p_action, r.p_note, r.p_path]), [['money_receipt_action', 'unlock', 'Nobody else can accept it', null]]);
+  assert.deepEqual(c.notified, [], 'nobody else to tell');
+  // Once it no longer holds her (accepted or unlocked), no button.
+  const done = receiptCard({ ...owed, receiptWaivedAt: 'x', receiptWaivedBy: 'mom' }, 'mom', { members: ['mom', 'jo', 'sam'] });
+  assert.equal(done.button('Unlock new requests'), undefined);
+  // The person in recovery standing in as the only approver never unlocks himself.
+  const alone = receiptCard(req({ receiptPath: p, receiptSource: 'library' }), 'jo', { members: ['jo'] });
+  assert.equal(alone.button('Unlock new requests'), undefined);
+  // The server goes by the same rule.
+  const sql = readFileSync('supabase/migrations/20261202000600_journey_fixes.sql', 'utf8');
+  assert.match(sql, /if me in \(select money_person_rows\(r\.family_id, r\.requester_id\)\) then\s+if p_action is distinct from 'unlock'\s+or exists \(select 1 from family_members m where m\.id = me and m\.role = 'recovery'\)\s+or exists \(select 1 from family_approver_ids\(r\.family_id\) a\(id\)\s+where a\.id not in \(select money_person_rows\(r\.family_id, r\.requester_id\)\)\) then\s+raise exception 'only the person who did not ask can decide on this receipt';/);
+  for (const lang of ['en', 'es']) for (const k of ['unlockSelfWhy', 'unlockSelfConfirm']) assert.ok(json(`src/locales/${lang}/receipts.json`)[k], `${lang} ${k}`);
+});
+
+test('money-proof: a parent with AI off who sent the file gets it saved as "not checked by AI" (it used to wait on a check that never came)', async () => {
+  // She sent a loved one's receipt herself (the storage object is hers): saved as not checked, the parents are told.
+  const sent = moneyProofFn({ me: 'mom', approver: true, consent: false, sender: 'u-jo' });
+  const r = await sent.call();
+  assert.equal(r.status, 200);
+  assert.deepEqual(sent.recorded.map((x) => [x.p_check.verdict, x.p_check.reasons]), [['not_checked', ['no_consent']]]);
+  assert.equal(sent.ai(), 0, 'nothing goes to the AI');
+  assert.deepEqual(sent.pushes.map((x) => x.body.event), ['finance_receipt']);
+  // Someone else sent it: her AI choice never lands on their receipt (as before), and nothing is saved.
+  for (const o of [{ sender: 'u-someone-else' }, { sender: null }, {}]) {
+    const other = moneyProofFn({ me: 'mom', approver: true, consent: false, ...o });
+    const out = await other.call();
+    assert.equal(out.status, 403, JSON.stringify(o));
+    assert.equal(out.body.error, 'ai_consent_required');
+    assert.deepEqual(other.recorded, []);
+  }
+  // The bill of a request she logged: hers by the request itself (no lookup needed).
+  const bill = moneyProofFn({ me: 'mom', approver: true, consent: false, proof: true, loggedBy: 'mom' });
+  const b = await bill.call({ requestId: '11111111-1111-1111-1111-111111111111', kind: 'proof' });
+  assert.equal(b.status, 200);
+  assert.deepEqual(bill.recorded.map((x) => [x.p_kind, x.p_check.reasons]), [['proof', ['no_consent']]]);
+  assert.ok(!bill.rpcs.includes('money_file_sender'));
+  // With AI on nothing changes: the AI reads it.
+  const on = moneyProofFn({ me: 'mom', approver: true, sender: 'u-jo' });
+  assert.equal((await on.call()).body.check.verdict, 'looks_ok');
+  assert.equal(on.ai(), 1);
+  // The note under the bill in the request sheet says what now happens.
+  assert.match(json('src/locales/en/finances.json').sheet.proof.aiOff, /Parents will see the bill marked “not checked by AI.”/);
+  assert.match(readFileSync('supabase/migrations/20261202000600_journey_fixes.sql', 'utf8'), /create or replace function public\.money_file_sender\(p_path text\)[\s\S]*grant execute on function public\.money_file_sender\(text\) to service_role;/);
+});
+
+test('demo: seen as the person in recovery there are no money rules to edit and nobody else to ask as', () => {
+  const src = readFileSync('app/tools/finances.tsx', 'utf8');
+  assert.match(src, /const canEditRules = canManageFamily\(me, state\.members, mode !== 'synced'\);/);
+  assert.doesNotMatch(src, /const canEditRules = mode !== 'synced' \|\|/);
+  assert.match(src, /const askers = state\.members\.filter\(\(m\) => m\.id === me\.id \|\| \(!m\.left && !approverIds\.includes\(m\.id\) && \(m\.role === 'recovery' \|\| \(mode === 'synced' && !m\.userId\)\)\)\)\.map\(\(m\) => m\.id\);/);
+  // The rule itself, with the demo's members (no accounts): a parent may, the person in recovery may not.
+  const { canManageFamily } = loadModule('src/lib/scores.ts', new Proxy({}, { has: () => true, get: () => new Proxy({}, { get: () => () => undefined }) }));
+  const members = [{ id: 'mom', role: 'parent' }, { id: 'jo', role: 'recovery' }, { id: 'sam', role: 'sibling' }];
+  assert.equal(canManageFamily(members[0], members, true), true);
+  assert.equal(canManageFamily(members[1], members, true), false);
+  assert.equal(canManageFamily(members[2], members, true), false);
 });

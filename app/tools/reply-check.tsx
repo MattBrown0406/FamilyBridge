@@ -2,7 +2,7 @@ import { Stack, router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
-import { Body, Button, Card, Chips, Field, Intro, Label, Screen, Small } from '@/components/ui';
+import { Body, Button, Card, Chips, Empty, Field, Intro, Label, Screen, Small } from '@/components/ui';
 import { memberRelation } from '@/lib/labels';
 import { limitTyped } from '@/lib/limits';
 import { familyMembers } from '@/lib/scores';
@@ -14,6 +14,22 @@ const MAX = 600;
 
 /** Before sending a text: what they wrote and the reply, checked by the AI Coach. FamilyBridge sends nothing itself. */
 export default function ReplyCheck() {
+  const { t } = useTranslation('talk');
+  const { me } = useFamily();
+  // A family helper's tool (the Talk tab and the Coach's buttons never offer it to the person in recovery): opened by
+  // its address, it says so, as Practice does.
+  if (me.role === 'recovery') {
+    return (
+      <Screen>
+        <Stack.Screen options={{ title: t('reply.title') }} />
+        <Empty icon="chatbubbles-outline" title={t('forHelpers.title')} body={t('forHelpers.body')} />
+      </Screen>
+    );
+  }
+  return <ReplyCheckForm />;
+}
+
+function ReplyCheckForm() {
   const { t } = useTranslation('talk');
   const { state, me, mode } = useFamily();
   // The demo has no AI Coach: it starts with a sample text and shows sample feedback here (clearly labelled), so the
