@@ -88,7 +88,7 @@ export interface NextStepFacts {
   firstStep?: { key: string; href: string } | null;
   /** What's written in the family's plan (helpers only; leave out to skip the plan step). */
   plan?: PlanFacts;
-  /** Steps put aside for now ("Not now"), by key. They stay in the list below. */
+  /** Steps put aside for now ("Not now"), by key. They stay in the list below. Safety steps are never put aside. */
   skip?: readonly string[];
 }
 
@@ -159,7 +159,8 @@ export function rankSteps(f: NextStepFacts): NextStep[] {
   // Stable: two to-dos of one kind keep Today's order (oldest money request first, and so on).
   return out
     .map((s, i) => ({ s, i, r: rank(s, f) }))
-    .filter(({ s }) => !skip.has(s.key))
+    // A safety step can't be put aside: a new emergency (or the same one) always comes first.
+    .filter(({ s }) => isCrisisStep(s) || !skip.has(s.key))
     .sort((a, b) => a.r - b.r || a.i - b.i)
     .map(({ s }) => s);
 }

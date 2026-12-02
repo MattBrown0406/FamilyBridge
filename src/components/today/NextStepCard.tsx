@@ -14,8 +14,9 @@ export interface StepView {
 }
 
 /**
- * Today's ONE next step. A safety step reads "Safety first" in the crisis colors. "Not now" puts it aside for this
- * visit (it stays in "Also today"); a new family's first step is put away the way its own card always did.
+ * Today's ONE next step. A safety step reads "Safety first" in the crisis colors and can't be put aside. "Not now" puts
+ * any other step aside for the rest of the day (it stays in "Also today"); a new family's first step is put away the way
+ * its own card always did.
  */
 export function NextStepCard({ step, view, onStart, onSkip }: { step: NextStep; view: StepView; onStart: () => void; onSkip: () => void }) {
   const { t } = useTranslation('nextStep');
@@ -36,7 +37,8 @@ export function NextStepCard({ step, view, onStart, onSkip }: { step: NextStep; 
       <Small>{t(`why.${step.kind}`)}</Small>
       <Row style={{ gap: space(2), flexWrap: 'wrap' }}>
         <Button small kind={crisis ? 'danger' : 'primary'} icon={crisis ? 'call' : 'arrow-forward'} title={t([`cta.${step.kind}`, 'start'])} onPress={onStart} />
-        <Button small kind="ghost" title={t('notNow')} onPress={onSkip} />
+        {/* A safety step has no "Not now": it stays first until it no longer applies. */}
+        {crisis ? null : <Button small kind="ghost" title={t('notNow')} onPress={onSkip} />}
       </Row>
     </Card>
   );

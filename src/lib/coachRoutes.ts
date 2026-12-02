@@ -40,8 +40,11 @@ export const COACH_ROUTE_HREF: Record<CoachRouteId, string> = {
   checkIn: '/tools/check-in',
 };
 
-/** Tools for the family's helpers only (the Coach screen and Today hide them from the person in recovery too). */
-const HELPER_ONLY: ReadonlySet<CoachRouteId> = new Set(['rightNow', 'talkPlan', 'rehearse', 'replyCheck', 'debrief', 'treatmentPlan', 'letters', 'support', 'familyMeeting']);
+/**
+ * Tools for the family's helpers only (the Coach screen and Today hide them from the person in recovery too). Find a
+ * professional's questionnaire is about a loved one: it points the person in recovery to their own care instead.
+ */
+const HELPER_ONLY: ReadonlySet<CoachRouteId> = new Set(['findProfessional', 'rightNow', 'talkPlan', 'rehearse', 'replyCheck', 'debrief', 'treatmentPlan', 'letters', 'support', 'familyMeeting']);
 
 /**
  * What each tool answers, in English and Spanish, matched on text without accents and in lower case. Word starts only

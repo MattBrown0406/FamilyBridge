@@ -1,3 +1,4 @@
+import { isFamilyHelper } from '@/data/tools';
 import { router } from 'expo-router';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -23,7 +24,8 @@ export function FamilyOutcomes() {
   const { changes, loading } = useStageChanges(state.familyId ? [state.familyId] : [], synced, state.stage);
   const o = useMemo(() => familyOutcomes(state, synced ? changes : null, { demo }), [state, synced, changes, demo]);
   const monthName = (m: string) => new Date(`${m}-15T12:00:00Z`).toLocaleDateString(i18n.language, { month: 'long', year: 'numeric', timeZone: 'UTC' });
-  const helper = me.role !== 'recovery';
+  // A family helper (not the person in recovery, not a professional): the Alignment Check is theirs.
+  const helper = isFamilyHelper(me.role);
 
   const a = o.alignment;
   const l = o.lines;
