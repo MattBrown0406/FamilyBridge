@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Platform } from 'react-native';
 import { Body, Button, Card, Field, H2, Intro, Screen, Small } from '@/components/ui';
 import { friendlyAuthError } from '@/lib/authErrors';
-import { pickResetLink, resetLinkKey, sessionFromResetLink } from '@/lib/resetLink';
+import { endResetAttempt, pickResetLink, resetAttempt, resetLinkKey, sessionFromResetLink, startResetAttempt } from '@/lib/resetLink';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
@@ -24,9 +24,8 @@ export default function ResetPassword() {
   const [err, setErr] = useState<string | null>(null);
   // On the web (where the emailed link opens, Nov 26) the new password is for the phone app too: say so once it's saved.
   const [done, setDone] = useState(false);
-  // The link's sign-in, tried once: this effect runs again when another URL arrives, and a code can't be exchanged twice.
-  const tried = useRef<{ key: string; session: ReturnType<typeof sessionFromResetLink> } | null>(null);
-
+  // The link's sign-in is tried once per link, and kept outside this screen (resetAttempt): this effect runs again when
+  // another URL arrives, a code can't be exchanged twice, and the screen itself may be started over (see below).
   useEffect(() => {
     if (!supabase) return setReady('invalid');
     let cancelled = false;
@@ -34,23 +33,26 @@ export default function ResetPassword() {
       // getLinkingURL (not getInitialURL): on web the page's URL, on iOS/Android the latest link the app was opened with.
       const parsed = pickResetLink(url, Linking.getLinkingURL());
       const key = resetLinkKey(parsed);
-      // This page is reached only from an emailed reset link. No link (or a link error) is invalid: never a new
-      // password for the account already signed in here.
-      // Once this page has read a link, a later address without one is this page's own cleaned address (the browser
-      // reports it on any window message after the sign-in is taken out of it): keep what was read.
-      if (!key && !parsed.error && tried.current) return;
-      if (parsed.error || !key) return !cancelled && setReady('invalid');
-      // A link that didn't work is invalid too.
-      if (tried.current?.key !== key) tried.current = { key, session: sessionFromResetLink(supabase!.auth, parsed) };
+      // This page is reached only from an emailed reset link. A link error is invalid, and so is no link at all: never a
+      // new password for the account already signed in here.
+      if (parsed.error) return !cancelled && setReady('invalid');
+      // Once this page has read a link, an address without one is this page's own cleaned address: the browser reports
+      // it on any window message after the sign-in is taken out of it, and it is all a screen started over finds
+      // (signing the link in loads the account, and a practice's or a white label's colors redraw every screen). What
+      // was read is kept, and a link that didn't work stays invalid.
+      const attempt = key ? startResetAttempt(key, () => sessionFromResetLink(supabase!.auth, parsed)) : resetAttempt();
+      if (!attempt) return !cancelled && setReady('invalid');
       // On the web the link's sign-in sits in the address: once read, take it out of the address bar and the browser's
-      // history (this page keeps what it read), so a shared computer doesn't keep a working sign-in in its history.
+      // history (the app keeps what it read), so a shared computer doesn't keep a working sign-in in its history.
       if (Platform.OS === 'web' && typeof window !== 'undefined' && (window.location.hash || window.location.search)) {
         window.history.replaceState(window.history.state, '', window.location.pathname);
       }
-      const session = await tried.current.session;
+      const session = await attempt.session;
       if (cancelled) return;
       setEmail(session?.user.email ?? null);
       setReady(session ? 'ok' : 'invalid');
+      // Saved before the screen was started over: say so, rather than offer the form again.
+      if (session && attempt.done) setDone(true);
     })();
     return () => {
       cancelled = true;
@@ -72,15 +74,36 @@ export default function ResetPassword() {
       // Once the new password is saved, a retry only signs in with it: saving the same one again is refused ("should
       // be different from the old password") and would leave them stuck on this screen.
       if (changedTo.current !== pw) {
+        // The new password goes to whoever is signed in on this browser: only ever the account the link signed in. If
+        // that is no longer who is signed in (signed out since, another account in another tab), the link is over.
+        const link = await resetAttempt()?.session;
+        const { data: now } = await supabase.auth.getSession();
+        if (!link || now.session?.user.id !== link.user.id) {
+          endResetAttempt();
+          return setReady('invalid');
+        }
         const { error } = await supabase.auth.updateUser({ password: pw });
         // "Should be different from the old password": it already is this one (an earlier save landed and its answer
         // was lost), so signing in with it is what's left to do.
         if (error && !/different from the old password/i.test(error.message)) return setErr(friendlyAuthError(error.message));
         changedTo.current = pw;
+        // A new password ends this account's sessions everywhere else (a phone someone else may hold, a browser left
+        // signed in), whatever the auth server's own setting: Sign out itself now only ends this device's. Best effort:
+        // the password is saved either way.
+        try {
+          await supabase.auth.signOut({ scope: 'others' });
+        } catch {
+          /* couldn't be reached: nothing more to do from here */
+        }
       }
       const e = await signIn(email, pw);
       if (e) return setErr(e);
-      if (Platform.OS === 'web') return setDone(true);
+      const attempt = resetAttempt();
+      if (Platform.OS === 'web') {
+        if (attempt) attempt.done = true;
+        return setDone(true);
+      }
+      endResetAttempt();
       router.replace('/');
     } finally {
       saving.current = false;
@@ -98,13 +121,13 @@ export default function ResetPassword() {
           <H2>{t('reset.doneTitle')}</H2>
           <Body>{t('reset.doneBody', { email })}</Body>
           <Button icon="phone-portrait" title={t('confirmed.openApp')} onPress={() => void Linking.openURL('familybridge://').catch(() => {})} />
-          <Button kind="secondary" title={t('reset.doneHere')} onPress={() => router.replace('/')} />
+          <Button kind="secondary" title={t('reset.doneHere')} onPress={() => { endResetAttempt(); router.replace('/'); }} />
         </Card>
       ) : ready === 'invalid' ? (
         <Card style={{ gap: space(3) }}>
           <H2>{t('reset.invalidTitle')}</H2>
           <Body>{t('reset.invalidBody')}</Body>
-          <Button title={t('reset.back')} onPress={() => router.replace('/welcome')} />
+          <Button title={t('reset.back')} onPress={() => { endResetAttempt(); router.replace('/welcome'); }} />
         </Card>
       ) : (
         <Card style={{ gap: space(3) }}>

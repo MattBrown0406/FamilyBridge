@@ -54,6 +54,8 @@ const FAMILY_ROUTES: Record<string, Href> = {
   insight: '/tools/insights',
   // Every pending referral or invitation is reviewed on Our Professionals.
   handoff_request: '/tools/professionals',
+  // A lab result is ready, corrected or rejected (supabase/functions/lab-results): the result is with the drug tests.
+  lab_result: '/tools/drug-tests',
 };
 
 const practicePage = (orgId: string, tab?: 'messages' | 'tasks'): Href => ({ pathname: '/tools/professional/[orgId]', params: tab ? { orgId, tab } : { orgId } });

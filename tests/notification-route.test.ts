@@ -19,7 +19,21 @@ const notifyEvents = (() => {
   assert.ok(m, 'notify has an Event type');
   return [...m[1].matchAll(/'([a-z_]+)'/g)].map((x) => x[1]);
 })();
-const ALL = [...notifyEvents, 'pattern_shift', 'pro_digest', 'insight'];
+/**
+ * Every event any edge function puts in a push (`data: { event: '…' }`), swept from the functions' sources, so a push
+ * added in a function of its own can't be left without a route again (the lab result's was: tapping it opened nothing).
+ */
+const pushedElsewhere = (() => {
+  const { readdirSync, existsSync } = require('node:fs') as typeof import('node:fs');
+  const found = new Set<string>();
+  for (const dir of readdirSync('supabase/functions')) {
+    const file = `supabase/functions/${dir}/index.ts`;
+    if (dir === 'notify' || !existsSync(file)) continue;
+    for (const m of readFileSync(file, 'utf8').matchAll(/data: \{\s*event: '([a-z_]+)'/g)) found.add(m[1]);
+  }
+  return [...found];
+})();
+const ALL = [...new Set([...notifyEvents, ...pushedElsewhere])];
 
 test('pattern-shifts and pro-digest still send the events mapped here', () => {
   assert.match(readFileSync('supabase/functions/pattern-shifts/index.ts', 'utf8'), /data: \{ event: 'pattern_shift', id: familyId \}/);
@@ -62,10 +76,21 @@ const EXPECTED: Record<string, { family: unknown; practice: unknown }> = {
   pattern_shift: { family: '/tools/insights', practice: null },
   insight: { family: '/tools/insights', practice: null },
   pro_digest: { family: null, practice: '/pro' },
+  lab_result: { family: '/tools/drug-tests', practice: null },
 };
 
 test('every event the server pushes has a route on each side', () => {
   assert.ok(notifyEvents.length >= 28, 'read the whole Event type');
+  assert.deepEqual([...pushedElsewhere].sort(), ['insight', 'lab_result', 'pattern_shift', 'pro_digest'], 'the pushes sent by functions of their own');
+  // Only an event that can't be pushed (email only) or is the other side's may stay put; none stays put on both sides.
+  for (const e of ALL) if (e !== 'listing_pending' && e !== 'listing_changed') assert.ok(EXPECTED[e]?.family || EXPECTED[e]?.practice, `${e} opens something`);
+  // Each fixed route is a screen that exists.
+  const { existsSync } = require('node:fs') as typeof import('node:fs');
+  for (const e of ALL) for (const r of [EXPECTED[e]?.family, EXPECTED[e]?.practice]) {
+    if (typeof r !== 'string' || r === '/') continue;
+    const at = r === '/pro' ? 'app/pro/(tabs)/index.tsx' : r.startsWith('/pro/') && !existsSync(`app${r}.tsx`) ? `app/pro/(tabs)${r.slice(4)}.tsx` : r === '/chat' ? 'app/(tabs)/chat.tsx' : `app${r}.tsx`;
+    assert.ok(existsSync(at), `${e}: ${r} is a screen (${at})`);
+  }
   assert.deepEqual([...ALL].sort(), Object.keys(EXPECTED).sort(), 'the table here lists exactly the events pushed');
   for (const e of ALL) {
     assert.deepEqual(go(e, fam()), EXPECTED[e].family, `${e} (family)`);

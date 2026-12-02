@@ -52,6 +52,7 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     if (!(name in deps) && checksCrisis && name === '@/components/safety/CrisisNotice') return { CrisisNotice: 'CrisisNotice' };
     if (!(name in deps) && checksCrisis && name === '@/lib/coach') return { looksLikeCrisis: () => false };
     // Small screens' pieces a test of something else needn't name.
+    if (!(name in deps) && name === '@/components/LeaveFamily') return { LeaveFamily: 'LeaveFamily' };
     if (!(name in deps) && (name === '@/lib/recoveryRows' || name === './recoveryRows')) return loadModule('src/lib/recoveryRows.ts', {});
     if (!(name in deps) && name === '@/lib/tabDrafts') return loadModule('src/lib/tabDrafts.ts', { react: deps.react });
     if (!(name in deps) && name === '@/lib/webLink') return loadModule('src/lib/webLink.ts', {});

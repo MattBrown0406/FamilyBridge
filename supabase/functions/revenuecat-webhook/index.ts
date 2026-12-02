@@ -1,7 +1,9 @@
 // RevenueCat → FamilyBridge.
 //  - Subscriptions: family_subscriptions (one subscriber unlocks the whole family; period start = billing cycle start).
 //  - Restores/transfers: a purchase moved to another account takes Plus with it, and a practice plan to the practice
-//    that account owns (TRANSFER).
+//    that account owns (TRANSFER). When nothing is on file for the account it moved from (that account was deleted, or
+//    the purchase was never under an account of ours), what the new account holds is read from RevenueCat itself
+//    (REVENUECAT_SECRET_API_KEY: a RevenueCat secret API key, read access to customers is enough).
 //  - Extra 24-hour SOS sessions (consumable): one crisis_credits row per store transaction (idempotent).
 //  - Practice plans (Solo monthly/quarterly, Practice monthly): the buyer's practice, where they're the owner.
 //    Bigger plans are paid on the web through Square (see square-webhook).
@@ -231,47 +233,154 @@ async function recomputeFamilies(admin: any, userIds: string[], lost: string[] =
   return null;
 }
 
+/** A subscription RevenueCat says an account holds now: its product, when it runs out and when this period began. */
+type Held = { product: string; until: number; since: number | null };
+const RC_SUBSCRIBER = 'https://api.revenuecat.com/v1/subscribers/';
+/** RevenueCat hasn't answered by then: the transfer answers 500 and RevenueCat sends it again. */
+const RC_READ_MS = 10_000;
+
+/**
+ * What RevenueCat itself has for this account now: its longest-running Family Plus subscription and its longest-running
+ * practice plan (real purchases still running and not refunded; sandbox ones never count). Used only when a transfer
+ * finds nothing of ours to move (see transfer). Null when it can't be read and trying again won't help: no
+ * REVENUECAT_SECRET_API_KEY is set, or RevenueCat refuses the key. Throws when it couldn't be reached (the caller
+ * answers 500 so RevenueCat retries).
+ */
+async function heldAtStore(userId: string): Promise<{ plus: Held | null; practice: Held | null } | null> {
+  const key = Deno.env.get('REVENUECAT_SECRET_API_KEY');
+  if (!key) {
+    console.error('revenuecat transfer: nothing on file for the account the purchase moved from, and REVENUECAT_SECRET_API_KEY is not set, so what the new account holds could not be read. It gets its plan at the next renewal; set the secret to give it at once.', { user_id: userId });
+    return null;
+  }
+  const res = await fetch(RC_SUBSCRIBER + encodeURIComponent(userId), { headers: { Authorization: `Bearer ${key}`, Accept: 'application/json' }, signal: AbortSignal.timeout(RC_READ_MS) });
+  if (res.status === 401 || res.status === 403) {
+    console.error('revenuecat transfer: RevenueCat refused REVENUECAT_SECRET_API_KEY, so what the new account holds could not be read. It gets its plan at the next renewal.', { status: res.status, user_id: userId });
+    return null;
+  }
+  if (!res.ok) throw new Error(`revenuecat subscriber read failed (${res.status})`);
+  const body = await res.json().catch(() => null);
+  const subs = body?.subscriber?.subscriptions;
+  if (!subs || typeof subs !== 'object') throw new Error('revenuecat subscriber read: no subscriptions in the answer');
+  const ms = (v: unknown) => (typeof v === 'string' && v ? new Date(v).getTime() : NaN);
+  const now = Date.now();
+  const out: { plus: Held | null; practice: Held | null } = { plus: null, practice: null };
+  // deno-lint-ignore no-explicit-any
+  for (const [product, sub] of Object.entries(subs) as [string, any][]) {
+    const until = ms(sub?.expires_date);
+    // Still running, a real purchase, not refunded. One without an end date can't say how long it runs (as elsewhere).
+    if (!Number.isFinite(until) || until <= now || sub?.is_sandbox || sub?.refunded_at || product === CRISIS_PRODUCT) continue;
+    const since = ms(sub?.purchase_date);
+    const held: Held = { product, until, since: Number.isFinite(since) ? since : null };
+    const kind = PRACTICE_PRODUCTS[product] ? 'practice' : 'plus';
+    if (!out[kind] || until > out[kind]!.until) out[kind] = held;
+  }
+  return out;
+}
+
 /** Restore Purchases on another account (or a new install) moved the subscription: Plus follows it. */
 // deno-lint-ignore no-explicit-any
 async function transfer(admin: any, ev: any, sandbox: boolean): Promise<Response> {
   const ids = (xs: unknown) => (Array.isArray(xs) ? xs : []).filter((x): x is string => typeof x === 'string' && UUID.test(x));
   const from = ids(ev.transferred_from);
   const to = ids(ev.transferred_to)[0];
-  if (!from.length || !to) return new Response('ignored');
+  if (!to) return new Response('ignored');
   // A sandbox restore moves nothing: what the old accounts hold may be a real purchase (copying it would give two
   // accounts Plus on one payment), and App Review doesn't need transfers.
   if (sandbox) {
     console.log('revenuecat: sandbox transfer ignored', { from, to });
     return new Response('sandbox: transfer ignored');
   }
+  const time = (v: string | null | undefined) => (v ? new Date(v).getTime() : 0);
   // Reads are checked like writes: a failed one answers 500 so RevenueCat retries (every step is safe to repeat).
-  const { data: moved, error: movedErr } = await admin.from('plus_subscribers').select('*').in('user_id', from).order('active_until', { ascending: false, nullsFirst: false }).limit(1).maybeSingle();
-  if (movedErr) return new Response(movedErr.message, { status: 500 });
-  if (moved) {
+  // What is on file for the account(s) the purchase moved from: its Family Plus, and any App Store practice plan.
+  // deno-lint-ignore no-explicit-any
+  let moved: any = null;
+  let oldPlans: { org_id: string }[] = [];
+  if (from.length) {
+    const { data, error: movedErr } = await admin.from('plus_subscribers').select('*').in('user_id', from).order('active_until', { ascending: false, nullsFirst: false }).limit(1).maybeSingle();
+    if (movedErr) return new Response(movedErr.message, { status: 500 });
+    moved = data;
+    const { data: plans, error: plansErr } = await admin.from('practice_billing').select('org_id').eq('source', 'apple').in('apple_user_id', from);
+    if (plansErr) return new Response(plansErr.message, { status: 500 });
+    oldPlans = plans ?? [];
+  }
+  // Nothing of ours to move: the old account was deleted (its rows went with it), or the purchase was never under an
+  // account of ours (made before an account existed; `from` is then no account id at all). Without more, the new
+  // account paid and had nothing until its next renewal, while the app said its purchase was restored. So what the
+  // new account holds is read from RevenueCat itself (null: it can't be, and things stay as they were before).
+  let held: Awaited<ReturnType<typeof heldAtStore>> = null;
+  if (!moved && !oldPlans.length) {
+    try {
+      held = await heldAtStore(to);
+    } catch (e) {
+      console.error('revenuecat transfer: could not read the new account from RevenueCat', e);
+      return new Response('revenuecat read failed', { status: 500 });
+    }
+    // No account of ours on either end of what we know, and nothing read: as before, nothing to do.
+    if (!from.length && !held?.plus && !held?.practice) return new Response('ignored');
+  }
+  // Family Plus: the old account's row, or (none on file) what RevenueCat has for the new account.
+  const plus: { product_id: string | null; active_until: string | null; period_start: string | null } | null = moved
+    ? { product_id: moved.product_id, active_until: moved.active_until, period_start: moved.period_start }
+    : held?.plus
+    ? { product_id: held.plus.product, active_until: new Date(held.plus.until).toISOString(), period_start: held.plus.since ? new Date(held.plus.since).toISOString() : null }
+    : null;
+  if (plus) {
     const { data: mine, error: mineErr } = await admin.from('plus_subscribers').select('active_until').eq('user_id', to).maybeSingle();
     if (mineErr) return new Response(mineErr.message, { status: 500 });
-    const time = (v: string | null | undefined) => (v ? new Date(v).getTime() : 0);
     // The new account keeps its own subscription if that one runs longer.
-    if (time(moved.active_until) > time(mine?.active_until)) {
+    if (time(plus.active_until) > time(mine?.active_until)) {
       const { error } = await admin.from('plus_subscribers').upsert({
-        user_id: to, product_id: moved.product_id, active_until: moved.active_until, period_start: moved.period_start, updated_at: new Date().toISOString(),
+        user_id: to, product_id: plus.product_id, active_until: plus.active_until, period_start: plus.period_start, updated_at: new Date().toISOString(),
       });
       // 23503: the new account was deleted (as on the main path). Nothing to move it to, but the old account's
       // subscription still goes and families are recomputed; anything else is retried (RevenueCat retries on 5xx).
       if (error && error.code !== '23503') return new Response(error.message, { status: 500 });
     }
+  }
+  if (moved) {
     const { error } = await admin.from('plus_subscribers').delete().in('user_id', from);
     if (error) return new Response(error.message, { status: 500 });
   }
   // A practice plan bought in the App Store moves too: to the practice the new account owns, if it has another.
-  const carried = await carryPracticePlan(admin, from, to);
+  const carried = from.length ? await carryPracticePlan(admin, from, to) : null;
   if (carried) return new Response(carried, { status: 500 });
+  // Nothing on file, and RevenueCat has a practice plan for the new account: it goes to the practice that account owns.
+  if (held?.practice) {
+    const restored = await restorePracticePlan(admin, to, held.practice);
+    if (restored) return new Response(restored, { status: 500 });
+  }
   // Whatever is still on the old account follows the purchase: its renewals now come for the new account, and would
   // otherwise find no practice.
-  const { error: billErr } = await admin.from('practice_billing').update({ apple_user_id: to, updated_at: new Date().toISOString() }).eq('source', 'apple').in('apple_user_id', from);
-  if (billErr) return new Response(billErr.message, { status: 500 });
+  if (from.length) {
+    const { error: billErr } = await admin.from('practice_billing').update({ apple_user_id: to, updated_at: new Date().toISOString() }).eq('source', 'apple').in('apple_user_id', from);
+    if (billErr) return new Response(billErr.message, { status: 500 });
+  }
   const failed = await recomputeFamilies(admin, [...from, to], from);
   return failed ? new Response(failed, { status: 500 }) : new Response('transferred');
+}
+
+/**
+ * A transfer with no practice plan of ours to move: the plan RevenueCat has for the new account goes to the practice
+ * that account owns, as its next renewal would have done, but now. Only for a practice with no plan running (a plan
+ * paid another way, or set by an admin, is never replaced here), and only when this account isn't already on file as
+ * paying for a practice. Returns an error to answer 500 with, or null.
+ */
+// deno-lint-ignore no-explicit-any
+async function restorePracticePlan(admin: any, to: string, held: Held): Promise<string | null> {
+  const { data: mine, error: mineErr } = await admin.from('practice_billing').select('org_id, status').eq('source', 'apple').eq('apple_user_id', to);
+  if (mineErr) return mineErr.message;
+  // deno-lint-ignore no-explicit-any
+  if (((mine ?? []) as any[]).some((r) => r.status !== 'canceled')) return null;
+  const { data: seats, error: seatsErr } = await admin.from('org_staff').select('org_id').eq('user_id', to).eq('role', 'owner').eq('status', 'active').order('created_at').limit(1);
+  if (seatsErr) return seatsErr.message;
+  const orgId = seats?.[0]?.org_id;
+  if (!orgId) return null;
+  const { data: org, error: orgErr } = await admin.from('organizations').select('plan, plan_until').eq('id', orgId).maybeSingle();
+  if (orgErr) return orgErr.message;
+  if (org?.plan && org.plan !== 'none' && org.plan_until && new Date(org.plan_until).getTime() > Date.now()) return null;
+  const res = await practicePlan(admin, { type: 'INITIAL_PURCHASE', product_id: held.product, expiration_at_ms: held.until, purchased_at_ms: held.since ?? undefined, transaction_id: null }, to, PRACTICE_PRODUCTS[held.product], false, false);
+  return res.status >= 500 ? await res.text() : null;
 }
 
 /**

@@ -34,10 +34,11 @@ test('the confirmation and web reset pages take the sign-in out of the address b
 
 test('after the address is cleaned, the pages keep what they first read', () => {
   const fs = require('node:fs');
+  // Kept outside the screens (a screen can be started over while its link is being used: link-pages-remount.test.ts).
   const conf = fs.readFileSync('app/email-confirmed.tsx', 'utf8') as string;
-  assert.match(conf, /const \[url\] = useState\(\(\) => Linking\.getLinkingURL\(\)\)/, 'confirmation page freezes its first address');
+  assert.match(conf, /confirmationFor\(Linking\.getLinkingURL\(\)\)/, 'the confirmation page reads its address once, through the kept answer');
   assert.doesNotMatch(conf, /useLinkingURL/);
   const reset = fs.readFileSync('app/reset-password.tsx', 'utf8') as string;
-  const keep = reset.indexOf("if (!key && !parsed.error && tried.current) return;");
-  assert.ok(keep > 0 && keep < reset.indexOf('if (parsed.error || !key)'), 'a cleaned address never turns a read link invalid');
+  const keep = reset.indexOf('const attempt = key ? startResetAttempt(key, () => sessionFromResetLink(supabase!.auth, parsed)) : resetAttempt();');
+  assert.ok(keep > 0 && keep < reset.indexOf("if (!attempt) return !cancelled && setReady('invalid');"), 'a cleaned address never turns a read link invalid');
 });

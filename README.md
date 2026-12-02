@@ -162,7 +162,10 @@ Practice owners set a display name, logo (public `branding` bucket, `<org id>/�
    an offering with your App Store subscription products, then:
    - add `EXPO_PUBLIC_REVENUECAT_IOS_KEY` as an EAS env var (public SDK key),
    - Integrations → Webhooks → URL `https://iqyjgieixvctpcfhugvn.supabase.co/functions/v1/revenuecat-webhook`,
-     Authorization header = `REVENUECAT_WEBHOOK_SECRET` from `.env.local`.
+     Authorization header = `REVENUECAT_WEBHOOK_SECRET` from `.env.local`,
+   - optional edge function secret `REVENUECAT_SECRET_API_KEY` (a RevenueCat secret API key, `sk_…`): lets the
+     webhook read what an account holds when Restore Purchases moves a purchase from an account that no longer
+     exists. Without it that account gets its plan at the next renewal (the function logs a line saying so).
    Until then the Plus screen says "coming soon" and everything else is free.
 6. **Email:** add custom SMTP in Supabase and turn email confirmations back on before a public launch.
 7. **Review the Spanish** in `src/locales/es/`.
