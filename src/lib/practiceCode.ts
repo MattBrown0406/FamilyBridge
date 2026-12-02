@@ -1,3 +1,4 @@
+import { cleanCode } from '@/lib/codes';
 import { supabase } from '@/lib/supabase';
 
 /**
@@ -11,19 +12,26 @@ export async function practiceNameForCode(code: string): Promise<string | null> 
 }
 
 /**
+ * Whether a practice found by preview_org is at its family limit (a free practice that is full), so a family isn't
+ * surprised by it after setup. Read from preview_org's at_capacity (December 2); a server without it says nothing, and
+ * the connect step reports a full practice as before.
+ */
+const atCapacity = (row: Record<string, unknown>) => row.at_capacity === true;
+
+/**
  * What a code is, telling "no practice has it" apart from "couldn't ask" (offline, no backend, a server error), so
  * Start our family can stop on a code that is plainly wrong without blocking a family that is only offline.
  * `name` is '' for a practice found without a name to show.
  */
-export async function checkPracticeCode(code: string): Promise<{ found: true; name: string } | { found: false } | 'failed'> {
-  const c = code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+export async function checkPracticeCode(code: string): Promise<{ found: true; name: string; full?: boolean } | { found: false } | 'failed'> {
+  const c = cleanCode(code);
   if (!supabase) return 'failed';
   if (c.length < 6) return { found: false };
   try {
     const { data, error } = await supabase.rpc('preview_org', { p_code: c });
     if (error || !Array.isArray(data)) return 'failed';
-    const row = (data as { name?: string | null }[])[0];
-    return row ? { found: true, name: row.name?.trim() ?? '' } : { found: false };
+    const row = (data as ({ name?: string | null } & Record<string, unknown>)[])[0];
+    return row ? { found: true, name: row.name?.trim() ?? '', ...(atCapacity(row) ? { full: true } : {}) } : { found: false };
   } catch {
     return 'failed';
   }

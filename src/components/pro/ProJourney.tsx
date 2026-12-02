@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { cleanCode } from '@/lib/codes';
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -84,7 +85,7 @@ export function ProJourney({ row }: { row: CaseRow }) {
   const lookUp = async () => {
     setErr(null);
     const typed = code;
-    const c = typed.trim().toUpperCase();
+    const c = cleanCode(typed);
     if (!live || !supabase) {
       const o = DEMO_TARGETS[c];
       setTarget(o ? { org: o, code: c } : null);

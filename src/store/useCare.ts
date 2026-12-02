@@ -2,6 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback } from 'react';
 import i18n from '@/i18n';
 import { RELEASE_FORM_VERSION } from '@/lib/chatRelease';
+import { cleanCode } from '@/lib/codes';
+import { isNetworkFailure } from '@/data/familyData';
 import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { canManageFamily } from '@/lib/scores';
@@ -74,7 +76,7 @@ export function useCare() {
    */
   const previewOrg = useCallback(
     async (code: string): Promise<{ org: Organization | null; error: string | null }> => {
-      const c = code.trim().toUpperCase();
+      const c = cleanCode(code);
       if (!synced || !supabase) return { org: DEMO_CODES[c] ?? null, error: null };
       const { data, error } = await supabase.rpc('preview_org', { p_code: c }).then(
         (r) => r,
@@ -91,8 +93,15 @@ export function useCare() {
   const connect = useCallback(
     async (code: string, scopes: Scopes, org: Organization): Promise<string | null> => {
       if (synced && supabase && state.familyId) {
-        const { error } = await supabase.rpc('connect_org', { p_family: state.familyId, p_code: code.trim().toUpperCase(), p_scopes: scopes });
-        if (error) return friendlyError(error.message);
+        const { error } = await supabase.rpc('connect_org', { p_family: state.familyId, p_code: cleanCode(code), p_scopes: scopes });
+        if (error && isNetworkFailure(error.message)) {
+          // The connection may have gone through with only its answer lost (December 2): if the family is now connected
+          // to this practice, it's done. The screen only offers Connect for a practice the family isn't connected to.
+          const { data: rows } = await supabase
+            .from('family_links').select('id').eq('family_id', state.familyId).eq('org_id', org.id).eq('status', 'active').eq('kind', 'ongoing')
+            .then((r) => r, () => ({ data: null }));
+          if (!rows?.length) return friendlyError(error.message);
+        } else if (error) return friendlyError(error.message);
         await refresh();
         return null;
       }

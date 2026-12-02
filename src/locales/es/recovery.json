@@ -90,7 +90,7 @@
   "invite": {
     "button": "Invitar a la persona en recuperación",
     "why": "También es para ella o para él: sus propios días y logros, la confianza que va recuperando y reglas de dinero claras y siempre iguales.",
-    "message": "Me gustaría que estés con nosotros en FamilyBridge. También es tuyo: tus propios días y logros, la confianza que vas recuperando paso a paso, y reglas de dinero claras y siempre iguales. Únete aquí: {{link}}\n\nO en la app FamilyBridge: crea una cuenta, elige \"Unirme a mi familia\" y escribe nuestro código de invitación familiar {{code}}."
+    "message": "Me gustaría que estés con nosotros en FamilyBridge. También es tuyo: tus propios días y logros, la confianza que vas recuperando paso a paso, y reglas de dinero claras y siempre iguales. Únete aquí: {{link}}\n\nO en la app FamilyBridge: crea una cuenta, elige \"Unirme a mi familia\" y escribe nuestro código de invitación familiar:\n\n{{code}}"
   },
   "join": {
     "title": "Lo que tienes aquí para ti",

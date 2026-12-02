@@ -2,6 +2,8 @@
  * Links the app hands out or opens. Anything marked PLACEHOLDER is a guess that must be confirmed before release;
  * each can be set without a code change through the EXPO_PUBLIC_* variable next to it (EAS env / Vercel env).
  */
+import { cleanCode as clean } from '@/lib/codes';
+
 const env = (v: string | undefined, fallback: string) => (v && /^https:\/\//.test(v) ? v.replace(/\/+$/, '') : fallback);
 
 /**
@@ -12,8 +14,6 @@ export const APP_WEB_URL = env(process.env.EXPO_PUBLIC_APP_URL, 'https://app.fam
 
 /** The App Store listing. */
 export const APP_STORE_URL = env(process.env.EXPO_PUBLIC_APP_STORE_URL, 'https://apps.apple.com/app/id6757375159');
-
-const clean = (code: string) => code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 /**
  * Where invite and connect links point: familybridgeapp.com, whose /join/* and /connect/* the iPhone app claims (universal

@@ -56,6 +56,8 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     if (!(name in deps) && name === '@/lib/tabDrafts') return loadModule('src/lib/tabDrafts.ts', { react: deps.react });
     if (!(name in deps) && name === '@/lib/webLink') return loadModule('src/lib/webLink.ts', {});
     if (!(name in deps) && name === '@/lib/links') return { APP_STORE_URL: 'https://apps.apple.com/app/id1' };
+    // How a typed code is read (December 2): a plain function, the real one.
+    if (!(name in deps) && name === '@/lib/codes') return loadModule('src/lib/codes.ts', {});
     if (!(name in deps) && name === '@/lib/orgName') return loadModule('src/lib/orgName.ts', {});
     if (!(name in deps) && name === '@/lib/demoAge') return loadModule('src/lib/demoAge.ts', {});
     if (!(name in deps) && name === '@/lib/meetingNext') return loadModule('src/lib/meetingNext.ts', {});

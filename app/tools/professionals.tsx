@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { cleanCode } from '@/lib/codes';
 import { directoryHasListings } from '@/lib/directory';
 import { hasCareJourney, isLinkLive } from '@/store/careMap';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
@@ -38,7 +39,7 @@ export default function Professionals() {
   const loaded = mode !== 'loading';
   // A code from sign-up or a provider's connect link arrives here ready to look up.
   const params = useLocalSearchParams<{ code?: string }>();
-  const clean = (c?: string | null) => (c ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+  const clean = (c?: string | null) => cleanCode(c).slice(0, 12);
   const [code, setCode] = useState(() => clean(params.code));
   // The practice a lookup found, with the code it was found by: Connect sends that code, never the field's.
   const [found, setFound] = useState<{ org: Organization; code: string } | null>(null);
@@ -59,6 +60,8 @@ export default function Professionals() {
     current.current = next;
     setCode(next);
     setFound((f) => (f && f.code !== next ? null : f));
+    // A "didn't match" (or any lookup's message) was about the code before this edit.
+    setErr(null);
   };
 
   const lookUp = async (c = code) => {

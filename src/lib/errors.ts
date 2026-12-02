@@ -36,6 +36,12 @@ const KNOWN: [RegExp, string][] = [
   [/invalid staff code/i, 'pro:onboarding.invalidStaffCode'],
   [/invalid connect code/i, 'careTeam:connect.notFound'],
   [/practice at capacity/i, 'careTeam:connect.capacity'],
+  // Code guessing (December 2, assert_code_tries): 20 codes that matched nothing in one clock hour, then every code is
+  // refused until the hour turns. Not auth:errors.tooMany ("wait a minute"): this can take up to an hour.
+  [/too many tries, wait a bit/i, 'auth:errors.codeTries'],
+  // join_family takes only the app's own roles; create_org needs a name (both December 2).
+  [/unknown role/i, 'auth:errors.unknownRole'],
+  [/practice name required/i, 'pro:onboarding.practiceNameRequired'],
   [/respect filter/i, 'common:errors.respectFilter'],
   [/only a parent or partner|only parents or partners|logs their own money requests|family helpers set/i, 'common:errors.parentsOnly'],
   // A practice task given to a member who has left (verify_member_family on care_tasks.assigned_member_id). The store
