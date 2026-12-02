@@ -23,6 +23,7 @@ insert into perm_tables(name, area) values
   -- added by 20261128 (money_final, server_final) and 7.0 tracks B/C (20261201*)
   ('ai_attempts', 'server'),
   ('crisis_check_usage', 'server'),
+  ('code_misses', 'server'),  -- 20261202: wrong codes per account per hour (preview_org counts, the code RPCs check)
   ('family_stage_changes', 'family'),
   ('feature_switches', 'config'),
   ('lab_kit_registrations', 'server'),
@@ -144,6 +145,8 @@ insert into perm_functions(signature, access) values
   ('admin_set_member(p_member uuid, p_status text, p_role text)', 'server'),
   ('admin_set_staff(p_staff uuid, p_status text, p_role text)', 'server'),
   ('assert_org_capacity(oid uuid, fid uuid)', 'server'),
+  ('assert_code_tries()', 'server'),
+  ('note_code_miss()', 'server'),
   ('call_edge(fn text, payload jsonb)', 'server'),
   ('care_message_audience(fid uuid, oid uuid, p_sender uuid, p_urgent boolean, p_at timestamp with time zone, p_choice text, p_answers uuid, OUT hidden boolean, OUT answers uuid)', 'server'),
   ('charge_free_insights(p_family uuid, p_period date)', 'server'),
@@ -327,7 +330,7 @@ insert into perm_read(tbl, role, allowed)
 select t.tbl, r.role, substr(t.cells, r.n, 1) = 'y'
   from (values
     --                       parent, helper, recovery, pending, outsider, staff_linked, staff_unlinked, anon
-    ('families',             'yyynnynn'),  -- staff: any linked practice sees the family (pro_family / pro_read)
+    ('families',             'yyynnnnn'),  -- staff: only through pro_family() (pro_read dropped 20261202)
     ('family_members',       'yyynnynn'),  -- the parent's row; pending sees only their own row
     ('check_ins',            'yynnnnnn'),  -- the parent's check-in with a note: recovery sees others' only without a note
     ('finance_requests',     'yyynnnnn'),  -- recovery's request; staff need the money scope

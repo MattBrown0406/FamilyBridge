@@ -2,7 +2,7 @@
 
 One place for every access rule in the database, **as the migrations implement it today** (through
 `20261201000300_crisis_check_usage.sql`, 61 files: main through `20261128000100_server_final.sql` plus the 7.0 track
-B/C migrations `20261201*`). Nothing here is a proposal: where a rule looks wrong it is listed under
+B/C migrations `20261201*`; updated for `20261202000000_invite_pro_hardening.sql`). Nothing here is a proposal: where a rule looks wrong it is listed under
 [Findings](#findings) and left as it is.
 
 - **Machine-readable copy:** `supabase/tests/permissions/matrix.sql`. The SQL tests read only that file. If you add a
@@ -14,7 +14,10 @@ B/C migrations `20261201*`). Nothing here is a proposal: where a rule looks wron
     can EXECUTE only what the matrix allows.
   - `family_smoke.test.sql`: two families, a linked and an unlinked practice, eight roles played like PostgREST does
     (`set role` + `request.jwt.claims`): 27 tables x 8 roles of reads and 30 writes compared with the matrix.
-- `supabase/pending/lock_pro_family_and_staff_code.sql` has not been applied and is not described here.
+- `supabase/tests/permissions/invite_pro_hardening.test.sql`: the two holes fixed in 20261202 (a practice reading the
+  `families` row, anyone who could see a practice reading its staff code), code formats, the code-guessing limit.
+- The held-back `supabase/pending/lock_pro_family_and_staff_code.sql` is applied by `20261202000000_invite_pro_hardening.sql`
+  (with the columns added since) and was removed.
 
 ## Roles
 
@@ -67,7 +70,7 @@ changes for `authenticated`/`anon` (the real rule when the policy is broad).
 
 | Table | Read | Insert | Update | Delete | Guard / notes |
 |---|---|---|---|---|---|
-| `families` | M; Pro(any active link) | RPC only (`create_family`) | M, then guard | none | `guard_family_update`: name, invite code, money rules, radar sharing: A only; stage, program, outreach rotation, risk dates, came-home, focus, first step, recovery start: H or A; Insights only via `set_insights_enabled`; `radar_alert_at`/`insights_tried_at` server only. `guard_money_rules`: can't turn off "Receipt required" while you owe one |
+| `families` | M. A practice reads it only through `pro_family()` (what the family shares); `pro_read` was dropped in 20261202 | RPC only (`create_family`) | M, then guard | none | `guard_family_update`: name, invite code, money rules, radar sharing: A only; stage, program, outreach rotation, risk dates, came-home, focus, first step, recovery start: H or A; Insights only via `set_insights_enabled`; `radar_alert_at`/`insights_tried_at` server only. `guard_money_rules`: can't turn off "Receipt required" while you owe one |
 | `family_members` | M (all rows); own row (also pending); Pro(linked): active rows | M, placeholders only (`user_id` null); joining via `join_family` | M, then guard | RPC only (`remove_member`, `delete_account_membership`, admin RPCs) | `guard_member_update`: family/account can't change; `left_at` only via `remove_member`; role fixed once someone has an account; status only via `approve_member`; others' name/relation/color kept |
 | `agenda_items` | M, except R for `helpers_only` items; Pro(plan) | same as read | same | same | |
 | `alignment_responses` | self and H (each helper sees only their own answers) | self and H | self and H | self and H | family view via `alignment_map` RPC |
@@ -114,7 +117,7 @@ changes for `authenticated`/`anon` (the real rule when the policy is broad).
 
 | Table | Read | Insert | Update | Delete | Notes |
 |---|---|---|---|---|---|
-| `organizations` | its staff (also pending), active members of a family that was ever linked to it (`my_family_had_link_to`, 20261128), Admin | RPC only (`create_org`) | Owner | none | `guard_org_update` |
+| `organizations` | its staff (also pending), active members of a family that was ever linked to it (`my_family_had_link_to`, 20261128), Admin; every column but `staff_code` (column grant, 20261202: the owner reads it through `org_staff_code()`) | RPC only (`create_org`, which refuses a blank name) | Owner | none | `guard_org_update`; a new column must be added to the column grant |
 | `org_staff` | staff of the org, self, families with an active link to it (active staff), Admin | RPC only (`create_org`, `join_org`) | self | RPC only (`remove_staff`) | `guard_staff_update` |
 | `family_links` | M (crisis links hidden from R unless open to them); staff of the org | RPC only (`connect_org`, `invite_to_practice`, `decide_handoff`) | RPC only (`update_link_scopes`, `revoke_link`, `set_link_*`, `complete_care`) | none | |
 | `care_handoffs` | M (invites hidden from R unless approver); staff of the sending practice; receiving practice once accepted | RPC only | RPC only | none | |
@@ -162,7 +165,10 @@ counts), `crisis_check_usage` (rate limit for the crisis classifier, via `bump_c
 (per-account kit registration limit), `push_claims` (one push per event), `usage_event_names` and `usage_events`
 (privacy-safe analytics: event name, app version, platform, day, random install id; written by `track_usage`, read by
 `admin_usage_report` through the `security_invoker` views `usage_weekly` / `usage_funnel`, which have no grants), and
-`usage_daily_counts` (one row per day: events arrived, the daily cap's counter; written by `track_usage`).
+`usage_daily_counts` (one row per day: events arrived, the daily cap's counter; written by `track_usage`); since
+20261202: `code_misses` (wrong codes per account per clock hour: `preview_org` counts a miss through `note_code_miss`;
+`assert_code_tries` makes `preview_org`, `join_family`, `join_org`, `connect_org` and `create_handoff` answer "too many
+tries, wait a bit" after 20).
 
 ### Table grants
 
@@ -171,7 +177,8 @@ is the only barrier there (see F8). Newer tables were created with explicit gran
 `chat_releases`, `directory_requests`, `intake_*`, `pro_listings`, `pro_reviews`, `report_*`; no anon grant on
 `family_documents`, `family_moments`, `info_releases`, `location_*`, `naloxone_kits`, `outreach_messages`,
 `safety_training`, `warning_observations`; nothing at all on most server-only tables, including the 7.0 ones (`crisis_check_usage`, `usage_daily_counts`,
-`usage_event_names`, `usage_events`: `revoke all` from anon and authenticated).
+`usage_event_names`, `usage_events`: `revoke all` from anon and authenticated). `organizations` (20261202): no table
+SELECT for anon or authenticated; authenticated has SELECT on every column but `staff_code`. `code_misses`: nothing.
 
 ## Storage
 
@@ -185,7 +192,7 @@ is the only barrier there (see F8). Newer tables were created with explicit gran
 
 All 183 pin `search_path`. Who may EXECUTE (exact signatures in `matrix.sql`):
 
-- **server only (46)**: `admin_regenerate_codes`, `admin_remove_member`, `admin_set_member`, `admin_set_staff`,
+- **server only (48)**: `admin_regenerate_codes`, `admin_remove_member`, `admin_set_member`, `admin_set_staff`,
   `assert_org_capacity`, `call_edge`, `care_message_audience`, `charge_free_insights`, `claim_receipt_push`,
   `clear_family_insights`, `clear_old_locations`, `crisis_cycle`, `delete_account_membership`, `directory_matches`,
   `families_due_shift_check`, `families_needing_insights`, `family_all_released`, `family_approver_ids`,
@@ -194,7 +201,7 @@ All 183 pin `search_path`. Who may EXECUTE (exact signatures in `matrix.sql`):
   `org_can_list`, `org_family_count`, `org_family_limit`, `org_plan_active`, `pro_digest_items`, `pro_monthly_items`,
   `record_money_check`, `refund_free_ai`, `refund_live_usage`, `refund_trial_ai`, `sole_active_staff`,
   `take_money_check`, `use_trial_ai`; since 20261128 / 7.0: `bump_ai_attempt`, `claim_push`, `release_push_claim`,
-  `feature_on`, `feature_switches_for`.
+  `feature_on`, `feature_switches_for`; since 20261202: `assert_code_tries`, `note_code_miss`.
 - **signed in (98)**: each checks the caller inside. Family: `create_family`, `join_family`, `approve_member`,
   `remove_member`, `cancel_pending_request`, `my_pending_family`, `merge_placeholder_member`, `regenerate_family_code`,
   `set_insights_enabled`, `alignment_map`, `family_plan_status`, `undo_boundary_log`, `unshare_letter`,
@@ -246,6 +253,9 @@ until that migration reaches `release/7.0`; with it applied, that test and `year
 | F10 | Info | `meeting_logs` insert lets any member log a meeting for any other member of the family (including the person in recovery logging one for a parent). Likely intended (parents verify meetings), worth confirming | `meeting_logs` `family_insert` | Confirm with Matt |
 | F12 | Low | `track_usage` (anon) accepts any install id; one caller can fill the day's cap (`usage_daily_cap()`) with made-up installs and crowd out real events for that day. No personal data is involved and names must be on the `usage_event_names` list. Fixed 2026-12-01: events may be dated only today or yesterday (anything else is filed under today), and the cap counts every event as it arrives in a one-row-per-day counter (`usage_daily_counts`, upsert ... returning), so back-dating no longer escapes it and no call counts the table. 2026-12-02: only events whose name is on the list count toward the cap, so junk can't black out a day | `20261201000100_usage_events.sql` | Still open: a per-install daily cap, or rate-limit by IP in an Edge Function in front |
 | F13 | Info (accepted) | A family helper with a hand-made client can send `families.stage_is_start = true` with their family's first real stage change (while still at the default "still using"), so the stage history records that move as where the family started instead of "treatment started". It only misstates that family's own outcome. `families.created_at` is no longer read for the sign-up window (the family's creation row in `family_stage_changes` is) and app writes can't change it (`guard_family_update`, 20261201000200) | `20261201000200_stage_changes.sql` | Accepted (Matt/lead, 2026-12-02) |
+| F14 | **High** (fixed 20261202) | `families.pro_read` let any staff member of a linked practice select the whole `families` row: money rules and relapse plan with those areas off, and the family's invite code. The app read it through `pro_family()` since 6.2; the policy stayed for 6.0/6.1 | `20260925000000_professional_layer.sql` | Dropped (the held-back pending file) |
+| F15 | Medium (fixed 20261202) | Anyone who could read a practice's row (every active member of a family ever linked to it, the person in recovery included) could select its `staff_code` and ask to join its team | `org_read` | Column grant without `staff_code`; the owner uses `org_staff_code()` |
+| F16 | Low (fixed 20261202) | Codes matched only `upper(trim())`: a dash, a space in the middle or a full stop failed (the first-run screen stripped them, Our Professionals and the staff code field didn't). No limit on guessing codes. `join_family` took any role the table allows, `create_org` a blank name | code RPCs | Codes also match with everything but A-Z/0-9 removed; 20 misses an hour per account (counted where a lookup returns: `preview_org`; a call that raises can't keep a counter); joining roles = the app's six; a name is required |
 | F11 | Info | `i_am_recovery` doesn't check status, so a pending or departed recovery member still counts as "recovery". It is only used to restrict, so this is the safe direction | helper | none |
 
 ### Test-harness notes (not database findings)
