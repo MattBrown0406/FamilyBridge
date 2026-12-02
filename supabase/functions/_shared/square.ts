@@ -290,7 +290,12 @@ export async function finalizeCheckout(db: SupabaseClient, by: { checkoutId?: st
     // comes after the plan), so the plan step and the renewal are done now as on a first run, whatever the checkout's
     // age. Only where the checkout records its plan step (plan_applied_at, 20261202000700): without the column a paid
     // checkout reads as before.
-    if (c.completed_at && 'plan_applied_at' in c && !c.plan_applied_at) {
+    // And only for a claim that carries its mark (claimMark): an empty plan_applied_at alone proves nothing. Functions
+    // from before the column write the plan without recording it, so a checkout they finished on a database that has
+    // the column (the migration applied before these functions were deployed) looks the same as one cut off, and
+    // redoing its plan step would hand out a second period for one payment. Their claims carry no mark, so such a
+    // checkout reads as it did to them. A saved renewal record is proof too (the renewal comes after the plan).
+    if (c.completed_at && 'plan_applied_at' in c && !c.plan_applied_at && c.renewal_start && !renewalRecorded(c, bill)) {
       // The call that claimed it may still be working.
       if (age < FINISHING_MS) return { ok: false, pending: true, error: 'Still finishing this checkout.' };
       const pay = await completedPayment(c, by.paymentId);
@@ -329,7 +334,8 @@ export async function finalizeCheckout(db: SupabaseClient, by: { checkoutId?: st
     const variationId = await ensureVariation(db, plan, period); // a failure throws before anything is changed
     // The renewal starts where the first call set it: as the checkout recorded it, or (a checkout from before it did)
     // worked back from plan_until, which carries a day's grace past that start.
-    const until = c.renewal_start ? new Date(c.renewal_start) : org?.plan_until ? renewalStartOf(org.plan_until) : addMonths(null, PERIOD_MONTHS[period]);
+    // (Recorded with the plan step: before it, renewal_start is only the claim's mark.)
+    const until = c.plan_applied_at && c.renewal_start ? new Date(c.renewal_start) : org?.plan_until ? renewalStartOf(org.plan_until) : addMonths(null, PERIOD_MONTHS[period]);
     return saveRenewal(db, c, org, pay.payment, pay.paymentId, until, variationId, true);
   }
   if (!c.square_order_id) return { ok: false, error: 'Checkout was never opened.' };
@@ -343,7 +349,17 @@ export async function finalizeCheckout(db: SupabaseClient, by: { checkoutId?: st
 
   // Claim the checkout first so a concurrent call (return page + webhook) can't activate twice.
   const claimedAt = new Date().toISOString();
-  const { data: claimed, error: claimError } = await db.from('practice_checkouts').update({ status: 'paid', completed_at: claimedAt }).eq('id', c.id).eq('status', 'pending').select('id');
+  // The claim's mark, on a database whose checkouts record their plan step: renewal_start is set with the claim (one
+  // period from now, where the renewal starts unless the plan step works out otherwise; that step then writes the real
+  // one). It says "claimed by a call that records its plan step", so a later call that finds plan_applied_at empty can
+  // tell a claim that was cut off (marked: redo its plan step) from a checkout finished by functions from before the
+  // column (never marked: leave it). Not on a checkout whose plan step is already recorded (its answer was lost and
+  // the claim given back): that renewal_start is the real one and stays; the claim then only goes through while that is
+  // still so, and is tried again otherwise.
+  const mark = 'plan_applied_at' in c && 'renewal_start' in c && !c.plan_applied_at ? claimMark(period) : null;
+  let claim = db.from('practice_checkouts').update({ status: 'paid', completed_at: claimedAt, ...(mark ? { renewal_start: mark } : {}) }).eq('id', c.id).eq('status', 'pending');
+  if (mark) claim = claim.is('plan_applied_at', null);
+  const { data: claimed, error: claimError } = await claim.select('id');
   if (claimError) throw claimError;
   if (!claimed?.length) return finalizeCheckout(db, { checkoutId: c.id });
   c.completed_at = claimedAt;
@@ -376,6 +392,9 @@ export async function finalizeCheckout(db: SupabaseClient, by: { checkoutId?: st
   return saveRenewal(db, c, step.org, pay.payment, pay.paymentId, step.until, variationId);
 }
 
+/** What a claim writes to renewal_start until its plan step records the real one (see the claim in finalizeCheckout). */
+const claimMark = (period: Period) => addMonths(null, PERIOD_MONTHS[period]).toISOString();
+
 /** A database function this server doesn't have yet (its migration isn't applied): PostgREST's or Postgres's answer. */
 export const noSuchFunction = (e: { code?: string; message?: string } | null | undefined): boolean =>
   !!e && (e.code === 'PGRST202' || e.code === '42883' || /could not find the function/i.test(e.message ?? ''));
@@ -386,12 +405,15 @@ export const noSuchFunction = (e: { code?: string; message?: string } | null | u
  * where the renewal starts) are one statement, and only for the claim that asks: a call cut off before or after it
  * leaves either both or neither, so a retry can tell a checkout whose plan is on from one that only has its claim, and
  * a plan is never turned on twice for one payment. On a server without the function, the plan is written as before
- * (a compare-and-set update, nothing recorded).
+ * (a compare-and-set update, nothing recorded): only for a checkout read without the column. With the column and no
+ * function (the API hasn't loaded a migration applied a moment ago) it throws, so nothing is written unrecorded.
  * Returns where the period ends (`until`: the renewal's start), `already` when an earlier call had turned it on, or
  * 'lost' when the checkout is gone, unpaid again or claimed by another call. Throws when a read or write fails.
  */
 async function applyPlan(db: SupabaseClient, c: Row, claimedAt: string): Promise<{ org: Row | null; until: Date; already?: boolean } | 'lost'> {
   const plan = c.plan as Plan, period = c.period as Period;
+  // Whether the checkout, as this call read it, records its plan step (the column is there).
+  const records = 'plan_applied_at' in c;
   // The plan change is a compare-and-set on the plan and paid-through date it was worked out from: if another payment
   // changed them meanwhile (e.g. a later checkout finished first), read again and work it out again.
   for (let attempt = 1; ; attempt++) {
@@ -420,7 +442,17 @@ async function applyPlan(db: SupabaseClient, c: Row, claimedAt: string): Promise
       p_plan: change.plan ?? null, p_plan_until: change.plan_until, p_billing_period: change.billing_period ?? null, p_renewal_start: until.toISOString(),
     });
     if (applyError && !noSuchFunction(applyError)) throw applyError;
-    const outcome = applyError ? null : (applied as Row | null)?.outcome;
+    // The checkout has the column but the function isn't found: the migration has just been applied and the API hasn't
+    // loaded it yet (it does within moments). Writing the plan the earlier way here would leave it unrecorded on a
+    // checkout that says "not applied", and every later call would add another period. Fail instead, before anything is
+    // written: the caller gives its claim back and the next attempt (Square sends the payment again, the return page
+    // asks again) finds the function.
+    if (applyError && records) throw new Error('apply_checkout_plan is not available yet (the database was just updated); try again.');
+    let outcome = applyError ? null : (applied as Row | null)?.outcome;
+    // "Already", for a checkout this call read before the column existed: the migration was applied between this call's
+    // claim and now, and it took every paid checkout as applied (that is what 'paid' meant). This one was only
+    // claimed: its plan is still to write, the earlier way (the checkout already says it is on).
+    if (outcome === 'already' && !records) outcome = null;
     if (outcome === 'lost') return 'lost';
     if (outcome === 'applied') return { org, until };
     if (outcome === 'already') {
@@ -428,6 +460,8 @@ async function applyPlan(db: SupabaseClient, c: Row, claimedAt: string): Promise
       return { org, until: start ? new Date(start) : org?.plan_until ? renewalStartOf(org.plan_until) : until, already: true };
     }
     if (outcome !== 'changed') {
+      // Never an unrecorded write on a checkout that records its plan step (an answer this code doesn't know).
+      if (records) throw new Error('apply_checkout_plan gave no outcome; try again.');
       // A server from before apply_checkout_plan: the plan alone, as a compare-and-set.
       let upd = db.from('organizations').update(change).eq('id', c.org_id);
       upd = org?.plan_until == null ? upd.is('plan_until', null) : upd.eq('plan_until', org.plan_until);

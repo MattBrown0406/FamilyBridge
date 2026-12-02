@@ -190,6 +190,10 @@ function harness(o: { billing?: Row; planUntil?: number; forgetKeys?: boolean; n
     checkout: () => tables.practice_checkouts[0],
     /** As a call that claimed the checkout and turned its plan on leaves it (the plan itself is the test's to set). */
     markPaid: () => { Object.assign(tables.practice_checkouts[0], { status: 'paid' }, o.oldServer ? {} : { plan_applied_at: new Date().toISOString() }); },
+    /** As a call that claimed the checkout and was cut off before its plan step leaves it: paid, with the claim's mark. */
+    claimOnly: () => { Object.assign(tables.practice_checkouts[0], { status: 'paid', renewal_start: new Date(Date.now() + 30 * DAY).toISOString() }); },
+    /** The database options, for a test that applies the migration (or deploys the functions) part-way through. */
+    server: o,
     bill: () => tables.practice_billing[0],
     planUntil: () => new Date(tables.organizations[0].plan_until).getTime(),
     setFail: (fn?: (t: string, op: string, n: number) => boolean) => { fail = fn; },
@@ -1388,7 +1392,7 @@ test('a call cut off after the claim on a repeat purchase: the retry adds the pe
 test('a claim older than the resume window with no plan step is still turned on (nothing was made in Square for it)', async () => {
   const h = firstPurchase();
   h.setHook(catalog);
-  Object.assign(h.checkout(), { status: 'paid' });
+  h.claimOnly();
   h.ageClaim(5 * DAY);
   const r = await h.finalize();
   assert.equal(r.ok, true, JSON.stringify(r));
@@ -1421,7 +1425,7 @@ test('the plan step whose answer was lost is not done twice: the next attempt se
 test('two retries of a cut-off claim at once: one turns the plan on and sets up the renewal, the other waits', async () => {
   const h = firstPurchase();
   h.setHook(catalog);
-  Object.assign(h.checkout(), { status: 'paid' });
+  h.claimOnly();
   h.ageClaim(10 * 60e3);
   const [a, b] = await Promise.all([h.finalize(), h.finalize()]);
   assert.deepEqual([a.ok, b.ok].sort(), [false, true], JSON.stringify([a, b]));
@@ -1531,4 +1535,193 @@ test('the owner\'s Cancel stops the previous subscription left running under a m
   assert.equal(h.bill().status, 'canceling');
   assert.doesNotMatch(h.bill().note ?? '', /still running/);
   assert.match(h.bill().note, /renewal couldn't be set up/, 'the new plan still needs its renewal set up');
+});
+
+// Round 4 (2026-12-03): the migration and the functions go out separately, in either order, and neither order may
+// cost a practice its plan or hand out a period nobody paid for.
+// "Old functions" below are the ones deployed before 20261202000700: they claim, write the plan with their own
+// compare-and-set and save the renewal, and know nothing of plan_applied_at. This code does exactly that against a
+// database without the columns and the function (oldServer), so that is how their work is made here. They leave the
+// same rows whether or not the columns were there while they ran (they never write them), so "the migration was applied
+// first" is: their work, then the columns as the migration leaves a checkout paid after it (empty, backfill: false).
+const migrate = (h: ReturnType<typeof harness>, o: { backfill: boolean }) => {
+  // 20261202000700: the two columns appear; checkouts already paid are taken as applied (only when the column is added).
+  for (const c of h.tables.practice_checkouts) {
+    if (!('plan_applied_at' in c)) Object.assign(c, { plan_applied_at: o.backfill && c.status === 'paid' ? c.completed_at ?? new Date().toISOString() : null, renewal_start: null });
+  }
+};
+const subscriptionPosts = (h: ReturnType<typeof harness>) => h.square.filter((x) => x === 'POST /v2/subscriptions').length;
+
+test('migration first: a checkout the old functions finished is never given a second period by the new ones', async () => {
+  // The migration is in; the old functions are still the deployed ones, and finish a checkout.
+  const h = harness({ oldServer: true, billing: { ...ON_OLD } });
+  const before = h.planUntil();
+  assert.equal(await h.webhook(paidEvent), 200, JSON.stringify(h.errors));
+  migrate(h, { backfill: false });
+  const once = h.planUntil();
+  assert.ok(once > before + 27 * DAY, 'the old functions turned the plan on');
+  assert.deepEqual([h.checkout().status, h.checkout().plan_applied_at, h.checkout().renewal_start], ['paid', null, null], 'and recorded nothing on the checkout');
+  const sub = h.bill().square_subscription_id;
+  assert.equal(h.bill().status, 'active');
+  // The new functions are deployed. Square sends the payment again (a fee or refund update, a redelivery), the owner
+  // reloads the return page, and the practice's checkouts are settled before a deletion: nothing is added, at any age.
+  h.server.oldServer = false;
+  for (const age of [10 * 60e3, DAY, 10 * DAY]) {
+    h.ageClaim(age);
+    h.bill().last_payment_at = new Date(Date.now() - age + 2000).toISOString(); // saved right after the claim
+    assert.equal(await h.webhook(paidEvent), 200, JSON.stringify(h.errors));
+    assert.equal((await h.finalize()).ok, true);
+    assert.equal(await h.shared.settlePaidCheckouts(h.db, O), true);
+    assert.equal(h.planUntil(), once, `no second period for one payment (claimed ${age / 60e3} minutes ago)`);
+  }
+  assert.deepEqual([h.bill().status, h.bill().square_subscription_id], ['active', sub], 'its renewal is left as it was');
+  assert.equal(subscriptionPosts(h), 1, 'and nothing more is made in Square');
+  assert.equal(h.checkout().plan_applied_at, null);
+});
+
+test('migration first: a checkout the old functions left at "manual" (no card saved) is not redone either', async () => {
+  const h = harness({ oldServer: true });
+  h.setHook(async (path) => (path === '/v2/cards' ? Response.json({ errors: [{ detail: 'Card declined.' }] }, { status: 400 }) : undefined));
+  assert.equal(await quiet(() => h.webhook(paidEvent)), 200);
+  h.setHook();
+  migrate(h, { backfill: false });
+  const once = h.planUntil();
+  assert.deepEqual([h.checkout().status, h.checkout().plan_applied_at, h.bill().status], ['paid', null, 'manual']);
+  h.server.oldServer = false;
+  h.ageClaim(DAY);
+  h.bill().last_payment_at = new Date(Date.now() - DAY + 2000).toISOString();
+  assert.equal(await quiet(() => h.webhook(paidEvent)), 200);
+  assert.equal((await h.finalize()).ok, true);
+  assert.equal(h.planUntil(), once);
+  assert.equal(h.bill().status, 'manual');
+  assert.equal(subscriptionPosts(h), 0);
+});
+
+test('migration first: a checkout the old functions turned on but whose renewal they never saved gets its renewal, not a second period', async () => {
+  const h = harness({ oldServer: true, billing: { ...ON_OLD } });
+  // The old functions wrote the plan, then failed to save the renewal record.
+  h.setFail((t, op) => t === 'practice_billing' && op === 'upsert');
+  assert.equal(await quiet(() => h.webhook(paidEvent)), 500);
+  h.setFail();
+  migrate(h, { backfill: false });
+  const once = h.planUntil();
+  assert.deepEqual([h.checkout().status, h.checkout().plan_applied_at, h.bill().square_subscription_id], ['paid', null, 'OLD']);
+  // The new functions pick it up on Square's retry: the renewal that attempt made is saved, the plan is not touched.
+  h.server.oldServer = false;
+  h.ageClaim(10 * 60e3);
+  assert.equal(await h.webhook(paidEvent), 200, JSON.stringify(h.errors));
+  assert.equal(h.planUntil(), once, 'one period for one payment');
+  assert.equal(h.bill().status, 'active');
+  assert.notEqual(h.bill().square_subscription_id, 'OLD');
+  assert.equal(subscriptionPosts(h), 1, 'the subscription the first attempt made is reused');
+  assert.equal((await h.finalize()).ok, true);
+  assert.equal(h.planUntil(), once);
+});
+
+test('functions first: a checkout finished before the migration is taken as applied by it, and never redone', async () => {
+  const h = harness({ oldServer: true, billing: { ...ON_OLD } });
+  const before = h.planUntil();
+  assert.equal(await h.webhook(paidEvent), 200, JSON.stringify(h.errors));
+  const once = h.planUntil();
+  assert.ok(once > before + 27 * DAY);
+  migrate(h, { backfill: true });
+  h.server.oldServer = false;
+  assert.ok(h.checkout().plan_applied_at);
+  h.ageClaim(DAY);
+  assert.equal(await h.webhook(paidEvent), 200, JSON.stringify(h.errors));
+  assert.equal((await h.finalize()).ok, true);
+  assert.equal(h.planUntil(), once);
+  assert.equal(subscriptionPosts(h), 1);
+});
+
+test('functions first: the migration applied between a call\'s claim and its plan step still leaves the plan on, once', async () => {
+  // The call read the checkout before the column existed and claimed it; the migration then took the claim for a plan
+  // already on (that is what "paid" meant) and added the function, all before the call's plan step.
+  const h = harness({ oldServer: true, billing: { ...ON_OLD } });
+  const before = h.planUntil();
+  let migrated = false;
+  h.setFail((t, op) => {
+    if (t === 'organizations' && op === 'select' && h.checkout().status === 'paid' && !migrated) {
+      migrated = true;
+      migrate(h, { backfill: true });
+      h.server.oldServer = false;
+    }
+    return false;
+  });
+  assert.equal(await h.webhook(paidEvent), 200, JSON.stringify(h.errors));
+  h.setFail();
+  assert.equal(migrated, true);
+  const once = h.planUntil();
+  assert.ok(once > before + 27 * DAY && once < before + 33 * DAY, 'the period it paid for is on');
+  assert.ok(h.checkout().plan_applied_at, 'and the checkout says so');
+  assert.equal(h.bill().status, 'active');
+  h.ageClaim(10 * 60e3);
+  assert.equal(await h.webhook(paidEvent), 200, JSON.stringify(h.errors));
+  assert.equal(h.planUntil(), once, 'and only once');
+  assert.equal(subscriptionPosts(h), 1);
+});
+
+test('the column is there but the function is not found yet (the API has not loaded the migration): nothing is written unrecorded, and the retry turns the plan on exactly once', async () => {
+  const h = harness({ billing: { ...ON_OLD } });
+  const before = h.planUntil();
+  const real = h.db.rpc;
+  const notFound = async (name: string) => ({ data: null, error: { code: 'PGRST202', message: `Could not find the function public.${name} in the schema cache` } });
+  (h.db as any).rpc = notFound;
+  // Square's payment event, the return page, Square again: each fails, and none writes the plan.
+  assert.equal(await quiet(() => h.webhook(paidEvent)), 500);
+  assert.equal(await quiet(() => h.finalize()).then(() => 'answered', () => 'threw'), 'threw');
+  assert.equal(await quiet(() => h.webhook(paidEvent)), 500);
+  assert.equal(h.planUntil(), before, 'no plan written without its record');
+  assert.deepEqual([h.checkout().status, h.checkout().completed_at, h.checkout().plan_applied_at], ['pending', null, null], 'the claim is given back');
+  assert.equal(h.tables.practice_billing[0].square_subscription_id, 'OLD', 'the renewal is untouched');
+  assert.equal(subscriptionPosts(h), 0);
+  // A claim cut off earlier (marked, no plan step) is not written the unrecorded way either.
+  h.claimOnly();
+  h.ageClaim(10 * 60e3);
+  assert.equal(await quiet(() => h.webhook(paidEvent)), 500);
+  assert.equal(h.planUntil(), before);
+  // The API has loaded the migration: the next attempt turns the plan on, once.
+  (h.db as any).rpc = real;
+  assert.equal(await h.webhook(paidEvent), 200, JSON.stringify(h.errors));
+  const once = h.planUntil();
+  assert.ok(once > before + 27 * DAY && once < before + 33 * DAY, 'one period');
+  assert.ok(h.checkout().plan_applied_at);
+  assert.equal(h.bill().status, 'active');
+  h.ageClaim(DAY);
+  assert.equal(await h.webhook(paidEvent), 200, JSON.stringify(h.errors));
+  assert.equal((await h.finalize()).ok, true);
+  assert.equal(h.planUntil(), once, 'and not again');
+  assert.equal(subscriptionPosts(h), 1);
+});
+
+test('a claim carries its mark, and only a marked claim with no plan step is redone', async () => {
+  // The claim writes renewal_start with it; the plan step then records the real one.
+  const h = firstPurchase();
+  h.setHook(async (path) => { if (path === '/v2/catalog/object') return new Promise<Response>(() => {}); });
+  void h.finalize().catch(() => null);
+  await untilPaid(h);
+  assert.deepEqual([h.checkout().status, h.checkout().plan_applied_at, !!h.checkout().renewal_start], ['paid', null, true], 'claimed, marked, no plan step yet');
+  // A paid checkout with neither a plan step nor a mark was finished by functions that record nothing: left alone.
+  const h2 = firstPurchase();
+  h2.setHook(catalog);
+  Object.assign(h2.checkout(), { status: 'paid' });
+  h2.ageClaim(10 * 60e3);
+  h2.tables.organizations[0] = { ...h2.tables.organizations[0], plan: 'solo', billing_period: 'monthly', plan_until: new Date(Date.now() + 31 * DAY).toISOString() };
+  const was = h2.planUntil();
+  assert.equal(await h2.webhook(paidEvent), 200, JSON.stringify(h2.errors));
+  assert.equal(h2.planUntil(), was, 'its plan is not written again');
+  // A plan step whose answer was lost keeps its recorded renewal start through the next claim (no mark over it).
+  const h3 = harness({ billing: { ...ON_OLD } });
+  const real = h3.db.rpc;
+  let lost = 0;
+  (h3.db as any).rpc = async (name: string, a: Row) => {
+    const out = await real(name, a);
+    return name === 'apply_checkout_plan' && !lost++ ? { data: null, error: { message: 'TypeError: error sending request', code: '' } } : out;
+  };
+  assert.equal(await quiet(() => h3.webhook(paidEvent)), 500);
+  const start = h3.checkout().renewal_start;
+  assert.ok(h3.checkout().plan_applied_at && start);
+  assert.equal(await h3.webhook(paidEvent), 200, JSON.stringify(h3.errors));
+  assert.equal(h3.checkout().renewal_start, start);
+  assert.equal(h3.subs[h3.bill().square_subscription_id].start_date, String(start).slice(0, 10));
 });
