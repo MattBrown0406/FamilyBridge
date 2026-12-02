@@ -96,13 +96,12 @@ export async function checkCrisisInBackground(text: string, onCrisis: () => void
 
 /**
  * For a screen: `const aiCrisis = useCrisisCheck();` then, after the screen's own word check,
- * `aiCrisis(text, () => setCrisis(true))`.
+ * `aiCrisis(text, () => setCrisis(true))`. It resolves to whether crisis help was called for (within the check's own
+ * 10-second limit), for a screen that must wait for the verdict before going on (the Coach before its upgrade screen).
  */
-export function useCrisisCheck(): (text: string, onCrisis: () => void) => void {
+export function useCrisisCheck(): (text: string, onCrisis: () => void) => Promise<boolean> {
   const aiOn = useAiCrisisSwitch();
-  return (text, onCrisis) => {
-    void checkCrisisInBackground(text, onCrisis, { aiOn });
-  };
+  return (text, onCrisis) => checkCrisisInBackground(text, onCrisis, { aiOn }).catch(() => false);
 }
 
 /** The server check, as the signed-in person. Only for someone who agreed to AI features; null otherwise or on any failure. */

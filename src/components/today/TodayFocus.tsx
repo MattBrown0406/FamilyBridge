@@ -85,7 +85,8 @@ export function TodayFocus({ todos: own, helper, hold, children }: { todos: Toda
   const now = Date.now();
   // Words that look like an emergency, typed by this person today: to the Coach, or at sign-up.
   const crisisWords =
-    state.coach.some((m) => m.from === 'me' && typedWithinADay(m.at, now) && looksLikeCrisis(m.text)) ||
+    // The word check, or the AI check's mark on the question (it said emergency).
+    state.coach.some((m) => m.from === 'me' && typedWithinADay(m.at, now) && (m.crisis || looksLikeCrisis(m.text))) ||
     (!!run?.text && typedWithinADay(run.at, now) && looksLikeCrisis(run.text));
   const meeting = state.nextFamilyMeeting ? Date.parse(state.nextFamilyMeeting) : NaN;
   // A safety warning in the latest Family Insights read (helpers, while Insights is on) is a safety step for a week.

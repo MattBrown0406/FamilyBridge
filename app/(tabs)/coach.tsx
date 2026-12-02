@@ -4,7 +4,7 @@ import { FreeLeft, PlusUpsell, usePlus } from '@/components/PlusUpsell';
 import { useFreeAi } from '@/lib/freeAi';
 import { orgName } from '@/lib/orgName';
 import { isLinkLive } from '@/store/careMap';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useTranslation } from 'react-i18next';
@@ -13,6 +13,7 @@ import { ConfirmButton } from '@/components/ConfirmButton';
 import { CrisisNotice } from '@/components/safety/CrisisNotice';
 import { patternsForCoach } from '@/components/insights/FamilyPatternsCard';
 import { CoachNextTools } from '@/components/today/CoachNextTools';
+import { flagCrisis } from '@/lib/coachRoutes';
 import { takeAutoSend, TALK_QUESTION_MAX } from '@/lib/talk';
 import { Body, Button, Card, H2, Label, Pill, Row, Small } from '@/components/ui';
 import * as ImagePicker from 'expo-image-picker';
@@ -82,6 +83,17 @@ export default function Coach() {
   const [crisis, setCrisis] = useState(false);
   // The AI crisis check behind the word check (7.0): it only ever adds the crisis card.
   const aiCrisis = useCrisisCheck();
+  // Whether this screen is in front: an AI verdict that comes in after the person left opens crisis help itself.
+  const focused = useRef(false);
+  const onFocus = useRef(() => {
+    focused.current = true;
+    return () => {
+      focused.current = false;
+    };
+  }).current;
+  useFocusEffect(onFocus);
+  // Questions the AI check called an emergency (before they're in the conversation, they're marked as they go in).
+  const aiFlagged = useRef(new Set<string>());
   const scroll = useRef<ScrollViewInstance>(null);
   const sending = useRef(false);
   // Where the conversation is scrolled (offset, visible height, content height): a reply doesn't pull someone down who
@@ -180,15 +192,22 @@ export default function Coach() {
     // Guard against a double tap while the allowance read, consent sheet or network call is pending.
     sending.current = true;
     // Crisis help shows right away, before anything else; words the check doesn't know go to the AI check behind it.
-    if (looksLikeCrisis(body)) setCrisis(true);
-    else aiCrisis(body, () => setCrisis(true));
+    const words = looksLikeCrisis(body);
+    if (words) setCrisis(true);
+    const fid = state.familyId;
+    const aiVerdict = words ? Promise.resolve(false) : Promise.resolve(aiCrisis(body, () => onAiCrisis(body, fid))).then(Boolean, () => false);
     try {
       // Allowance not read yet (a quick first question): read it before the consent sheet or the network call.
       const usedUp = await free.checkUsedUp();
       if (usedUp) {
-        // Safety first: crisis help is never behind the upgrade. The crisis card is already showing, and an emergency
-        // in words the check doesn't know still finds it at the top of this screen, which no AI answer will reach.
-        if (!looksLikeCrisis(body)) router.push({ pathname: '/tools/subscription', params: { from: 'limit' } });
+        // Safety first: crisis help is never behind the upgrade. The word check's card is already showing; otherwise the
+        // AI check's verdict is awaited first (it has its own 10-second limit), and only no emergency goes on to the upgrade.
+        if (!words) {
+          setBusy(true);
+          const crisisFound = await aiVerdict;
+          setBusy(false);
+          if (!crisisFound) router.push({ pathname: '/tools/subscription', params: { from: 'limit' } });
+        }
         // A question sent from another screen isn't lost: it waits in the composer.
         if (!composer.current.text.trim()) setText(q);
         return;
@@ -203,6 +222,15 @@ export default function Coach() {
     }
   };
 
+  // The AI check said emergency: the crisis card, the question marked (Today's safety step and the buttons under the
+  // answer read it), and crisis help opened if this screen isn't in front any more.
+  const onAiCrisis = (body: string, fid = state.familyId) => {
+    setCrisis(true);
+    aiFlagged.current.add(body);
+    update(forFamily(fid, (s) => ({ ...s, coach: flagCrisis(s.coach, body) })));
+    if (!focused.current) router.push('/tools/crisis');
+  };
+
   const ask = async (body: string, attached: typeof shots, typed = body, fromComposer = true) => {
     if (fromComposer) {
       setText('');
@@ -212,7 +240,7 @@ export default function Coach() {
     if (looksLikeCrisis(body)) setCrisis(true);
     const fid = state.familyId;
     // Only a note about the screenshots is kept in history; the images themselves aren't stored.
-    const mine = push({ from: 'me', text: attached.length ? `📎 ${t('live:shots.attached', { count: attached.length })}\n${body}` : body });
+    const mine = push({ from: 'me', text: attached.length ? `📎 ${t('live:shots.attached', { count: attached.length })}\n${body}` : body, ...(aiFlagged.current.has(body) ? { crisis: true } : {}) });
     setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
     if (!coachConfigured || mode !== 'synced') {
       push({ from: 'coach', text: mode === 'demo' ? t(process.env.EXPO_PUBLIC_DEMO_SITE === '1' ? 'demoUnavailableSite' : 'demoUnavailable') : t('notConnected') }, fid);
@@ -339,7 +367,7 @@ export default function Coach() {
             </View>
           ))
         )}
-        {lastAnswer && lastQuestion && !busy ? <CoachNextTools question={lastQuestion.text} answer={lastAnswer.text} role={me.role} stage={state.stage} /> : null}
+        {lastAnswer && lastQuestion && !busy ? <CoachNextTools question={lastQuestion.text} crisis={!!lastQuestion.crisis} answer={lastAnswer.text} role={me.role} stage={state.stage} /> : null}
         {busy ? (
           <Row style={{ paddingLeft: space(2) }}>
             <ActivityIndicator color={colors.bridge} />

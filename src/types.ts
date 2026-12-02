@@ -220,6 +220,8 @@ export interface CoachMessage {
   from: 'me' | 'coach';
   text: string;
   at: string;
+  /** 7.0: the AI crisis check (behind the word check) said this question looks like an emergency. Kept on the phone. */
+  crisis?: boolean;
 }
 
 export type TestKind = 'urine' | 'saliva' | 'breath' | 'hair' | 'blood' | 'patch';

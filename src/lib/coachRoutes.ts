@@ -1,4 +1,4 @@
-import type { FamilyStage, Role } from '@/types';
+import type { CoachMessage, FamilyStage, Role } from '@/types';
 
 /**
  * The tools a Coach answer points to (7.0, "Tell me what happened"): buttons under the answer that open the right
@@ -119,4 +119,22 @@ export function coachRoutes(input: CoachRouteInput): CoachRoute[] {
   [...score.entries()].sort((x, y) => y[1] - x[1] || order.indexOf(x[0]) - order.indexOf(y[0])).forEach(([id]) => add(id));
   if (!picked.length) add(fallbackRoute(input.role, input.stage));
   return picked.slice(0, Math.max(1, max)).map((id) => ({ id, href: COACH_ROUTE_HREF[id] }));
+}
+
+/**
+ * Marks the person's latest Coach question with these words as one the AI crisis check called an emergency (its text
+ * may start with a note about screenshots). Today's safety step and the buttons under the answer read the mark, as they
+ * read the word check's verdict from the text.
+ */
+export function flagCrisis(coach: readonly CoachMessage[], body: string): CoachMessage[] {
+  for (let i = coach.length - 1; i >= 0; i--) {
+    const m = coach[i];
+    if (m.from === 'me' && (m.text === body || m.text.endsWith(`\n${body}`))) {
+      if (m.crisis) return [...coach];
+      const out = [...coach];
+      out[i] = { ...m, crisis: true };
+      return out;
+    }
+  }
+  return [...coach];
 }

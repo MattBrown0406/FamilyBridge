@@ -232,9 +232,9 @@ test('coachRoutes: the person in recovery never gets a helper\'s tool; the serve
 
 test('the Coach screen shows the tools under its latest answer; Today\'s box sends through the one-time token and crisis help first', () => {
   const coach = readFileSync('app/(tabs)/coach.tsx', 'utf8');
-  assert.match(coach, /\{lastAnswer && lastQuestion && !busy \? <CoachNextTools question=\{lastQuestion\.text\} answer=\{lastAnswer\.text\}/);
+  assert.match(coach, /\{lastAnswer && lastQuestion && !busy \? <CoachNextTools question=\{lastQuestion\.text\} crisis=\{!!lastQuestion\.crisis\} answer=\{lastAnswer\.text\}/);
   const tools = readFileSync('src/components/today/CoachNextTools.tsx', 'utf8');
-  assert.match(tools, /crisis: looksLikeCrisis\(question\)/);
+  assert.match(tools, /crisis: crisis \|\| looksLikeCrisis\(question\)/);
   const tell = readFileSync('src/components/today/TellMeCard.tsx', 'utf8');
   assert.match(tell, /params: \{ send: armAutoSend\(clip\(q, TALK_QUESTION_MAX\)\) \}/);
   assert.ok(tell.indexOf("if (looksLikeCrisis(q)) router.push('/tools/crisis')") > tell.indexOf('armAutoSend('), 'crisis help opens on top of the conversation');
@@ -422,7 +422,7 @@ test('"Not now" storage: today\'s keys for this family only; a new day or anothe
 
 test('the AI crisis check sits behind the word check in the Coach and the family chat, behind its own switch', () => {
   const coach = readFileSync('app/(tabs)/coach.tsx', 'utf8');
-  assert.match(coach, /if \(looksLikeCrisis\(body\)\) setCrisis\(true\);\n\s*else aiCrisis\(body, \(\) => setCrisis\(true\)\);/);
+  assert.match(coach, /const words = looksLikeCrisis\(body\);\n\s*if \(words\) setCrisis\(true\);[\s\S]*const aiVerdict = words \? Promise\.resolve\(false\) : Promise\.resolve\(aiCrisis\(body, \(\) => onAiCrisis\(body, fid\)\)\)/);
   const chat = readFileSync('app/(tabs)/chat.tsx', 'utf8');
   assert.match(chat, /\} else aiCrisis\(body, \(\) => setCrisis\(true\)\);/);
   assert.match(readFileSync('src/lib/crisisCheck.ts', 'utf8'), /useAiCrisisSwitch = \(\): boolean => useFeature\('ai_crisis_check'\)/);
@@ -499,4 +499,14 @@ test('Today\'s focus: a recent Insights read with a safety warning (Family Insig
   const ins = readFileSync('app/tools/insights.tsx', 'utf8');
   const body = ins.slice(ins.indexOf('<Screen>\n      <Stack.Screen'));
   assert.ok(body.indexOf('{d?.safety ? (') < body.indexOf('<Intro') && body.indexOf('{d?.safety ? (') < body.indexOf('<ShiftsCard />'));
+});
+
+test('Today\'s focus: a question the AI crisis check called an emergency (marked on the message) is the safety step too', () => {
+  const now = new Date().toISOString();
+  const m = focus({ state: { coach: [{ id: 'q', from: 'me', text: 'She said goodbye and turned her phone off', at: now, crisis: true }] }, crisis: /never matches/ });
+  assert.equal(m.card([td('r1', 'moneyVote')]).step.kind, 'crisisWords');
+  const old = focus({ state: { coach: [{ id: 'q', from: 'me', text: 'x', at: '2020-01-01T00:00:00Z', crisis: true }] }, crisis: /never matches/ });
+  assert.equal(old.card([td('r1', 'moneyVote')]).step.kind, 'moneyVote', 'not from days ago');
+  // The buttons under the answer: crisis help first when the question is marked.
+  assert.match(readFileSync('src/components/today/CoachNextTools.tsx', 'utf8'), /crisis: crisis \|\| looksLikeCrisis\(question\)/);
 });
