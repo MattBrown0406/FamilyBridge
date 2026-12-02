@@ -11,6 +11,7 @@ import {
   cachedFamilyNow, closeAccount, compactEdit, editId, queueAllowed, markReachable, SendLater, touchesKeptLists, featureForTable, featureNamed, forgetFamilies, isNetworkFailure, isOnline, mayWait, onEditsChange, onReconnect, openAccount,
   queueEdit, remember, restoringAccount, sendWaiting, setEditSender, waitingEdits, type QueuedEdit,
 } from '@/data/familyData';
+import { checkIsAdmin } from '@/lib/adminCheck';
 import { demoIsStale } from '@/lib/demoAge';
 import { notifyFamily } from '@/lib/notify';
 import { clearFreshFamily, clearPendingCodes, clearPendingInvite, markFreshFamily } from '@/lib/pendingConnect';
@@ -527,10 +528,12 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           unresolvedFailure.current = false;
           setSyncError(null);
         };
-        supabase.rpc('is_app_admin').then(
-          ({ data }) => { if (!stale()) setIsAdmin(data === true); },
-          () => { if (!stale()) setIsAdmin(false); },
-        );
+        // A check that couldn't be made (offline, a blip) is tried again a few times, and is never "not an admin": what
+        // was known stays (false since sign-in). With no family and no practice nothing else would ask again.
+        const sb = supabase;
+        void checkIsAdmin(() => sb.rpc('is_app_admin'), { cancelled: stale }).then((answer) => {
+          if (!stale() && answer !== 'failed') setIsAdmin(answer === 'admin');
+        });
         try {
           let before = await readSession();
           if (stale()) return;

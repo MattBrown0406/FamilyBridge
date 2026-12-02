@@ -30,6 +30,8 @@ export function configValueError(key: string, value: unknown): string | null {
 }
 
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+/** A read the Overview needs didn't come back (answered as the other failed reads are: 400 with the message). */
+class ReadFailed extends Error {}
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
@@ -82,24 +84,34 @@ Deno.serve(async (req) => {
   try {
     switch (action) {
       case 'overview': {
+        // A failed count is an error, never shown as 0 ("no crisis line", "nobody waiting").
         const count = async (t: string, f?: (q: Row) => Row) => {
           let q: Row = db.from(t).select('*', { count: 'exact', head: true });
           if (f) q = f(q);
-          return (await q).count ?? 0;
+          const { count: n, error } = await q;
+          if (error) throw new ReadFailed(error.message ?? `could not count ${t}`);
+          return n ?? 0;
         };
         const { data: users } = await db.auth.admin.listUsers({ page: 1, perPage: 1 });
-        const { data: cfg } = await db.from('app_config').select('key, value');
-        return json({
-          accounts: (users as Row)?.total ?? null,
-          families: await count('families'),
-          practices: await count('organizations'),
-          pendingMembers: await count('family_members', (q) => q.eq('status', 'pending').is('left_at', null)),
-          pendingStaff: await count('org_staff', (q) => q.eq('status', 'pending')),
-          activeCrisis: await count('family_links', (q) => q.eq('kind', 'crisis').eq('status', 'active').gt('expires_at', new Date().toISOString())),
-          premiumFamilies: await count('family_subscriptions', (q) => q.gt('active_until', new Date().toISOString())),
-          crisisLines: await count('organizations', (q) => q.eq('is_crisis_line', true)),
-          config: Object.fromEntries((cfg ?? []).map((r: Row) => [r.key, r.value])),
-        });
+        try {
+          const { data: cfg, error: cfgError } = await db.from('app_config').select('key, value');
+          // Nor is a failed settings read "every setting off".
+          if (cfgError) throw new ReadFailed(cfgError.message);
+          return json({
+            accounts: (users as Row)?.total ?? null,
+            families: await count('families'),
+            practices: await count('organizations'),
+            pendingMembers: await count('family_members', (q) => q.eq('status', 'pending').is('left_at', null)),
+            pendingStaff: await count('org_staff', (q) => q.eq('status', 'pending')),
+            activeCrisis: await count('family_links', (q) => q.eq('kind', 'crisis').eq('status', 'active').gt('expires_at', new Date().toISOString())),
+            premiumFamilies: await count('family_subscriptions', (q) => q.gt('active_until', new Date().toISOString())),
+            crisisLines: await count('organizations', (q) => q.eq('is_crisis_line', true)),
+            config: Object.fromEntries((cfg ?? []).map((r: Row) => [r.key, r.value])),
+          });
+        } catch (e) {
+          if (e instanceof ReadFailed) return fail(e);
+          throw e;
+        }
       }
 
       case 'families': {
@@ -368,10 +380,25 @@ Deno.serve(async (req) => {
         if (until && isNaN(until.getTime())) return json({ error: 'bad date' }, 400);
         if (body.period != null && !['monthly', 'quarterly', 'annual'].includes(body.period)) return json({ error: 'bad period' }, 400);
         const period = plan === 'none' ? null : (body.period ?? null);
+        // Removing the plan stops a Square renewal first: left running, Square would keep charging the card for a
+        // practice with no plan. If it can't be stopped, the plan stays (as when a practice is deleted). An App Store
+        // subscription can't be cancelled from here: the owner cancels that with Apple.
+        let squareStopped = false;
+        if (plan === 'none') {
+          const { data: org, error: orgError } = await db.from('organizations').select('id').eq('id', body.id).maybeSingle();
+          if (orgError) return fail(orgError);
+          if (!org) return NO_PRACTICE();
+          try {
+            squareStopped = await cancelSquareSubscription(db, body.id);
+          } catch (e) {
+            console.error('practice.plan: cancel square', e instanceof Error ? e.message : e, (e as { detail?: unknown })?.detail ?? '');
+            return json({ error: "Couldn't stop this practice's Square renewal, so the plan wasn't removed. Cancel it in Square first, then try again." }, 409);
+          }
+        }
         const { data: updated, error } = await db.from('organizations').update({ plan, plan_until: until ? until.toISOString() : null, billing_period: period }).eq('id', body.id).select('id');
         if (error) return fail(error);
         if (!updated?.length) return NO_PRACTICE();
-        await audit('practice.plan', 'practice', body.id, { plan, until: until?.toISOString() ?? null, period });
+        await audit('practice.plan', 'practice', body.id, { plan, until: until?.toISOString() ?? null, period, ...(squareStopped ? { squareStopped: true } : {}) });
         return json({ ok: true });
       }
       case 'practice.whiteLabel': {

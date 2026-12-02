@@ -5,11 +5,10 @@ import { AdminLoading as Loading } from '@/components/admin/AdminLoading';
 import { useAdminQuery } from '@/components/admin/useAdmin';
 import { Body, Button, Card, Chips, H2, Label, Pill, Row, Small } from '@/components/ui';
 import { useBusy } from '@/components/useBusy';
-import { PROTECTED, SWITCH_DEFAULTS, SWITCH_KEYS, type SwitchKey } from '@/lib/featureSwitches';
-import { rowValue, setSwitch, switchRows, type SwitchTarget } from '@/lib/switchesAdmin';
+import { PRACTICE_SIDE, PROTECTED, SWITCH_DEFAULTS, SWITCH_KEYS, type SwitchKey } from '@/lib/featureSwitches';
+import { familySettable, rowValue, setSwitch, stagesFor, switchRows, type SwitchTarget } from '@/lib/switchesAdmin';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
-import { FAMILY_STAGES } from '@/types';
 
 type Choice = 'default' | 'on' | 'off';
 const CHOICES: readonly Choice[] = ['default', 'on', 'off'];
@@ -57,7 +56,8 @@ export function FeatureSwitchesAdmin({ familyId }: { familyId?: string }) {
       <Chips options={CHOICES} value={toChoice(rowValue(data, key, target))} labels={labels(key)} disabled={busy} onChange={(c) => void change(key, target, c)} />
     </View>
   );
-  const editable = SWITCH_KEYS.filter((k) => !PROTECTED.has(k));
+  // A family's page leaves out the switches only practices read (one setting for everyone, in Settings).
+  const editable = SWITCH_KEYS.filter((k) => !PROTECTED.has(k) && (!familyId || familySettable(k, data, familyId)));
   const familyRows = data.filter((r) => r.scope === 'family');
 
   return (
@@ -72,7 +72,8 @@ export function FeatureSwitchesAdmin({ familyId }: { familyId?: string }) {
           <Body style={{ fontWeight: '800' }}>{t(`admin.keys.${key}`, { defaultValue: key })}</Body>
           {familyId
             ? picker(key, { scope: 'family', family: familyId }, t('admin.family'))
-            : [picker(key, { scope: 'global' }, t('admin.everyone')), ...FAMILY_STAGES.map((stage) => picker(key, { scope: 'stage', stage }, t('admin.stage', { stage: t(`stages.${stage}`) })))]}
+            : [picker(key, { scope: 'global' }, t('admin.everyone')), ...stagesFor(key, data).map((stage) => picker(key, { scope: 'stage', stage }, t('admin.stage', { stage: t(`stages.${stage}`) })))]}
+          {!familyId && PRACTICE_SIDE.has(key) ? <Small>{t('admin.practiceSide')}</Small> : null}
         </Card>
       ))}
       {familyId ? null : (

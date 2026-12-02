@@ -1,5 +1,6 @@
 // Practice plan billing for the practice owner.
-//   status   { orgId }                         → plan, dates, how it's paid, and whether it renews
+//   status   { orgId }                         → plan, dates, how it's paid, and whether it renews; while a plan that
+//                                                ended is in its 3 days to renew: gracePlan, graceUntil
 //   checkout { orgId, plan, period, returnUrl? } → a hosted Square checkout URL for the first period
 //                                                (409 checkout_finishing while an earlier paid checkout is being finished)
 //   finalize { checkoutId }                    → activate a paid checkout (the return page calls this; no sign-in needed)
@@ -22,6 +23,8 @@ const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { sta
 const DEFAULT_RETURN = Deno.env.get('PRACTICE_BILLING_RETURN_URL') ?? 'https://familybridgeapp.com/practice-billing/complete';
 // SquareError messages written by _shared/square.ts itself (safe to show); any other is Square's own text.
 const OWN_MESSAGES = ['Square is not set up yet.', 'Could not reach billing. Please try again.'];
+/** A plan that ended still counts as paid for 3 days (org_plan_active, 20261125000000_practice_rules.sql). */
+const PLAN_GRACE_MS = 3 * 864e5;
 const RETURN_OK = /^(https:\/\/((www|app)\.)?familybridgeapp\.com|https:\/\/familybridge-app\.vercel\.app|https:\/\/[a-z0-9-]+\.(lovable\.app|lovableproject\.com)|http:\/\/localhost:\d+)\//;
 
 Deno.serve(async (req) => {
@@ -75,6 +78,11 @@ Deno.serve(async (req) => {
     // new checkout's renewal cancels that previous subscription (or notes it for an admin). The app reads this as
     // `appleActive` (status) to match the checkout's apple_active.
     const appleActive = !!active && bill?.source === 'apple' && bill.status !== 'canceled';
+    // The plan ended, but its 3 days to renew haven't: the database still counts it as paid (families keep their Plus,
+    // the family limit stays), so the app says "renew by", not "ended". `plan`/`planUntil` keep their meaning (what is
+    // paid for now), for the builds that read only those.
+    const endedAt = org.plan && org.plan !== 'none' && org.plan_until ? new Date(org.plan_until).getTime() : NaN;
+    const inGrace = !active && endedAt <= Date.now() && Date.now() < endedAt + PLAN_GRACE_MS;
 
     switch (body.action) {
       case 'status':
@@ -87,6 +95,8 @@ Deno.serve(async (req) => {
           source: bill?.source ?? null,
           status: bill?.status ?? null,
           appleActive,
+          gracePlan: inGrace ? org.plan : null,
+          graceUntil: inGrace ? new Date(endedAt + PLAN_GRACE_MS).toISOString() : null,
           squareReady: squareConfigured(),
         });
 

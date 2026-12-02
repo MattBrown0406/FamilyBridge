@@ -97,6 +97,8 @@ const ADMIN_ERRORS: [RegExp, string][] = [
   [/type the email/i, 'admin:errors.typeEmail'],
   [/disable your own account/i, 'admin:errors.selfDisable'],
   [/delete your own account/i, 'admin:errors.selfDelete'],
+  // Removing a plan whose Square renewal couldn't be stopped (checked before the delete's wording below).
+  [/plan wasn.t removed/i, 'admin:errors.squareCancelPlan'],
   [/square renewal/i, 'admin:errors.squareCancel'],
   [/no email on this account/i, 'admin:errors.noEmail'],
   [/^crisis_line$/, 'account:delete.crisisLine'],
