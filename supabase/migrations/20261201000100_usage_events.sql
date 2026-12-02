@@ -50,25 +50,39 @@ alter table public.usage_events enable row level security;
 -- No policies: the app can't read, write, change or delete a row. track_usage() writes; the report reads.
 revoke all on public.usage_events from anon, authenticated;
 
-/** The most rows the whole app may add in one day (a flood of made-up install ids stops here). */
+/** The most events the whole app may send in one day (a flood of made-up install ids stops here). */
 create or replace function public.usage_daily_cap() returns int language sql immutable as $$ select 200000 $$;
+
+-- Events that arrived each day (by the server's date, whatever day they are dated), counted as they arrive: the cap
+-- is one row's counter, not a count over the events. Server only, like the events.
+create table if not exists public.usage_daily_counts (
+  day date primary key,
+  n int not null default 0
+);
+alter table public.usage_daily_counts enable row level security;
+revoke all on public.usage_daily_counts from anon, authenticated;
 
 /**
  * Record events for one install. p_events: [{ "name": "...", "day": "YYYY-MM-DD" }, ...] (at most 20). A name that isn't
- * on the list is skipped (an app newer than the database); a day more than a week old or in the future is read as today.
- * A funnel step already counted for this install, or an event already counted that day, is skipped. Answers how many
- * rows were added.
+ * on the list is skipped (an app newer than the database); any day but today or yesterday (the server's dates: a batch
+ * sent just after midnight) is read as today. A funnel step already counted for this install, or an event already
+ * counted that day, is skipped. Every event that arrives counts toward the day's cap (usage_daily_counts); a call that
+ * would go over it adds nothing. Answers how many rows were added.
  */
 create or replace function public.track_usage(p_install uuid, p_version text, p_platform text, p_events jsonb)
 returns int language plpgsql security definer set search_path = public as $$
-declare e jsonb; nm text; d date; n int := 0; added int;
+declare e jsonb; nm text; d date; n int := 0; added int; arrived int;
 begin
   if p_install is null or p_version is null or p_version !~ '^[0-9]{1,4}(\.[0-9]{1,4}){0,3}$'
      or p_platform is null or p_platform not in ('ios', 'android', 'web')
      or jsonb_typeof(p_events) is distinct from 'array' or jsonb_array_length(p_events) > 20 then
     raise exception 'bad usage request';
   end if;
-  if (select count(*) from usage_events where day = current_date) >= usage_daily_cap() then return 0; end if;
+  if jsonb_array_length(p_events) = 0 then return 0; end if;
+  insert into usage_daily_counts (day, n) values (current_date, jsonb_array_length(p_events))
+  on conflict (day) do update set n = usage_daily_counts.n + excluded.n
+  returning usage_daily_counts.n into arrived;
+  if arrived > usage_daily_cap() then return 0; end if;
   for e in select value from jsonb_array_elements(p_events) loop
     if jsonb_typeof(e) is distinct from 'object' then continue; end if;
     nm := e ->> 'name';
@@ -77,7 +91,7 @@ begin
     exception when others then
       d := null;
     end;
-    if d is null or d < current_date - 7 or d > current_date + 1 then d := current_date; end if;
+    if d is null or d not in (current_date, current_date - 1) then d := current_date; end if;
     if not exists (select 1 from usage_event_names x where x.name = nm) then continue; end if;
     if (select once from usage_event_names x where x.name = nm)
        and exists (select 1 from usage_events u where u.install_id = p_install and u.name = nm) then continue; end if;

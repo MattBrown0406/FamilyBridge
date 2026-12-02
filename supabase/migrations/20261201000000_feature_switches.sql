@@ -31,6 +31,7 @@ create table if not exists public.feature_switches (
 create unique index if not exists feature_switches_one_per_target
   on public.feature_switches (key, scope, coalesce(stage, ''), coalesce(family_id, '00000000-0000-0000-0000-000000000000'::uuid));
 create index if not exists feature_switches_family on public.feature_switches (family_id) where family_id is not null;
+create index if not exists feature_switches_updated_by on public.feature_switches (updated_by);
 
 alter table public.feature_switches enable row level security;
 -- Members read the global and stage rows and their own family's rows; admins read every row. Nobody writes from the

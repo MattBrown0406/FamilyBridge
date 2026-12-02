@@ -36,3 +36,6 @@ begin
 end $$;
 revoke all on function public.bump_crisis_check() from public, anon;
 grant execute on function public.bump_crisis_check() to authenticated;
+
+-- Server only, like the other 7.0 tables: no grants for the app's roles (RLS with no policy already blocks them).
+revoke all on public.crisis_check_usage from anon, authenticated;

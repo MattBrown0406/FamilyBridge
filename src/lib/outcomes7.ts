@@ -179,10 +179,19 @@ export function treatmentStarted(stage: FamilyStage, changes: StageChange[] | nu
   return { status: 'unknown', stage, startedOn: null, joinedOn, daysToStart: null };
 }
 
-/** The family's stage at the end of a day (YYYY-MM-DD), from its history; `fallback` when the history says nothing. */
+/**
+ * The family's stage at the end of a day (YYYY-MM-DD), from its history: the last change by then; before its first
+ * change, the stage that change moved from (or, for the row written when the family was made, where it started);
+ * with no dated change at all, the stage recorded when the history began (before_records); `fallback` (the stage now)
+ * only when the history says nothing. A practice reads only the changes since it connected, so the first one it sees
+ * tells it where the family was before.
+ */
 export function stageOn(changes: StageChange[], day: string, fallback: FamilyStage): FamilyStage {
-  const upTo = changes.filter((c) => !c.beforeRecords && localDay(c.at) <= day).sort((a, b) => a.at.localeCompare(b.at));
-  return upTo[upTo.length - 1]?.to ?? fallback;
+  const dated = changes.filter((c) => !c.beforeRecords).sort((a, b) => a.at.localeCompare(b.at));
+  const upTo = dated.filter((c) => localDay(c.at) <= day);
+  if (upTo.length) return upTo[upTo.length - 1].to;
+  if (dated.length) return dated[0].from ?? dated[0].to;
+  return changes.find((c) => c.beforeRecords)?.to ?? fallback;
 }
 
 /* ---------- The family's own view ---------- */
