@@ -19,7 +19,7 @@ function mount(care: any, handoff: any = h) {
     '@expo/vector-icons': { Ionicons: 'I' }, 'expo-router': { router: {} }, react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' },
     'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) }, 'react-native': { Pressable: 'P', View: 'V' },
     '@/components/care/ScopeToggles': { ScopeToggles: 'ST' }, '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
-    '@/store/careMap': { isLinkLive: (l: any) => l.status === 'active' && (!l.expiresAt || l.expiresAt > '2026-11-01') },
+    '@/store/careMap': { isLinkLive: (l: any) => l.status === 'active' && (!l.expiresAt || l.expiresAt > '2026-11-01'), serverNowMs: (n = Date.now()) => n },
     '@/store/useCare': { useCare: () => ({ care, canDecide: true, defaultScopes: DEF, decideHandoff: async (...a: any[]) => { calls.push(a); return null; } }) },
     '@/theme': { colors: {}, radius: {}, space: () => 0 },
   });
@@ -58,5 +58,31 @@ test('a toggle change is kept; the links loading later still set the starting po
 
 test('an invitation to a practice the family already works with starts from that practice\'s scopes too', () => {
   const m = mount({ links: [link('B', B)] }, { ...h, kind: 'invite', fromOrgId: undefined });
+  assert.deepEqual(m.toggles().value, B);
+});
+
+// Deep audit (December 2): a practice that pays for the family sees it by its licence, and its link is saved with every
+// switch off. A referral from it carried those switches to the next practice, which then got a file with everything
+// locked. From a paying sender the review starts from the usual defaults, like an invitation.
+const NONE = Object.fromEntries(Object.keys(ALL).map((k) => [k, false]));
+const paying = (id: string) => ({ id, name: id, kind: 'interventionist', plan: 'solo', planUntil: '2099-01-01T00:00:00.000Z' });
+const lapsed = (id: string) => ({ id, name: id, kind: 'interventionist', plan: 'solo', planUntil: '2020-01-01T00:00:00.000Z' });
+
+test('a referral from a practice that pays for the family: toggles start from the defaults, not its all-off switches', async () => {
+  const m = mount({ links: [link('A', NONE)], orgs: [paying('A')] });
+  assert.deepEqual(m.toggles().value, DEF);
+  await m.accept();
+  assert.deepEqual(m.calls[0][2], DEF, 'the next practice gets the usual start, which the family can still change');
+});
+
+test('a sender that does not pay (trial, or its plan lapsed past the days to renew) still hands on its own switches', () => {
+  for (const orgs of [[], [{ id: 'A', name: 'A', kind: 'interventionist', plan: 'none' }], [lapsed('A')]]) {
+    assert.deepEqual(mount({ links: [link('A', B)], orgs }).toggles().value, B);
+    assert.deepEqual(mount({ links: [link('A', NONE)], orgs }).toggles().value, NONE, 'what it can see now is nothing');
+  }
+});
+
+test('a paying sender changes nothing when the family already works with the receiving practice', () => {
+  const m = mount({ links: [link('A', NONE), link('B', B)], orgs: [paying('A')] });
   assert.deepEqual(m.toggles().value, B);
 });

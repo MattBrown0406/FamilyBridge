@@ -1,5 +1,5 @@
 import { isLinkLive, serverNowMs } from '@/store/careMap';
-import { SCOPES, type ChatRelease, type FamilyLink, type FamilyState, type Member, type Organization, type Scopes } from '@/types';
+import { SCOPES, type CareHandoff, type ChatRelease, type FamilyCare, type FamilyLink, type FamilyState, type Member, type Organization, type Scopes } from '@/types';
 
 /**
  * A practice that pays for a family (its plan includes the family's Family Plus) sees the family's records without the
@@ -43,6 +43,23 @@ export const planEnded = (org: Pick<Organization, 'plan' | 'planUntil'> | undefi
 /** Practice side: a live, ongoing link to a practice that pays is licensed, and every area counts as shared. */
 export function licensedLink(link: FamilyLink, paid: boolean, now = Date.now()): FamilyLink {
   return paid && (link.kind ?? 'ongoing') === 'ongoing' && isLinkLive(link, now) ? { ...link, licensed: true, aiAllowed: true, scopes: ALL_SCOPES } : link;
+}
+
+/**
+ * The switches a referral's (or an invitation's) review starts from, until the family touches one:
+ * - the family already works with the receiving practice: what that practice can see now (Accept writes over it);
+ * - else, a referral: what the sending practice's switches say. Not when the sender pays for the family: its link is
+ *   saved with every switch off (it sees the family by its licence, not the switches), and carrying those over would
+ *   hand the next practice a file with everything locked. Then, as for an invitation: the usual defaults.
+ * decide_handoff falls back the same way when no switches are sent (supabase/migrations/20261202000100_pro_fixes.sql).
+ */
+export function handoffStartScopes(h: Pick<CareHandoff, 'kind' | 'fromOrgId' | 'toOrgId'>, care: Pick<FamilyCare, 'links'> & { orgs?: FamilyCare['orgs'] }, defaults: Scopes, now = Date.now()): Scopes {
+  const existing = care.links.find((l) => l.orgId === h.toOrgId && l.kind !== 'crisis' && isLinkLive(l, now));
+  if (existing) return existing.scopes;
+  const from = h.kind === 'invite' ? undefined : care.links.find((l) => l.orgId === h.fromOrgId);
+  if (!from?.scopes) return defaults;
+  const fromLicensed = (from.kind ?? 'ongoing') === 'ongoing' && orgPaid((care.orgs ?? []).find((o) => o.id === from.orgId), now);
+  return fromLicensed ? defaults : from.scopes;
 }
 
 /** A practice that pays for this family, as the family sees it. */

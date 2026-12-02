@@ -21,6 +21,10 @@ B/C migrations `20261201*`; updated for `20261202000000_invite_pro_hardening.sql
   reminder, lab kits that stopped moving, a practice's "full" mark, an index for every foreign key).
 - The held-back `supabase/pending/lock_pro_family_and_staff_code.sql` is applied by `20261202000000_invite_pro_hardening.sql`
   (with the columns added since) and was removed.
+- `20261202000100_pro_fixes.sql` changes no access rule: it redefines `reviewable_professionals`, `decide_handoff`,
+  `submit_intake` and `pro_monthly_items` with the same signatures and grants (reviews once care has ended, a handoff's
+  fallback switches from a paying practice, intake answers past the respect filter, the monthly email's rows). Test:
+  `supabase/tests/pro-fixes/pro_fixes.test.sql`.
 
 ## Roles
 

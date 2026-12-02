@@ -241,6 +241,9 @@ export type NotifyEvent =
   | 'location_request'
   | 'location_answer';
 
+/** How many of a practice's newest access-log rows the family reads (its page shows the newest 15). */
+export const ACCESS_PER_PRACTICE = 30;
+
 /** The family's side of its professional relationships (links, practices, shared workspace). */
 export async function loadCare(sb: SupabaseClient, familyId: string, signal?: AbortSignal): Promise<FamilyCare> {
   const sig = <Q,>(q: Q) => withSignal(q, signal);
@@ -256,6 +259,17 @@ export async function loadCare(sb: SupabaseClient, familyId: string, signal?: Ab
     if (handoffs.error) throw handoffs.error;
     return { links: [], orgs: [], staff: [], tasks: [], messages: [], sessions: [], access: [], handoffs: (handoffs.data ?? []).map(handoffFrom) };
   }
+  // Who opened the family's file, newest first, for each practice it is connected with now (a practice's page lists
+  // its own): read practice by practice. One list of the family's newest rows let a busy practice's entries push
+  // another's out, and that one's page then said "No one has opened your file yet".
+  const accessOrgs = [...new Set(links.filter((l) => l.status === 'active').map((l) => l.orgId))];
+  const readAccess = async (): Promise<{ data: Row[] | null; error: ReadError | null }> => {
+    const parts = await Promise.all(accessOrgs.map((org) =>
+      sig(sb.from('access_log').select('*').eq('family_id', familyId).eq('org_id', org).order('at', { ascending: false }).limit(ACCESS_PER_PRACTICE))));
+    const failed = parts.find((r) => r.error);
+    if (failed) return { data: null, error: failed.error };
+    return { data: parts.flatMap((r) => (r.data ?? []) as Row[]).sort((a, b) => String(b.at).localeCompare(String(a.at))), error: null };
+  };
   const [orgs, staff, tasks, messages, sessions, access, handoffs] = await Promise.all([
     sig(sb.from('organizations').select('id, name, kind, is_crisis_line, brand_name, brand_logo_path, brand_primary, brand_accent, white_label_until, plan, plan_until, billing_period').in('id', orgIds)),
     sig(sb.from('org_staff').select('id, org_id, name, title, role, status').in('org_id', orgIds).eq('status', 'active')),
@@ -263,7 +277,7 @@ export async function loadCare(sb: SupabaseClient, familyId: string, signal?: Ab
     readAll(() => sig(sb.from('care_tasks').select('*').eq('family_id', familyId))),
     readAll(() => sig(sb.from('care_messages').select('*').eq('family_id', familyId)), { order: { column: 'at' } }),
     readAll(() => sig(sb.from('care_sessions').select('*').eq('family_id', familyId)), { order: { column: 'at' } }),
-    sig(sb.from('access_log').select('*').eq('family_id', familyId).order('at', { ascending: false }).limit(50)),
+    readAccess(),
     readHandoffs(),
   ]);
   // A failed read is not an empty list (it would hide messages and tasks); the caller keeps what it had.

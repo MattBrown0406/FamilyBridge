@@ -76,10 +76,15 @@ export function familiesToRead(familyIds: string[], must: ReadonlySet<string>, r
 /** How many families beyond those that must be read a poll takes, for a caseload this size. */
 export const pollBatch = (families: number) => Math.max(FAMILIES_PER_POLL, Math.ceil(families / FAMILIES_POLL_ROUND));
 
-/** One family's file, for a screen re-reading only that family. Null: the server refused it (see FamilyUnavailableError). */
-export async function loadProFamily(sb: SupabaseClient, familyId: string, userId: string): Promise<FamilyState | null> {
+/**
+ * One family's file, for a screen re-reading only that family. Null: the server refused it (see FamilyUnavailableError).
+ * `licensed`: the family's link as the practice read has it (a family the practice's plan covers). It is read as the
+ * caseload reads it (loadPractice), so the copy it replaces loses nothing: without it the family's release answers
+ * aren't asked for, and every member would read as "hasn't answered the release yet".
+ */
+export async function loadProFamily(sb: SupabaseClient, familyId: string, userId: string, opts: { licensed?: boolean } = {}): Promise<FamilyState | null> {
   try {
-    return await loadFamily(sb, familyId, userId, { coach: [], chatBlockedCount: 0 }, { care: false, asPro: true });
+    return await loadFamily(sb, familyId, userId, { coach: [], chatBlockedCount: 0 }, { care: false, asPro: true, licensed: !!opts.licensed });
   } catch (e) {
     if (isFamilyUnavailable(e)) return null;
     throw e;

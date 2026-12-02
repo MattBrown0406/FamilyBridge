@@ -503,9 +503,11 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
     const readBefore = loadSequence.current;
     const writesBefore = writeCount.current;
     const readStarted = ++readNumber.current;
+    // Read as the caseload read it: a family the practice's plan covers comes with its release answers.
+    const licensed = !!ref.current?.cases.find((c) => c.link.familyId === familyId)?.link.licensed;
     familiesReading.current.add(familyId);
     try {
-      const family = await loadProFamily(supabase, familyId, userId);
+      const family = await loadProFamily(supabase, familyId, userId, { licensed });
       if (!active.current || loadSequence.current !== readBefore || writeCount.current !== writesBefore || writesInFlight.current > 0 || unresolvedFailure.current) return;
       // The server refused it: a practice read rechecks the link, and drops the family if that's over.
       if (!family) {
