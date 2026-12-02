@@ -209,10 +209,10 @@ All 183 pin `search_path`. Who may EXECUTE (exact signatures in `matrix.sql`):
   `record_money_check`, `refund_free_ai`, `refund_live_usage`, `refund_trial_ai`, `sole_active_staff`,
   `take_money_check`, `use_trial_ai`; since 20261128 / 7.0: `bump_ai_attempt`, `claim_push`, `release_push_claim`,
   `feature_on`, `feature_switches_for`; since 20261202: `assert_code_tries`, `note_code_miss`.
-- **signed in (98)**: each checks the caller inside. Family: `create_family`, `join_family`, `approve_member`,
+- **signed in (99)**: each checks the caller inside. Family: `create_family`, `join_family`, `approve_member`,
   `remove_member`, `cancel_pending_request`, `my_pending_family`, `merge_placeholder_member`, `regenerate_family_code`,
   `set_insights_enabled`, `alignment_map`, `family_plan_status`, `undo_boundary_log`, `unshare_letter`,
-  `ask_for_help`, `money_receipt_action`, `money_owed_by_joining`, `register_lab_kit`, `active_labs`,
+  `ask_for_help`, `money_receipt_action`, `money_owed_by_joining`, `money_locks`, `register_lab_kit`, `active_labs`,
   `start_crisis_session`, `crisis_line_status`, `crisis_link_open_to_me`, `radar_is_shared`, `family_insights_on`,
   `i_am_recovery`, `i_am_family_professional`, `is_family_helper`. AI/billing: `ai_allowance`, `use_free_ai`,
   `user_has_plus`, `bump_coach_usage`, `bump_live_usage`, `bump_pro_usage`. Practice: `create_org`, `join_org`,
