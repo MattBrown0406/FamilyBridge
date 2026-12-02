@@ -17,7 +17,9 @@ export const localKey = (uid: string) => `familybridge:local:${uid}`;
  * (language, the tools list, live-coach consent) stay.
  */
 export function privateKeysToForget(allKeys: readonly string[], uid: string, memberId?: string, familyId?: string): string[] {
-  const own = [localKey(uid), `familybridge:proLocal:${uid}`, `familybridge:talkPlan:${uid}`, `familybridge:easyView:${uid}`, ...(familyId ? [`familybridge:practice:${familyId}`] : [])];
+  // The 7.0 data layer's copy of the family and its edits waiting to be sent (src/data/familyCache.ts: one account's at a
+  // time; sign-out removes them too).
+  const own = [localKey(uid), `familybridge:proLocal:${uid}`, `familybridge:talkPlan:${uid}`, `familybridge:easyView:${uid}`, 'familybridge:queryCache', 'familybridge:queryEdits', ...(familyId ? [`familybridge:practice:${familyId}`] : [])];
   const reflections = memberId ? allKeys.filter((k) => k.startsWith(`familybridge:reflect:${memberId}:`)) : [];
   // Easy view's "new messages" marks (src/lib/chatSeen.ts): this person's, or every one when whose isn't known.
   const chatSeen = allKeys.filter((k) => k.startsWith('familybridge:chatSeen:') && (!memberId || k.endsWith(`:${memberId}`)));

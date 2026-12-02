@@ -11,6 +11,9 @@ import * as reactQuery from '@tanstack/react-query';
 // FamilyStore and src/data run against doubles (tests/helpers/familyHarness7.ts).
 
 const CACHE_KEY = 'familybridge:queryCache';
+const EDITS_KEY = 'familybridge:queryEdits';
+/** Edits waiting to be sent are stored apart from the family's copy (they outlive app updates). */
+const storedEdits = (disk: Map<string, string>) => (disk.has(EDITS_KEY) ? JSON.parse(disk.get(EDITS_KEY)!).clientState.mutations : []);
 const stored = (disk: Map<string, string>) => (disk.has(CACHE_KEY) ? JSON.parse(disk.get(CACHE_KEY)!) : null);
 const storedFamilies = (disk: Map<string, string>) => [...new Set((stored(disk)?.clientState.queries ?? []).map((q: any) => `${q.queryKey[1]}/${q.queryKey[2]}`))];
 const signedIn = async (h: Harness7, uid = 'u1') => {
@@ -194,7 +197,7 @@ test('offline: an edit kept on the phone survives closing the app and is sent on
   await first.idle();
   await first.persisted();
   first.unmount();
-  const kept = stored(disk).clientState.mutations;
+  const kept = storedEdits(disk);
   assert.equal(kept.length, 1, 'the waiting edit is stored with the account');
   assert.deepEqual(Object.keys(kept[0].state.variables.next).sort(), ['familyId', 'meetingGoals', 'members', 'version', 'wins'], 'only what it changed');
 
@@ -398,7 +401,7 @@ test('offline: an edit kept from before is not sent on the phone\'s copy alone; 
   assert.deepEqual(again.io.network.filter((n: string) => n.startsWith('insert')), [], 'and was not tried');
   assert.equal(v.waitingToSend, 1);
   await again.persisted();
-  assert.equal(stored(disk).clientState.mutations.length, 1, 'still kept on the phone while it waits (closing the app now loses nothing)');
+  assert.equal(storedEdits(disk).length, 1, 'still kept on the phone while it waits (closing the app now loses nothing)');
 
   again.io.online = true;
   await again.render().refresh();

@@ -28,6 +28,14 @@ export function wireOnlineManager(netInfo: NetInfoLike = NetInfo): void {
   onlineManager.setEventListener((setOnline) => netInfo.addEventListener((s) => setOnline(connectedState(s))));
 }
 
+/**
+ * A request just reached the server: the phone is online, whatever NetInfo last said (it can be wrong, or late). Sets
+ * the online manager online, which resumes edits waiting to be sent; NetInfo's next change applies as usual.
+ */
+export function markReachable(): void {
+  if (!onlineManager.isOnline()) onlineManager.setOnline(true);
+}
+
 /** The online manager's answer now. */
 export const isOnline = (): boolean => onlineManager.isOnline();
 

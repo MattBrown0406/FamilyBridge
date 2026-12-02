@@ -71,6 +71,7 @@
   "waitingToSend_other": "{{count}} changes made offline are saved on this phone. They will be sent when you're back online.",
   "offlineCopy": "You're offline. This is your family as this phone last saw it. It updates when you're back online.",
   "queuedDropped": "A change made offline wasn't sent: you're no longer in that family.",
+  "waitForSend": "A change made offline is still waiting to be sent. Try this again once it's sent.",
   "noAccount": "No account",
   "you": "You",
   "formerMember": "Former family member",

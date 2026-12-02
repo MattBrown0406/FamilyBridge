@@ -65,6 +65,7 @@ Each feature owns its table specs (moved unchanged from `sync.ts`) and can be re
 - Persisted with `@tanstack/query-async-storage-persister` under `familybridge:queryCache`, for **one** account at a
   time. The buster is `<app version>:<cache shape>:<account id>`: a stored copy of another account or another app version
   is thrown away unread.
+- "Delete my account" removes both keys (`privateKeysToForget`).
 - **Privacy on a shared phone**: `closeAccount()` runs in the store's `teardownIdentity` — every sign-out, an expired or
   revoked session, another account signing in, a start with no session. It empties the cache in memory (queries and
   waiting edits) and removes the stored copy. Each account's persister writes through a storage that goes quiet when it
@@ -84,12 +85,29 @@ Each feature owns its table specs (moved unchanged from `sync.ts`) and can be re
   counts as a write in flight (no read can drop it), and `save()` answers `null` (nothing refused). The banner says how
   many wait (`common:waitingToSend`), and the check-in button says "Saved on this phone" until it is sent. Nobody is
   notified until it is actually saved.
-- While edits wait and the phone is online, **every** edit joins the queue, so nothing jumps ahead of them.
+- While edits wait and the phone is online, edits that may wait join the queue, so nothing jumps ahead of them. **Money
+  and chat never join it**: they are sent at once (they don't depend on the waiting lists). An edit that may not wait
+  but changes a list with edits waiting (e.g. a meeting deleted with its location check-ins) is not made and says
+  `common:waitForSend` — it would overtake them.
+- Updates that can't be guarded never wait: a medication already saved is not changed offline (`queueUpdates: false`;
+  it isn't read back, so a stale update couldn't be told apart). Goals guard their `steps` list (`updateMatch`), so a
+  step ticked on an old copy changes no row and is undone + read again instead of erasing someone else's tick. Wins'
+  cheers are merged by the server (`merge_win_cheers`), so an old copy can only change the person's own cheer.
+- A kept edit whose send hits a **dropped connection** (NetInfo said online, the request never got through) is not
+  refused: it stays on screen and waiting, in its place, and is retried (1 s, 2 s, … up to 30 s; paused while offline).
+  Only the server's answer undoes it. A row that landed the first time counts as saved on the retry (23505 on its own
+  id), and its push goes out once.
+- NetInfo can be wrong: any read that reaches the server marks the phone online (which sends what waits), and while
+  edits wait with NetInfo saying offline, a live change asks the server (`server_now`, at most every 15 s).
 - On reconnect the query client resumes them (`resumePausedMutations`); each goes through the store's own save
   (`sendEdit`, the unchanged pre-7.0 save body): a refusal reads the family again and undoes it, with the same friendly
   error (`src/lib/errors.ts`).
-- Kept edits are persisted with the account's cache (only the rows they changed: `compactEdit`), so closing the app
-  keeps them — also while they wait. After the app opens again they wait for a read of their family **from the server**
+- Kept edits are persisted for the account under their own key (`familybridge:queryEdits`, only the rows they changed:
+  `compactEdit`), apart from the family's copy: an app update or a long time offline doesn't lose them (the family's
+  copy is per app version and 14 days). A start that can't tell whose phone it was keeps the same account's stored
+  copies; any of this account's stored edits that can't be read back (an old shape) are reported with
+  `common:queuedDropped`, never dropped silently. A sign-out during the restore never puts anything back in memory.
+  Closing the app keeps them — also while they wait. After the app opens again they wait for a read of their family **from the server**
   (the phone's copy doesn't count), are sent, and the family is read again. An edit for a family the person has left is
   dropped with `common:queuedDropped`. One that was on its way when the app was killed is sent again: its rows carry
   their own ids, so an insert that had landed is refused (and the family read again) rather than doubled.

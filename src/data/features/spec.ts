@@ -33,6 +33,12 @@ export interface Spec<T> {
    * save, is undone and read again, and the row comes back instead of vanishing on this phone only.
    */
   deleteReadBack?: (x: T) => boolean;
+  /**
+   * false: a change to a row already saved may not wait on the phone while offline (only new rows and deletions may).
+   * For a row whose update can't be guarded against a newer copy on the server (updateMatch) and read back: sent hours
+   * later from an old copy, it would quietly write back columns someone else changed meanwhile.
+   */
+  queueUpdates?: boolean;
 }
 
 /**
