@@ -172,6 +172,76 @@ test('notify: a receipt logged for someone with no account tells whoever logged 
   assert.equal(own.sent.length, 0);
 });
 
+// Round 3: someone removed while a receipt was owed who joined again is still locked by it (money_person_rows: the lock
+// follows the person, through the account their old row had), but the word about a parent's decision went by member
+// row, so they were never told. Their old row keeps no account (remove_member clears it; money_former_accounts keeps it).
+test('notify: the person who left and joined again is told on the row they have now; someone who hasn\'t come back is not', async () => {
+  const decided = { receipt_waived_at: '2026-12-02T10:00:00Z', receipt_waived_by: 'mom' };
+  const gone = (id: string) => members.map((m) => (m.id === id ? { ...m, user_id: null, left_at: '2026-12-01T00:00:00Z' } : m));
+  const again = (id: string, uid: string, o: Row = {}) => ({ id: `${id}2`, family_id: 'f1', user_id: uid, name: 'Back', role: 'recovery', status: 'active', ...o });
+  const former = (id: string, uid: string) => [{ member_id: id, family_id: 'f1', user_id: uid }];
+
+  // Jordan left owing the receipt and joined again: his phone hears he can ask again.
+  const back = notifyFn({ family_members: [...gone('jo'), again('jo', 'u-jo')], money_former_accounts: former('jo', 'u-jo'), finance_requests: [request(decided)], push_tokens: tokens });
+  assert.equal((await back.call('r1')).status, 200);
+  assert.deepEqual(back.sent.map((m) => m.to).sort(), ['T-jo', 'T-jo-es'], 'the same person, on the row they have now');
+  assert.match(back.sent.find((m) => m.to === 'T-jo')!.title, /^You can ask again$/);
+  assert.deepEqual(back.claims, ['finance_receipt_decision|r1:unlocked:2026-12-02T10:00:00Z'], 'once per decision, as for anyone');
+  assert.deepEqual((await back.call('r1')).body, { sent: 0 });
+
+  // He left and hasn't come back; he asked again but isn't approved yet; he came back and left once more; the account
+  // on record is somebody else's row; or his old row has no account on record at all: nobody is told.
+  const nobody: [string, Row[], Row[]][] = [
+    ['not back', gone('jo'), former('jo', 'u-jo')],
+    ['waiting to be approved', [...gone('jo'), again('jo', 'u-jo', { status: 'pending' })], former('jo', 'u-jo')],
+    ['back and gone again', [...gone('jo'), again('jo', 'u-jo', { left_at: '2026-12-02T00:00:00Z' })], former('jo', 'u-jo')],
+    ['no account on record', [...gone('jo'), again('jo', 'u-jo')], []],
+    ['another member\'s record', [...gone('jo'), again('jo', 'u-jo')], former('sam', 'u-jo')],
+  ];
+  for (const [what, fam, kept] of nobody) {
+    const h = notifyFn({ family_members: fam, money_former_accounts: kept, finance_requests: [request(decided)], push_tokens: tokens });
+    assert.equal((await h.call('r1')).body.sent, 0, what);
+    assert.equal(h.sent.length, 0, what);
+  }
+
+  // The one who decided is never told, also when the request is on her own earlier row (her own unlock).
+  const own = notifyFn({ family_members: [...gone('mom'), { ...again('mom', 'u-mom', { role: 'parent' }) }], money_former_accounts: former('mom', 'u-mom'),
+    finance_requests: [request({ requester_id: 'mom', logged_by: 'mom', receipt_waived_at: '2026-12-02T10:00:00Z', receipt_waived_by: 'mom2' })], push_tokens: tokens });
+  const answer = await own.call('r1');
+  assert.equal(answer.status, 200);
+  assert.equal(answer.body.sent, 0);
+  assert.equal(own.claims.length, 1, 'read as her decision (it got as far as the claim), with nobody to tell');
+  assert.equal(own.sent.length, 0);
+
+  // Logged for someone with no account by a sibling who left and joined again: the sender's lock follows her too.
+  const sender = notifyFn({ family_members: [...gone('sam'), again('sam', 'u-sam', { role: 'sibling' })], money_former_accounts: former('sam', 'u-sam'),
+    finance_requests: [request({ requester_id: 'gran', logged_by: 'sam', ...decided })], push_tokens: tokens });
+  await sender.call('r1');
+  assert.deepEqual(sender.sent.map((m) => m.to), ['T-sam']);
+});
+
+test('notify: a failed read of the account a left row had is an error to try again, never "nobody to tell" with the decision used up', async () => {
+  const tables: Record<string, Row[]> = {
+    family_members: [...members.map((m) => (m.id === 'jo' ? { ...m, user_id: null, left_at: '2026-12-01T00:00:00Z' } : m)), { id: 'jo2', family_id: 'f1', user_id: 'u-jo', name: 'Back', role: 'recovery', status: 'active' }],
+    finance_requests: [request({ receipt_accepted_at: '2026-12-02T10:00:00Z', receipt_accepted_by: 'mom' })], push_tokens: tokens,
+  };
+  // The read fails once (a getter that throws stands in for the table being unreadable), then works.
+  let fails = 1;
+  Object.defineProperty(tables, 'money_former_accounts', { enumerable: true, get: () => { if (fails-- > 0) throw new Error('read failed'); return [{ member_id: 'jo', family_id: 'f1', user_id: 'u-jo' }]; } });
+  const h = notifyFn(tables);
+  const e = console.error;
+  console.error = () => {};
+  try {
+    assert.ok((await h.call('r1')).status >= 500);
+  } finally {
+    console.error = e;
+  }
+  assert.deepEqual(h.claims, [], 'nothing claimed: the app\'s retry can still send it');
+  assert.equal(h.sent.length, 0);
+  assert.equal((await h.call('r1')).status, 200);
+  assert.deepEqual(h.sent.map((m) => m.to).sort(), ['T-jo', 'T-jo-es']);
+});
+
 test('the decision push opens Money, and the app only asks for it after the server took the decision', () => {
   const { routeForNotification } = loadModule('src/lib/notificationRoute.ts', {});
   assert.equal(routeForNotification({ event: 'finance_receipt_decision', id: 'r1' }, { mode: 'family' }), '/tools/finances');
@@ -184,22 +254,23 @@ test('the decision push opens Money, and the app only asks for it after the serv
 
 /* ---------- 4. Crisis words in a check-in are still Today's safety step the next morning ---------- */
 
-test('a person\'s own check-in note from today or yesterday with crisis words is a safety step; never anyone else\'s note', () => {
-  const { crisisInOwnCheckIn, nextStep, isCrisisStep } = loadModule('src/lib/nextStep.ts', {});
+test('a person\'s own check-in note from today with crisis words is a safety step; never anyone else\'s note', () => {
+  // Round 3 (December 2): today's note only, and the step it raises alone has an "I'm okay" (r3-app-fixes.test.ts).
+  const { checkInCrisisKey, nextStep, isCrisisStep } = loadModule('src/lib/nextStep.ts', {});
   const looks = (s: string) => /kill myself|overdos/i.test(s);
-  const mine = (day: string, note?: string) => ({ memberId: 'mom', day, note });
-  assert.equal(crisisInOwnCheckIn([mine('2026-12-01', 'I think he overdosed last night')], 'mom', '2026-12-02', '2026-12-01', looks), true, 'written last night, read this morning');
-  assert.equal(crisisInOwnCheckIn([mine('2026-12-02', 'I want to kill myself')], 'mom', '2026-12-02', '2026-12-01', looks), true, 'today');
-  assert.equal(crisisInOwnCheckIn([mine('2026-11-30', 'I think he overdosed')], 'mom', '2026-12-02', '2026-12-01', looks), false, 'two days ago: over');
-  assert.equal(crisisInOwnCheckIn([mine('2026-12-02', 'a hard day'), mine('2026-12-01')], 'mom', '2026-12-02', '2026-12-01', looks), false, 'no such words, or no note');
-  assert.equal(crisisInOwnCheckIn([{ memberId: 'dad', day: '2026-12-02', note: 'I think he overdosed' }], 'mom', '2026-12-02', '2026-12-01', looks), false, 'someone else\'s note is never read');
-  // And it leads Today: the safety step, which can't be put aside.
-  const step = nextStep({ role: 'parent', stage: 'active', helper: true, canManage: true, todos: [{ key: 'checkin', kind: 'checkIn', href: '/tools/check-in' }], crisisWords: true, skip: ['crisisWords'] });
+  const mine = (day: string, note?: string) => ({ id: `c-${day}`, memberId: 'mom', day, note });
+  const key = checkInCrisisKey([mine('2026-12-02', 'I want to kill myself')], 'mom', '2026-12-02', looks);
+  assert.ok(key, 'today');
+  assert.equal(checkInCrisisKey([mine('2026-12-01', 'I think he overdosed last night')], 'mom', '2026-12-02', looks), null, 'yesterday\'s can no longer be edited: over');
+  assert.equal(checkInCrisisKey([mine('2026-12-02', 'a hard day'), mine('2026-12-02')], 'mom', '2026-12-02', looks), null, 'no such words, or no note');
+  assert.equal(checkInCrisisKey([{ id: 'c', memberId: 'dad', day: '2026-12-02', note: 'I think he overdosed' }], 'mom', '2026-12-02', looks), null, 'someone else\'s note is never read');
+  // And it leads Today: the safety step, which "Not now" can't put aside.
+  const step = nextStep({ role: 'parent', stage: 'active', helper: true, canManage: true, todos: [{ key: 'checkin', kind: 'checkIn', href: '/tools/check-in' }], checkInCrisis: key, skip: ['crisisWords'] });
   assert.equal(step.kind, 'crisisWords');
   assert.equal(step.href, '/tools/crisis');
   assert.ok(isCrisisStep(step));
   const focus = readFileSync('src/components/today/TodayFocus.tsx', 'utf8');
-  assert.match(focus, /crisisInOwnCheckIn\(state\.checkIns \?\? \[\], me\.id, today, dayKey\(addDays\(new Date\(now\), -1\)\), looksLikeCrisis\)/);
+  assert.match(focus, /checkInCrisisKey\(state\.checkIns \?\? \[\], me\.id, today, looksLikeCrisis, skip\)/);
 });
 
 /* ---------- 6. Plan a talk, How did it go? and Check my reply are the helpers' ---------- */

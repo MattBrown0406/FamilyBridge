@@ -606,8 +606,21 @@ async function handle(req: Request): Promise<Response> {
       onceKey = `${row.id}:${decision.kind}:${decision.at}`;
       // Whose it is: the person who asked, or, when they have no account, whoever logged it for them (the one the
       // receipt holds). Never the one who decided, and nobody when the person has left the family.
-      const asker = active.find((m) => m.id === row.requester_id);
-      const holder = !asker ? undefined : asker.user_id ? asker : active.find((m) => m.id === row.logged_by);
+      // Someone who left and joined again is still that person, on a new row: the receipt's lock follows them
+      // (money_person_rows: the account their old row had, kept in money_former_accounts when remove_member cleared
+      // it), so the word about it does too. Their row as it is now, or none (they haven't come back, or are still
+      // waiting to be approved).
+      const rowNow = async (mid: string | null | undefined): Promise<Member | undefined> => {
+        if (!mid) return undefined;
+        const own = active.find((m) => m.id === mid);
+        if (own) return own;
+        const { data: former, error: formerError } = await admin.from('money_former_accounts').select('user_id').eq('member_id', mid).maybeSingle();
+        if (formerError) throw formerError; // not "they never came back": answered as a 5xx, so the app can try again
+        const account = others.find((m) => m.id === mid)?.user_id ?? (former as { user_id?: string | null } | null)?.user_id;
+        return account ? active.find((m) => m.user_id === account) : undefined;
+      };
+      const asker = await rowNow(row.requester_id);
+      const holder = !asker ? undefined : asker.user_id ? asker : await rowNow(row.logged_by);
       recipients = holder && holder.id !== me.id ? [holder] : [];
       if (decision.kind === 'accepted') set(['Receipt accepted', 'Your receipt was accepted. Open FamilyBridge to see it.'], ['Recibo aceptado', 'Tu recibo fue aceptado. Abre FamilyBridge para verlo.']);
       else if (decision.kind === 'unlocked') set(['You can ask again', 'New money requests are open to you again.'], ['Ya puedes pedir de nuevo', 'Ya puedes volver a hacer solicitudes de dinero.']);
