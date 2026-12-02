@@ -31,7 +31,7 @@ export function FamilyOutcomes() {
   const l = o.lines;
   const tr = o.treatment;
   const heldLine = (key: 'recent' | 'earlier', c: HeldCount) =>
-    c.held + c.broken ? t(`lines.${key}`, { held: c.held, total: c.held + c.broken, rate: pct(c.rate) }) : t(key === 'recent' ? 'lines.noRecent' : 'lines.noEarlier');
+    c.held + c.broken ? t(`lines.${key}`, { held: c.held, count: c.held + c.broken, rate: pct(c.rate) }) : t(key === 'recent' ? 'lines.noRecent' : 'lines.noEarlier');
 
   return (
     <View style={{ gap: space(3) }}>

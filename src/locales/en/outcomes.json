@@ -18,8 +18,10 @@
   "lines": {
     "title": "Lines held",
     "body": "Each time someone logs whether one of your lines held or not.",
-    "recent": "Last 30 days: held {{held}} of {{total}} times ({{rate}})",
-    "earlier": "The 30 days before: held {{held}} of {{total}} times ({{rate}})",
+    "recent_one": "Last 30 days: held {{held}} of {{count}} time ({{rate}})",
+    "recent_other": "Last 30 days: held {{held}} of {{count}} times ({{rate}})",
+    "earlier_one": "The 30 days before: held {{held}} of {{count}} time ({{rate}})",
+    "earlier_other": "The 30 days before: held {{held}} of {{count}} times ({{rate}})",
     "noEarlier": "Nothing logged in the 30 days before.",
     "noRecent": "Nothing logged in the last 30 days.",
     "monthHeld": "{{month}}: held {{held}}, not held {{broken}}",
