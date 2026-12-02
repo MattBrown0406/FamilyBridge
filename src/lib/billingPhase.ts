@@ -6,10 +6,16 @@ import type { PracticeBillingStatus } from '@/lib/practiceBilling';
 /**
  * A Square subscription that still charges: renewing, or retrying a failed renewal. It is what "Stop renewal" stops,
  * whether or not the plan's paid time has run out: after a failed payment the plan ends, but the subscription lives on
- * and a payment that goes through later turns the plan back on.
+ * and a payment that goes through later turns the plan back on. The server says so (squareRenews), which also covers
+ * the previous plan's subscription left running under a plan whose own renewal couldn't be set up ('manual'); from an
+ * older function, a Square plan that is active or past due.
  */
-export const renewsOnSquare = (s: Pick<PracticeBillingStatus, 'source' | 'status'> | null | undefined): boolean =>
-  !!s && s.source === 'square' && (s.status === 'active' || s.status === 'past_due');
+export const renewsOnSquare = (s: Pick<PracticeBillingStatus, 'source' | 'status' | 'squareRenews'> | null | undefined): boolean =>
+  !!s && (typeof s.squareRenews === 'boolean' ? s.squareRenews : s.source === 'square' && (s.status === 'active' || s.status === 'past_due'));
+
+/** A paid plan that doesn't renew itself ('manual') while the plan before it still does: the screen says which one Stop renewal stops. */
+export const oldPlanRenews = (s: Pick<PracticeBillingStatus, 'source' | 'status' | 'squareRenews'> | null | undefined): boolean =>
+  !!s && s.status === 'manual' && renewsOnSquare(s);
 
 /**
  * Where the practice's plan stands, for what the billing screen says:

@@ -214,3 +214,23 @@ test('round 38: a retry to practice A after trying practice B keeps A\'s id (A i
   assert.equal(sent.at(-1)!.org, 'oB');
   assert.equal(sent.at(-1)!.id, b[0].id, 'B keeps its id');
 });
+
+// December 2 (round 3): with "SOS needs Plus" on, a family whose Plus had lapsed couldn't use a session it had already
+// paid for (or been given): the card stopped at "get Plus" before asking the server, which refused it too.
+test('SOS needs Plus: a family without Plus still starts the session it has a credit for; with none it is told about Plus', async () => {
+  const noPlus = { configured: true, requiresPlus: true, premium: false, includedRemaining: 0 };
+  let started = 0;
+  const care: any = { links: [], orgs: [], staff: [], handoffs: [] };
+  const withCredit = mountReach(care, { crisisStatus: async () => ({ ...noPlus, credits: 1 }), startCrisis: async () => (started++, { orgId: 'crisis-org' }) });
+  await withCredit.find(withCredit.render(), 'sos.founderButton').onPress();
+  for (let i = 0; i < 5; i++) await tick();
+  assert.equal(started, 1, 'the credit is used');
+  assert.deepEqual(care.opened, ['crisis-org']);
+  const none: any = { links: [], orgs: [], staff: [], handoffs: [] };
+  const without = mountReach(none, { crisisStatus: async () => ({ ...noPlus, credits: 0 }), startCrisis: async () => (started++, { orgId: 'crisis-org' }) });
+  await without.find(without.render(), 'sos.founderButton').onPress();
+  for (let i = 0; i < 5; i++) await tick();
+  assert.equal(started, 1, 'nothing to start with: not asked of the server');
+  assert.ok(without.shows('sos.plusNeeded'));
+  assert.equal(none.opened, undefined);
+});

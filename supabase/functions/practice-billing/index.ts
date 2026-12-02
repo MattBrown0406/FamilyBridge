@@ -66,7 +66,7 @@ Deno.serve(async (req) => {
       return json({ error: 'Something went wrong. Please try again.' }, 502);
     }
     if (!org) return json({ error: 'Practice not found.' }, 404);
-    const { data: bill, error: billErr } = await db.from('practice_billing').select('source, status, plan, period, note').eq('org_id', body.orgId).maybeSingle();
+    const { data: bill, error: billErr } = await db.from('practice_billing').select('source, status, plan, period, note, square_subscription_id').eq('org_id', body.orgId).maybeSingle();
     // Without it the apple_active / already_on_plan guards below can't be checked: never start a checkout blind.
     if (billErr) {
       console.error('practice-billing read', billErr.message);
@@ -95,6 +95,10 @@ Deno.serve(async (req) => {
           source: bill?.source ?? null,
           status: bill?.status ?? null,
           appleActive,
+          // A Square subscription on file that still charges: one that renews or is retrying a failed renewal, and the
+          // previous plan's subscription kept on a 'manual' record (a plan change whose card couldn't be saved leaves
+          // it running, _shared/square.ts saveRenewal). The app offers "Stop renewal" for it.
+          squareRenews: bill?.source === 'square' && !!bill.square_subscription_id && ['active', 'past_due', 'manual'].includes(bill.status),
           gracePlan: inGrace ? org.plan : null,
           graceUntil: inGrace ? new Date(endedAt + PLAN_GRACE_MS).toISOString() : null,
           squareReady: squareConfigured(),

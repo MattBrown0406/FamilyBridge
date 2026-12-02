@@ -144,6 +144,9 @@ insert into perm_functions(signature, access) values
   ('admin_remove_member(p_member uuid)', 'server'),
   ('admin_set_member(p_member uuid, p_status text, p_role text)', 'server'),
   ('admin_set_staff(p_staff uuid, p_status text, p_role text)', 'server'),
+  -- 20261202000700 (billing): a checkout's plan step and a renewal's extension, each one statement, for the Edge Functions.
+  ('apply_checkout_plan(p_checkout uuid, p_claimed_at timestamp with time zone, p_expect_plan text, p_expect_until timestamp with time zone, p_plan text, p_plan_until timestamp with time zone, p_billing_period text, p_renewal_start timestamp with time zone)', 'server'),
+  ('extend_practice_plan(p_org uuid, p_until timestamp with time zone)', 'server'),
   ('assert_org_capacity(oid uuid, fid uuid)', 'server'),
   ('assert_code_tries()', 'server'),
   ('note_code_miss()', 'server'),
