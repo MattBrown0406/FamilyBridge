@@ -133,14 +133,18 @@ do $$ begin
   assert (select day from usage_events where install_id = '44444444-4444-4444-8444-444444444444' and name = 'progress_viewed') = current_date, 'a week back is today';
   assert (select day from usage_events where install_id = '44444444-4444-4444-8444-444444444444' and name = 'first_open') = current_date, 'tomorrow is today';
   assert not exists (select 1 from usage_events where day not in (current_date, current_date - 1)), 'no other days';
-  -- Every event that arrived counted toward today (7 + 3 + 2 + 3), skipped ones included.
-  assert (select n from usage_daily_counts where day = current_date) = 15, format('arrived %s', (select n from usage_daily_counts where day = current_date));
+  -- Every listed event that arrived counted toward today (5 + 3 + 2 + 3), repeats included; names off the list and
+  -- non-objects didn't.
+  assert (select n from usage_daily_counts where day = current_date) = 13, format('arrived %s', (select n from usage_daily_counts where day = current_date));
 end $$;
 
 -- The day's cap stops a flood, whatever day the events claim (the counter counts arrivals).
-create or replace function public.usage_daily_cap() returns int language sql immutable as $$ select 16 $$;
+create or replace function public.usage_daily_cap() returns int language sql immutable as $$ select 14 $$;
 set local role anon;
 do $$ begin
+  -- Junk can't use up the day: a batch of names off the list counts nothing.
+  assert track_usage('66666666-6666-4666-8666-666666666666', '7.0.0', 'web',
+    (select jsonb_agg(jsonb_build_object('name', 'junk_' || i)) from generate_series(1, 20) i)) = 0, 'junk adds nothing';
   assert track_usage('33333333-3333-4333-8333-333333333333', '7.0.0', 'web', '[{"name":"first_open"},{"name":"app_open"}]'::jsonb) = 0, 'over the cap: nothing added';
   assert track_usage('55555555-5555-4555-8555-555555555555', '7.0.0', 'web',
     jsonb_build_array(jsonb_build_object('name', 'app_open', 'day', (current_date - 1)::text))) = 0, 'back-dated: still capped';
@@ -149,6 +153,7 @@ end $$;
 reset role;
 do $$ begin
   assert not exists (select 1 from usage_events where install_id in ('33333333-3333-4333-8333-333333333333', '55555555-5555-4555-8555-555555555555')), 'capped installs added nothing';
+  assert (select n from usage_daily_counts where day = current_date) = 16, 'junk never counted; capped calls did (13 + 2 + 1)';
 end $$;
 set local role anon;
 do $$ begin
