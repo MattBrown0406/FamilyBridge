@@ -37,6 +37,7 @@ const RESET_URL = 'https://app.familybridgeapp.com/reset-password?token_hash=abc
 function resetPage(window: ReturnType<typeof browser>, o: { verify: () => Promise<any>; signedIn?: () => string | null }) {
   const verifies: any[] = [];
   const updates: string[] = [];
+  const signOuts: string[] = [];
   const nav: string[] = [];
   const resetLink = loadModule('src/lib/resetLink.ts', {}); // loaded once: what it keeps outlives a screen
   const auth = {
@@ -45,6 +46,7 @@ function resetPage(window: ReturnType<typeof browser>, o: { verify: () => Promis
     verifyOtp: (p: any) => { verifies.push(p); return o.verify(); },
     getSession: async () => { const id = (o.signedIn ?? (() => 'staff-1'))(); return { data: { session: id ? { user: { id } } : null } }; },
     updateUser: async (a: any) => { updates.push(a.password); return { error: null }; },
+    signOut: async (a: any) => { signOuts.push(a?.scope); return { error: null }; },
   };
   const mount = () => {
     const h = hooks();
@@ -62,7 +64,7 @@ function resetPage(window: ReturnType<typeof browser>, o: { verify: () => Promis
     }, { window });
     return { render: () => h.run(Reset), unmount: h.unmount };
   };
-  return { mount, verifies, updates, nav, resetLink };
+  return { mount, verifies, updates, signOuts, nav, resetLink };
 }
 const staffSession = { data: { session: { user: { id: 'staff-1', email: 'pat@practice.example' } } }, error: null };
 
@@ -126,6 +128,8 @@ test('reset page started over while its link is being verified: one verify, and 
   find(second.render(), (x) => x.label === 'reset.confirm').onChangeText('a new password');
   await find(second.render(), (x) => x.title === 'reset.save').onPress();
   assert.deepEqual(p.updates, ['a new password']);
+  // A new password ends the account's sessions everywhere else (Sign out itself only ends this device's).
+  assert.deepEqual(p.signOuts, ['others']);
   assert.deepEqual(texts(second.render()).filter((x) => x === 'reset.doneTitle'), ['reset.doneTitle']);
 });
 
@@ -183,6 +187,7 @@ test('the kept sign-in never gives a new password to another account, and is for
   who = 'someone-else';
   await find(o.render(), (x) => x.title === 'reset.save').onPress();
   assert.deepEqual(other.updates, []);
+  assert.deepEqual(other.signOuts, [], 'and nobody is signed out anywhere');
   assert.deepEqual(texts(o.render()).filter((x) => x === 'reset.invalidTitle'), ['reset.invalidTitle']);
   assert.equal(other.resetLink.resetAttempt(), null);
 

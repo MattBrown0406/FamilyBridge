@@ -87,6 +87,14 @@ export default function ResetPassword() {
         // was lost), so signing in with it is what's left to do.
         if (error && !/different from the old password/i.test(error.message)) return setErr(friendlyAuthError(error.message));
         changedTo.current = pw;
+        // A new password ends this account's sessions everywhere else (a phone someone else may hold, a browser left
+        // signed in), whatever the auth server's own setting: Sign out itself now only ends this device's. Best effort:
+        // the password is saved either way.
+        try {
+          await supabase.auth.signOut({ scope: 'others' });
+        } catch {
+          /* couldn't be reached: nothing more to do from here */
+        }
       }
       const e = await signIn(email, pw);
       if (e) return setErr(e);

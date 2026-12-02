@@ -63,6 +63,7 @@ function storeHarness(opts: { getSession?: () => Promise<any> } = {}) {
   let authChange: (event: string, session: any) => void = () => { throw new Error('Auth effect not mounted'); };
   let foreground: (state: string) => void = () => {};
   let signOutCalls = 0;
+  const signOutScopes: (string | undefined)[] = [];
   let cleanupCalls = 0;
   let cleanup = async () => {};
   let retryCleanup = async () => {};
@@ -105,7 +106,7 @@ function storeHarness(opts: { getSession?: () => Promise<any> } = {}) {
     from: () => ({ update: (value: any) => selectable({ eq: async () => { followupWrites.push(value); return { error: followupError }; } }) }),
     removeChannel: () => {}, auth: {
     signInWithPassword: async () => { session = { user: { id: 'user-a' } }; authChange('SIGNED_IN', session); return { data: { session }, error: null }; },
-    getSession: () => getSession(), storageKey: 'sb-test-auth-token', signOut: async () => { signOutCalls++; if (signOutResult) return signOutResult(); session = null; authChange('SIGNED_OUT', null); return { error: null }; },
+    getSession: () => getSession(), storageKey: 'sb-test-auth-token', signOut: async (o?: { scope?: string }) => { signOutCalls++; signOutScopes.push(o?.scope); if (signOutResult) return signOutResult(); session = null; authChange('SIGNED_OUT', null); return { error: null }; },
     onAuthStateChange: (cb: typeof authChange) => { authChange = cb; return { data: { subscription: { unsubscribe() {} } } }; },
   } };
   const module = loadModule('src/store/FamilyStore.tsx', {
@@ -139,7 +140,7 @@ function storeHarness(opts: { getSession?: () => Promise<any> } = {}) {
     emit: (event: string, next: any) => { session = next; authChange(event, next); },
     foreground: () => foreground('active'), persisted,
     setCleanup: (fn: typeof cleanup) => { cleanup = fn; }, setRetryCleanup: (fn: typeof retryCleanup) => { retryCleanup = fn; },
-    cleanupCalls: () => cleanupCalls, signOutCalls: () => signOutCalls,
+    cleanupCalls: () => cleanupCalls, signOutCalls: () => signOutCalls, signOutScopes,
     writes: () => writes,
     realtime: () => { onChange(); const cb = [...timers.values()].at(-1)!; timers.clear(); return cb(); },
   };
@@ -812,4 +813,17 @@ test('sync: clearing an optional field sends null and new rows still send full d
   assert.equal(inserts[0].family_id, 'family-a');
   assert.equal(inserts[0].provider, 'Provider');
   assert.equal(inserts[0].note, 'Remove this');
+});
+
+test('Sign out ends this device\'s session only (the web app\'s Sign out no longer signs the phone out)', async () => {
+  const h = storeHarness();
+  await h.render().signIn('a@example.invalid', 'test-only');
+  await h.render().signOut();
+  assert.deepEqual(h.signOutScopes, ['local']);
+  assert.equal(h.render().mode, 'signedOut');
+  // "Delete my account" signs out the same way: the server has removed the user, which ends every session.
+  const d = storeHarness();
+  await d.render().signIn('a@example.invalid', 'test-only');
+  await d.render().signOut({ forget: true });
+  assert.deepEqual(d.signOutScopes, ['local']);
 });
