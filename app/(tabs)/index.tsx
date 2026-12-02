@@ -3,7 +3,7 @@ import { ChatReleasePrompt } from '@/components/care/ChatRelease';
 import { IntakePrompt } from '@/components/intake/IntakeParts';
 import { AuthorizationPrompt } from '@/components/reports/ReportParts';
 import { FamilyPlanEnded } from '@/components/plan/PlanNotices';
-import { CoachingAfterSosOffer, ConsultOffer } from '@/components/ServiceOffers';
+import { CoachingAfterSosOffer } from '@/components/ServiceOffers';
 import { EasyHome } from '@/components/EasyHome';
 import { useEasyView } from '@/components/EasyView';
 import { InviteNextCard } from '@/components/InviteNextCard';
@@ -204,9 +204,10 @@ export function Today() {
 
       {/* Inviting the family is an offer, after the person's own next step (it never holds anything up). */}
       <InviteNextCard />
-      {/* Each shows only when it applies (an SOS session just ended; a practice's consult window). */}
+      {/* Shows only when it applies (an SOS session just ended). */}
       <CoachingAfterSosOffer />
-      {state.insightsEnabled && me.role !== 'recovery' ? <ConsultOffer window={state.insights?.[0]?.data?.window.state} readAt={state.insights?.[0]?.createdAt} /> : null}
+      {/* No consult offer from Family Insights reads: since 7.0 they carry no readiness window (an older read's window was
+          a rating 7.0 no longer shows). ConsultOffer stays for when Matt picks a new trigger. */}
     </Screen>
   );
 }
