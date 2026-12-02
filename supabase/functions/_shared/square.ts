@@ -294,8 +294,10 @@ export async function finalizeCheckout(db: SupabaseClient, by: { checkoutId?: st
     // from before the column write the plan without recording it, so a checkout they finished on a database that has
     // the column (the migration applied before these functions were deployed) looks the same as one cut off, and
     // redoing its plan step would hand out a second period for one payment. Their claims carry no mark, so such a
-    // checkout reads as it did to them. A saved renewal record is proof too (the renewal comes after the plan).
-    if (c.completed_at && 'plan_applied_at' in c && !c.plan_applied_at && c.renewal_start && !renewalRecorded(c, bill)) {
+    // checkout reads as it did to them. The mark and the empty plan step are the whole test: a marked claim never
+    // writes its plan unrecorded (applyPlan), and a renewal record saved since the claim proves nothing here (on the
+    // same plan it may be a later checkout's, or a renewal of the subscription the practice already had).
+    if (c.completed_at && 'plan_applied_at' in c && !c.plan_applied_at && c.renewal_start) {
       // The call that claimed it may still be working.
       if (age < FINISHING_MS) return { ok: false, pending: true, error: 'Still finishing this checkout.' };
       const pay = await completedPayment(c, by.paymentId);
@@ -366,6 +368,15 @@ export async function finalizeCheckout(db: SupabaseClient, by: { checkoutId?: st
 
   // Release the claim so the return page or webhook can retry.
   const release = async (e: unknown) => {
+    // The mark this call wrote goes back with its claim, in the one statement: left on a checkout nobody holds, it
+    // would make a later claim by functions that record nothing read as "cut off". Only while no plan step is recorded:
+    // once it is (its answer was lost), renewal_start is the real one, and the claim alone is given back below. If this
+    // fails the claim stays, mark and all, and a later call finishes it.
+    if (mark) {
+      const { data: freed, error } = await db.from('practice_checkouts').update({ status: 'pending', completed_at: null, renewal_start: null }).eq('id', c.id).is('plan_applied_at', null).select('id');
+      if (error) console.error('finalizeCheckout: release claim', c.id, error);
+      if (error || freed?.length) throw e;
+    }
     const { error } = await db.from('practice_checkouts').update({ status: 'pending', completed_at: null }).eq('id', c.id);
     if (error) console.error('finalizeCheckout: release claim', c.id, error);
     throw e;
