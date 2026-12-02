@@ -1,11 +1,14 @@
 import i18n from '@/i18n';
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
+import { isNetworkFailure } from '@/data/familyData';
 import { saveStartPatch, startFresh, type UnsavedStart } from '@/data/familyStart';
+import { cleanCode } from '@/lib/codes';
 import { dayKey } from '@/lib/dates';
 import { alreadySetUp, friendlyError } from '@/lib/errors';
 import { notifyFamily } from '@/lib/notify';
 import { clearFreshFamily } from '@/lib/pendingConnect';
 import { track } from '@/lib/usage';
+import { findMyStaff } from '@/store/proSync';
 import { findMyFamily } from '@/store/sync';
 import type { FamilyFocus, FamilyStage, FamilyState, Role } from '@/types';
 
@@ -125,7 +128,8 @@ export async function createFamilyIn(ctx: OnboardingCtx, familyName: string, you
 
 export async function joinFamilyIn(ctx: OnboardingCtx, code: string, you: JoinInfo): Promise<string | null> {
   const { sb, session, stale, go, loadSynced, mode } = ctx;
-  const { data: fid, error } = await sb.rpc('join_family', { p_code: code.trim(), p_member_name: you.name.trim(), p_role: you.role, p_relation: you.relation.trim() });
+  const { data, error } = await sb.rpc('join_family', { p_code: cleanCode(code), p_member_name: you.name.trim(), p_role: you.role, p_relation: you.relation.trim() });
+  let fid = data as string | null;
   if (error && alreadySetUp(error.message)) {
     // This account has a family or a practice already (set up on another device while this screen stayed open):
     // open that instead of leaving them on a form that can't go anywhere.
@@ -134,7 +138,15 @@ export async function joinFamilyIn(ctx: OnboardingCtx, code: string, you: JoinIn
     await loadSynced(session);
     return mode() === 'noFamily' ? friendlyError(error.message) : null;
   }
-  if (error) return friendlyError(error.message);
+  if (error && isNetworkFailure(error.message)) {
+    // The request may have reached the server and only its answer was lost (December 2: the person was already
+    // waiting for approval while the screen said "Couldn't connect"). Ask whether this account is now in, or waiting
+    // for, a family: then it's joined, and goes on as if the answer had come.
+    const joined = await findMyFamily(sb, session.user.id, { noRetry: true }).catch(() => null);
+    if (stale()) return i18n.t('auth:errors.signInFirst');
+    if (!joined) return friendlyError(error.message);
+    fid = joined.familyId;
+  } else if (error) return friendlyError(error.message);
   track('invite_accepted');
   track('onboarding_finished');
   if (stale()) return i18n.t('auth:errors.signInFirst');
@@ -179,7 +191,7 @@ export async function createOrgIn(ctx: OnboardingCtx, name: string, kind: string
 
 export async function joinOrgIn(ctx: OnboardingCtx, code: string, you: { name: string; title: string }): Promise<string | null> {
   const { sb, session, stale, go, loadSynced, mode } = ctx;
-  const { error } = await sb.rpc('join_org', { p_code: code.trim(), p_staff_name: you.name.trim(), p_title: you.title.trim() });
+  const { error } = await sb.rpc('join_org', { p_code: cleanCode(code), p_staff_name: you.name.trim(), p_title: you.title.trim() });
   if (error && alreadySetUp(error.message)) {
     // A family or a team already (set up elsewhere while this screen stayed open): open it.
     if (stale()) return i18n.t('auth:errors.signInFirst');
@@ -187,7 +199,12 @@ export async function joinOrgIn(ctx: OnboardingCtx, code: string, you: { name: s
     await loadSynced(session);
     return mode() === 'noFamily' ? friendlyError(error.message) : null;
   }
-  if (error) return friendlyError(error.message);
+  if (error && isNetworkFailure(error.message)) {
+    // As joinFamilyIn: the request may have gone through with only its answer lost. On the team (or waiting): go on.
+    const joined = await findMyStaff(sb, session.user.id, { noRetry: true }).catch(() => null);
+    if (stale()) return i18n.t('auth:errors.signInFirst');
+    if (!joined) return friendlyError(error.message);
+  } else if (error) return friendlyError(error.message);
   if (stale()) return i18n.t('auth:errors.signInFirst');
   go('loading');
   await loadSynced(session);

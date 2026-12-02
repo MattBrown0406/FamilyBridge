@@ -90,7 +90,7 @@
   "invite": {
     "button": "Invite the person in recovery",
     "why": "It's for them too: their own days and wins, the trust they're earning back, and money rules that are clear and the same every time.",
-    "message": "I'd like you with us on FamilyBridge. It's yours too: your own days and wins, the trust you're earning back step by step, and money rules that are clear and the same every time. Join us here: {{link}}\n\nOr in the FamilyBridge app: create an account, choose \"Join my family\" and enter our family invite code {{code}}."
+    "message": "I'd like you with us on FamilyBridge. It's yours too: your own days and wins, the trust you're earning back step by step, and money rules that are clear and the same every time. Join us here: {{link}}\n\nOr in the FamilyBridge app: create an account, choose \"Join my family\" and enter our family invite code:\n\n{{code}}"
   },
   "join": {
     "title": "What's in it for you",

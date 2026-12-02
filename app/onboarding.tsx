@@ -12,6 +12,7 @@ import { addDays, dayKey } from '@/lib/dates';
 import { clearPendingConnect, clearPendingInvite, markFreshFamily, readPendingConnect, readPendingInvite, savePendingConnect } from '@/lib/pendingConnect';
 import { takeEndedRequest } from '@/lib/pendingRequest';
 import { checkPracticeCode, practiceNameForCode } from '@/lib/practiceCode';
+import { cleanCode } from '@/lib/codes';
 import { asksStage, createReady, MAX_DAYS, parseDays } from '@/lib/onboardingForm';
 import { looksLikeCrisis } from '@/lib/coach';
 import { asksDaysFor, familyStart, HELPER_SITUATIONS, OWN_WORDS_MAX, saveFirstRun, SITUATION_START, type Situation } from '@/lib/firstRun';
@@ -75,7 +76,9 @@ export default function Onboarding() {
   const [movedCode, setMovedCode] = useState<string | null>(null);
   // The code under "Have a code from a professional?", checked before the family is made: whose practice it is, or that
   // no practice has it (then the family isn't made: it may be a family's invite code, which goes under Join).
-  const [codeCheck, setCodeCheck] = useState<{ code: string; practice: string } | { code: string; none: true } | null>(null);
+  // A practice at its family limit (a free practice that is full) is said before the family is made; starting again with
+  // the same code goes on (the code is kept, and the connect step afterwards can be tried once the practice has room).
+  const [codeCheck, setCodeCheck] = useState<{ code: string; practice: string; full?: boolean } | { code: string; none: true } | null>(null);
   // The other way round: a code that matched no practice, moved to Join my family with one tap, and this says so.
   const [movedToJoin, setMovedToJoin] = useState(false);
   // They were waiting to join a family and it ended without them: a declined request just disappears.
@@ -113,7 +116,7 @@ export default function Onboarding() {
 
   // "That's a code from my family": Join my family, with it in the family invite code field.
   const moveCodeToJoin = () => {
-    setCode(providerCode.trim().toUpperCase());
+    setCode(cleanCode(providerCode));
     setProviderCode('');
     setCodeOpen(false);
     setPath('join');
@@ -156,7 +159,7 @@ export default function Onboarding() {
     const you = { name, role, relation: relation.trim() || ROLE_LABEL[role] };
     const start = typeof n === 'number' ? dayKey(addDays(new Date(), -n)) : undefined;
     const pro = { name, title };
-    const typed = path === 'create' && helper ? providerCode.trim().toUpperCase() : '';
+    const typed = path === 'create' && helper ? cleanCode(providerCode) : '';
     // A practice's code is checked before the family is made. No practice has it: nothing is made (it may be a family
     // invite code a relative sent, which would make a second family instead of a request to join theirs). A lookup that
     // couldn't be made (offline) doesn't hold them up: the code is kept, and the connect step afterwards checks it again.
@@ -167,7 +170,14 @@ export default function Onboarding() {
         setCodeCheck({ code: typed, none: true });
         return;
       }
-      setCodeCheck(found !== 'failed' && found.found ? { code: typed, practice: found.name } : null);
+      // Full: said once, before the family is made. Pressing again with the same code goes on.
+      const warned = codeCheck && !('none' in codeCheck) && codeCheck.full && codeCheck.code === typed;
+      if (found !== 'failed' && found.found && found.full && !warned) {
+        setBusy(false);
+        setCodeCheck({ code: typed, practice: found.name, full: true });
+        return;
+      }
+      setCodeCheck(found !== 'failed' && found.found ? { code: typed, practice: found.name, ...(found.full ? { full: true } : {}) } : null);
     }
     // A code they cleared from the field is forgotten, so Today doesn't offer it back.
     if (path === 'create' && role !== 'recovery') await (typed ? savePendingConnect(typed) : clearPendingConnect());
@@ -187,7 +197,7 @@ export default function Onboarding() {
       const practice = await practiceNameForCode(code);
       if (practice) {
         setBusy(false);
-        setProviderCode(code.trim().toUpperCase());
+        setProviderCode(cleanCode(code));
         setCode('');
         setPath('create');
         setErr(null);
@@ -216,7 +226,7 @@ export default function Onboarding() {
     if (e) setErr(e);
   };
 
-  const valid = name.trim() && (path === 'create' ? createReady(name, familyName.trim() || name) : path === 'practice' ? orgName.trim() : (path === 'staff' ? staffCode : code).trim().length >= 6 && (path !== 'join' || rolePicked));
+  const valid = name.trim() && (path === 'create' ? createReady(name, familyName.trim() || name) : path === 'practice' ? orgName.trim() : cleanCode(path === 'staff' ? staffCode : code).length >= 6 && (path !== 'join' || rolePicked));
 
   // Starting or joining a family: what's asked, right under the answer picked.
   const familyCard = (
@@ -247,7 +257,7 @@ export default function Onboarding() {
       {path === 'create' ? (
         <Field label={t('onboarding.familyName')} value={familyName} onChangeText={setFamilyName} placeholder={name.trim() ? tf('defaultFamilyName', { name: name.trim() }) : t('onboarding.familyNamePlaceholder')} />
       ) : (
-        <Field label={t('onboarding.inviteCode')} value={code} onChangeText={(v) => setCode(v.toUpperCase())} autoCapitalize="characters" placeholder={t('onboarding.inviteCodePlaceholder')} />
+        <Field label={t('onboarding.inviteCode')} value={code} onChangeText={(v) => { setCode(v.toUpperCase()); setErr(null); }} autoCapitalize="characters" placeholder={t('onboarding.inviteCodePlaceholder')} />
       )}
       <Field label={t('onboarding.firstName')} value={name} onChangeText={setName} />
       <Label>{t('onboarding.role')}</Label>
@@ -292,15 +302,19 @@ export default function Onboarding() {
             <Field
               label={t('onboarding.providerCode')}
               value={providerCode}
-              onChangeText={(v) => { setCodeOpen(true); setCodeCheck(null); setProviderCode(v.toUpperCase()); }}
+              onChangeText={(v) => { setCodeOpen(true); setCodeCheck(null); setErr(null); setProviderCode(v.toUpperCase()); }}
               autoCapitalize="characters"
               placeholder={t('onboarding.providerCodePlaceholder')}
             />
-            {codeCheck && codeCheck.code === providerCode.trim().toUpperCase() ? (
+            {codeCheck && codeCheck.code === cleanCode(providerCode) ? (
               'none' in codeCheck ? (
                 <View accessibilityLiveRegion="polite" style={{ gap: space(2) }}>
                   <Small style={{ color: colors.coralDeep }}>{t('onboarding.codeNotPractice')}</Small>
                   <Button small kind="secondary" icon="key" title={t('onboarding.codeToJoin')} onPress={moveCodeToJoin} style={{ alignSelf: 'flex-start' }} />
+                </View>
+              ) : codeCheck.full ? (
+                <View accessibilityLiveRegion="polite">
+                  <Small style={{ color: colors.coralDeep }}>{t(codeCheck.practice ? 'onboarding.codePracticeFull' : 'onboarding.codePracticeFullNoName', { practice: codeCheck.practice })}</Small>
                 </View>
               ) : codeCheck.practice ? (
                 <View accessibilityLiveRegion="polite">
@@ -392,7 +406,7 @@ export default function Onboarding() {
                   <Chips options={ORG_KINDS} value={orgKind} onChange={setOrgKind} labels={Object.fromEntries(ORG_KINDS.map((k) => [k, t(`pro:kinds.${k}`)])) as Record<(typeof ORG_KINDS)[number], string>} />
                 </>
               ) : (
-                <Field label={t('pro:onboarding.staffCode')} value={staffCode} onChangeText={(v) => setStaffCode(v.toUpperCase())} autoCapitalize="characters" placeholder={t('pro:onboarding.staffCodePlaceholder')} />
+                <Field label={t('pro:onboarding.staffCode')} value={staffCode} onChangeText={(v) => { setStaffCode(v.toUpperCase()); setErr(null); }} autoCapitalize="characters" placeholder={t('pro:onboarding.staffCodePlaceholder')} />
               )}
               <Field label={t('pro:onboarding.yourName')} value={name} onChangeText={setName} />
               <Field label={t('pro:onboarding.yourTitle')} value={title} onChangeText={setTitle} placeholder={t('pro:onboarding.titlePlaceholder')} />

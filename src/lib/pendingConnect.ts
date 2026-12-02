@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { cleanCode } from '@/lib/codes';
 
 /**
  * A provider connect code from sign-up or a connect link, kept on this device until the family connects.
@@ -7,7 +8,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 const KEY = 'fb.pendingConnectCode';
 
 export async function savePendingConnect(code: string): Promise<void> {
-  const c = code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const c = cleanCode(code);
   if (c.length >= 6) await AsyncStorage.setItem(KEY, c).catch(() => {});
 }
 

@@ -8,6 +8,19 @@ const opt = <T,>(v: T | null | undefined): T | undefined => (v === null ? undefi
 
 export const DEFAULT_SCOPES: Scopes = { money: true, meetings: true, appointments: true, meds: true, tests: true, plan: true, checkins: true, chat: false };
 
+/**
+ * Whether the server lets a practice see an area: its scope_on (20261101000000_whole_app_audit.sql), read the same way.
+ * Only a key that is there and true-like ('true', 'yes', 'on', '1' and their starts, or JSON true) is on; a missing key
+ * is off. The link's switches show exactly that (December 2: a missing key showed "on" from the new-link defaults while
+ * the practice couldn't see the area).
+ */
+export function scopeOn(scopes: unknown, key: string): boolean {
+  const v = scopes && typeof scopes === 'object' && !Array.isArray(scopes) ? (scopes as Row)[key] : undefined;
+  if (v === null || v === undefined || typeof v === 'object') return false;
+  return ['t', 'tr', 'tru', 'true', 'y', 'ye', 'yes', 'on', '1'].includes(String(v).replace(/^[ \t\n\r\v\f]+|[ \t\n\r\v\f]+$/g, '').toLowerCase());
+}
+const scopesFrom = (raw: unknown): Scopes => Object.fromEntries(Object.keys(DEFAULT_SCOPES).map((k) => [k, scopeOn(raw, k)])) as Scopes;
+
 export const orgFrom = (r: Row): Organization => ({
   id: r.id, name: r.name, kind: r.kind, connectCode: opt(r.connect_code), staffCode: opt(r.staff_code), isCrisisLine: !!r.is_crisis_line,
   brandName: opt(r.brand_name), brandLogoPath: opt(r.brand_logo_path), brandPrimary: opt(r.brand_primary), brandAccent: opt(r.brand_accent), whiteLabelUntil: ts(r.white_label_until),
@@ -20,7 +33,7 @@ export const handoffFrom = (r: Row): CareHandoff => ({
 export const grantFrom = (r: Row): HistoryGrant => ({ familyId: r.family_id, orgId: r.org_id, sourceOrgId: r.source_org, sourceOrgName: r.source_org_name, includeNotes: r.include_notes, grantedAt: ts(r.granted_at)! });
 export const staffFrom = (r: Row): Staff => ({ id: r.id, orgId: r.org_id, name: r.name, title: r.title ?? '', role: r.role, status: r.status, userId: opt(r.user_id), digest: r.digest !== false });
 export const linkFrom = (r: Row): FamilyLink => ({
-  id: r.id, familyId: r.family_id, orgId: r.org_id, status: r.status, scopes: { ...DEFAULT_SCOPES, ...(r.scopes ?? {}) },
+  id: r.id, familyId: r.family_id, orgId: r.org_id, status: r.status, scopes: scopesFrom(r.scopes),
   leadStaffId: opt(r.lead_staff_id), guidance: r.guidance ?? '', createdAt: ts(r.created_at)!, kind: r.kind ?? 'ongoing', expiresAt: ts(r.expires_at),
   revokedAt: ts(r.revoked_at), endedBy: opt(r.ended_by), endNote: opt(r.end_note), aiAllowed: !!r.ai_allowed, connectedAt: ts(r.connected_at), connectedBy: r.connected_by ?? undefined,
   careEndedAt: ts(r.care_ended_at), careEndedBy: opt(r.care_ended_by), careEndNote: opt(r.care_end_note),
