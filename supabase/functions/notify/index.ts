@@ -396,6 +396,9 @@ async function handle(req: Request): Promise<Response> {
     const me = caller.find((c) => c.id === id && c.status === 'pending');
     if (!me) return json({ error: 'not found' }, 404);
     familyId = me.family_id;
+    // Once per request to join (its own member row): the app asks again when an answer is lost, and someone waiting
+    // can't push the approvers over and over by calling this.
+    onceKey = me.id;
     recipients = approversOf((await membersOf(familyId)).filter(isCurrent));
     set(['Someone wants to join', `${me.name} asked to join your family. Open FamilyBridge to approve.`], ['Alguien quiere unirse', `${me.name} pidió unirse a tu familia. Abre FamilyBridge para aprobar.`]);
   } else if (event === 'ask' || event === 'pact_updated' || event === 'trust_earned') {
