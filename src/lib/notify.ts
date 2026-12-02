@@ -8,10 +8,17 @@ import type { NotifyEvent } from '@/store/sync';
  * answered with a 5xx "so the app can try again", lost the push for good ("needs the family right now", "asked for
  * help") while the sender's screen said the family had been told. Now it asks again, a few times over half a minute.
  *
- * Asking twice can't push twice. The function claims each event's row before it sends (push_claims' onceKey, a receipt's
- * own claim, the radar's and a location request's compare-and-set) and gives the claim back only when no push was
- * accepted, so a second ask after a push that did go out answers "nothing more to send". And the function's own 5xx
- * answers ('push failed', 'temporarily unavailable') always mean nothing was accepted.
+ * Asking twice can't push twice, for the events the app sends this way (the family's own: money, pause, a missed
+ * appointment, wins, boundaries, asks, the pact, trust steps, hard moments, warning signs, came home, location, a join
+ * request). The function claims each of those before it sends (push_claims' onceKey, a receipt's own claim, the
+ * radar's and a location request's compare-and-set) and gives the claim back only when no push was accepted, so a
+ * second ask after a push that did go out answers "nothing more to send". And the function's own 5xx answers ('push
+ * failed', 'temporarily unavailable') always mean nothing was accepted.
+ *
+ * NOT every event the function knows is claimed: care_message, care_task and crisis_started are sent as often as they
+ * are asked for. The app never asks for those from here (the database's triggers and the server's own functions do).
+ * They must not be routed through notifyFamily, whose retry would push them twice, without a claim in the function
+ * first.
  */
 
 /** The waits before the second and third try (three tries over about half a minute). */
