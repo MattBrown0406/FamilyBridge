@@ -9,6 +9,7 @@ import { useTogether } from '@/components/together/useTogether';
 import { confirmLeave } from '@/components/unsavedChanges';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { fmtWhen, money } from '@/lib/dates';
+import { carryText } from '@/lib/talk';
 import { friendlyError } from '@/lib/errors';
 import { neededWith } from '@/lib/financeRules';
 import { uid } from '@/lib/id';
@@ -292,7 +293,7 @@ export default function PactScreen() {
               <Small style={{ fontWeight: '700', color: colors.ink }}>{w.situation}</Small>
               <Body style={{ fontStyle: 'italic' }}>“{w.words}”</Body>
               <Row style={{ justifyContent: 'space-between' }}>
-                <Button small kind="secondary" icon="chatbubbles" title={t('words.practice')} onPress={() => router.push({ pathname: '/tools/rehearse', params: { topic: clip(`${w.situation}: “${w.words}”`, 600) } })} />
+                <Button small kind="secondary" icon="chatbubbles" title={t('words.practice')} onPress={() => router.push({ pathname: '/tools/rehearse', params: { topic: carryText(clip(`${w.situation}: “${w.words}”`, 600)) } })} />
                 <ConfirmButton title={t('common:actions.delete')} message={t('common:actions.confirmDelete')} icon="trash-outline" onConfirm={() => update((s) => ({ ...s, scripts: s.scripts.filter((x) => x.id !== w.id) }))} />
               </Row>
             </Card>

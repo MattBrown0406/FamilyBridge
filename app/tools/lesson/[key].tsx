@@ -8,6 +8,7 @@ import { PlusUpsell, usePlus } from '@/components/PlusUpsell';
 import { useTogether } from '@/components/together/useTogether';
 import { Avatar, Body, Button, Card, Empty, Field, H1, Label, Pill, Row, Screen, Small } from '@/components/ui';
 import { friendlyError } from '@/lib/errors';
+import { carryText } from '@/lib/talk';
 import { uid } from '@/lib/id';
 import { clip } from '@/lib/limits';
 import { doneBy, lessonOpen, LESSONS, trackFor } from '@/lib/together';
@@ -114,7 +115,7 @@ export default function Lesson() {
       <Card style={{ gap: space(2) }}>
         <Label>{t('program.practice')}</Label>
         <Body style={{ fontStyle: 'italic' }}>{f('practice')}</Body>
-        <Button small kind="secondary" icon="chatbubbles" title={t('program.practice')} onPress={() => router.push({ pathname: '/tools/rehearse', params: { topic: clip(f('practice'), 600) } })} />
+        <Button small kind="secondary" icon="chatbubbles" title={t('program.practice')} onPress={() => router.push({ pathname: '/tools/rehearse', params: { topic: carryText(clip(f('practice'), 600)) } })} />
       </Card>
       <Card style={{ gap: space(2) }}>
         <Label>{t('program.reflect')}</Label>

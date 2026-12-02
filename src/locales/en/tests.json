@@ -110,5 +110,10 @@
       "rejected": "Rejected by lab"
     }
   },
-  "deleteConfirm": "Delete this test from the family's record? This can't be undone."
+  "deleteConfirm": "Delete this test from the family's record? This can't be undone.",
+  "demoSample": {
+    "prescribedNote": "Naltrexone does not show on this panel.",
+    "lab": "Pathways IOP (sample)",
+    "summary": "Sample reading: all substances on the 12-panel came back negative. The specimen was valid."
+  }
 }

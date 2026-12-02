@@ -61,7 +61,7 @@ test('live coach: leaving while the mic prompt is open does not start listening 
     ...common, ...s.deps, react: r.react,
     '@/components/callNumber': { callNumber: () => {} }, 'expo-router': { Stack: { Screen: 'S' }, router: { push: () => {} }, useLocalSearchParams: () => ({}) },
     'expo-keep-awake': { useKeepAwake: () => {} },
-    'react-native': { ActivityIndicator: 'AI', Platform: { OS: 'web' }, Pressable: 'P', StyleSheet: { create: (x: any) => x }, Text: 'T', View: 'V' },
+    'react-native': { ActivityIndicator: 'AI', AppState: { addEventListener: () => ({ remove: () => {} }) }, Platform: { OS: 'web' }, Pressable: 'P', StyleSheet: { create: (x: any) => x }, Text: 'T', View: 'V' },
     '@/lib/limits': { clip: (x: string) => x, LIMITS: {} }, '@/lib/liveCoach': { askLive: async () => ({}), demoScript: () => [], LiveError: class extends Error {} },
     '@/lib/earCue': { canSpeakCues: false, deliverCue: async () => ({ how: 'shown' }), readEarbudAnswers: async () => ({}), saveEarbudAnswer: async () => ({}), stopCue: () => {}, withoutSpoken: (x: string) => x },
     '@/lib/talk': { goalText: () => '', planForLive: () => '', readTalkPlan: async () => null },

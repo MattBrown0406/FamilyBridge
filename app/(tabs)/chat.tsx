@@ -20,6 +20,7 @@ import { LIMITS, limitTyped, overLimit } from '@/lib/limits';
 import { moderate, type ModerationResult } from '@/lib/moderation';
 import { pauseNoticeText } from '@/lib/pauseNotice';
 import { restoreDraft } from '@/lib/refusedDraft';
+import { carryText } from '@/lib/talk';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space, textColor } from '@/theme';
 import type { ChatMessage } from '@/types';
@@ -292,7 +293,7 @@ export default function Chat() {
             </View>
           </Row>
           <Row style={{ flexWrap: 'wrap', marginTop: space(2), gap: 8 }}>
-            <Button small kind="secondary" icon="sparkles" title={t('check.reword')} onPress={() => { router.push({ pathname: '/(tabs)/coach', params: { reword: text } }); setText(''); setCheck(null); }} />
+            <Button small kind="secondary" icon="sparkles" title={t('check.reword')} onPress={() => { router.push({ pathname: '/(tabs)/coach', params: { reword: carryText(text) } }); setText(''); setCheck(null); }} />
             {check.level === 'nudge' ? <Button small kind="ghost" title={t('check.sendAnyway')} onPress={() => send(true, true)} /> : null}
             <Button small kind="ghost" title={t('common:actions.edit')} onPress={() => setCheck(null)} />
           </Row>
