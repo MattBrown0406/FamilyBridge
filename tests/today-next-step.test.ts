@@ -94,12 +94,21 @@ test('nothing waiting: a calm step for the stage, and the person in recovery\'s 
   assert.deepEqual([mine.kind, mine.href], ['restProgress', '/tools/my-progress']);
 });
 
-test('"Not now" puts a step aside (the next one shows), crisis included; with everything aside, the calm step', () => {
-  const f = base({ todos: [todo('moneyVote', 'r1'), todo('checkIn', 'checkin')], crisisWords: true });
-  assert.equal(pick({ ...f, skip: ['crisisWords'] }).kind, 'moneyVote');
-  assert.equal(pick({ ...f, skip: ['crisisWords', 'r1'] }).kind, 'checkIn');
-  assert.equal(pick({ ...f, skip: ['crisisWords', 'r1', 'checkin'] }).kind, 'restPractice');
-  assert.equal(pick(f).kind, 'crisisWords', 'not skipped: crisis first again');
+test('"Not now" puts a step aside (the next one shows); with everything aside, the calm step', () => {
+  const f = base({ todos: [todo('moneyVote', 'r1'), todo('checkIn', 'checkin')] });
+  assert.equal(pick({ ...f, skip: ['r1'] }).kind, 'checkIn');
+  assert.equal(pick({ ...f, skip: ['r1', 'checkin'] }).kind, 'restPractice');
+  assert.equal(pick(f).kind, 'moneyVote', 'not skipped: first again');
+});
+
+test('a safety step can never be put aside: a new (or the same) emergency always comes first, whatever was put aside', () => {
+  const f = base({ todos: [todo('moneyVote', 'r1'), todo('overdoseRisk', 'tolerance'), todo('huddle', 'huddle')], crisisWords: true });
+  const skip = ['crisisWords', 'tolerance', 'huddle', 'r1'];
+  assert.deepEqual(NS.rankSteps({ ...f, skip }).map((x: any) => x.kind), ['crisisWords', 'overdoseRisk', 'huddle']);
+  assert.equal(pick({ ...f, skip, crisisWords: false }).kind, 'overdoseRisk');
+  assert.equal(pick({ ...f, skip, crisisWords: false, todos: [todo('huddle', 'huddle'), todo('moneyVote', 'r1')] }).kind, 'huddle');
+  // The card offers no "Not now" for one.
+  assert.match(readFileSync('src/components/today/NextStepCard.tsx', 'utf8'), /\{crisis \? null : <Button small kind="ghost" title=\{t\('notNow'\)\} onPress=\{onSkip\} \/>\}/);
 });
 
 test('the person in recovery: their receipt to send comes before their check-in', () => {
@@ -135,7 +144,10 @@ test('Today is one next step, not a dashboard; what it showed before is still re
   assert.ok(at('<FirstRunCard />') < at('<TodayFocus'), 'the first-run plan above it');
   assert.ok(at('<InviteNextCard />') > at('</TodayFocus>'), 'inviting the family is an offer after the next step, not a gate');
   assert.match(today, /\{me\.role === 'recovery' \? <MyProgressCard \/> : <WhatsGoingOnCard \/>\}/, "D1's card; the person in recovery's own progress in its place");
-  for (const kept of ['<ChatReleasePrompt />', '<IntakePrompt />', '<AuthorizationPrompt />', '<FamilyPlanEnded', '<StartDetailsCard', '<CoachingAfterSosOffer />', '<ConsultOffer']) assert.ok(at(kept) > 0, kept);
+  for (const kept of ['<ChatReleasePrompt />', '<IntakePrompt />', '<AuthorizationPrompt />', '<FamilyPlanEnded', '<StartDetailsCard', '<CoachingAfterSosOffer />']) assert.ok(at(kept) > 0, kept);
+  // No consult offer from an Insights read (7.0 reads carry no readiness window; an older read's window is a rating).
+  assert.equal(at('<ConsultOffer'), -1);
+  assert.doesNotMatch(readFileSync('app/(tabs)/coach.tsx', 'utf8'), /Readiness window/);
   // The dashboard parts left Today ...
   for (const gone of ['<LinearGradient', "t('unity.title')", "t('latestWin.title')", "t('quick.title')", "t('money.title')", '<CareTeamCard', '<HandoffReview', 'WhatsGoingOnPlaceholder', "'window.headline", 'messengers.you']) assert.equal(at(gone), -1, gone);
   // ... to What's going on (days, latest win, unity score) ...
@@ -272,7 +284,7 @@ function focus(over: { state?: any; me?: any; first?: any; seen?: string | null;
   const render = (todos: any[] = [], helper = me.role !== 'recovery') => { at = 0; return all(TodayFocus({ todos, helper, hold: false, children: el('Between', {}) })); };
   const card = (todos: any[] = [], helper?: boolean) => render(todos, helper).find((n) => n.type === 'NextStepCard').props;
   const also = (todos: any[] = [], helper?: boolean) => render(todos, helper).filter((n) => n.type === 'Pressable' && n.props.accessibilityHint !== undefined).map((n) => all(n).find((x) => x.type === 'Text').props.children);
-  return { render, card, also, pushed, aside };
+  return { render, card, also, pushed, aside, state };
 }
 const td = (key: string, kind: string, title = key) => ({ key, kind, icon: 'i', color: 'c', title, sub: `${title} sub`, href: `/tools/${key}` });
 
@@ -402,4 +414,51 @@ test('the AI crisis check sits behind the word check in the Coach and the family
   // The Today box and the tool buttons follow coach_front_door.
   assert.match(readFileSync('src/components/today/TellMeCard.tsx', 'utf8'), /const on = useFeature\('coach_front_door'\);[\s\S]*if \(!on\) return null;/);
   assert.match(readFileSync('src/components/today/CoachNextTools.tsx', 'utf8'), /if \(!on \|\| !routes\.length\) return null;/);
+});
+
+test('Today\'s focus: a to-do whose href is an object (a lesson, a practice page with its tab) opens as itself, as the step and in the list', () => {
+  const lesson = td('lesson', 'lesson', 'This week\'s lesson');
+  lesson.href = { pathname: '/tools/lesson/[key]', params: { key: 'a3' } } as any;
+  const tasks = td('care-tasks', 'careTask', '2 tasks');
+  tasks.href = { pathname: '/tools/professional/[orgId]', params: { orgId: 'A', tab: 'tasks' } } as any;
+  const m = focus();
+  m.card([lesson, tasks]).onStart();
+  assert.deepEqual(m.pushed, [{ pathname: '/tools/professional/[orgId]', params: { orgId: 'A', tab: 'tasks' } }]);
+  const row = m.render([lesson, tasks]).find((n) => n.type === 'Pressable' && n.props.accessibilityHint === 'This week\'s lesson sub');
+  row.props.onPress();
+  assert.deepEqual(m.pushed[1], { pathname: '/tools/lesson/[key]', params: { key: 'a3' } });
+  assert.ok(!JSON.stringify(m.pushed).includes('[object Object]'));
+  // With the one next step switched off, the list opens it as itself too.
+  const off = focus({ off: ['one_next_step'] });
+  off.render([lesson]).find((n) => n.type === 'Pressable' && n.props.accessibilityHint === 'This week\'s lesson sub').props.onPress();
+  assert.deepEqual(off.pushed, [{ pathname: '/tools/lesson/[key]', params: { key: 'a3' } }]);
+});
+
+test('Today\'s focus: "Not now" on a safety step does nothing; a step put aside in one family isn\'t aside in another', () => {
+  const now = new Date().toISOString();
+  const m = focus({ state: { coach: [{ id: 'q', from: 'me', text: 'I think he overdosed', at: now }] } });
+  const c = m.card([td('r1', 'moneyVote')]);
+  assert.equal(c.step.kind, 'crisisWords');
+  c.onSkip();
+  assert.deepEqual(m.aside, [], 'nothing kept');
+  assert.equal(m.card([td('r1', 'moneyVote')]).step.kind, 'crisisWords');
+  // Family A: put the money vote aside. The same screen then shows family B: its own steps, nothing aside.
+  const two = focus({ state: { familyId: 'A' } });
+  const todos = [td('r1', 'moneyVote', 'Vote'), td('checkin', 'checkIn', 'Check in')];
+  two.card(todos).onSkip();
+  assert.equal(two.card(todos).step.kind, 'checkIn');
+  two.state.familyId = 'B';
+  assert.equal(two.card(todos).step.kind, 'moneyVote', 'not aside in family B');
+  two.state.familyId = 'A';
+  assert.equal(two.card(todos).step.kind, 'checkIn', 'still aside back in family A');
+});
+
+test('the person in recovery never gets the find-a-professional button (its questionnaire is about a loved one)', () => {
+  assert.equal(routes('Do I need a therapist or an interventionist?', '', { role: 'recovery' }).includes('findProfessional'), false);
+  assert.ok(routes('Do I need a therapist or an interventionist?').includes('findProfessional'));
+});
+
+test('Our progress offers the Alignment Check only to a family helper (not a professional member, not the person in recovery)', () => {
+  assert.match(readFileSync('src/components/outcomes/FamilyOutcomes.tsx', 'utf8'), /const helper = isFamilyHelper\(me\.role\);/);
+  assert.match(readFileSync('src/data/tools.ts', 'utf8'), /export const isFamilyHelper = \(role: string\) => role !== 'recovery' && role !== 'professional';/);
 });
