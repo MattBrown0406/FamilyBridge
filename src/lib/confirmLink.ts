@@ -41,3 +41,31 @@ export async function confirmWithToken(tokenHash: string, base = process.env.EXP
     return 'expired';
   }
 }
+
+/**
+ * How the link this page was opened with went, kept apart from the screen. The page takes the link out of the address
+ * bar once read, and its screen can be started over (a browser already signed in loads its account, and a practice's or
+ * a white label's colors redraw every screen): started over, it found a bare address, which reads as "confirmed", even
+ * for a link that had expired, and the check still running was dropped. Kept here, it picks up the same answer.
+ */
+export const CONFIRM_KEPT_MS = 10 * 60e3;
+let opened: { token: string | null; result: Promise<'ok' | 'expired'>; at: number } | null = null;
+
+/**
+ * The answer for the address the page shows now: a link with a one-time code is confirmed once; a link error is
+ * "expired"; a bare address is this page's own cleaned one if a link was read here lately (its answer), and otherwise
+ * an older link the auth server confirmed before landing ("ok").
+ */
+export function confirmationFor(url: string | null | undefined, confirm: (token: string) => Promise<'ok' | 'expired'> = confirmWithToken, now = Date.now()): Promise<'ok' | 'expired'> {
+  if (opened && now - opened.at > CONFIRM_KEPT_MS) opened = null;
+  const token = confirmTokenHash(url);
+  if (token) {
+    if (opened?.token !== token) opened = { token, result: confirm(token), at: now };
+    return opened.result;
+  }
+  if (confirmResult(url) === 'expired') {
+    opened = { token: null, result: Promise.resolve('expired'), at: now };
+    return opened.result;
+  }
+  return opened ? opened.result : Promise.resolve('ok');
+}

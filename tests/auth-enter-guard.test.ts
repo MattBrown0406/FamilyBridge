@@ -59,8 +59,8 @@ test('reset password: a double Enter updates the password once', async () => {
     react: h.react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' },
     'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) }, 'react-native': { ActivityIndicator: 'AI', Platform: { OS: 'ios' } },
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }), '@/lib/authErrors': { friendlyAuthError: (m: string) => m },
-    '@/lib/resetLink': { pickResetLink: () => ({}), resetLinkKey: () => 'k', sessionFromResetLink: async () => ({ user: { email: 'ann@example.org' } }) },
-    '@/lib/supabase': { supabase: { auth: { updateUser: (a: any) => { updates.push(a.password); return update.promise; } } } },
+    '@/lib/resetLink': { ...loadModule('src/lib/resetLink.ts', {}), pickResetLink: () => ({}), resetLinkKey: () => 'k', sessionFromResetLink: async () => ({ user: { id: 'u1', email: 'ann@example.org' } }) },
+    '@/lib/supabase': { supabase: { auth: { getSession: async () => ({ data: { session: { user: { id: 'u1' } } } }), updateUser: (a: any) => { updates.push(a.password); return update.promise; } } } },
     '@/store/FamilyStore': { useFamily: () => ({ signIn: async () => null }) },
     '@/theme': { colors: {}, space: () => 0 },
   });
@@ -72,6 +72,7 @@ test('reset password: a double Enter updates the password once', async () => {
   const a = confirm.onSubmitEditing();
   const b = confirm.onSubmitEditing();
   await find(render(), (p) => p.label === 'reset.confirm').onSubmitEditing();
+  await tick(); // the save first checks that the link's account is still the one signed in
   assert.deepEqual(updates, ['new password']);
   update.resolve({ error: null }); await a; await b; await tick();
   assert.deepEqual(nav, ['/']);
