@@ -25,6 +25,11 @@ B/C migrations `20261201*`; updated for `20261202000000_invite_pro_hardening.sql
   sending, not a parent logging one for them).
 - The held-back `supabase/pending/lock_pro_family_and_staff_code.sql` is applied by `20261202000000_invite_pro_hardening.sql`
   (with the columns added since) and was removed.
+- `20261202000700_billing_sos_fixes.sql` changes no access rule: two server-only functions for the Edge Functions
+  (`apply_checkout_plan`: a paid checkout's plan step and its record on the checkout in one statement;
+  `extend_practice_plan`: a renewal's `plan_until = greatest(...)`), two columns on the server-only
+  `practice_checkouts` (`plan_applied_at`, `renewal_start`), and `start_crisis_session` uses a credit before it asks
+  for Plus (same signature and grants). Tested in `supabase/tests/billing-sos/billing_sos_fixes.test.sql`.
 - `20261202000100_pro_fixes.sql` changes no access rule: it redefines `reviewable_professionals`, `save_review`,
   `decide_handoff`, `submit_intake` and `pro_monthly_items` with the same signatures and grants (reviews once care has
   ended and the professional held a session or wrote to the family, never on being the responsible person alone; a
@@ -202,9 +207,9 @@ SELECT for anon or authenticated; authenticated has SELECT on every column but `
 
 ## RPCs (SECURITY DEFINER functions)
 
-All 183 pin `search_path`. Who may EXECUTE (exact signatures in `matrix.sql`):
+All 185 pin `search_path`. Who may EXECUTE (exact signatures in `matrix.sql`):
 
-- **server only (48)**: `admin_regenerate_codes`, `admin_remove_member`, `admin_set_member`, `admin_set_staff`,
+- **server only (50)**: `admin_regenerate_codes`, `admin_remove_member`, `admin_set_member`, `admin_set_staff`,
   `assert_org_capacity`, `call_edge`, `care_message_audience`, `charge_free_insights`, `claim_receipt_push`,
   `clear_family_insights`, `clear_old_locations`, `crisis_cycle`, `delete_account_membership`, `directory_matches`,
   `families_due_shift_check`, `families_needing_insights`, `family_all_released`, `family_approver_ids`,
@@ -213,7 +218,8 @@ All 183 pin `search_path`. Who may EXECUTE (exact signatures in `matrix.sql`):
   `org_can_list`, `org_family_count`, `org_family_limit`, `org_plan_active`, `pro_digest_items`, `pro_monthly_items`,
   `record_money_check`, `refund_free_ai`, `refund_live_usage`, `refund_trial_ai`, `sole_active_staff`,
   `take_money_check`, `use_trial_ai`; since 20261128 / 7.0: `bump_ai_attempt`, `claim_push`, `release_push_claim`,
-  `feature_on`, `feature_switches_for`; since 20261202: `assert_code_tries`, `note_code_miss`.
+  `feature_on`, `feature_switches_for`; since 20261202: `assert_code_tries`, `note_code_miss`, and (20261202000700,
+  practice billing) `apply_checkout_plan`, `extend_practice_plan`.
 - **signed in (99)**: each checks the caller inside. Family: `create_family`, `join_family`, `approve_member`,
   `remove_member`, `cancel_pending_request`, `my_pending_family`, `merge_placeholder_member`, `regenerate_family_code`,
   `set_insights_enabled`, `alignment_map`, `family_plan_status`, `undo_boundary_log`, `unshare_letter`,

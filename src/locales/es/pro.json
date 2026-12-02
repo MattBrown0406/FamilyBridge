@@ -518,6 +518,8 @@
     "cancelConfirm": "¿Detener la renovación? Tu plan sigue activo hasta el {{date}}; después tu práctica vuelve a la prueba gratis (hasta 3 familias).",
     "cancelConfirmGrace": "¿Detener la renovación? El tiempo pagado de este plan terminó: tu práctica vuelve a la prueba gratis (hasta 3 familias) el {{date}}, a menos que pagues de nuevo.",
     "cancelConfirmEnded": "¿Detener la renovación? Este plan terminó y tu práctica está en la prueba gratis (hasta 3 familias). El plan no volverá a menos que pagues de nuevo.",
+    "cancelConfirmOld": "¿Detener la renovación de tu plan anterior? Square no volverá a cobrarla a tu tarjeta. Tu plan actual sigue activo hasta el {{date}}.",
+    "oldRenewal": "Este plan no se renueva por sí solo, pero la renovación de tu plan anterior sigue configurada en Square y todavía se cobra a tu tarjeta. Detenla abajo si no quieres eso.",
     "cancelYes": "Detener la renovación",
     "cancelNo": "Mantener mi plan",
     "cancelled": "Renovación detenida. Tu plan sigue activo hasta el final del periodo que pagaste.",

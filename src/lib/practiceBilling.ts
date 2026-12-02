@@ -18,6 +18,12 @@ export interface PracticeBillingStatus {
    * The plan ended but its 3 days to renew haven't (the server still counts it as paid until graceUntil): which plan,
    * and when the 3 days run out. Null otherwise; absent from an older function.
    */
+  /**
+   * Whether a Square subscription on file still charges (the server's answer; absent from an older function): one that
+   * renews or is retrying a failed renewal, or the previous plan's subscription left running by a plan change whose
+   * card couldn't be saved (status 'manual').
+   */
+  squareRenews?: boolean;
   gracePlan?: Exclude<PracticePlan, 'none'> | null;
   graceUntil?: string | null;
   squareReady: boolean;

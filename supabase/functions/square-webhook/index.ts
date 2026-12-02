@@ -6,7 +6,7 @@
 // Secret: SQUARE_WEBHOOK_SIGNATURE_KEY (the subscription's signature key). SQUARE_WEBHOOK_URL overrides the URL
 // used for signing if it differs from the default.
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
-import { addNote, editNote, finalizeCheckout, isPeriod, isPlan, notFound, paidThrough, prevKeptNote, sq, SQUARE_CANCEL_FAILED_NOTE, withoutNotes } from '../_shared/square.ts';
+import { addNote, editNote, finalizeCheckout, isPeriod, isPlan, noSuchFunction, notFound, paidThrough, prevKeptNote, sq, SQUARE_CANCEL_FAILED_NOTE, withoutNotes } from '../_shared/square.ts';
 import { BodyTooLarge, readText, tooLarge } from '../_shared/body.ts';
 /** A Square event is a few KB: generous, but bounded (read before the signature can be checked). */
 const MAX_BODY = 256 * 1024;
@@ -105,9 +105,17 @@ Deno.serve(async (req) => {
         const readStatus: string = b.status; // as read, before Square is asked
         const { subscription } = await sq(`/v2/subscriptions/${subId}`);
         if (subscription?.charged_through_date) {
-          // Never shorten: an admin extension or a longer paid period stays.
-          const { data: org } = await db.from('organizations').select('plan, plan_until').eq('id', b.org_id).single().throwOnError();
-          await db.from('organizations').update({ plan_until: later(org?.plan_until, paidThrough(subscription.charged_through_date)) }).eq('id', b.org_id).throwOnError();
+          // Never shorten: an admin extension or a longer paid period stays. One statement (extend_practice_plan,
+          // 20261202000700: plan_until = greatest(plan_until, paid through)), so a period a checkout adds at the same
+          // moment isn't written over with the date read before it. On a server without the function: read, then write.
+          const paidUntil = paidThrough(subscription.charged_through_date);
+          const extended = await db.rpc('extend_practice_plan', { p_org: b.org_id, p_until: paidUntil });
+          if (extended.error && !noSuchFunction(extended.error)) throw extended.error;
+          let org: Row | null = extended.error ? null : (extended.data as Row | null);
+          if (!org) {
+            org = (await db.from('organizations').select('plan, plan_until').eq('id', b.org_id).single().throwOnError()).data;
+            await db.from('organizations').update({ plan_until: later(org?.plan_until, paidUntil) }).eq('id', b.org_id).throwOnError();
+          }
           // A paid renewal never buys nothing: a practice whose plan was taken off while this subscription kept
           // charging (e.g. an admin's "remove plan" from before that stopped the renewal) gets back the plan this
           // subscription pays for, as its billing record has it. Only while it still has none (an admin's or a
