@@ -95,8 +95,9 @@ test('asking again can never push twice: every event the app asks for is claimed
   const onceKeyed = ['member_pending', 'finance_request', 'finance_vote', 'pause', 'appointment_missed', 'win', 'boundary_proposed', 'ask', 'pact_updated', 'trust_earned', 'moment', 'came_home'];
   const ownClaim = ['finance_receipt', 'warning_sign', 'location_request', 'location_answer'];
   assert.deepEqual([...fromApp].sort(), [...onceKeyed, ...ownClaim].sort(), 'every event the app asks for is listed here with its claim');
-  // The join request is claimed by its own member row (it wasn't, so it could also be asked for over and over).
-  assert.match(fn, /event === 'member_pending'[\s\S]{0,600}onceKey = me\.id;/);
+  // The join request is claimed per family, account and day (not per member row: cancelling and asking again makes a
+  // new row at will).
+  assert.match(fn, /event === 'member_pending'[\s\S]{0,700}onceKey = pendingOnceKey\(me\.family_id, me\.user_id \?\? me\.id, new Date\(\)\);/);
   assert.match(fn, /if \(event !== 'finance_receipt'\) onceKey = event === 'finance_vote' \? `\$\{row\.id\}:\$\{row\.status\}` : row\.id;/);
   assert.match(fn, /onceKey = event === 'ask' \?/);
   assert.match(fn, /if \(!row\.told_family\) return json\(\{ sent: 0 \}\);\s*onceKey = row\.id;/);

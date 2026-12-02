@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadModule } from './helpers/module';
 
-// "Someone wants to join" (member_pending) is announced once per request to join: the name in it is whatever the asker
-// typed, so calling again must not put it on the parents' phones again, and only as much of it as a name needs is
-// shown. And a database that has no claim_push yet (this function deployed before migration 20261128000100) still
+// "Someone wants to join" (member_pending) is announced once a day per account and family: the name in it is whatever
+// the asker typed, so calling again (or cancelling and asking again, which makes a new member row) must not put it on
+// the parents' phones again, and only as much of it as a name needs is shown. And a database that has no claim_push yet (this function deployed before migration 20261128000100) still
 // gets its pushes: sent without the once-only claim, never refused.
 type Row = Record<string, any>;
 
@@ -68,8 +68,10 @@ function setup(o: { name?: string; claim?: 'ok' | 'missing' | 'missing42883' | '
       return { status: r.status, body: await r.json() };
     } finally { console.error = e; }
   };
-  return { call, pushes, rpcs, claims, mod };
+  return { call, pushes, rpcs, claims, mod, tables };
 }
+
+const today = () => new Date().toISOString().slice(0, 10);
 
 test('notify join request: the parents hear once per request, however often it is asked for', async () => {
   const h = setup();
@@ -84,7 +86,33 @@ test('notify join request: the parents hear once per request, however often it i
     assert.equal(again.body.sent, 0);
   }
   assert.equal(h.pushes.length, 1, 'no second push for the same request');
-  assert.ok(h.claims.has('member_pending:m-new'), 'claimed by the pending member row');
+  assert.ok(h.claims.has(`member_pending:f1:u-new:${today()}`), 'claimed by family, account and day');
+});
+
+test('notify join request: cancelling and asking again the same day is not a new push; another day is', async () => {
+  const h = setup();
+  assert.equal((await h.call()).body.sent, 1);
+  // cancel_pending_request deletes the row and join_family makes a new one, with a new id and any name they like.
+  for (let i = 2; i < 6; i++) {
+    const row = h.tables.family_members.find((m) => m.user_id === 'u-new')!;
+    row.id = `m-new-${i}`;
+    row.name = `Message number ${i}`;
+    const again = await h.call('member_pending', row.id);
+    assert.equal(again.status, 200);
+    assert.equal(again.body.sent, 0, 'the same account asking the same family again today');
+  }
+  assert.equal(h.pushes.length, 1);
+  // Yesterday's claim doesn't hold today: a real second ask the next day is told.
+  const { pendingOnceKey } = h.mod;
+  assert.equal(pendingOnceKey('f1', 'u-new', new Date('2026-12-02T23:59:59Z')), 'f1:u-new:2026-12-02');
+  assert.equal(pendingOnceKey('f1', 'u-new', new Date('2026-12-03T00:00:00Z')), 'f1:u-new:2026-12-03');
+  h.claims.clear();
+  h.claims.add(`member_pending:${pendingOnceKey('f1', 'u-new', new Date(Date.now() - 864e5))}`);
+  assert.equal((await h.call('member_pending', 'm-new-5')).body.sent, 1, 'asked again another day');
+  assert.equal(h.pushes.length, 2);
+  // Another family, or another account, has its own claim.
+  assert.notEqual(pendingOnceKey('f2', 'u-new', new Date()), pendingOnceKey('f1', 'u-new', new Date()));
+  assert.notEqual(pendingOnceKey('f1', 'u-other', new Date()), pendingOnceKey('f1', 'u-new', new Date()));
 });
 
 test('notify join request: a long name is cut to a name\'s length and kept on one line', async () => {

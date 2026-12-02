@@ -48,6 +48,8 @@ const HUDDLE_SIGNS = 3;
 
 /** The most of a person's name a push about their request to join carries. */
 const PUSH_NAME_MAX = 60;
+/** The claim for "wants to join": one push per family, account and day (UTC), however many requests that account makes. */
+export const pendingOnceKey = (familyId: string, userId: string, now: Date): string => `${familyId}:${userId}:${now.toISOString().slice(0, 10)}`;
 /**
  * The database has no such function: PostgREST's PGRST202 (not in its schema cache) or Postgres's own 42883. Any other
  * failure of the call is a real one.
@@ -405,9 +407,10 @@ async function handle(req: Request): Promise<Response> {
     const me = caller.find((c) => c.id === id && c.status === 'pending');
     if (!me) return json({ error: 'not found' }, 404);
     familyId = me.family_id;
-    // Once per request to join (its member row): the name in it is the asker's own words, so calling again must not
-    // put it on the parents' phones again. Asking again after a decline or a cancel is a new row, and a new push.
-    onceKey = me.id;
+    // Once a day per account and family: the name in it is the asker's own words, so calling again must not put it on
+    // the parents' phones again. Not per member row: cancelling and asking again makes a new row whenever the asker
+    // likes, and would be a new push each time. Asking again another day (UTC) is told again.
+    onceKey = pendingOnceKey(me.family_id, me.user_id ?? me.id, new Date());
     recipients = approversOf((await membersOf(familyId)).filter(isCurrent));
     // Only as much of the name as a name needs (the database keeps names to 80 characters; rows from before may be longer).
     const asker = cut(String(me.name ?? '').replace(/\s+/g, ' ').trim(), PUSH_NAME_MAX) || 'Someone';
