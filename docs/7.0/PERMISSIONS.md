@@ -108,7 +108,7 @@ changes for `authenticated`/`anon` (the real rule when the policy is broad).
 | `trust_steps` | M; Pro(plan) | H | M, then guard | H | `merge_trust_step`: non-helpers only set their own agreement; "earned" only once everyone agreed |
 | `warning_observations` | H; M when radar is shared or own; Pro(plan) | self, `self_report` = I am R | self | self | |
 | `wins` | M; Pro(plan) | M and act-for | M, then guard | M and (act-for or A) | `guard_win_update` keeps others' content; cheers merged |
-| `family_stage_changes` | M; Pro(any active link) | none (trigger `record_stage_change` on `families`) | none | none | authenticated: SELECT grant only |
+| `family_stage_changes` | M; Pro: a live ongoing link, only changes at/after its `connected_at` (`pro_sees_stage_change`; SOS crisis links read none) | none (trigger `record_stage_change` on `families`; `families.stage_is_start` marks a late sign-up save as the start and is cleared, never stored) | none | none | authenticated: SELECT grant only |
 
 ### Practice data (area `practice`)
 
@@ -161,7 +161,8 @@ Only service_role and SECURITY DEFINER code reach these: `coach_usage`, `crisis_
 counts), `crisis_check_usage` (rate limit for the crisis classifier, via `bump_crisis_check`), `lab_kit_registrations`
 (per-account kit registration limit), `push_claims` (one push per event), `usage_event_names` and `usage_events`
 (privacy-safe analytics: event name, app version, platform, day, random install id; written by `track_usage`, read by
-`admin_usage_report` through the `security_invoker` views `usage_weekly` / `usage_funnel`, which have no grants).
+`admin_usage_report` through the `security_invoker` views `usage_weekly` / `usage_funnel`, which have no grants), and
+`usage_daily_counts` (one row per day: events arrived, the daily cap's counter; written by `track_usage`).
 
 ### Table grants
 
@@ -169,9 +170,8 @@ Most older tables still carry Supabase's default grants (anon and authenticated:
 is the only barrier there (see F8). Newer tables were created with explicit grants: authenticated SELECT only on
 `chat_releases`, `directory_requests`, `intake_*`, `pro_listings`, `pro_reviews`, `report_*`; no anon grant on
 `family_documents`, `family_moments`, `info_releases`, `location_*`, `naloxone_kits`, `outreach_messages`,
-`safety_training`, `warning_observations`; nothing at all on most server-only tables. Exception: the new
-`crisis_check_usage` was created with the old defaults (authenticated SELECT/INSERT/UPDATE/DELETE, anon SELECT/INSERT);
-RLS with no policy still blocks them (F8).
+`safety_training`, `warning_observations`; nothing at all on most server-only tables, including the 7.0 ones (`crisis_check_usage`, `usage_daily_counts`,
+`usage_event_names`, `usage_events`: `revoke all` from anon and authenticated).
 
 ## Storage
 
@@ -213,7 +213,8 @@ All 183 pin `search_path`. Who may EXECUTE (exact signatures in `matrix.sql`):
   `save_my_listing`, `set_my_listing_paused`, `review_listing`, `my_listing_reviews`, `save_review`, `reply_review`,
   `hide_review`, `report_review`, `block_review_author`, `unblock_review_authors`, `send_directory_request`,
   `answer_directory_request`, `withdraw_directory_request`. Other: `claim_push_token`, `document_file_unclaimed`,
-  `is_app_admin`. Since 7.0: `my_feature_switches`, `bump_crisis_check`, `my_family_had_link_to`, and the admin RPCs
+  `is_app_admin`. Since 7.0: `my_feature_switches`, `bump_crisis_check`, `my_family_had_link_to`, the stage-history
+  policy helper `pro_sees_stage_change`, and the admin RPCs
   `admin_feature_switches`, `admin_set_feature_switch`, `admin_clear_feature_switch`, `admin_usage_report` (each
   refuses anyone who isn't in `app_admins`).
 - **anon too (11)**: the policy helpers `can_act_for`, `is_family_approver`, `is_family_member`, `is_org_owner`,
@@ -243,7 +244,7 @@ until that migration reaches `release/7.0`; with it applied, that test and `year
 | F8 | Info (defense in depth) | anon still holds SELECT/INSERT/UPDATE/DELETE on most older public tables (Supabase's old default); RLS is the only thing stopping it | grants | Revoke anon on all family/practice tables (the app never queries them signed out) |
 | F9 | Info | RLS on `finance_requests` (ALL for any member), `families` and `family_members` (UPDATE for any member), `trust_steps`/`wins`/`meeting_logs`/`boundaries` (UPDATE for any member) and `care_tasks` (UPDATE for the family, no WITH CHECK) is broad; the real rules live in the guard triggers listed above. Correct today (the smoke test checks several), but any new column on these tables is writable by every member unless its guard is updated | those tables | Keep guards and this doc in step; add a smoke-test row per new guarded column |
 | F10 | Info | `meeting_logs` insert lets any member log a meeting for any other member of the family (including the person in recovery logging one for a parent). Likely intended (parents verify meetings), worth confirming | `meeting_logs` `family_insert` | Confirm with Matt |
-| F12 | Low | `track_usage` (anon) accepts any install id; one caller can fill the day's cap (`usage_daily_cap()`) with made-up installs and crowd out real events for that day. No personal data is involved and names must be on the `usage_event_names` list | `20261201000100_usage_events.sql` | A per-install daily cap as well, or rate-limit by IP in an Edge Function in front |
+| F12 | Low | `track_usage` (anon) accepts any install id; one caller can fill the day's cap (`usage_daily_cap()`) with made-up installs and crowd out real events for that day. No personal data is involved and names must be on the `usage_event_names` list. Fixed 2026-12-01: events may be dated only today or yesterday (anything else is filed under today), and the cap counts every event as it arrives in a one-row-per-day counter (`usage_daily_counts`, upsert ... returning), so back-dating no longer escapes it and no call counts the table | `20261201000100_usage_events.sql` | Still open: a per-install daily cap, or rate-limit by IP in an Edge Function in front |
 | F11 | Info | `i_am_recovery` doesn't check status, so a pending or departed recovery member still counts as "recovery". It is only used to restrict, so this is the safe direction | helper | none |
 
 ### Test-harness notes (not database findings)

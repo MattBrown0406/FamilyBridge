@@ -63,15 +63,22 @@ const SCHEMA = obj({
 
 /**
  * Builds up to 6.3.x read `window`, `messengers` and `stage` without checking them (a missing `messengers` crashes the
- * screen), so every stored read keeps them, emptied of any rating: the window is always "closed" with low confidence
- * (no push, no "act now" card, no consult offer there), what was said fills its quotes and the next step its move;
- * nobody is ranked; the stage is "too early to tell". `version: 2` tells the newer app to show none of them.
+ * screen), so every stored read keeps them, emptied of any rating. No value of the old enum is neutral; "closed" is the
+ * least misleading (checked against v6.3.2-1): "opening"/"open" would show an "act now" card with a timing line, the paid
+ * consult offer, an amber/green Today pill and a practice alert, all of them a readiness verdict. So the window is
+ * "closed" with low confidence, and `why`, which those builds show right under the meter (and under the rating in the
+ * practice view), says the rating no longer means anything and to update. What was said fills its quotes, the next step
+ * its move; nobody is ranked; the stage is "too early to tell". `version: 2` tells the newer app to show none of them.
  */
-export function legacyFields(said: { quote: string; source: string; meaning: string }[], nextStep: string) {
+export const LEGACY_WHY: Record<'en' | 'es', string> = {
+  en: 'This version of FamilyBridge no longer rates readiness, so the rating above means nothing. Update the app to see what was said, and a next step.',
+  es: 'Esta versión de FamilyBridge ya no evalúa la disposición, así que la calificación de arriba no significa nada. Actualiza la app para ver qué se dijo y un siguiente paso.',
+};
+export function legacyFields(said: { quote: string; source: string; meaning: string }[], nextStep: string, lang: 'en' | 'es' = 'en') {
   return {
     version: 2 as const,
     stage: 'unknown' as const,
-    window: { state: 'closed' as const, confidence: 'low' as const, why: '', signals: said, move: nextStep, timing: '' },
+    window: { state: 'closed' as const, confidence: 'low' as const, why: LEGACY_WHY[lang === 'es' ? 'es' : 'en'], signals: said, move: nextStep, timing: '' },
     messengers: [] as { memberId: string; why: string }[],
   };
 }
@@ -364,7 +371,7 @@ async function generate(admin: SupabaseClient, fid: string, trigger: 'manual' | 
     safety: out.safety ?? null,
     said,
     nextStep,
-    ...legacyFields(said, nextStep),
+    ...legacyFields(said, nextStep, lang),
     coaching: (out.coaching ?? []).map((c: Row) => ({ memberId: mid(c.member), working: c.working, shifts: c.shifts, nextLine: c.nextLine })).filter((c: Row) => helper(c.memberId)),
     drift: (out.drift ?? []).map((x: Row) => ({ ...x, member: undefined, memberId: mid(x.member) })),
     patterns: out.patterns ?? [],

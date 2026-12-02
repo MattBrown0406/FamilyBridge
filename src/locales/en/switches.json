@@ -28,7 +28,8 @@
       "usage_analytics": "Anonymous usage counts",
       "crisis_help": "Crisis help",
       "help_tab": "The Help tab"
-    }
+    },
+    "notSetUp": "Feature switches aren't set up on the server yet."
   },
   "stages": {
     "active": "still using",

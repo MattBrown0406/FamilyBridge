@@ -29,6 +29,7 @@ insert into perm_tables(name, area) values
   ('push_claims', 'server'),
   ('usage_event_names', 'server'),
   ('usage_events', 'server'),
+  ('usage_daily_counts', 'server'),
   ('access_log', 'practice'),
   ('admin_audit', 'admin'),
   ('agenda_items', 'family'),
@@ -136,6 +137,7 @@ insert into perm_functions(signature, access) values
   ('my_feature_switches()', 'authenticated'),
   ('track_usage(p_install uuid, p_version text, p_platform text, p_events jsonb)', 'anon'),  -- signed-out analytics; see F12
   ('record_stage_change()', 'trigger'),
+  ('pro_sees_stage_change(fid uuid, p_at timestamp with time zone)', 'authenticated'),  -- stage history policy: live ongoing link, since it connected
   -- server: only service_role (Edge Functions, cron) and other SECURITY DEFINER code may run these.
   ('admin_regenerate_codes(p_org uuid)', 'server'),
   ('admin_remove_member(p_member uuid)', 'server'),
@@ -350,7 +352,7 @@ select t.tbl, r.role, substr(t.cells, r.n, 1) = 'y'
     ('trust_steps',          'yyynnynn'),
     ('wins',                 'yyynnynn'),
     ('crisis_credits',       'yynnnnnn'),
-    ('family_stage_changes', 'yyynnynn'),  -- staff: any active link
+    ('family_stage_changes', 'yyynnynn'),  -- staff: a live ongoing link, changes since it connected (not SOS links)
     ('feature_switches',     'yyynnnnn')   -- a family-scope switch for family A
   ) t(tbl, cells)
   cross join (values (1, 'parent'), (2, 'helper'), (3, 'recovery'), (4, 'pending'), (5, 'outsider'),

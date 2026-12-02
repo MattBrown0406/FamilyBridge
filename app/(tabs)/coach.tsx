@@ -144,7 +144,7 @@ export default function Coach() {
       ? (() => {
           const d = state.insights![0].data;
           const mine = d.coaching.find((c) => c.memberId === me.id);
-          return `Latest Family Insights: ${d.headline} Readiness window: ${d.window.state}. ${mine ? `Coaching for me: ${mine.working} Suggested next line: "${mine.nextLine}"` : ''}`;
+          return `Latest Family Insights: ${d.headline} ${mine ? `Coaching for me: ${mine.working} Suggested next line: "${mine.nextLine}"` : ''}`;
         })()
       : null,
     // Stay consistent with what the family agreed on (their pact), so the Coach never advises against it.

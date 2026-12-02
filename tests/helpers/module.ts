@@ -134,7 +134,7 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     if (!(name in deps) && name === '@/lib/easyView') return loadModule('src/lib/easyView.ts', {});
     // 7.0 switches + numbers (track B): anonymous usage counts do nothing, every switch is on, and the outcome pieces
     // are stand-ins, unless a test gives its own (usage.test.ts, feature-switches.test.ts, outcomes7.test.ts test them).
-    if (!(name in deps) && name === '@/lib/usage') return { track() {}, startUsage() {}, setUsageDemo() {}, flushUsage: async () => 0, eventsFromChange: () => [], usageOff: async () => false, setUsageOff: async () => {} };
+    if (!(name in deps) && name === '@/lib/usage') return { track() {}, startUsage() {}, setUsageActive() {}, flushUsage: async () => 0, eventsFromChange: () => [], usageOff: async () => false, setUsageOff: async () => {} };
     if (!(name in deps) && name === '@/lib/featureSwitches') return { useFeature: () => true, featureOn: () => true, loadFeatureSwitches: async () => {}, PROTECTED: new Set(), SWITCH_KEYS: [], SWITCH_DEFAULTS: {} };
     if (!(name in deps) && name === '@/lib/outcomes7') return loadOutcomes7();
     if (!(name in deps) && name === '@/components/SwitchesAndUsage') return { SwitchesAndUsage: () => null };

@@ -27,6 +27,7 @@
       "subscription_started": "Started Family Plus",
       "app_open": "Opened (days)",
       "progress_viewed": "Viewed progress (days)"
-    }
+    },
+    "notSetUp": "Usage counts aren't set up on the server yet."
   }
 }

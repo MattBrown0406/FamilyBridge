@@ -13,7 +13,7 @@ import { dayKey } from '@/lib/dayKeys';
 import { useFeature } from '@/lib/featureSwitches';
 import { DEFAULT_FINANCE_RULES } from '@/lib/financeRules';
 import { readFirstRun, typedWithinADay, type FirstRun } from '@/lib/firstRun';
-import { nextStep, rankSteps, type NextStep, type NextStepFacts, type PlanSection, type StepKind } from '@/lib/nextStep';
+import { isCrisisStep, nextStep, rankSteps, type NextStep, type NextStepFacts, type PlanSection, type StepKind } from '@/lib/nextStep';
 import { kitStatus } from '@/lib/safety';
 import { canManageFamily } from '@/lib/scores';
 import { putAside as keepAside, readAside } from '@/lib/stepAside';
@@ -56,11 +56,13 @@ export function TodayFocus({ todos: own, helper, hold, children }: { todos: Toda
   const todos = [...own, ...useCareTodos()];
   // A new family's first step (FirstStepCard's rules): Today's next step while it applies and nothing more urgent waits.
   const first = useFirstStep(helper, hold);
-  const [skip, setSkip] = useState<string[]>([]);
+  // Steps put aside, kept with the family they were put aside in: another family open starts with none.
+  const [aside, setAside] = useState<{ familyId: string | undefined; keys: string[] }>({ familyId: state.familyId, keys: [] });
   const [seenAt, setSeenAt] = useState<string | null>(null);
   const [run, setRun] = useState<FirstRun | null>(null);
   const [all, setAll] = useState(false);
   const familyId = state.familyId;
+  const skip = aside.familyId === familyId ? aside.keys : [];
   const today = dayKey();
   useFocusEffect(
     useCallback(() => {
@@ -68,7 +70,9 @@ export function TodayFocus({ todos: own, helper, hold, children }: { todos: Toda
       void readChatSeen(familyId, me.id).then((v) => live && setSeenAt(v));
       void readFirstRun(familyId).then((r) => live && setRun(r));
       // "Not now" lasts the rest of the day on this phone.
-      void readAside(familyId, today).then((k) => live && setSkip((s) => [...new Set([...s, ...k])]));
+      void readAside(familyId, today).then((k) => {
+        if (live) setAside((a) => ({ familyId, keys: [...new Set([...(a.familyId === familyId ? a.keys : []), ...k])] }));
+      });
       return () => {
         live = false;
       };
@@ -87,7 +91,8 @@ export function TodayFocus({ todos: own, helper, hold, children }: { todos: Toda
     stage: state.stage,
     helper,
     canManage: canManageFamily(me, state.members, mode === 'demo'),
-    todos: todos.map((x) => ({ key: x.key, kind: x.kind, href: String(x.href) })),
+    // The pure ranking keeps a plain path; navigation uses the to-do's own href (start(), below), which may be an object.
+    todos: todos.map((x) => ({ key: x.key, kind: x.kind, href: typeof x.href === 'string' ? x.href : x.href.pathname })),
     crisisWords,
     naloxoneReady: state.naloxoneKits.some((k) => kitStatus(k) !== 'expired'),
     unreadChat: unreadCount(state.chat, me.id, seenAt),
@@ -131,12 +136,16 @@ export function TodayFocus({ todos: own, helper, hold, children }: { todos: Toda
   };
   const start = (s: NextStep) => {
     if (s.kind === 'firstStep' && first) return first.start();
-    router.push(s.href as Href);
+    // A to-do's own href (a lesson's, a practice's page with its tab): an object stays an object.
+    const todo = s.todoKey ? byKey.get(s.todoKey) : undefined;
+    router.push(todo ? todo.href : (s.href as Href));
   };
   const putAside = (s: NextStep) => {
     // The first step is put away as its own card always did (for good); anything else for the rest of today.
     if (s.kind === 'firstStep' && first) return first.done();
-    setSkip((k) => [...k, s.key]);
+    // A safety step is never put aside (the card has no "Not now" for one).
+    if (isCrisisStep(s)) return;
+    setAside((a) => ({ familyId, keys: [...(a.familyId === familyId ? a.keys : []), s.key] }));
     void keepAside(familyId, today, s.key);
   };
 
