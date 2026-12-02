@@ -175,5 +175,6 @@ export function familyDataOff() {
     isOnline: () => true, onReconnect: () => () => {}, compactEdit: (prev: any, next: any) => ({ prev, next }), editId: () => 'edit', mayWait: () => false,
     onEditsChange: () => () => {}, queueEdit: async () => null, sendWaiting: async () => {}, setEditSender() {}, waitingEdits: () => 0,
     isNetworkFailure: () => false, featureForTable: () => undefined, featureNamed: () => undefined,
+    markReachable() {}, touchesKeptLists: () => false, SendLater: class SendLater extends Error {},
   };
 }

@@ -71,6 +71,7 @@
   "waitingToSend_other": "{{count}} cambios hechos sin conexión están guardados en este teléfono. Se enviarán cuando vuelvas a tener conexión.",
   "offlineCopy": "No tienes conexión. Esta es tu familia como la vio este teléfono la última vez. Se actualiza cuando vuelvas a tener conexión.",
   "queuedDropped": "Un cambio hecho sin conexión no se envió: ya no estás en esa familia.",
+  "waitForSend": "Un cambio hecho sin conexión todavía está esperando para enviarse. Vuelve a intentarlo cuando se haya enviado.",
   "noAccount": "Sin cuenta",
   "you": "Tú",
   "formerMember": "Antiguo miembro de la familia",

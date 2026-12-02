@@ -48,9 +48,22 @@ export function ensureEditDefaults(): void {
       return sender(edit);
     },
     networkMode: 'online',
-    retry: false,
+    // Sent but the connection dropped (the phone said online, the request never got through): it stays waiting, in
+    // its place, and is tried again (paused while the phone is offline). Anything else — the server's answer — is final.
+    retry: (_failures: number, error: unknown) => isSendLater(error),
+    retryDelay: (failures: number) => Math.min(30_000, 1_000 * 2 ** failures),
   });
 }
+
+/** The sender's answer for an edit whose send didn't get through (a connection failure): keep it waiting. */
+export class SendLater extends Error {
+  readonly code = 'send_later';
+  constructor() {
+    super('not sent yet: the connection dropped');
+    this.name = 'SendLater';
+  }
+}
+export const isSendLater = (e: unknown): boolean => e instanceof Error && (e as { code?: unknown }).code === 'send_later';
 
 /** The phone-only part of the family state: never part of a save. */
 const LOCAL = new Set(['coach', 'chatBlockedCount']);
@@ -62,10 +75,45 @@ export function changedKeys(prev: FamilyState, next: FamilyState): string[] {
   return [...new Set([...Object.keys(p), ...Object.keys(n)])].filter((k) => !LOCAL.has(k) && p[k] !== n[k]);
 }
 
-/** Whether every part of the family an edit changed belongs to a feature whose edits may wait offline. */
+/** Whether a list's edit changes a row that was already there (not only adds or removes rows). */
+function updatesRows(k: string, a: unknown, b: unknown, familyId: string): boolean {
+  const spec = featureForKey(k)?.specs[k];
+  if (!spec || !Array.isArray(a) || !Array.isArray(b)) return true;
+  const before = new Map(a.map((x) => [spec.key(x), JSON.stringify(spec.toRow(x, familyId))]));
+  return b.some((x) => {
+    const was = before.get(spec.key(x));
+    return was !== undefined && was !== JSON.stringify(spec.toRow(x, familyId));
+  });
+}
+
+/**
+ * Whether every part of the family an edit changed belongs to a feature whose edits may wait offline (and, for a list
+ * whose updates may not wait — spec.queueUpdates false — the edit only adds or removes rows).
+ */
 export function mayWait(prev: FamilyState, next: FamilyState): boolean {
   const keys = changedKeys(prev, next);
-  return keys.length > 0 && keys.every((k) => !!featureForKey(k)?.queueOffline);
+  const p = prev as unknown as Record<string, unknown>;
+  const n = next as unknown as Record<string, unknown>;
+  return keys.length > 0 && keys.every((k) => {
+    const feature = featureForKey(k);
+    if (!feature?.queueOffline) return false;
+    return feature.specs[k]?.queueUpdates !== false || !updatesRows(k, p[k], n[k], next.familyId ?? '');
+  });
+}
+
+/** Whether an edit changes any list whose edits may wait (one that waiting edits may also be changing). */
+export function touchesKeptLists(prev: FamilyState, next: FamilyState): boolean {
+  return changedKeys(prev, next).some((k) => !!featureForKey(k)?.queueOffline);
+}
+
+/** The parts every kept edit carries besides its lists (compactEdit). */
+const BASE_KEYS = new Set(['version', 'familyId', 'members', 'meetingGoals']);
+/** Whether a kept edit (cut down by compactEdit) is one that may wait: only lists of features that allow it. */
+export function mayKeep(edit: unknown): boolean {
+  const next = (edit as { next?: Record<string, unknown> } | null | undefined)?.next;
+  if (!next || typeof next !== 'object') return false;
+  const lists = Object.keys(next).filter((k) => !BASE_KEYS.has(k));
+  return lists.length > 0 && lists.every((k) => !!featureForKey(k)?.queueOffline);
 }
 
 /**
@@ -138,7 +186,11 @@ const startedHere = new WeakSet<object>();
  */
 export function sendWaiting(uid: string): Promise<unknown> {
   ensureEditDefaults();
-  const restored = appQueryClient().getMutationCache().findAll({ mutationKey: [EDIT_KEY, uid], status: 'pending' }).filter((m) => !startedHere.has(m));
+  const cache = appQueryClient().getMutationCache();
+  const restored = cache.findAll({ mutationKey: [EDIT_KEY, uid], status: 'pending' }).filter((m) => !startedHere.has(m));
   restored.forEach((m) => startedHere.add(m));
-  return Promise.all(restored.map((m) => m.continue().catch(() => {})));
+  // Only edits that may wait are ever sent late (money and chat never are): anything else found here is not sent.
+  const keep = restored.filter((m) => mayKeep(m.state.variables));
+  restored.filter((m) => !keep.includes(m)).forEach((m) => cache.remove(m));
+  return Promise.all(keep.map((m) => m.continue().catch(() => {})));
 }

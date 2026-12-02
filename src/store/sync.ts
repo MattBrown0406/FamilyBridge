@@ -641,8 +641,12 @@ function changedRow(table: string, q: UpdateQuery, always = false): PromiseLike<
   );
 }
 
-/** Write every difference between two states to the server. */
-export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: FamilyState): Promise<PushResult> {
+/**
+ * Write every difference between two states to the server. `retry`: an edit that may already have been sent once (one
+ * kept on the phone while offline, sent again after a dropped connection): a new row whose own id is already there
+ * (23505) landed the first time, so it counts as saved, not refused.
+ */
+export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: FamilyState, opts: { retry?: boolean } = {}): Promise<PushResult> {
   const fid = next.familyId;
   if (!fid) return { errors: [], events: [], sent: 0 };
   const ops: PromiseLike<{ error: { message: string } | null }>[] = [];
@@ -701,7 +705,7 @@ export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: Fami
       if (!old) {
         const insert = sb.from(spec.table).insert(spec.toRow(x, fid));
         // unique (med_id, day, time) / (member_id, lesson) / (member_id, kind): saved already, by another phone.
-        ops.push(spec.sameRowSaved ? Promise.resolve(insert).then((r) => (r.error?.code === '23505' ? { ...r, error: null } : r)) : insert);
+        ops.push(spec.sameRowSaved || opts.retry ? Promise.resolve(insert).then((r) => (r.error?.code === '23505' ? { ...r, error: null } : r)) : insert);
       }
       else if (!spec.insertOnly && !same(spec.toRow(old, fid), spec.toRow(x, fid))) {
         const row = spec.toRow(x, fid);

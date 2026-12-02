@@ -25,6 +25,9 @@ export const appointments: Spec<Appointment> = {
 export const medications: Spec<Medication> = {
   table: 'medications',
   key: (x) => x.id,
+  // Not read back (whoever looks after a member may update a private medication only its owner reads, see READ_BACK in
+  // sync.ts), so a stale update can't be told apart: offline, only new and deleted medications wait.
+  queueUpdates: false,
   toRow: (x, f) => ({ id: x.id, family_id: f, member_id: x.memberId, name: x.name, dose: x.dose, purpose: x.purpose, times: x.times, refill_date: x.refillDate ?? null, share_with_family: x.shareWithFamily }),
   fromRow: (r) => ({ id: r.id, memberId: r.member_id, name: r.name, dose: r.dose, purpose: r.purpose, times: r.times ?? [], refillDate: opt(r.refill_date), shareWithFamily: r.share_with_family, startDay: r.created_at ? dayKey(new Date(r.created_at)) : undefined, startedAt: ts(r.created_at) }),
 };
@@ -40,6 +43,10 @@ export const doseLogs: Spec<DoseLog> = {
 export const goals: Spec<Goal> = {
   table: 'goals',
   key: (x) => x.id,
+  // steps is the whole list (anyone in the family ticks them): an update also matches the list it was edited from, so
+  // one from an older copy (someone ticked a step meanwhile, or an edit kept offline) changes no row and, goals being
+  // read back, is undone and read again instead of writing their tick away. jsonb compares by value.
+  updateMatch: (old) => ({ steps: JSON.stringify(old.steps) }),
   toRow: (x, f) => ({ id: x.id, family_id: f, owner_id: x.ownerId === 'family' ? null : x.ownerId, title: x.title, why: x.why, steps: x.steps, due_day: x.dueDay ?? null }),
   fromRow: (r) => ({ id: r.id, ownerId: r.owner_id ?? 'family', title: r.title, why: r.why, steps: r.steps ?? [], dueDay: opt(r.due_day) }),
 };

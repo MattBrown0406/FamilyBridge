@@ -1,10 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
-import { persistQueryClientRestore, persistQueryClientSubscribe, removeOldestQuery } from '@tanstack/react-query-persist-client';
+import { hydrate, type QueryClient } from '@tanstack/react-query';
+import { persistQueryClientSubscribe, removeOldestQuery, type PersistedClient, type Persister } from '@tanstack/react-query-persist-client';
 import { FEATURES } from '@/data/features';
 import { appQueryClient, familyKeys, isFamilyKey } from '@/data/queryClient';
-import { EDIT_KEY, ensureEditDefaults } from '@/data/writeQueue';
+import { EDIT_KEY, ensureEditDefaults, mayKeep } from '@/data/writeQueue';
 import type { FamilyState } from '@/types';
 
 /*
@@ -17,64 +18,110 @@ import type { FamilyState } from '@/types';
  *  - closed and removed from the phone when the account leaves (closeAccount: sign-out, an expired or revoked session,
  *    another account signing in) — a shared phone never shows one person's family to the next;
  *  - only the family on screen is kept: moving to another family drops the last one's entries (remember).
- * Paused saves (edits made offline, writeQueue.ts) are persisted with it, so they survive closing the app.
+ * Edits made offline that wait to be sent (writeQueue.ts) are persisted apart (EDITS_KEY), still for one account only but
+ * not tied to the app version or the cache's age: an app update or a long time offline never loses them.
  */
 
-/** The one AsyncStorage key the cache is stored under. Also removed by "Delete my account" (privateKeysToForget). */
+/** The AsyncStorage key the family's copy is stored under. Also removed by "Delete my account" (privateKeysToForget). */
 export const CACHE_KEY = 'familybridge:queryCache';
+/** The key edits waiting to be sent are stored under (also removed by privateKeysToForget). */
+export const EDITS_KEY = 'familybridge:queryEdits';
 /** Bumped when what is stored changes shape: an older copy is then thrown away rather than read. */
 const CACHE_SHAPE = 1;
+const EDITS_SHAPE = 1;
 /** A stored copy older than this is not used (the app reads the family anyway as soon as it can). */
 export const CACHE_MAX_AGE_MS = 14 * 24 * 60 * 60e3;
+/** Waiting edits are kept as long as they wait (a year: effectively until sent or the account leaves). */
+const EDITS_MAX_AGE_MS = 365 * 24 * 60 * 60e3;
 const appVersion = () => String(Constants.expoConfig?.version ?? '0');
 /** Whose copy a stored cache is (account and app version): anything else is thrown away at restore. */
 export const cacheBuster = (uid: string) => `${appVersion()}:${CACHE_SHAPE}:${uid}`;
+/** Whose waiting edits a stored copy holds (the account only: they outlive app updates). */
+export const editsBuster = (uid: string) => `edits:${EDITS_SHAPE}:${uid}`;
 
 /** The lists the features own, each kept as an entry of its own. */
 const LIST_KEYS: readonly string[] = FEATURES.flatMap((f) => Object.keys(f.specs));
 /** Kept on the phone apart from the family (FamilyStore's local part), and never in the cache. */
 const LOCAL_KEYS = new Set(['coach', 'chatBlockedCount']);
 
-type Open = { uid: string; alive: { v: boolean }; ready: Promise<void>; restored: boolean; stop?: () => void };
+type Open = { uid: string; alive: { v: boolean }; ready: Promise<number>; restored: boolean; stops: (() => void)[] };
 let open: Open | null = null;
 
 /**
- * Start keeping `uid`'s cache on the phone, restoring what was stored for this account (and only this account). Answers
- * when the restore is done. Calling it again for the same account changes nothing.
+ * A persister for one key that goes quiet when its account closes: a write the throttle holds back must never land after
+ * the account has left (it would put that account's family back on the phone).
  */
-export function openAccount(uid: string): Promise<void> {
+function persisterFor(key: string, alive: { v: boolean }): Persister {
+  const storage = {
+    getItem: (k: string) => AsyncStorage.getItem(k),
+    setItem: (k: string, v: string) => (alive.v ? AsyncStorage.setItem(k, v) : Promise.resolve()),
+    removeItem: (k: string) => AsyncStorage.removeItem(k),
+  };
+  return createAsyncStoragePersister({ storage, key, throttleTime: 1000, retry: removeOldestQuery });
+}
+
+/**
+ * Read one stored copy back into the client, only if it is `uid`'s (buster) and not too old — and only if the account
+ * is still open once it has been read (a sign-out during the read must not put it back in memory). Another copy is
+ * removed unread. Answers how many of THIS account's waiting edits were thrown away (an old shape, too old).
+ */
+async function restoreInto(client: QueryClient, persister: Persister, buster: string, maxAge: number, uid: string, alive: { v: boolean }): Promise<number> {
+  let stored: PersistedClient | undefined;
+  try {
+    stored = await persister.restoreClient();
+  } catch {
+    await Promise.resolve(persister.removeClient()).catch(() => {});
+    return 0;
+  }
+  if (!stored || !alive.v) return 0;
+  const expired = !stored.timestamp || Date.now() - stored.timestamp > maxAge;
+  if (stored.buster !== buster || expired) {
+    const own = typeof stored.buster === 'string' && stored.buster.endsWith(`:${uid}`);
+    const lost = own ? (stored.clientState?.mutations?.length ?? 0) : 0;
+    await Promise.resolve(persister.removeClient()).catch(() => {});
+    return lost;
+  }
+  hydrate(client, stored.clientState);
+  return 0;
+}
+
+/**
+ * Start keeping `uid`'s cache on the phone, restoring what was stored for this account (and only this account). Answers,
+ * when the restore is done, how many of this account's stored waiting edits had to be thrown away (the store says so).
+ * Calling it again for the same account changes nothing.
+ */
+export function openAccount(uid: string): Promise<number> {
   if (open?.uid === uid) return open.ready;
   if (open) closeMemory();
   const client = appQueryClient();
   // Saves kept from before (edits made offline) are restored below: how they are sent must be known first.
   ensureEditDefaults();
   const alive = { v: true };
-  // A write the throttle holds back must never land after the account has left: it would put that account's family
-  // back on the phone. Each account gets a storage that goes quiet when it closes.
-  const storage = {
-    getItem: (k: string) => AsyncStorage.getItem(k),
-    setItem: (k: string, v: string) => (alive.v ? AsyncStorage.setItem(k, v) : Promise.resolve()),
-    removeItem: (k: string) => AsyncStorage.removeItem(k),
-  };
-  const persister = createAsyncStoragePersister({ storage, key: CACHE_KEY, throttleTime: 1000, retry: removeOldestQuery });
-  const buster = cacheBuster(uid);
-  const entry: Open = { uid, alive, ready: Promise.resolve(), restored: false };
-  entry.ready = persistQueryClientRestore({ queryClient: client, persister, buster, maxAge: CACHE_MAX_AGE_MS })
-    .catch(() => {})
-    .then(() => {
-      if (!alive.v) return;
-      entry.restored = true;
-      entry.stop = persistQueryClientSubscribe({
-        queryClient: client, persister, buster,
-        dehydrateOptions: {
-          shouldDehydrateQuery: (q) => isFamilyKey(q.queryKey, uid) && q.state.status === 'success',
-          // Only this account's saves not done yet: waiting for the phone to be online, or for their family's read
-          // (sent or refused ones are done). One that was on its way when the app closed is sent again: its rows
-          // carry their own ids, so a second insert of a row that landed is refused rather than doubled.
-          shouldDehydrateMutation: (m) => m.state.status === 'pending' && m.options.mutationKey?.[0] === EDIT_KEY && m.options.mutationKey?.[1] === uid,
-        },
-      });
-    });
+  const family = persisterFor(CACHE_KEY, alive);
+  const edits = persisterFor(EDITS_KEY, alive);
+  const entry: Open = { uid, alive, ready: Promise.resolve(0), restored: false, stops: [] };
+  entry.ready = Promise.all([
+    restoreInto(client, family, cacheBuster(uid), CACHE_MAX_AGE_MS, uid, alive),
+    restoreInto(client, edits, editsBuster(uid), EDITS_MAX_AGE_MS, uid, alive),
+  ]).then(([a, b]) => {
+    if (!alive.v) return 0;
+    entry.restored = true;
+    entry.stops.push(persistQueryClientSubscribe({
+      queryClient: client, persister: family, buster: cacheBuster(uid),
+      dehydrateOptions: { shouldDehydrateQuery: (q) => isFamilyKey(q.queryKey, uid) && q.state.status === 'success', shouldDehydrateMutation: () => false },
+    }));
+    entry.stops.push(persistQueryClientSubscribe({
+      queryClient: client, persister: edits, buster: editsBuster(uid),
+      dehydrateOptions: {
+        shouldDehydrateQuery: () => false,
+        // Only this account's edits not done yet (waiting for the phone to be online, or for their family's read), and
+        // only edits that may wait (never money or chat). One that was on its way when the app closed is sent again:
+        // its rows carry their own ids, so an insert that had landed counts as saved (pushDiff retry).
+        shouldDehydrateMutation: (m) => m.state.status === 'pending' && m.options.mutationKey?.[0] === EDIT_KEY && m.options.mutationKey?.[1] === uid && mayKeep(m.state.variables),
+      },
+    }));
+    return a + b;
+  }, () => 0);
   open = entry;
   return entry.ready;
 }
@@ -85,24 +132,35 @@ function closeMemory() {
   open = null;
   if (was) {
     was.alive.v = false;
-    was.stop?.();
+    was.stops.forEach((stop) => stop());
   }
   const client = appQueryClient();
   client.getMutationCache().clear();
   client.getQueryCache().clear();
 }
 
+/** The account a stored copy belongs to (the end of its buster), read from the start of what is stored. */
+async function storedFor(key: string): Promise<string | null> {
+  const raw = await Promise.resolve(AsyncStorage.getItem(key)).catch(() => null);
+  const buster = raw ? /^\{"buster":"([^"]*)"/.exec(raw)?.[1] : undefined;
+  return buster ? buster.slice(buster.lastIndexOf(':') + 1) : null;
+}
+
 /**
  * The account left this phone: its family and its waiting saves go, from memory and from storage. Edits still waiting
- * to be sent are dropped with them (they were never on the server).
+ * to be sent are dropped with them (they were never on the server). `keepFor`: the account signing in next — what is
+ * stored for that same account stays on the phone (it is theirs; it is restored when their cache opens).
  */
-export async function closeAccount(): Promise<void> {
+export async function closeAccount(keepFor?: string): Promise<void> {
   closeMemory();
-  await Promise.resolve(AsyncStorage.removeItem(CACHE_KEY)).catch(() => {});
+  await Promise.all([CACHE_KEY, EDITS_KEY].map(async (key) => {
+    if (keepFor && (await storedFor(key)) === keepFor) return;
+    await Promise.resolve(AsyncStorage.removeItem(key)).catch(() => {});
+  }));
 }
 
 /** While `uid`'s stored copy is being restored: the restore (null once it is done, or for another account). */
-export function restoringAccount(uid: string): Promise<void> | null {
+export function restoringAccount(uid: string): Promise<unknown> | null {
   return open?.uid === uid && !open.restored ? open.ready : null;
 }
 

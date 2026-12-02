@@ -8,7 +8,7 @@ import { saveStartIfFresh, startFresh, type UnsavedStart } from '@/data/familySt
 import { createFamilyIn, createOrgIn, joinFamilyIn, joinOrgIn, type CreateFamilyResult, type JoinInfo, type Mode, type OnboardingCtx } from '@/store/familyOnboarding';
 import { askSession, readSession, SESSION_READ_MS, SESSION_SLOW, sessionToken, within, type SessionAnswer, type SessionRead } from '@/data/sessionRead';
 import {
-  cachedFamilyNow, closeAccount, compactEdit, editId, featureForTable, featureNamed, forgetFamilies, isNetworkFailure, isOnline, mayWait, onEditsChange, onReconnect, openAccount,
+  cachedFamilyNow, closeAccount, compactEdit, editId, markReachable, SendLater, touchesKeptLists, featureForTable, featureNamed, forgetFamilies, isNetworkFailure, isOnline, mayWait, onEditsChange, onReconnect, openAccount,
   queueEdit, remember, restoringAccount, sendWaiting, setEditSender, waitingEdits, type QueuedEdit,
 } from '@/data/familyData';
 import { demoIsStale } from '@/lib/demoAge';
@@ -31,6 +31,11 @@ import type { FamilyFocus, FamilyStage, FamilyState, Member } from '@/types';
 // Moved to src/data (7.0): what an account keeps on the phone, a new family's start, the session read.
 export { privateKeysToForget, SESSION_READ_MS };
 export type { CreateFamilyResult, JoinInfo, Mode };
+
+/** sendEdit's answer for a kept edit whose send didn't get through (the connection dropped): send it again later. */
+const SEND_LATER = Symbol('send later');
+/** How often edits waiting while NetInfo says offline ask the server whether it is reachable after all. */
+const PROBE_EVERY_MS = 15_000;
 
 const DEMO_KEY = 'familybridge:v1';
 const MODE_KEY = 'familybridge:mode';
@@ -212,7 +217,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   // 7.0 data layer. Edits kept on the phone while it is offline (src/data/writeQueue.ts), by id, with what this session
   // knows about each (the copies before and after, its place among the edits, the account's epoch): sent by editSender
   // when the phone is back online. Counted in writesInFlight from the moment they are made, so no read drops them.
-  const localEdits = useRef(new Map<string, { prev: FamilyState; next: FamilyState; write: number; started: number }>());
+  const localEdits = useRef(new Map<string, { prev: FamilyState; next: FamilyState; write: number; started: number; restored?: boolean }>());
   const editsIdle = useRef<(() => void)[]>([]);
   const [waitingToSend, setWaitingToSend] = useState(0);
   // The family on screen came from the phone's copy (a start with no connection): read it as soon as the phone is online.
@@ -253,6 +258,14 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     }
     return had;
   }, []);
+  /** When the server was last asked whether it can be reached (probeServer). */
+  const lastProbe = useRef(0);
+  /** Ask the server for its time (a read): if it answers, the phone is online, whatever NetInfo says. At most every 15 s. */
+  const probeServer = useCallback(() => {
+    if (!supabase || Date.now() - lastProbe.current < PROBE_EVERY_MS) return;
+    lastProbe.current = Date.now();
+    void Promise.resolve(supabase.rpc('server_now')).then(({ error }) => { if (!error) markReachable(); }, () => {});
+  }, []);
   /** The saves in the queue have landed and no kept edit is waiting to be sent (a read now can be shown). */
   const settled = useCallback(() => Promise.all([
     pending.current.catch(() => {}),
@@ -274,7 +287,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
 
   // Synchronous local boundary shared by explicit logout and auth-driven identity changes.
   // No auth.signOut here: Supabase invokes its subscription while holding the auth lock.
-  const teardownIdentity = useCallback(() => {
+  const teardownIdentity = useCallback((keepFor?: string) => {
     epoch.current++;
     // From here on the device holds nobody's: if the clean-up doesn't finish, the next start cleans up again.
     bootOwner.current = null;
@@ -297,7 +310,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     failedBase.current = null;
     // The account's family and its edits still waiting to be sent leave the phone with it (memory and storage): the
     // next person on this phone never sees them, and they are never sent with another session.
-    void closeAccount().catch(() => {});
+    // keepFor: the same account signing in again (a start that couldn't tell whose this device was) keeps its own.
+    void closeAccount(keepFor).catch(() => {});
     fromCache.current = false;
     for (const id of [...localEdits.current.keys()]) editDone(id);
     setWaitingToSend(0);
@@ -422,6 +436,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       if (!feature) return false;
       Object.assign(parts, await loadFeature(supabase, familyId, feature));
     }
+    // A feature read reached the server: the phone is online (7.0: edits waiting on NetInfo are sent).
+    markReachable();
     const current = epoch.current === started && identity.current === uid && modeRef.current === 'synced' && stateRef.current.familyId === familyId;
     if (!current || writeCount.current !== writesBefore || writesInFlight.current > 0 || readsShown.current !== shownBefore) return false;
     setBoth({ ...stateRef.current, ...parts });
@@ -507,6 +523,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           // Reached the server: an earlier load/offline error no longer applies, whichever screen this account lands on.
           // A save that failed unchecked keeps its warning until the family itself is read back.
           if (!unresolvedFailure.current) setSyncError(null);
+          // 7.0: and the phone is online, whatever NetInfo says: edits kept on the phone are sent now.
+          markReachable();
           if (staff) {
             dropFailure();
             stopRealtime(); // a family's channels from before (this account is a professional now)
@@ -641,6 +659,9 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
                 // Saves in flight: a read now would be dropped. Read once they land, without holding this timer (a save
                 // that never answers must not hold later reloads).
                 if (writesInFlight.current > 0) {
+                  // 7.0: edits wait for the phone to be online, which NetInfo may wrongly deny: ask the server once in a
+                  // while; an answer means online (markReachable), which sends them, and this read follows.
+                  if (localEdits.current.size > 0 && !isOnline()) probeServer();
                   void settled().then(() => { if (epoch.current === started && identity.current === uid) reloadSoon.current?.(); });
                   return;
                 }
@@ -709,7 +730,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         }
       }
     },
-    [confirmSession, go, readFeatures, registerPush, setBoth, settleShown, settled, showCachedFamily, stopRealtime, writesLanded],
+    [confirmSession, go, probeServer, readFeatures, registerPush, setBoth, settleShown, settled, showCachedFamily, stopRealtime, writesLanded],
   );
 
   /**
@@ -717,7 +738,13 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
    * then send edits kept from before the app was closed, if the phone is online (each waits for its family's read).
    */
   const openAccountFor = useCallback((uid: string) => {
-    void Promise.resolve(openAccount(uid)).then(() => { if (identity.current === uid) return sendWaiting(uid); }).catch(() => {});
+    void Promise.resolve(openAccount(uid)).then((dropped) => {
+      if (identity.current !== uid) return undefined;
+      // This account's own waiting edits that couldn't be kept (an old stored shape): never dropped without a word. Said
+      // once the account's first read is done (that read clears an earlier warning).
+      if (dropped) void identityWork.current.then(() => { if (identity.current === uid) setSyncError(i18n.t('common:queuedDropped')); });
+      return sendWaiting(uid);
+    }).catch(() => {});
   }, []);
 
   const acceptSession = useCallback((s: Session) => {
@@ -729,7 +756,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     // Another account's things may be on this device: clean up first. The read doesn't wait long for it (see
     // CLEANUP_WAIT_MS), and this account's reminders and token wait their turn behind it in their queues.
     const takeOver = () => {
-      const cleanup = teardownIdentity();
+      const cleanup = teardownIdentity(uid);
       const cleared = remindersCleared.current;
       identity.current = uid;
       openAccountFor(uid);
@@ -905,20 +932,27 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
    * were never on this screen, so nothing on screen is undone for it: the read after it shows what the server has.
    */
   const sendEdit = useCallback(
-    (prev: FamilyState, next: FamilyState, write: number, started: number, restored = false): Promise<string | null> => {
+    (prev: FamilyState, next: FamilyState, write: number, started: number, opts: { queued?: boolean; restored?: boolean } = {}): Promise<string | null | typeof SEND_LATER> => {
       const sb = supabase!;
       const stale = () => epoch.current !== started || !onFamily();
       let refused: string | null = null;
+      // A kept edit whose send didn't get through (the connection, not the server): it stays on screen and waiting, in
+      // flight, and is sent again (writeQueue retries it in its place). Nothing is undone for it.
+      let later = false;
       // Writes run one after another; a failure (even offline) must never stop the ones after it.
       const mine = (pending.current = pending.current.catch(() => {}).then(async () => {
         if (stale()) return;
         try {
-          const { errors, events, unsure, sent } = await pushDiff(sb, prev, next).catch((e: Error) => ({ errors: [e.message], events: [], unsure: undefined, sent: 1 }));
+          const { errors, events, unsure, sent } = await pushDiff(sb, prev, next, { retry: opts.queued }).catch((e: Error) => ({ errors: [e.message], events: [], unsure: undefined, sent: 1 }));
           if (stale()) return;
+          if (opts.queued && errors.length && errors.every((m) => isNetworkFailure(m))) later = true;
           events.forEach((e) => {
+            // A kept edit sent again announces what saved only once.
+            if (opts.queued && announced.current.has(e.id)) return;
             announced.current.add(e.id);
             notifyFamily(e.event, e.id);
           });
+          if (later) return;
           // After a moment, so a row that landed is there to read, unless a retry has announced it by then.
           unsure?.forEach((e) => {
             if (announcing.current.has(e.id)) return;
@@ -968,7 +1002,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
               // was changed on top of it, and keep the warning up until a later read of the family succeeds. Earlier
               // saves that failed while this one waited are undone with it (back to the screen before them); the
               // coach chat, kept on the phone only, stays as on screen. Not the newest edit: leave it for that one.
-              if (!shown && !restored) {
+              if (!shown && !opts.restored) {
                 if (stateRef.current === next) {
                   const base = failedBase.current;
                   failedBase.current = null;
@@ -991,9 +1025,10 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           if (!stale()) setSyncError(friendlyError(e instanceof Error ? e.message : null));
         }
       }).finally(() => {
-        if (epoch.current === started) writesInFlight.current--;
+        if (epoch.current === started && !later) writesInFlight.current--;
       }));
-      return mine.then(() => refused, () => refused);
+      const answer = () => (later ? SEND_LATER : refused);
+      return mine.then(answer, answer);
     },
     [setBoth],
   );
@@ -1006,16 +1041,26 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       const edited = fn(prev);
       if (edited === prev) return Promise.resolve(null);
       const next = withEditedStart(prev, edited);
+      // 7.0 data layer: offline, an edit of only features that allow it is kept on the phone and sent, in order, when the
+      // phone is back online (src/data/writeQueue.ts); while such edits wait, those edits join them, so none jumps ahead.
+      // Money and chat never wait: they are sent at once (they don't depend on the waiting lists). An edit that also
+      // changes a list with edits waiting, but may not wait itself, would overtake them: it is not made, and says so.
+      const uid = identity.current;
+      const kept = modeRef.current === 'synced' && !!supabase && !!uid && !!next.familyId;
+      const waiting = kept ? waitingEdits(uid) : 0;
+      const keep = kept && mayWait(prev, next);
+      if (waiting > 0 && !keep && touchesKeptLists(prev, next)) {
+        const message = i18n.t('common:waitForSend');
+        setSyncError(message);
+        return Promise.resolve(message);
+      }
       setBoth(next);
       const write = ++writeCount.current;
       if (!onFamily() || !supabase) return Promise.resolve(null);
       const started = epoch.current;
       writesInFlight.current++;
-      // 7.0 data layer: offline, an edit of features that allow it is kept on the phone and sent, in order, when the phone
-      // is back online (src/data/writeQueue.ts). While edits wait, every edit joins them (online), so none jumps ahead.
-      const uid = identity.current;
       const offline = !isOnline();
-      if (uid && next.familyId && modeRef.current === 'synced' && ((offline && mayWait(prev, next)) || (!offline && waitingEdits(uid) > 0))) {
+      if (uid && next.familyId && keep && (offline || waiting > 0)) {
         const id = editId();
         localEdits.current.set(id, { prev, next, write, started });
         const sent = queueEdit({ id, uid, familyId: next.familyId, ...compactEdit(prev, next), queuedAt: new Date().toISOString() }).catch(() => {
@@ -1026,7 +1071,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         // Kept on the phone, not saved yet: the banner says it waits (waitingToSend). Online, the answer is the server's.
         return offline ? Promise.resolve(null) : sent;
       }
-      return sendEdit(prev, next, write, started);
+      return sendEdit(prev, next, write, started).then((r) => (r === SEND_LATER ? null : r));
     },
     [editDone, sendEdit, setBoth, renderEpoch],
   );
@@ -1036,24 +1081,28 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
    * knows of it, or one kept on the phone from before the app was closed, once its family has been read again.
    */
   const editSender = async (e: QueuedEdit): Promise<string | null> => {
-    const local = localEdits.current.get(e.id);
-    if (local) {
-      editDone(e.id);
-      return sendEdit(local.prev, local.next, local.write, local.started);
+    let local = localEdits.current.get(e.id);
+    if (!local) {
+      // Never sent with another account's session (its cache is never restored for this one; this is the last check).
+      if (!supabase || e.uid !== identity.current) throw new Error('not saved: another account');
+      const started = epoch.current;
+      if (!(await familyShown(e.familyId)) || epoch.current !== started || e.uid !== identity.current) {
+        // The account is on another family now (or none): the edit was for a family this person left.
+        if (epoch.current === started && e.uid === identity.current) setSyncError(i18n.t('common:queuedDropped'));
+        return null;
+      }
+      // Kept from before the app was closed: in flight from now until it is sent or refused (also across retries).
+      local = { prev: e.prev, next: e.next, write: ++writeCount.current, started, restored: true };
+      localEdits.current.set(e.id, local);
+      writesInFlight.current++;
     }
-    // Never sent with another account's session (its cache is never restored for this one; this is the last check).
-    if (!supabase || e.uid !== identity.current) throw new Error('not saved: another account');
-    const started = epoch.current;
-    if (!(await familyShown(e.familyId)) || epoch.current !== started || e.uid !== identity.current) {
-      // The account is on another family now (or none): the edit was for a family this person left.
-      if (epoch.current === started && e.uid === identity.current) setSyncError(i18n.t('common:queuedDropped'));
-      return null;
-    }
-    writesInFlight.current++;
-    const refused = await sendEdit(e.prev, e.next, ++writeCount.current, started, true);
+    const answer = await sendEdit(local.prev, local.next, local.write, local.started, { queued: true, restored: local.restored });
+    // The connection dropped on the way: it stays waiting (on screen, in flight, in its place) and is tried again.
+    if (answer === SEND_LATER) throw new SendLater();
+    editDone(e.id);
     // Saved: read the family, so what it changed shows (a refusal reads it already).
-    if (!refused && epoch.current === started) reloadSoon.current?.();
-    return refused;
+    if (local.restored && !answer && epoch.current === local.started) reloadSoon.current?.();
+    return answer;
   };
   setEditSender(editSender);
 

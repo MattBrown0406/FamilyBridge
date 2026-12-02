@@ -43,6 +43,8 @@ export interface HarnessOptions {
   memberships?: Record<string, string>;
   /** Only the data layer (no family store mounted, so nothing boots and cleans up). */
   storeless?: boolean;
+  /** The app's version (default 7.0.0): the family's copy is kept per version, waiting edits are not. */
+  version?: string;
 }
 
 /** What a test drives (loosely typed: the store's value and the data layer's modules are loaded at run time). */
@@ -94,6 +96,8 @@ export function familyHarness7(o: HarnessOptions = {}): Harness7 {
             if (!io.online) return { error: { message: 'Network request failed' } };
             const refused = io.refuse?.(entry);
             if (refused) return { error: { message: refused } };
+            // An update guarded by the copy it was edited from (spec.updateMatch) changes no row once the row differs.
+            if (op === 'update' && !matches(entry)) return entry.select ? { error: null, data: [] } : { error: null };
             io.pushes.push(`${op}:${table}:${entry.value?.id ?? entry.where.id ?? ''}`);
             apply(entry);
             return entry.select ? { error: null, data: [{ id: entry.where.id }] } : { error: null };
@@ -104,11 +108,19 @@ export function familyHarness7(o: HarnessOptions = {}): Harness7 {
     };
     return { from: (t: string) => ({ insert: (v: any) => q(t, 'insert', v), update: (v: any) => q(t, 'update', v), delete: () => q(t, 'delete') }) };
   }
+  function matches(e: any): boolean {
+    const list = e.table === 'goals' ? server(session?.user.id)?.goals : null;
+    const row = list?.find((x: any) => x.id === e.where.id);
+    if (!row) return true;
+    return !('steps' in e.where) || JSON.stringify(JSON.parse(e.where.steps)) === JSON.stringify(row.steps);
+  }
   function apply(e: any) {
     const s = server(session?.user.id);
     if (!s) return;
     if (e.table === 'wins' && e.op === 'insert') s.wins.push({ id: e.value.id, memberId: e.value.member_id, text: e.value.text, cheers: e.value.cheers, at: e.value.at });
-    else if (e.table === 'wins' && e.op === 'update') { const w = s.wins.find((x: any) => x.id === e.where.id); if (w && e.value.cheers) w.cheers = structuredClone(e.value.cheers); }
+    // Like the server's merge_win_cheers trigger: an update changes only the caller's own cheer (m1), others' stay.
+    else if (e.table === 'wins' && e.op === 'update') { const w = s.wins.find((x: any) => x.id === e.where.id); if (w && e.value.cheers) w.cheers = [...w.cheers.filter((c: string) => c !== 'm1'), ...(e.value.cheers.includes('m1') ? ['m1'] : [])]; }
+    else if (e.table === 'goals' && e.op === 'update') { const g = s.goals.find((x: any) => x.id === e.where.id); if (g && e.value.steps) g.steps = structuredClone(e.value.steps); }
     else if (e.table === 'wins' && e.op === 'delete') s.wins = s.wins.filter((x: any) => x.id !== e.where.id);
     else if (e.table === 'finance_requests' && e.op === 'insert') s.financeRequests.push({ id: e.value.id, requesterId: e.value.requester_id, amount: e.value.amount, purpose: e.value.purpose, category: e.value.category, payTo: e.value.pay_to, status: e.value.status, votes: e.value.votes, receiptConfirmed: false, createdAt: '2026-11-30T10:00:00.000Z' });
   }
@@ -124,7 +136,7 @@ export function familyHarness7(o: HarnessOptions = {}): Harness7 {
   };
   const recordingAccess = (obj: any, name: string): any => new Proxy(obj, { get: (t, k) => { io.network.push(`${name}.${String(k)}`); return t[k]; } });
   const sb = {
-    rpc: async (fn: string) => { io.network.push(`rpc:${fn}`); return { data: false, error: null }; },
+    rpc: async (fn: string) => { io.network.push(`rpc:${fn}`); return io.online ? { data: false, error: null } : { data: null, error: { message: 'Network request failed' } }; },
     from: (table: string) => { io.network.push(`from:${table}`); return { update: () => ({ eq: () => ({ then: (a: any) => a({ error: null }) }) }) }; },
     removeChannel() {},
     auth: {
@@ -149,8 +161,8 @@ export function familyHarness7(o: HarnessOptions = {}): Harness7 {
   const features = loadModule('src/data/features/index.ts', { '@/lib/dates': dates, '@/store/careMap': careMap });
   const writeQueue = loadModule('src/data/writeQueue.ts', { '@/data/features': features, '@/data/queryClient': queryClientModule });
   const familyCache = loadModule('src/data/familyCache.ts', {
-    '@react-native-async-storage/async-storage': storage, 'expo-constants': { expoConfig: { version: '7.0.0' } },
-    '@tanstack/query-async-storage-persister': asyncPersister, '@tanstack/react-query-persist-client': persistClient,
+    '@react-native-async-storage/async-storage': storage, 'expo-constants': { expoConfig: { version: o.version ?? '7.0.0' } },
+    '@tanstack/query-async-storage-persister': asyncPersister, '@tanstack/react-query-persist-client': persistClient, '@tanstack/react-query': reactQuery,
     '@/data/features': features, '@/data/queryClient': queryClientModule, '@/data/writeQueue': writeQueue,
   });
   const online = loadModule('src/data/online.ts', { '@react-native-community/netinfo': { addEventListener: () => () => {} }, '@tanstack/react-query': reactQuery });
@@ -188,7 +200,7 @@ export function familyHarness7(o: HarnessOptions = {}): Harness7 {
         } finally { io.busy--; }
       },
       subscribeFamily: (_: any, _familyId: string, cb: any) => { onChange = cb; return { main: { name: 'main' }, events: { name: 'events' } }; },
-      pushDiff: (_sb: any, prev: any, next: any) => syncModule.pushDiff(sbFor(), prev, next),
+      pushDiff: (_sb: any, prev: any, next: any, opts?: any) => syncModule.pushDiff(sbFor(), prev, next, opts),
     },
   }, { setTimeout: (cb: any) => { timers.set(++id, cb); return id; }, clearTimeout: (i: number) => timers.delete(i) });
   const render = () => { cursor = 0; const v = mod.FamilyProvider({ children: null }).props.value; effects.splice(0).forEach((f) => f()); return v; };
