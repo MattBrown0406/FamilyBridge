@@ -12,6 +12,9 @@ insert into families(id, name, created_at) values
   ('00000000-0000-0000-0000-00000000f302', 'New family', now()),
   ('00000000-0000-0000-0000-00000000f303', 'Other family', now() - interval '2 days'),
   ('00000000-0000-0000-0000-00000000f304', 'Offline sign-up', now() - interval '2 days');
+-- Their creation rows say when they were made (the trigger wrote them now; the older ones were made two days ago).
+update family_stage_changes set changed_at = now() - interval '2 days'
+ where from_stage is null and family_id in ('00000000-0000-0000-0000-00000000f301', '00000000-0000-0000-0000-00000000f303', '00000000-0000-0000-0000-00000000f304');
 insert into family_members(family_id, user_id, name, role) values
   ('00000000-0000-0000-0000-00000000f301', '00000000-0000-0000-0000-00000000a301', 'Mom', 'parent'),
   ('00000000-0000-0000-0000-00000000f301', '00000000-0000-0000-0000-00000000a302', 'Son', 'recovery'),
@@ -60,6 +63,32 @@ do $$ begin
   assert (select stage_is_start from families where id = '00000000-0000-0000-0000-00000000f304') is null, 'marker cleared';
 end $$;
 
+-- When the family was made can't be changed from the app: not pushed into the future (every move would read as the
+-- start) nor reset to now (the next move would).
+set local role authenticated;
+do $$
+declare who text;
+begin
+  foreach who in array array['00000000-0000-0000-0000-00000000a302', '00000000-0000-0000-0000-00000000a301'] loop
+    perform set_config('request.jwt.claim.sub', who, true);
+    begin
+      update families set created_at = '2100-01-01' where id = '00000000-0000-0000-0000-00000000f301';
+      raise exception 'created_at moved to the future';
+    exception when raise_exception then
+      if sqlerrm <> 'when a family was made is set by the server' then raise; end if;
+    end;
+    begin
+      update families set created_at = now() where id = '00000000-0000-0000-0000-00000000f301';
+      raise exception 'created_at reset';
+    exception when raise_exception then
+      if sqlerrm <> 'when a family was made is set by the server' then raise; end if;
+    end;
+  end loop;
+end $$;
+reset role;
+-- And the stage history doesn't read it anyway: even a created_at the server wrote in the future changes nothing.
+update families set created_at = '2100-01-01' where id = '00000000-0000-0000-0000-00000000f301';
+
 -- The marker can't turn a later real move into "the start": once the family has made a real change, or isn't at the
 -- default stage, it is ignored.
 set local role authenticated;
@@ -72,6 +101,8 @@ reset role;
 do $$ begin
   assert not (select at_start from family_stage_changes where family_id = '00000000-0000-0000-0000-00000000f301'
                and from_stage = 'active' and to_stage = 'recovery' and changed_at = now()), 'marker after a real change ignored';
+  assert not (select at_start from family_stage_changes where family_id = '00000000-0000-0000-0000-00000000f301'
+               and from_stage = 'treatment' and to_stage = 'active'), 'a future created_at makes no move "the start"';
   assert not (select at_start from family_stage_changes where family_id = '00000000-0000-0000-0000-00000000f304'
                and from_stage = 'treatment' and to_stage = 'recovery'), 'marker off the default stage ignored';
   assert (select stage_is_start from families where id = '00000000-0000-0000-0000-00000000f301') is null, 'marker cleared again';
@@ -96,7 +127,7 @@ end $$;
 -- A practice with an ongoing link reads the changes since it connected (whatever the family shares), not before.
 set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000a303';
 do $$ begin
-  assert (select count(*) from family_stage_changes) = 4, format('practice reads since connecting (%s)', (select count(*) from family_stage_changes));
+  assert (select count(*) from family_stage_changes) = 3, format('practice reads since connecting (%s)', (select count(*) from family_stage_changes));
   assert not exists (select 1 from family_stage_changes where changed_at < now()), 'nothing from before the link';
   assert not exists (select 1 from family_stage_changes where family_id <> '00000000-0000-0000-0000-00000000f301'), 'practice: no other family';
 end $$;
