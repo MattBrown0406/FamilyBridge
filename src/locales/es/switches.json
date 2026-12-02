@@ -28,7 +28,8 @@
       "usage_analytics": "Conteos de uso anónimos",
       "crisis_help": "Ayuda en crisis",
       "help_tab": "La pestaña Ayuda"
-    }
+    },
+    "notSetUp": "Los interruptores de funciones todavía no están configurados en el servidor."
   },
   "stages": {
     "active": "todavía consume",

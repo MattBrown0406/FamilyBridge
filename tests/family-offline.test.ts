@@ -762,12 +762,16 @@ test('round 16 L: saving a new family\'s start falls back only for a missing col
   await h.render().signIn('x', 'y');
   await h.idle();
   h.io.rpcs = { create_family: { data: 'fam', error: null } };
-  // Older server without the focus column: date and stage are still saved.
+  // Older server without the focus column (nor 7.0's start marker): date and stage are still saved. Each patch that
+  // sets the stage goes first with the marker (stage_is_start), then without it.
   h.io.updates = [];
-  h.io.updateErrors = [{ code: 'PGRST204', message: "Could not find the 'focus' column of 'families' in the schema cache" }];
+  const missing = (col: string) => ({ code: 'PGRST204', message: `Could not find the '${col}' column of 'families' in the schema cache` });
+  h.io.updateErrors = [missing('stage_is_start'), missing('focus'), missing('stage_is_start')];
   assert.equal((await h.render().createFamily('Brown', you, undefined, { stage: 'recovery', focus: 'staying' })).error, null);
   assert.deepEqual(h.io.updates.map((u: any) => u.patch), [
+    { recovery_start_day: '2026-10-31', stage: 'recovery', focus: 'staying', stage_is_start: true },
     { recovery_start_day: '2026-10-31', stage: 'recovery', focus: 'staying' },
+    { recovery_start_day: '2026-10-31', stage: 'recovery', stage_is_start: true },
     { recovery_start_day: '2026-10-31', stage: 'recovery' },
   ]);
   // A dropped connection: nothing less is saved in its place, and the person is told.
@@ -793,7 +797,7 @@ test('round 16 L: a create whose answer was lost saves the start on the retry, b
     assert.equal((await h.render().createFamily('Brown', you, undefined, { stage: 'recovery', focus: 'staying' })).error, null, kind);
     await h.idle();
     assert.equal(h.render().mode, 'synced');
-    if (kind === 'fresh') assert.deepEqual(h.io.updates, [{ table: 'families', id: 'fam', patch: { recovery_start_day: '2026-10-31', stage: 'recovery', focus: 'staying' }, conds: { stage: 'active', focus: null, recovery_start_day: null } }]);
+    if (kind === 'fresh') assert.deepEqual(h.io.updates, [{ table: 'families', id: 'fam', patch: { recovery_start_day: '2026-10-31', stage: 'recovery', focus: 'staying', stage_is_start: true }, conds: { stage: 'active', focus: null, recovery_start_day: null } }]);
     else assert.deepEqual(h.io.updates, [], `${kind}: an existing family is never overwritten`);
   }
 });
@@ -869,6 +873,8 @@ test('round 67: removed, then back in a family without restarting: the synced la
 // is still plainly as just made, with a warning until then.
 const freshFamily = (h: any) => Object.assign(h.server, { familyName: 'Brown', stage: 'active', focus: undefined, recoveryStartDay: undefined, recoveryStartSaved: null, members: [{ id: 'm1', name: 'A', role: 'parent', userId: 'u1' }] });
 const start = { recovery_start_day: '2026-09-01', stage: 'recovery', focus: 'staying' };
+/** As sent: a start that sets the stage carries the 7.0 start marker (src/data/familyStart.ts withStartMarker). */
+const sentStart = { ...start, stage_is_start: true };
 
 test('round 17 L: a new family\'s start lost to a dropped connection is saved after a later read, and warned about until then', async () => {
   const h = familyHarness(() => 0);
@@ -890,7 +896,7 @@ test('round 17 L: a new family\'s start lost to a dropped connection is saved af
   await h.takeTimer()!();
   await h.idle();
   assert.equal(h.io.updates.length, 3, 'tried again after that read');
-  assert.deepEqual(h.io.updates.map((u: any) => u.patch), [start, start, start]);
+  assert.deepEqual(h.io.updates.map((u: any) => u.patch), [sentStart, sentStart, sentStart]);
   // ...and that try went through: the warning goes with the read that follows.
   assert.equal(h.timerCount(), 1);
   await h.takeTimer()!();
@@ -991,7 +997,7 @@ test('round 17 L: a retry whose read can\'t reach the server still saves the sta
   h.io.failLoad = false;
   await h.render().refresh();
   await h.idle();
-  assert.deepEqual(h.io.updates, [{ table: 'families', id: 'fam', patch: start, conds: { stage: 'active', focus: null, recovery_start_day: null } }]);
+  assert.deepEqual(h.io.updates, [{ table: 'families', id: 'fam', patch: sentStart, conds: { stage: 'active', focus: null, recovery_start_day: null } }]);
 });
 
 test('round 17 L: an unsaved start is dropped, not written, once the family no longer looks just made', async () => {
@@ -1052,7 +1058,7 @@ test('round 18 L: a slow start retry waits behind the person\'s own edits, and o
   await created;
   for (let i = 0; i < 50 && !h.io.edits; i++) await tick();
   await h.idle();
-  assert.deepEqual(h.io.applied, [{ stage: 'active', focus: 'safety' }], 'the retry applied first');
+  assert.deepEqual(h.io.applied, [{ stage: 'active', focus: 'safety', stage_is_start: true }], 'the retry applied first');
   assert.deepEqual(h.io.edits, [{ focus: 'money' }], 'then the person\'s own choice');
   assert.equal(h.server.focus, 'money');
 });

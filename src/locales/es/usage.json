@@ -27,6 +27,7 @@
       "subscription_started": "Empezó Family Plus",
       "app_open": "Abrió la app (días)",
       "progress_viewed": "Vio el progreso (días)"
-    }
+    },
+    "notSetUp": "Los conteos de uso todavía no están configurados en el servidor."
   }
 }

@@ -22,6 +22,8 @@ function harness(opts: { env?: Record<string, string | undefined>; switchOn?: bo
     '@/lib/featureSwitches': { featureOn: () => opts.switchOn ?? true },
   });
   process.env = saved;
+  // A signed-in account outside the demos (SwitchesAndUsage turns this on).
+  mod.setUsageActive(true);
   const sent: { url: string; init: any; body: any }[] = [];
   const fetcher = async (url: string, init: any) => {
     sent.push({ url, init, body: JSON.parse(init.body) });
@@ -73,7 +75,7 @@ test('usage: off in the website demo, the in-app demo, when switched off, and wh
   assert.equal(await site.mod.flushUsage(site.fetcher), 0);
 
   const demo = harness();
-  demo.mod.setUsageDemo(true);
+  demo.mod.setUsageActive(false);
   demo.mod.track('first_open');
   await settle();
   assert.equal(await demo.mod.flushUsage(demo.fetcher), 0);
@@ -98,6 +100,51 @@ test('usage: off in the website demo, the in-app demo, when switched off, and wh
   await settle();
   assert.equal(await person.mod.flushUsage(person.fetcher), 1);
   for (const h of [site, demo, switched]) assert.equal(h.sent.length, 0);
+});
+
+test('usage: a signed-out visitor is never counted, and signing out drops what was waiting', async () => {
+  const { mod, sent, fetcher } = harness();
+  mod.track('first_open');
+  await settle();
+  mod.setUsageActive(false);
+  mod.track('app_open');
+  await settle();
+  assert.equal(await mod.flushUsage(fetcher), 0);
+  assert.equal(sent.length, 0);
+  mod.setUsageActive(true);
+  mod.track('app_open');
+  await settle();
+  assert.equal(await mod.flushUsage(fetcher), 1);
+});
+
+test('usage: a server without track_usage (404) stops sending for the session; a network failure does not', async () => {
+  const { mod } = harness();
+  let calls = 0;
+  const notFound = async () => {
+    calls++;
+    return { ok: false, status: 404 } as Response;
+  };
+  mod.track('first_open');
+  await settle();
+  assert.equal(await mod.flushUsage(notFound), 0);
+  mod.track('app_open');
+  await settle();
+  assert.equal(await mod.flushUsage(notFound), 0);
+  assert.equal(calls, 1, 'no second request this session');
+
+  const other = harness();
+  let tries = 0;
+  const offline = async () => {
+    tries++;
+    throw new Error('Network request failed');
+  };
+  other.mod.track('first_open');
+  await settle();
+  await other.mod.flushUsage(offline);
+  other.mod.track('app_open');
+  await settle();
+  await other.mod.flushUsage(offline);
+  assert.equal(tries, 2, 'a dropped connection keeps trying on later batches');
 });
 
 test('usage: never throws or blocks, and a failed send is dropped (counts, not records)', async () => {
