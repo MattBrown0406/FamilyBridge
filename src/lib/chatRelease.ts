@@ -8,8 +8,12 @@ import { SCOPES, type ChatRelease, type FamilyLink, type FamilyState, type Membe
  * The database decides (pro_can_view, pro_member_released); these mirror it for what the app says and shows.
  */
 
-/** The release's wording version: a change to the form in locales/<lang>/careTeam.json (release.form) bumps it. */
-export const RELEASE_FORM_VERSION = 1;
+/**
+ * The release's wording version: a change to the form in locales/<lang>/careTeam.json (release.p1–p8, familyWide)
+ * bumps it, and the earlier wording is kept under releaseVersions.v<n> so what someone signed stays on record.
+ * 2 (7.0): p6 says where to take it back now (Life, Our Professionals; it was Tools).
+ */
+export const RELEASE_FORM_VERSION = 2;
 
 /** Every area off: what a connection to a paying practice is saved with (the switches decide only if its plan lapses). */
 export const NOTHING_SHARED = Object.fromEntries(SCOPES.map((s) => [s, false])) as Scopes;
