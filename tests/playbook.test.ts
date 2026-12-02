@@ -25,6 +25,22 @@ test('playbook: the decided hard rules are in the shared text every excerpt carr
   }
 });
 
+test('playbook: rules are scoped so the professional assistant\'s own tasks don\'t contradict them (Dec 1 audit)', () => {
+  const r: string = P.PLAYBOOK_RULES;
+  assert.match(r, /never give a family a clinical assessment/);
+  assert.match(r, /dates and numbers from the family's own records are fine/);
+  assert.match(r, /The one exception is the app's own SOS[^.]*outside professional the family already knows, as an equal choice/);
+  assert.match(r, /never reveal one person's private writing to someone the app doesn't let see it/);
+  assert.match(P.PLAYBOOK_WORDS, /accusing "you always" or "you never"/);
+  assert.doesNotMatch(P.PLAYBOOK_WORDS, /past failures, "always" or "never"/);
+  const pro = src('pro-assistant');
+  assert.match(pro, /Carve-outs for you, because you advise a professional/);
+  assert.match(pro, /Assessment may hold the professional's own impressions, written as their draft/);
+  assert.match(pro, /success rates and outcome statistics still aren't/);
+  assert.match(pro, /never put one family member's own items into a message drafted for another member/);
+  assert.ok(pro.indexOf('Carve-outs for you') > pro.indexOf('${PLAYBOOK}'), 'the carve-outs come after the rules they narrow');
+});
+
 test('playbook: the full stance holds each of the founder\'s decisions, in a generic voice', () => {
   const t: string = P.PLAYBOOK;
   assert.match(t, /medical disease with a spiritual solution/);

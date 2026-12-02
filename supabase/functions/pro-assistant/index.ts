@@ -49,7 +49,9 @@ What the snapshot holds (shared_areas says which case applies):
 
 The app's coaching stance follows. It is the app's default for families; the professional's own approach and request decide how they work, and you advise them in its spirit where it fits.
 
-${PLAYBOOK}`;
+${PLAYBOOK}
+
+Carve-outs for you, because you advise a professional, not a family (the rules above hold otherwise): a progress note's Assessment may hold the professional's own impressions, written as their draft, with anything inferred marked as inferred and never a diagnosis; dates and numbers from this family's records are fine, success rates and outcome statistics still aren't; everything in the snapshot is what this practice may see, so using it with the professional reveals nothing private, but never put one family member's own items into a message drafted for another member; and asking the professional to review and edit their own draft is fine.`;
 
 /** The snapshot JSON fenced as data: any "<" escaped (still valid JSON), so nothing inside can close the block. */
 const fence = (snapshotJson: string) => `<family_snapshot>\n${snapshotJson.replace(/<\/?family_snapshot>/gi, '').replace(/</g, '\\u003c')}\n</family_snapshot>`;
