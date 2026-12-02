@@ -492,6 +492,12 @@ export interface FamilyState {
    * by local data built before this was tracked (the demo), where the day counts unless the family is still using.
    */
   recoveryStartSaved?: string | null;
+  /**
+   * Set by Today's "where are things right now?" card (StartDetailsCard) to the stage it saves: that save is where the
+   * family started, not a move (families.stage_is_start). Sent only with the edit that set it (src/store/sync.ts);
+   * never read back from the server.
+   */
+  stageStartMark?: FamilyStage;
   members: Member[];
   financeRules: FinanceRules;
   /** Who last changed the money rules, and when (server-set). */

@@ -5,6 +5,7 @@ import { chat } from '@/data/features/chat';
 import { appointments, checkIns, doseLogs, goals, medications, meetings, wins } from '@/data/features/daily';
 import { finance } from '@/data/features/money';
 import { num, opt, ts, type Feature, type Row, type Spec } from '@/data/features/spec';
+import { isMissingColumn } from '@/data/familyStart';
 import type {
   FamilyCare, FamilyFocus,
   AgendaItem, AlignmentResponse, AlignmentRound, Ask, CareContact, ChatRelease, ConversationLog, DrugTest, FamilyInsight,
@@ -717,7 +718,15 @@ export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: Fami
     // Coming home after treatment, detox, jail or a hospital stay: the family hears about the overdose risk.
     if (next.cameHome) events.push({ event: 'came_home', id: fid, op: ops.length });
   }
-  if (Object.keys(famPatch).length) ops.push(changedRow('families', sb.from('families').update(famPatch).eq('id', fid)));
+  // Today's "where are things?" card saves the stage as where the family started (stageStartMark, set in this very
+  // edit): the server's stage history then doesn't read it as a move ("Treatment started"). Its trigger only takes the
+  // marker for a family still at 'active' with no real change. A server without the column saves the stage alone, as
+  // src/data/familyStart.ts does.
+  const startMark = famPatch.stage !== undefined && next.stageStartMark === next.stage && prev.stageStartMark !== next.stageStartMark;
+  if (Object.keys(famPatch).length) {
+    const send = (patch: Row) => changedRow('families', sb.from('families').update(patch).eq('id', fid));
+    ops.push(startMark ? Promise.resolve(send({ ...famPatch, stage_is_start: true })).then((r) => (r.error && isMissingColumn(r.error) ? send(famPatch) : r)) : send(famPatch));
+  }
 
   const prevMembers = new Map(prev.members.map((m) => [m.id, m]));
   for (const m of next.members) {
