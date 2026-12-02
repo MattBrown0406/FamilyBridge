@@ -8,11 +8,12 @@ import { useKeepAwake } from 'expo-keep-awake';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { Body, Button, Card, Chips, H2, Intro, Label, Row, Screen, Small } from '@/components/ui';
 import { looksLikeCrisis } from '@/lib/coach';
 import { clip, LIMITS } from '@/lib/limits';
 import { askLive, demoScript, LiveError, type LiveCue, type LiveState } from '@/lib/liveCoach';
+import { afterRecognizerError, quietError } from '@/lib/liveListening';
 import { familyMembers } from '@/lib/scores';
 import i18n from '@/i18n';
 import { dayKey } from '@/lib/dates';
@@ -105,6 +106,11 @@ export default function LiveCoach() {
   const sampleRef = useRef(false);
   // Whether the screen is still here: start() waits on the AI consent and the mic prompt, and someone can leave meanwhile.
   const mounted = useRef(true);
+  // Listening stopped by itself mid-conversation (a call, an alarm, leaving the app): why, shown on the summary step,
+  // where the words heard so far are still kept (on this screen only) and listening can go on.
+  const [stopNote, setStopNote] = useState<string | null>(null);
+  // She was listening when it stopped: listening starts again when the app is back in front.
+  const resumeOnActive = useRef(false);
 
   useEffect(() => {
     AsyncStorage.getItem(CONSENT_KEY)
@@ -191,7 +197,9 @@ export default function LiveCoach() {
     const text = fullText();
     setTranscript(text);
     if (looksLikeCrisis(text.slice(crisisFrom.current))) setLocalCrisis(true);
-    if (!live || sampleRef.current) return;
+    // Not after the conversation ended: the last words (the recognizer's final result comes after Stop) are kept for
+    // the summary, and no more cues are asked for (or counted).
+    if (!live || sampleRef.current || !listening.current) return;
     const newWords = wordCount(text) - lastCueWords.current;
     if (newWords >= WORDS_PER_CUE && Date.now() - lastCueAt.current >= MIN_GAP_MS) request('cue');
   }, [live, request]);
@@ -214,12 +222,27 @@ export default function LiveCoach() {
     if (listening.current) startRecognizer();
   });
   useSpeechRecognitionEvent('error', (e) => {
-    if (e.error === 'no-speech' || e.error === 'aborted') return;
-    const msg = e.error === 'not-allowed' ? t('errors.permission') : e.error === 'audio-capture' || e.error === 'busy' ? t('errors.micBusy') : t('errors.unavailable');
-    // A real error: stop listening (the 'end' event would otherwise restart the mic in a loop) and go back.
+    if (quietError(e.error)) return;
+    // Not this screen's listening (the conversation already ended, or it is the sample): nothing here to stop.
+    if (!listening.current || sampleRef.current) return;
+    const next = afterRecognizerError(e.error, !!fullText());
+    const msg = t(`errors.${next.reason}`);
+    // A real error: stop listening (the 'end' event would otherwise restart the mic in a loop).
     listening.current = false;
-    setPhase('setup');
-    setError(msg);
+    stopCue();
+    if (next.phase === 'setup') {
+      // Nothing was heard yet: back to the start, with why.
+      setPhase('setup');
+      setError(msg);
+      return;
+    }
+    // Words were heard (a call rang, an alarm, the app left for a moment): they stay, on this screen only, so the
+    // summary can still be asked for, and listening can go on from where it stopped.
+    resumeOnActive.current = next.resume;
+    setStopNote(msg);
+    setSaved(false);
+    setLogged(false);
+    setPhase('ask');
   });
 
   const startRecognizer = () => {
@@ -257,7 +280,36 @@ export default function LiveCoach() {
     setElapsed(0);
     startedAt.current = Date.now();
     sessionFamily.current = state.familyId;
+    resumeOnActive.current = false;
+    setStopNote(null);
   };
+
+  // After listening stopped by itself: go on with the same conversation (its words so far are kept).
+  const keepListening = () => {
+    resumeOnActive.current = false;
+    if (listening.current || sampleRef.current || !mounted.current) return;
+    if (!ExpoSpeechRecognitionModule.isRecognitionAvailable()) {
+      setStopNote(t('errors.unavailable'));
+      return;
+    }
+    // Words that weren't final yet when it stopped are kept: the recognizer starts its next result from nothing.
+    committed.current = fullText();
+    interim.current = '';
+    setStopNote(null);
+    setError(null);
+    listening.current = true;
+    setPhase('listening');
+    startRecognizer();
+  };
+  // The app is back in front after an interruption while she was listening: listening starts again by itself.
+  const keepRef = useRef(keepListening);
+  keepRef.current = keepListening;
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active' && resumeOnActive.current) keepRef.current();
+    });
+    return () => sub.remove();
+  }, []);
 
   const start = async () => {
     reset();
@@ -313,9 +365,18 @@ export default function LiveCoach() {
     } catch {
       /* not running */
     }
+    resumeOnActive.current = false;
+    setStopNote(null);
     setSaved(false);
     setLogged(false);
     setPhase('ask');
+  };
+
+  // "Help me say something". With nothing heard yet there are no words to go on: it says so instead of doing nothing.
+  const help = () => {
+    if (!live || sample) return showCue({ state: 'tense', cue: t(`sampleHelps.${setting}`) }, true);
+    if (!fullText()) return setError(t('helpNothingHeard'));
+    void request('help');
   };
 
   const clearWords = () => {
@@ -325,6 +386,8 @@ export default function LiveCoach() {
   };
 
   const wantSummary = async () => {
+    resumeOnActive.current = false;
+    setStopNote(null);
     setPhase('done');
     if (sample) setDebrief({ state: 'calm', cue: t(`sampleDebriefs.${setting}`) });
     // A summary that didn't come (no signal as the call ended) can be asked for again: the words are kept until it
@@ -355,6 +418,8 @@ export default function LiveCoach() {
   };
 
   const noSummary = () => {
+    resumeOnActive.current = false;
+    setStopNote(null);
     newTalk();
     clearWords();
     setDebrief(null);
@@ -399,6 +464,7 @@ export default function LiveCoach() {
     return () => {
       mounted.current = false;
       listening.current = false;
+      resumeOnActive.current = false;
       stopCue();
       sampleTimers.current.forEach(clearTimeout);
       try {
@@ -554,7 +620,7 @@ export default function LiveCoach() {
             </Row>
           ) : null}
 
-          <Pressable accessibilityRole="button" onPress={() => (live && !sample ? request('help') : showCue({ state: 'tense', cue: t(`sampleHelps.${setting}`) }, true))} disabled={busy === 'help'} style={({ pressed }) => [styles.helpBtn, { opacity: pressed || busy === 'help' ? 0.7 : 1 }]}>
+          <Pressable accessibilityRole="button" onPress={help} disabled={busy === 'help'} style={({ pressed }) => [styles.helpBtn, { opacity: pressed || busy === 'help' ? 0.7 : 1 }]}>
             {busy === 'help' ? <ActivityIndicator color={colors.plum} /> : <Ionicons name="hand-left" size={22} color={colors.plum} />}
             <Text style={styles.helpText}>{t('help')}</Text>
           </Pressable>
@@ -576,6 +642,20 @@ export default function LiveCoach() {
 
       {phase === 'ask' ? (
         <View style={{ gap: space(4) }}>
+          {/* Listening stopped by itself (a call, an alarm, leaving the app): why, and a way to go on. */}
+          {stopNote ? (
+            <Card tint={colors.sunriseSoft} style={{ gap: space(2) }}>
+              <Row style={{ alignItems: 'flex-start' }}>
+                <Ionicons name="mic-off" size={20} color={colors.sunrise} />
+                <View style={{ flex: 1, gap: 4 }}>
+                  <Body style={{ fontWeight: '800' }}>{t('stopped.title')}</Body>
+                  <Small style={{ color: colors.ink }}>{stopNote}</Small>
+                  <Small style={{ color: colors.ink }}>{t('stopped.hint')}</Small>
+                </View>
+              </Row>
+              <Button icon="mic" title={t('stopped.keep')} onPress={keepListening} />
+            </Card>
+          ) : null}
           <Card tint={colors.plumSoft} style={{ gap: space(3), alignItems: 'center', paddingVertical: space(6) }}>
             <Ionicons name="sparkles" size={30} color={colors.plum} />
             <H2 style={{ textAlign: 'center' }}>{t('askTitle')}</H2>

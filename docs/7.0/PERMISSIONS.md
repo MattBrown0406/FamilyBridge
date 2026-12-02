@@ -2,7 +2,7 @@
 
 One place for every access rule in the database, **as the migrations implement it today** (through
 `20261201000300_crisis_check_usage.sql`, 61 files: main through `20261128000100_server_final.sql` plus the 7.0 track
-B/C migrations `20261201*`; updated for `20261202000000_invite_pro_hardening.sql`). Nothing here is a proposal: where a rule looks wrong it is listed under
+B/C migrations `20261201*`; updated for `20261202000000_invite_pro_hardening.sql` and `20261202000300_server_fixes.sql`). Nothing here is a proposal: where a rule looks wrong it is listed under
 [Findings](#findings) and left as it is.
 
 - **Machine-readable copy:** `supabase/tests/permissions/matrix.sql`. The SQL tests read only that file. If you add a
@@ -16,6 +16,9 @@ B/C migrations `20261201*`; updated for `20261202000000_invite_pro_hardening.sql
     (`set role` + `request.jwt.claims`): 27 tables x 8 roles of reads and 30 writes compared with the matrix.
 - `supabase/tests/permissions/invite_pro_hardening.test.sql`: the two holes fixed in 20261202 (a practice reading the
   `families` row, anyone who could see a practice reading its staff code), code formats, the code-guessing limit.
+- `supabase/tests/server-fixes/server_fixes.test.sql`: the 20261202000300 fixes (a lapsed report authorization request
+  asked again, `remove_member` on a pending request, names kept to 80 characters, the morning list's weekly release
+  reminder, lab kits that stopped moving, a practice's "full" mark, an index for every foreign key).
 - The held-back `supabase/pending/lock_pro_family_and_staff_code.sql` is applied by `20261202000000_invite_pro_hardening.sql`
   (with the columns added since) and was removed.
 
@@ -70,8 +73,8 @@ changes for `authenticated`/`anon` (the real rule when the policy is broad).
 
 | Table | Read | Insert | Update | Delete | Guard / notes |
 |---|---|---|---|---|---|
-| `families` | M. A practice reads it only through `pro_family()` (what the family shares); `pro_read` was dropped in 20261202 | RPC only (`create_family`) | M, then guard | none | `guard_family_update`: name, invite code, money rules, radar sharing: A only; stage, program, outreach rotation, risk dates, came-home, focus, first step, recovery start: H or A; Insights only via `set_insights_enabled`; `radar_alert_at`/`insights_tried_at` server only. `guard_money_rules`: can't turn off "Receipt required" while you owe one |
-| `family_members` | M (all rows); own row (also pending); Pro(linked): active rows | M, placeholders only (`user_id` null); joining via `join_family` | M, then guard | RPC only (`remove_member`, `delete_account_membership`, admin RPCs) | `guard_member_update`: family/account can't change; `left_at` only via `remove_member`; role fixed once someone has an account; status only via `approve_member`; others' name/relation/color kept |
+| `families` | M. A practice reads it only through `pro_family()` (what the family shares); `pro_read` was dropped in 20261202 | RPC only (`create_family`) | M, then guard | none | `guard_family_update`: name, invite code, money rules, radar sharing: A only; stage, program, outreach rotation, risk dates, came-home, focus, first step, recovery start: H or A; Insights only via `set_insights_enabled`; `radar_alert_at`/`insights_tried_at` server only. `guard_money_rules`: can't turn off "Receipt required" while you owe one. `limit_family_name` (20261202): a new or changed name is cut to 80 characters |
+| `family_members` | M (all rows); own row (also pending); Pro(linked): active rows | M, placeholders only (`user_id` null); joining via `join_family` | M, then guard | RPC only (`remove_member`, `delete_account_membership`, admin RPCs) | `guard_member_update`: family/account can't change; `left_at` only via `remove_member`; role fixed once someone has an account; status only via `approve_member`; others' name/relation/color kept. `limit_member_name` (20261202): a new or changed name or relation is cut to 80 characters. `remove_member` on a pending request (their own, or by A) deletes the row, as `cancel_pending_request` does (20261202) |
 | `agenda_items` | M, except R for `helpers_only` items; Pro(plan) | same as read | same | same | |
 | `alignment_responses` | self and H (each helper sees only their own answers) | self and H | self and H | self and H | family view via `alignment_map` RPC |
 | `appointments` | M; Pro(appointments) | M and (act-for, family professional, or status `upcoming`) | M and (act-for or family professional) | M and (act-for or A) | `verify_member_family` |
@@ -96,7 +99,7 @@ changes for `authenticated`/`anon` (the real rule when the policy is broad).
 | `finance_requests` | M; Pro(money) | M, then guard | M, then guard | M, then guard | `guard_finance_request`: you log for yourself, the person in recovery or a no-account member; approvers never log for another approver; receipt-owed lock; bill proof; votes only from approvers, never on their own request; receipts/acceptance via `money_receipt_action`. `guard_finance_delete` |
 | `goals` | M; Pro(plan) | M | M | M | |
 | `intervention_letters` | author; shared with family: M not R; shared with practice: ongoing link | self and not R | author | author; A when the author left | |
-| `lab_kits` | M; Pro(tests) | RPC only (`register_lab_kit`) | none | registered kits: registrant self, or A when the registrant left | |
+| `lab_kits` | M; Pro(tests) | RPC only (`register_lab_kit`) | none | registered kits: registrant self, or A when the registrant left | `register_lab_kit`: at most 5 kits waiting for a result per family, counting only kits whose status changed in the last 30 days (20261202), and 5 registrations a day per account |
 | `location_checkins` | self; H except a family professional; Pro: the person's release (in and out times) | self | self | self | `guard_location_checkin` |
 | `location_requests` | requester or target | self as requester, H, not family professional | target (answers) | requester while pending | `guard_location_request` |
 | `location_sharing` | M | self | none | self | |
@@ -130,7 +133,7 @@ changes for `authenticated`/`anon` (the real rule when the policy is broad).
 | `info_releases` | signer; recipients; Pro(linked) for practice releases | signer self | signer (revoke) | none | `guard_info_release` |
 | `intake_templates` | staff of the org; families linked to it | RPC only | RPC only | none | SELECT grant only |
 | `intake_responses` | the member self; staff of the org | RPC only (`submit_intake`) | none | none | SELECT grant only |
-| `report_authorizations` | the member self; staff of the org | RPC only | RPC only | none | SELECT grant only |
+| `report_authorizations` | the member self; staff of the org | RPC only | RPC only | none | SELECT grant only. One open request per person and recipient; one whose last day has passed unanswered is renewed in place when the practice asks again (20261202) |
 | `report_log` | M; staff of the org | RPC only (`log_report`) | none | none | SELECT grant only |
 | `access_log` | M; staff of the org | RPC only (`log_access`) | none | none | |
 | `crisis_session_reports` | staff of the org | none (server) | none | none | |
@@ -233,7 +236,9 @@ All 183 pin `search_path`. Who may EXECUTE (exact signatures in `matrix.sql`):
 ## Findings
 
 Found while deriving this matrix and getting the existing SQL tests to run in CI (2026-11-30). **None was changed.**
-F1-F4 make `supabase/tests/known-failures.txt` list the two older SQL test files; remove a line when its fix lands.
+F1-F4 made `supabase/tests/known-failures.txt` list the two older SQL test files. F1 + F2 were fixed by the 20261130
+migrations and F3 + F4 by `20261202000300_server_fixes.sql`, so the list is empty and every SQL test file runs to its
+end in CI.
 
 **F1 + F2 fix: PR #39 into `main`** (`20261130000000_money_rules_member_delete.sql`, not applied yet; Matt applies).
 Its test `supabase/tests/money-rules-delete/money_rules_member_delete.test.sql` is in this suite as a known failure
@@ -243,8 +248,8 @@ until that migration reaches `release/7.0`; with it applied, that test and `year
 |---|---|---|---|---|
 | F2 | **High** (fix: PR #39) | Deleting the family member who last changed the money rules fails: the FK `families.finance_rules_changed_by ... on delete set null` updates `families`, and `guard_money_rules` (BEFORE UPDATE) puts the old member id back because `finance_rules` didn't change, so the delete hits the FK. `delete_account_membership` deletes the member row, so **in-app account deletion fails** for that parent (App Store 5.1.1(v)). Reproduced by `whole_app_audit.test.sql` section 53 (`delete_account_membership` for a parent who had changed the money rules) | `20261127000000_money_proof.sql` `guard_money_rules` | In the trigger, only keep `finance_rules_changed_by` when `current_user in ('authenticated', 'anon')` (the FK action runs as the table owner), or only when the new value isn't null |
 | F1 | Medium (fix: PR #39) | Deleting an auth user directly (dashboard, `auth.admin.deleteUser` while a member row still points at them) fails: `family_members.user_id` is set to null, the `keep_former_account` trigger then inserts that user id into `money_former_accounts`, whose FK to `auth.users` fails because the user is being deleted. The app's delete-account flow deletes member rows first, so it's not hit there | `20261127000000_money_proof.sql` `keep_former_account` | Skip the insert when the user no longer exists (`if exists (select 1 from auth.users where id = old.user_id)`), or make the FK deferrable |
-| F3 | Low (performance) | 26 foreign keys added since 2026-11-15 have no index starting with their column (the whole-app audit's rule 47/49): `location_asks.family_id`, `report_log.authorization_id/staff_id/org_id`, `pro_listings.reviewed_by`, `pro_reviews.org_id/family_id`, `listing_views.viewer`, `directory_requests.member_id/staff_id`, `intake_responses.member_id`, `intake_templates.updated_by`, `report_authorizations.member_id/requested_by`, `review_blocks.member_id`, `review_reports.user_id`, `finance_requests.receipt_accepted_by/receipt_retake_by/receipt_waived_by/logged_by`, `money_former_accounts.family_id/user_id`, `money_proof_files.request_id`, `money_proof_checks.request_id`, `families.finance_rules_changed_by`, `feature_switches.updated_by` (7.0) | migrations 20261115-20261201 | One migration of `create index if not exists ...` |
-| F4 | Medium (performance) | `note_practice_full` is a FOR EACH ROW trigger on `family_links` that recounts the practice's families every row, so bulk link changes are quadratic: deleting a practice with 5,000 links takes ~15 s (7.6 s in this trigger alone; the whole-app test's limit is 2 s) | `20261125000000_practice_rules.sql` | Statement-level trigger with a transition table (once per practice touched) |
+| F3 | Low (performance) (fixed 20261202) | 26 foreign keys added since 2026-11-15 have no index starting with their column (the whole-app audit's rule 47/49): `location_asks.family_id`, `report_log.authorization_id/staff_id/org_id`, `pro_listings.reviewed_by`, `pro_reviews.org_id/family_id`, `listing_views.viewer`, `directory_requests.member_id/staff_id`, `intake_responses.member_id`, `intake_templates.updated_by`, `report_authorizations.member_id/requested_by`, `review_blocks.member_id`, `review_reports.user_id`, `finance_requests.receipt_accepted_by/receipt_retake_by/receipt_waived_by/logged_by`, `money_former_accounts.family_id/user_id`, `money_proof_files.request_id`, `money_proof_checks.request_id`, `families.finance_rules_changed_by`, `feature_switches.updated_by` (7.0) | migrations 20261115-20261201 | Done in `20261202000300_server_fixes.sql`: one index (`<table>_<column>_fk_idx`) per foreign key that had none |
+| F4 | Medium (performance) (fixed 20261202) | `note_practice_full` is a FOR EACH ROW trigger on `family_links` that recounts the practice's families every row, so bulk link changes are quadratic: deleting a practice with 5,000 links takes ~15 s (7.6 s in this trigger alone; the whole-app test's limit is 2 s) | `20261125000000_practice_rules.sql` | Done in `20261202000300_server_fixes.sql` for the case the test measures: a connection deleted along with its practice is skipped (nothing is left to recount or notify). Other bulk changes of one practice's connections still recount per row |
 | F5 | Low | `release_push_token(text)` is executable by anon: anyone who has a device's push token string can delete that registration (stop its notifications). Probably meant for sign-out after the session expired | `push_tokens` RPCs | Require the token's owner, or keep anon but log it; tokens are not public, so low |
 | F6 | Info | Practice staff with the money scope read `finance_requests` (including `receipt_path`/`proof_path`) but no storage policy lets them open the `receipts` files. Every active family member, including the person in recovery, can read every file in the family's receipts folder (they can read the requests too) | storage policies | Decide whether practices should see receipts; if yes, add a read policy by `pro_can_view(fid, 'money')` |
 | F7 | Info | Several policies for role PUBLIC call functions only `authenticated` may run (`pro_can_post_chat`, `pro_sees_chat_item`, `is_family_helper`, `i_am_recovery`, ...). A signed-out request gets "permission denied for function" instead of an empty result. Nothing leaks | many policies | Give those policies `to authenticated`, or revoke anon's table grants (F8) |

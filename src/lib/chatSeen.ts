@@ -24,8 +24,17 @@ export async function markChatSeen(familyId: string | undefined, memberId: strin
   return newest;
 }
 
-/** Messages from someone else since the chat was last opened here. Never opened here: none (no surprise "47 new"). */
+/**
+ * The app's own notice (a pause request), not something someone wrote. A practice's message also has no member on it
+ * (memberId 'system', src/data/features/chat.ts), but it has the staff member who wrote it: that one is a message.
+ */
+const isNotice = (m: ChatMessage): boolean => m.kind === 'pause' || (m.memberId === 'system' && !m.senderStaffId);
+
+/**
+ * Messages from someone else since the chat was last opened here: family members' and a practice's team's. Never
+ * opened here: none (no surprise "47 new").
+ */
 export function unreadCount(chat: readonly ChatMessage[], memberId: string, seenAt: string | null): number {
   if (!seenAt) return 0;
-  return chat.filter((m) => m.at > seenAt && m.memberId !== memberId && m.memberId !== 'system').length;
+  return chat.filter((m) => m.at > seenAt && m.memberId !== memberId && !isNotice(m)).length;
 }

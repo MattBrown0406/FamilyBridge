@@ -2,6 +2,6 @@
 # prints their output but does not fail on them; it DOES fail once a listed file passes, so remove the line when the
 # problem is fixed. A file stops at its first failure, so the checks after that point don't run until it is fixed.
 # Details and the fixes they need: docs/7.0/PERMISSIONS.md, "Findings" (F1-F4). Found 2026-11-30.
+# None today: F1 + F2 were fixed by the 20261130 migrations, F3 + F4 by 20261202000300_server_fixes.sql.
 #
 # path                                                     reason
-supabase/tests/whole-app-audit/whole_app_audit.test.sql    F3 25 foreign keys added since 2026-11-15 have no index; F4 deleting a practice with 5,000 links takes ~15 s (note_practice_full runs per row)

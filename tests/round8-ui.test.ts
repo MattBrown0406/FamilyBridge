@@ -1135,7 +1135,7 @@ test('round 27: user text cut for a length-checked column is cut in code points,
     ['app/tools/live-coach.tsx', ['clip(debrief.cue, LIMITS.conversationSummary)']],
     ['app/tools/ask.tsx', ['clip(note.trim(), 500)', 'clip(line, 600)']],
     ['app/tools/radar.tsx', ['clip(sign.trim(), 200)', 'clip(note.trim(), 500)', 'clip(dateLabel.trim(), 80)']],
-    ['app/tools/rehearse.tsx', ['clip(params.topic, 600)']],
+    ['app/tools/rehearse.tsx', ["clip(takeCarried(params.topic) ?? '', 600)"]],
   ];
   for (const [f, want] of cuts) {
     const src = readFileSync(f, 'utf8');

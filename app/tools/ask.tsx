@@ -8,6 +8,7 @@ import { useTogether } from '@/components/together/useTogether';
 import { useEasyView } from '@/components/EasyView';
 import { Avatar, Body, Button, Card, Empty, Field, H2, Intro, type IconName, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { money, relTime } from '@/lib/dates';
+import { carryText } from '@/lib/talk';
 import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { centsAmount, clip } from '@/lib/limits';
@@ -84,7 +85,7 @@ export default function BeforeYouSayYes() {
       setResponse(null);
     });
   };
-  const practice = (line: string) => router.push({ pathname: '/tools/rehearse', params: { topic: clip(line, 600) } });
+  const practice = (line: string) => router.push({ pathname: '/tools/rehearse', params: { topic: carryText(clip(line, 600)) } });
 
   return (
     <Screen>

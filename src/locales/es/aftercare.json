@@ -47,5 +47,29 @@
     "cameraDenied": "FamilyBridge no puede usar la cámara. Permite el acceso a la cámara para FamilyBridge en Ajustes y vuelve a intentarlo.",
     "failed": "No se pudo abrir ese archivo."
   },
-  "medsOwnerOnly": "Solo {{name}} puede agregar sus medicamentos (en Medicamentos), así que estos no se incluyeron: {{list}}."
+  "medsOwnerOnly": "Solo {{name}} puede agregar sus medicamentos (en Medicamentos), así que estos no se incluyeron: {{list}}.",
+  "demoSample": {
+    "summary": "Plan de ejemplo: pasar a terapia ambulatoria semanal, una cita de seguimiento con psiquiatría, 4 reuniones por semana y seguir con la naltrexona. La familia está invitada a un grupo familiar mensual.",
+    "psychiatry": "Seguimiento con psiquiatría",
+    "therapy": "Terapia ambulatoria",
+    "therapyRepeats": "cada semana, los martes",
+    "familyGroup": "Grupo familiar",
+    "familyRepeats": "el primer sábado de cada mes",
+    "medName": "Naltrexona",
+    "medPurpose": "Reduce las ganas de consumir",
+    "goalTitle": "Encontrar un padrino o una madrina en 30 días",
+    "goalWhy": "Apoyo y responsabilidad constantes después del IOP.",
+    "goalSteps": [
+      "Preguntar en el grupo de los martes",
+      "Intercambiar números",
+      "Llamar una vez por semana"
+    ],
+    "warningSigns": [
+      "Faltar a terapia",
+      "Salir hasta tarde con viejas amistades",
+      "Dormir mal"
+    ],
+    "contactRole": "Encargada del caso (ejemplo)",
+    "caution": "La tolerancia es menor después del tratamiento: ten naloxona en casa."
+  }
 }

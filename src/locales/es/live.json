@@ -35,6 +35,12 @@
   "showTranscript": "Ver lo que está escuchando",
   "hideTranscript": "Ocultar transcripción",
   "nothingYet": "Todavía no se escucha nada.",
+  "helpNothingHeard": "Todavía no se escucha nada. Deja el teléfono cerca y sigue hablando: en cuanto haya palabras, te sugiero qué decir.",
+  "stopped": {
+    "title": "Se dejó de escuchar",
+    "hint": "Lo que se escuchó hasta ahora sigue aquí, y no se guardó nada. Sigue escuchando o pide tu resumen ahora.",
+    "keep": "Seguir escuchando"
+  },
   "debriefTitle": "Tu resumen de coaching",
   "debriefLoading": "Escribiendo tu resumen de coaching…",
   "noDebrief": "Sin resumen — no se escuchó nada.",
@@ -44,6 +50,7 @@
     "permission": "FamilyBridge necesita acceso al micrófono y al reconocimiento de voz. Actívalos en Ajustes → FamilyBridge.",
     "micBusy": "El micrófono está ocupado — normalmente porque hay una llamada activa en este iPhone. Contesta la llamada en otro teléfono en altavoz e inténtalo de nuevo.",
     "unavailable": "El reconocimiento de voz no está disponible en este dispositivo ahora.",
+    "interrupted": "Algo interrumpió el micrófono, normalmente una llamada, una alarma o salir de FamilyBridge un momento.",
     "generic": "Live Coaching no pudo responder en este momento. Lo volverá a intentar a medida que avance la conversación.",
     "consent": "Activa las funciones de IA para usar Live Coaching.",
     "limit": "Llegaste al límite de Live Coaching de hoy. Se renueva mañana.",

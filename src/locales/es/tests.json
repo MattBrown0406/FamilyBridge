@@ -110,5 +110,10 @@
       "rejected": "Rechazado por el laboratorio"
     }
   },
-  "deleteConfirm": "¿Eliminar esta prueba del registro de la familia? No se puede deshacer."
+  "deleteConfirm": "¿Eliminar esta prueba del registro de la familia? No se puede deshacer.",
+  "demoSample": {
+    "prescribedNote": "La naltrexona no aparece en este panel.",
+    "lab": "Pathways IOP (ejemplo)",
+    "summary": "Lectura de ejemplo: todas las sustancias del panel de 12 salieron negativas. La muestra fue válida."
+  }
 }

@@ -30,6 +30,23 @@ export function takeAutoSend(token: string | undefined): string | null {
   return q;
 }
 
+// Words one screen hands to another to be looked at or edited there (a chat message to reword in the Coach, a next
+// step to practice): the same one-time token, for the same reason. Nothing is sent by itself: the other screen only
+// puts the words in its box. Kept apart from the questions above, so such a token can never make the Coach send.
+const carried = new Map<string, string>();
+export function carryText(text: string): string {
+  const token = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+  carried.set(token, text);
+  return token;
+}
+/** The words waiting under this token (once), or null: a link from outside, or a page loaded again, carries none. */
+export function takeCarried(token: string | string[] | undefined): string | null {
+  if (typeof token !== 'string' || !carried.has(token)) return null;
+  const text = carried.get(token)!;
+  carried.delete(token);
+  return text;
+}
+
 /** Keeps the start and the end of a long text (how a talk ended matters as much as how it began). */
 export function clipMiddle(text: string, max: number): string {
   const chars = Array.from(text);
