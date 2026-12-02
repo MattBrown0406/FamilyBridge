@@ -30,6 +30,43 @@ test('every former Tools entry has a home, and every one a person could open fro
   }
 });
 
+test('with a hub switched off (whats_going_on, talk_tab, or both), everything a person could open is still reachable', async () => {
+  const hubs = await import('../src/lib/hubs');
+  const { toolsFor } = await import('../src/data/tools');
+  for (const on of [{ whatsGoingOn: false, talkTab: true }, { whatsGoingOn: true, talkTab: false }, { whatsGoingOn: false, talkTab: false }]) {
+    for (const role of ROLES) {
+      for (const stage of STAGES) {
+        const plan = hubs.planSections(role, stage);
+        const talk = hubs.talkFlow(role, stage);
+        const life = hubs.lifeView(role, stage, false);
+        const off = hubs.switchedOffOnLife(role, stage, on, true);
+        // What's going on's own parts: from its card (switch on) or Life's tiles (off). Insights carries what changed
+        // lately and family patterns.
+        const wgo = on.whatsGoingOn ? hubs.whatsGoingOn(role, true) : off.wgo.flatMap((k) => (k === 'insights' ? ['insights', 'shifts', 'patterns'] : [k]));
+        // Talk: its tab (on), or the AI Coach's tab plus Life's tiles (off).
+        const talking = on.talkTab ? [...talk.steps.flatMap((s) => s.items), ...talk.more] : [...hubs.coachScreenTalk(role), ...off.talk];
+        const reach = new Set<string>([...plan.main, ...plan.more, ...hubs.planTogether(role), 'family', ...talking, ...life.first, ...life.rest, 'finances', ...wgo, ...hubs.helpLinks(role), 'crisis']);
+        for (const x of toolsFor(role, stage, true).shown) assert.ok(reach.has(x.key), `${JSON.stringify(on)} ${role} ${stage}: ${x.key}`);
+        // Every What's going on part and every Talk item for this role is somewhere.
+        for (const k of hubs.whatsGoingOn(role, true)) assert.ok(on.whatsGoingOn || wgo.includes(k), `${role}: ${k}`);
+        for (const k of [...talk.steps.flatMap((s) => s.items), ...talk.more]) assert.ok(talking.includes(k), `${role} ${stage}: ${k}`);
+      }
+    }
+  }
+  // Helpers get letters and outreach on Life while the Talk tab is off; the person in recovery has nothing more to place.
+  assert.deepEqual(hubs.switchedOffOnLife('parent', 'active', { whatsGoingOn: true, talkTab: false }, true).talk, ['letters', 'outreach']);
+  assert.deepEqual(hubs.switchedOffOnLife('recovery', 'recovery', { whatsGoingOn: true, talkTab: false }, true).talk, []);
+  assert.deepEqual(hubs.switchedOffOnLife('parent', 'active', { whatsGoingOn: false, talkTab: true }, true).wgo, ['insights', 'radar', 'progress']);
+  assert.deepEqual(hubs.switchedOffOnLife('recovery', 'active', { whatsGoingOn: false, talkTab: true }, true).wgo, ['radar', 'progress']);
+  assert.deepEqual(hubs.switchedOffOnLife('parent', 'active', { whatsGoingOn: true, talkTab: true }, true), { wgo: [], talk: [] });
+  // Life shows them, with the family at a glance, and the Coach screen still offers its own talk tools.
+  const life = readFileSync('app/(tabs)/life.tsx', 'utf8');
+  assert.match(life, /switchedOffOnLife\(me\.role, stage, \{ whatsGoingOn: useFeature\('whats_going_on'\), talkTab: useFeature\('talk_tab'\) \}, PROGRESS_READY\)/);
+  assert.match(life, /<Fold title=\{t\('wgo\.title'\)\}>\s*<FamilyGlance \/>/);
+  const coach = readFileSync('app/(tabs)/coach.tsx', 'utf8');
+  for (const r of ['/tools/live-coach', '/tools/rehearse', '/tools/talk-plan', '/tools/talk-debrief', '/tools/reply-check']) assert.ok(coach.includes(`'${r}'`), r);
+});
+
 test('Our plan: the stage decides the order; the rest folds under "More of the plan", never removed', async () => {
   const { planSections, PLAN_SECTIONS } = await import('../src/lib/hubs');
   assert.deepEqual(planSections('parent', 'active'), { main: ['pact', 'boundaries', 'treatment', 'goals'], more: ['trust', 'relapse', 'aftercare'] });
