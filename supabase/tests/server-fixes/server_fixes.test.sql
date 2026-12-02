@@ -123,6 +123,34 @@ select pg_temp.ok(pg_temp.try('select remove_member(''00000000-0000-0000-0000-00
 select pg_temp.be(null);
 select pg_temp.ok((select user_id is null and left_at is not null and status = 'active' from family_members where id = :sib), 'who stays as a member who left');
 
+-- The one-off cleanup in the migration: requests to join that no account stands behind are removed (what the old
+-- remove_member left: "pending" and "left"; and a request whose account was deleted outright). A member added without
+-- a phone ('active', no account), one who left, and a request an account is still waiting on all stay.
+select pg_temp.be(:unew);
+select pg_temp.ok(pg_temp.try($q$select join_family('FIXES860', 'Nia', 'sibling', 'Sister')$q$) = 'ok', 'a real request to join, waiting');
+select pg_temp.be(null);
+set local session_replication_role = replica;
+insert into family_members(id, family_id, user_id, name, role, status, left_at) values
+  ('00000000-0000-0000-0000-0000000861c1', :fam, null, 'Ghost', 'sibling', 'pending', now()),
+  ('00000000-0000-0000-0000-0000000861c2', :fam, null, 'Gone', 'sibling', 'pending', null),
+  ('00000000-0000-0000-0000-0000000861c3', :fam, null, 'Grandpa', 'grandparent', 'active', null);
+set local session_replication_role = origin;
+\ir ../../migrations/20261202000300_server_fixes.sql
+select pg_temp.ok(not exists (select 1 from family_members where id in ('00000000-0000-0000-0000-0000000861c1', '00000000-0000-0000-0000-0000000861c2')),
+  'the requests to join with no account are gone');
+select pg_temp.ok((select count(*) = 1 from family_members where id = '00000000-0000-0000-0000-0000000861c3' and status = 'active'), 'a member added without a phone stays');
+select pg_temp.ok((select count(*) = 1 from family_members where user_id = :unew and status = 'pending'), 'a request with its account behind it stays');
+select pg_temp.ok((select count(*) = 1 from family_members where id = :sib and user_id is null and left_at is not null), 'a member who left stays (history)');
+select pg_temp.ok((select count(*) = 2 from family_members where family_id = :fam and status = 'active' and user_id is not null), 'and so do the members');
+-- Nothing left for approve_member to turn into a member with no account.
+select pg_temp.be(:umom);
+select pg_temp.ok(pg_temp.try('select approve_member(''00000000-0000-0000-0000-0000000861c1'', true)') = 'no pending request', 'nothing to approve');
+select pg_temp.be(null);
+delete from family_members where id = '00000000-0000-0000-0000-0000000861c3';
+select pg_temp.be(:unew);
+select cancel_pending_request();
+select pg_temp.be(null);
+
 /* ---------- 3. Names ---------- */
 select pg_temp.be(:unew);
 select pg_temp.ok(pg_temp.try(format('select join_family(%L, %L, %L, %L)', 'FIXES860', repeat('N', 300), 'sibling', repeat('r', 200))) = 'ok', 'a join with a very long name is still taken');

@@ -221,7 +221,7 @@
     "tooMany": "Ya tienes tres solicitudes esperando. Retira una o espera una respuesta.",
     "alreadyAsked": "Ya le pediste ayuda a este profesional. Te responderá aquí.",
     "notInState": "Este profesional no está disponible para tu estado.",
-    "notEligible": "Puedes calificar a un profesional que haya trabajado con tu familia durante dos semanas, o cuya atención haya terminado.",
+    "notEligible": "Puedes calificar a un profesional que haya trabajado con tu familia durante dos semanas, o cuya atención haya terminado después de una sesión o de un mensaje suyo aquí.",
     "rating": "Elige de 1 a 5 estrellas.",
     "notForStage": "Este profesional no ofrece ayuda para familias en esta etapa. Prueba con una coach familiar o una terapeuta.",
     "declinedRecently": "Este profesional te respondió hace poco. Por ahora, prueba con otra persona.",
