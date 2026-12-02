@@ -149,7 +149,7 @@ export default function Lesson() {
         )}
       </Row>
       {mine ? (
-        <Row style={{ justifyContent: 'space-between' }}>
+        <Row wrap style={{ justifyContent: 'space-between' }}>
           <Pill text={t('program.done')} color={colors.sage} icon="checkmark-circle" />
           <Button small kind="ghost" title={t('program.undo')} onPress={toggleDone} />
         </Row>

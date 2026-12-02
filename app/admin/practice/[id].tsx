@@ -100,11 +100,11 @@ export default function AdminPractice() {
           {t(`pro:kinds.${p.kind}`)} · {t('created', { day: fmtDay(dayKey(new Date(p.createdAt))) })}
         </Small>
         <Row style={{ gap: 16, flexWrap: 'wrap', marginTop: 4 }}>
-          <View>
+          <View style={{ flexShrink: 1, maxWidth: '100%' }}>
             <Label>{t('connectCode')}</Label>
             <Text selectable style={{ fontSize: 18, fontWeight: '900', letterSpacing: 2, color: colors.ink }}>{p.connectCode}</Text>
           </View>
-          <View>
+          <View style={{ flexShrink: 1, maxWidth: '100%' }}>
             <Label>{t('staffCode')}</Label>
             <Text selectable style={{ fontSize: 18, fontWeight: '900', letterSpacing: 2, color: colors.ink }}>{p.staffCode}</Text>
           </View>

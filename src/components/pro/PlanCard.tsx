@@ -22,8 +22,8 @@ export function PlanCard() {
   const full = limit !== null && used >= limit;
   return (
     <Card style={{ gap: space(2.5) }}>
-      <Row style={{ justifyContent: 'space-between' }}>
-        <Label>{t('plan.title')}</Label>
+      <Row wrap style={{ justifyContent: 'space-between' }}>
+        <Label style={{ flexShrink: 1 }}>{t('plan.title')}</Label>
         <Pill text={plan === 'none' ? t('plan.trial') : t(`plan.names.${plan}`)} color={plan === 'none' ? colors.sunrise : colors.sage} />
       </Row>
       <Row style={{ alignItems: 'flex-end', gap: 6 }}>

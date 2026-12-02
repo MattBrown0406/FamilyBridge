@@ -311,8 +311,9 @@ export default function Finances() {
       <Progress value={rules.monthlyCap ? spent / rules.monthlyCap : 0} color={spent > rules.monthlyCap ? colors.coral : colors.sage} />
 
       <Row style={{ flexWrap: 'wrap' }}>
-        <Button title={t('newRequest')} icon="add" onPress={openSheet} style={{ flex: 1 }} />
-        {canEditRules ? <Button title={t('moneyRules')} icon="options" kind="secondary" onPress={openRules} style={{ flex: 1 }} /> : null}
+        {/* Side by side where each has room for its words; on a narrow phone (iPhone SE, Easy view) one above the other. */}
+        <Button title={t('newRequest')} icon="add" onPress={openSheet} style={{ flex: 1, minWidth: 150 }} />
+        {canEditRules ? <Button title={t('moneyRules')} icon="options" kind="secondary" onPress={openRules} style={{ flex: 1, minWidth: 150 }} /> : null}
       </Row>
       {/* The first thing a parent on her own tries: a request of her own has nobody to decide it. */}
       {mode === 'synced' && askers.length === 1 && approvers.every((a) => a.id === me.id) ? (

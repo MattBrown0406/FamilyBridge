@@ -8,7 +8,7 @@ const MESSAGES = {
 };
 const PRO_MESSAGES = {
   en: 'The AI Assistant is included with paid practice plans (Solo, Practice and Organization).',
-  es: 'El Asistente de IA está incluido en los planes de pago para prácticas (Solo, Práctica y Organización).',
+  es: 'El Asistente de IA está incluido en los planes de pago para consultas (Solo, Práctica y Organización).',
 };
 
 export function plusRequired(language: string | undefined, headers: Record<string, string>): Response {

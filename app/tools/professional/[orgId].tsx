@@ -205,8 +205,10 @@ export default function ProfessionalDetail() {
           {sessions.length === 0 ? <Small style={{ textAlign: 'center' }}>{t('noSessions')}</Small> : null}
           {sessions.map((s) => (
             <Card key={s.id} style={{ gap: 6 }}>
-              <Row style={{ justifyContent: 'space-between' }}>
-                <Body style={{ fontWeight: '700' }}>{fmtWhen(s.at)}</Body>
+              <Row wrap style={{ justifyContent: 'space-between' }}>
+                <TextCol>
+                  <Body style={{ fontWeight: '700' }}>{fmtWhen(s.at)}</Body>
+                </TextCol>
                 <Pill text={t(`sessionStatus.${s.status}`)} color={s.status === 'attended' ? colors.sage : s.status === 'missed' ? colors.coral : colors.bridge} />
               </Row>
               <Small>{t('with', { name: staffName(s.staffId) })}</Small>

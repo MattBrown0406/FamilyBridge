@@ -41,6 +41,8 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     // Taking a link out of the address bar (December 2) is plain code over the page's own window and the screen's own
     // navigation: the real one, with the importer's react-native (a phone, where it does nothing, unless it says web).
     if (!(name in deps) && name === '@/lib/linkAddress') return loadModule('src/lib/linkAddress.ts', { 'react-native': { Platform: deps['react-native']?.Platform ?? { OS: 'ios' } } }, globals);
+    // Where a link, an email or a code may break (round 4) is a plain function with no imports: the real one.
+    if (!(name in deps) && name === '@/lib/unsplit') return loadModule('src/lib/unsplit.ts', {});
     // Insights' "what was said" and "next step" readers are plain functions: the real ones.
     if (!(name in deps) && name === '@/lib/insightView') return loadModule('src/lib/insightView.ts', {});
     // The model's crisis check (7.0) runs in the background after the word check: off in tests of other things

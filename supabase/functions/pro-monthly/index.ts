@@ -30,7 +30,7 @@ const COPY: Record<Lang, {
   },
   es: {
     subject: (m) => `Tu directorio en FamilyBridge: ${m}`,
-    summary: (v, f, a) => `En ${'{month}'}, tu práctica se vio ${plural(v, 'una vez', '{n} veces')} en Buscar un profesional, y ${plural(f, '1 familia pidió ayuda', '{n} familias pidieron ayuda')} (${plural(a, '1 aceptada', '{n} aceptadas')}).`,
+    summary: (v, f, a) => `En ${'{month}'}, tu consulta se vio ${plural(v, 'una vez', '{n} veces')} en Buscar un profesional, y ${plural(f, '1 familia pidió ayuda', '{n} familias pidieron ayuda')} (${plural(a, '1 aceptada', '{n} aceptadas')}).`,
     person: (n, v, f, a) => `${n}: se vio ${plural(v, 'una vez', '{n} veces')}, ${plural(f, '1 familia pidió ayuda', '{n} familias pidieron ayuda')}, ${plural(a, '1 aceptada', '{n} aceptadas')}`,
     note: 'Una vista es una familia que ve a tu profesional en sus resultados de búsqueda, contada una vez por familia y por día. Los perfiles, solicitudes y reseñas están en la pestaña Consulta y en Mensajes de FamilyBridge.',
   },

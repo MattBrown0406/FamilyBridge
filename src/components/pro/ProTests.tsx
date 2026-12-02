@@ -132,8 +132,8 @@ export function ProTests({ row }: { row: CaseRow }) {
       {logFor ? <Button title={tp('logProgramTest', { name: logFor.name })} icon="add" onPress={startNew} /> : null}
       {(f.labKits ?? []).filter((k) => k.status !== 'resulted').map((k) => (
         <Card key={k.id} style={{ gap: 2 }}>
-          <Row style={{ justifyContent: 'space-between' }}>
-            <Body>{t('kits.kit', { code: k.kitCode })}</Body>
+          <Row wrap style={{ justifyContent: 'space-between' }}>
+            <Body style={{ flexShrink: 1 }}>{t('kits.kit', { code: k.kitCode })}</Body>
             <Pill text={t(`kits.status.${k.status}`)} color={colors.bridge} />
           </Row>
         </Card>

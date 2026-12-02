@@ -19,7 +19,7 @@ import { ProTests } from '@/components/pro/ProTests';
 import { Thread } from '@/components/care/Thread';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { DateTimeField } from '@/components/DateTimeField';
-import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Progress, Row, Screen, Section, Small } from '@/components/ui';
+import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Progress, Row, Screen, Section, Small, TextCol } from '@/components/ui';
 import { addDays, dayKey, fmtDay, fmtWhen, isThisMonth, money, parseDay, relTime } from '@/lib/dates';
 import { serverNowMs } from '@/lib/serverClock';
 import { moneyEventAt } from '@/lib/financeRules';
@@ -620,8 +620,10 @@ function Sessions({ familyId, sessions, draftFor, open }: { familyId: string; se
         const past = new Date(s.at).getTime() < now;
         return (
           <Card key={s.id} style={{ gap: 6 }}>
-            <Row style={{ justifyContent: 'space-between' }}>
-              <Body style={{ fontWeight: '700' }}>{fmtWhen(s.at)}</Body>
+            <Row wrap style={{ justifyContent: 'space-between' }}>
+              <TextCol>
+                <Body style={{ fontWeight: '700' }}>{fmtWhen(s.at)}</Body>
+              </TextCol>
               <Pill text={t(`sessionStatus.${s.status}`)} color={s.status === 'attended' ? colors.sage : s.status === 'missed' ? colors.coral : colors.bridge} />
             </Row>
             <Small>{staffName(s.staffId) || t('common:formerStaff')}</Small>

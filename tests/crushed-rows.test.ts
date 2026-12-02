@@ -36,7 +36,9 @@ test('shared pieces: Row can wrap, TextCol asks for room, and a Pill or Button w
   assert.match(ui, /export function TextCol\(/);
   assert.match(ui, /flexGrow: 1, flexShrink: 1, flexBasis: basis, minWidth: 0/);
   assert.match(ui, /const basis = textColumnBasis\(min, scale\) \+ \(row \? TEXT_COLUMN_LEAD : 0\)/);
-  assert.match(ui, /pill: \{[^}]*flexShrink: 1, maxWidth: '100%' \}/);
+  // The tag itself no longer shrinks for what is beside it (round 4: it was squeezed narrower than its own word, see
+  // r4-ui.test.ts); it is still never wider than its line, where its words wrap.
+  assert.match(ui, /pill: \{[^}]*alignSelf: 'flex-start', maxWidth: '100%' \}/);
   assert.match(ui, /pillText: \{[^}]*flexShrink: 1 \}/);
   assert.match(ui, /btn: \{[^}]*maxWidth: '100%' \}/);
   assert.match(ui, /btnText: \{[^}]*flexShrink: 1, textAlign: 'center' \}/);

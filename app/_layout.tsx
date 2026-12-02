@@ -1,5 +1,6 @@
 import i18n from '@/i18n';
 import { Stack, router, useSegments, type ErrorBoundaryProps } from 'expo-router';
+import { HeaderTitle, type HeaderTitleProps } from 'expo-router/react-navigation';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -173,6 +174,22 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   );
 }
 
+/**
+ * The web's header keeps room for a small button on the right, and Easy view's Home button is three times that: the
+ * button covered the end of the screen's title ("Listos ante una sobre…" under "Inicio"). There the title gives way to
+ * the button and takes a second line when it needs one, so the whole name can be read. A phone's own header already
+ * shortens a title that doesn't fit beside its buttons.
+ */
+const easyHeaderRoom =
+  Platform.OS === 'web'
+    ? ({
+        // The header's own title (the same words, size and heading role), allowed its second line.
+        headerTitle: (props: HeaderTitleProps) => <HeaderTitle {...props} numberOfLines={2} />,
+        headerTitleContainerStyle: { flexShrink: 1, marginEnd: 8 },
+        headerRightContainerStyle: { flexBasis: 'auto' },
+      } as object)
+    : {};
+
 /** The app's screens. Keyed by the white label (BrandProvider) so every screen redraws in the new colors. */
 function AppStack() {
   const { t } = useTranslation();
@@ -193,6 +210,7 @@ function AppStack() {
         ...(Platform.OS === 'web' && !navigation.canGoBack() ? { headerLeft: () => <WebHomeButton label={t('actions.back')} href="/" /> } : {}),
         // Easy view: a screen outside its three tabs (opened from a notification or a link) has a big way Home.
         ...(easy && route.name.startsWith('tools/') ? { headerRight: () => <EasyHomeButton /> } : {}),
+        ...(easy && route.name.startsWith('tools/') ? easyHeaderRoom : {}),
       })}
     >
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
