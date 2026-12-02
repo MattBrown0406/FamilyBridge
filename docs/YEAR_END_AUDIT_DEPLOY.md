@@ -88,5 +88,5 @@ done
 ## Decisions before submitting 6.2
 
 - **`REVENUECAT_SANDBOX_CREDITS`** (edge function secret): without `true`, a sandbox purchase of an SOS session grants nothing, so App Review would buy a session that never arrives. Set it to `true` for the review window, knowing a sandbox credit starts a real session that pages the crisis line.
-- **`supabase/pending/lock_pro_family_and_staff_code.sql`** still isn't applied: until it is, a linked practice can read the whole `families` row through the API (invite code, relapse plan, money rules, where the person came home from, the family's hard dates), even on an SOS link. The app only shows what `pro_family()` allows. 6.1's practice screens read that table directly, so apply it once 6.1 is retired.
+- **`supabase/pending/lock_pro_family_and_staff_code.sql`** still isn't applied: until it is, a linked practice can read the whole `families` row through the API (invite code, relapse plan, money rules, where the person came home from, the family's hard dates), even on an SOS link. The app only shows what `pro_family()` allows. 6.1's practice screens read that table directly, so apply it once 6.1 is retired. (Applied by `20261202000000_invite_pro_hardening.sql`, which removed the pending file.)
 
