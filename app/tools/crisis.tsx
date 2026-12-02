@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Stack, router } from 'expo-router';
+import { Stack, router, useFocusEffect } from 'expo-router';
+import { useCallback } from 'react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Platform, Pressable, Text, View } from 'react-native';
@@ -10,6 +11,7 @@ import { DEMO_FAMILY_ID } from '@/data/seed';
 import { CoachingAfterSosOffer } from '@/components/ServiceOffers';
 import { NaloxoneWhere } from '@/components/safety/SafetyBits';
 import { Body, Button, Card, H2, Label, Screen, Section, Small } from '@/components/ui';
+import { setCrisisShown } from '@/lib/crisisOpen';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 
@@ -31,6 +33,13 @@ const NARCAN_STEPS = ['check', 'call', 'naloxone', 'breathing', 'secondDose', 's
 export default function Crisis({ inTab = false, quick }: { inTab?: boolean; quick?: ReactNode } = {}) {
   const { t } = useTranslation('crisis');
   const { mode, state } = useFamily();
+  // While this is in front, a late AI crisis verdict from the Coach doesn't open a second crisis screen on top.
+  useFocusEffect(
+    useCallback(() => {
+      setCrisisShown(true);
+      return () => setCrisisShown(false);
+    }, []),
+  );
   // Easy view: the call buttons' words grow too.
   const { scale: z } = useEasyView();
   // Offline (an account that couldn't be loaded) this screen is reachable from the offline screen, and the state may

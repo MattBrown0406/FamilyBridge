@@ -43,6 +43,8 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     // The model's crisis check (7.0) runs in the background after the word check: off in tests of other things
     // (crisis-check.test.ts tests it).
     if (!(name in deps) && name === '@/lib/crisisCheck') return { useCrisisCheck: () => () => {}, checkCrisisInBackground: () => {} };
+    // Whether the crisis screen is in front (a plain flag): the real one, fresh for each module loaded.
+    if (!(name in deps) && name === '@/lib/crisisOpen') return loadModule('src/lib/crisisOpen.ts', {});
     // useCare keeps a purchase's mark on the device; a test that cares passes its own storage.
     if (!(name in deps) && name === '@react-native-async-storage/async-storage' && path === 'src/store/useCare.ts') return { __esModule: true, default: { getItem: async () => null, setItem: async () => {} } };
     // Screens' crisis checks (the real wording is tested in crisis-wording.test.ts).

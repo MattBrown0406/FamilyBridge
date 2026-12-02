@@ -5,6 +5,7 @@ import { useFreeAi } from '@/lib/freeAi';
 import { orgName } from '@/lib/orgName';
 import { isLinkLive } from '@/store/careMap';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { crisisShown, setCrisisShown } from '@/lib/crisisOpen';
 import { useEffect, useRef, useState } from 'react';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useTranslation } from 'react-i18next';
@@ -206,7 +207,8 @@ export default function Coach() {
           setBusy(true);
           const crisisFound = await aiVerdict;
           setBusy(false);
-          if (!crisisFound) router.push({ pathname: '/tools/subscription', params: { from: 'limit' } });
+          // Only while the Coach is still in front and in the same family: never over crisis help or another screen.
+          if (!crisisFound && focused.current && familyNow.current === fid) router.push({ pathname: '/tools/subscription', params: { from: 'limit' } });
         }
         // A question sent from another screen isn't lost: it waits in the composer.
         if (!composer.current.text.trim()) setText(q);
@@ -228,7 +230,10 @@ export default function Coach() {
     setCrisis(true);
     aiFlagged.current.add(body);
     update(forFamily(fid, (s) => ({ ...s, coach: flagCrisis(s.coach, body) })));
-    if (!focused.current) router.push('/tools/crisis');
+    if (!focused.current && !crisisShown()) {
+      setCrisisShown(true);
+      router.push('/tools/crisis');
+    }
   };
 
   const ask = async (body: string, attached: typeof shots, typed = body, fromComposer = true) => {
