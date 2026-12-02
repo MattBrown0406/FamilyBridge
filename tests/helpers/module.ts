@@ -65,6 +65,11 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     if (!(name in deps) && name === '@/lib/tabDrafts') return loadModule('src/lib/tabDrafts.ts', { react: deps.react });
     if (!(name in deps) && name === '@/lib/webLink') return loadModule('src/lib/webLink.ts', {});
     if (!(name in deps) && name === '@/lib/links') return { APP_STORE_URL: 'https://apps.apple.com/app/id1' };
+    // The admin check's retry and the billing screen's plan phases (December 2): plain functions, the real ones. The
+    // admin portal's entry card is a name to screens that only place it.
+    if (!(name in deps) && name === '@/lib/adminCheck') return loadModule('src/lib/adminCheck.ts', {});
+    if (!(name in deps) && name === '@/lib/billingPhase') return loadModule('src/lib/billingPhase.ts', {});
+    if (!(name in deps) && name === '@/components/admin/AdminEntry') return { AdminEntry: 'AdminEntry' };
     // How a typed code is read (December 2): a plain function, the real one.
     if (!(name in deps) && name === '@/lib/codes') return loadModule('src/lib/codes.ts', {});
     if (!(name in deps) && name === '@/lib/orgName') return loadModule('src/lib/orgName.ts', {});
@@ -98,7 +103,9 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     if (!(name in deps) && name === '@/lib/shareText') return { shareText: async () => 'shared' };
     if (!(name in deps) && name === '@/components/InviteNextCard') return { InviteNextCard: () => null };
     if (!(name in deps) && name === '@/components/StartDetailsCard') return { StartDetailsCard: () => null, useStartDetails: () => ({ pending: false, finish() {} }) };
-    if (!(name in deps) && name === '@/lib/confirmLink') return { CONFIRM_REDIRECT: 'https://app.familybridgeapp.com/email-confirmed', confirmResult: () => 'ok' };
+    if (!(name in deps) && name === '@/lib/confirmLink') return { CONFIRM_REDIRECT: 'https://app.familybridgeapp.com/email-confirmed', confirmResult: () => 'ok', forgetConfirmation: () => {} };
+    // What the reset page keeps of its link (no imports of its own): the real one, which the store clears at sign-out.
+    if (!(name in deps) && name === '@/lib/resetLink') return loadModule('src/lib/resetLink.ts', {});
     // The Coach tab's one-time send token and the earbud check's native piece (November 20 audit).
     if (!(name in deps) && name === '@/lib/talk' && path === 'app/(tabs)/coach.tsx') return { takeAutoSend: () => null, takeCarried: () => null, TALK_QUESTION_MAX: 3000 };
     // Words handed from one screen to the next under a one-time token (src/lib/talk.ts): in other screens' tests the

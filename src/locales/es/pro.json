@@ -498,6 +498,13 @@
     "pastDueCard": "Para usar otra tarjeta, paga aquí con tu plan actual. Eso cubre tu próximo periodo y se suma a lo ya pagado.",
     "fewerFamiliesLast": "Este plan cubre hasta {{limit}} familias, menos que tu último plan.",
     "lapsed": "Tu plan {{plan}} terminó, así que aplica el límite de la prueba gratis: hasta 3 familias.",
+    "grace": {
+      "pastDue": "Falló el pago de la renovación. Renueva antes del {{date}} para conservar este plan.",
+      "renewing": "El pago de la renovación aún no ha llegado. El plan sigue activo hasta el {{date}}.",
+      "ended": "El tiempo pagado de este plan terminó. Renueva antes del {{date}} para conservarlo."
+    },
+    "stillRenewing": "Su renovación sigue configurada en Square: si un pago se completa, el plan vuelve a activarse. Detén la renovación abajo si no quieres eso.",
+    "stillRenewingApp": "Su renovación sigue configurada fuera de la App Store: si un pago se completa ahí, el plan vuelve a activarse.",
     "fewerFamilies": "Este plan cubre hasta {{limit}} familias, menos que tu plan actual.",
     "alreadyOnPlan": "Ya tienes este plan.",
     "finishing": "Tu último pago todavía se está procesando y tu plan ya está activo. Inténtalo de nuevo en unos minutos.",
@@ -509,9 +516,12 @@
     "contact": "Para elegir un plan, escribe a {{email}}.",
     "cancel": "Detener la renovación automática",
     "cancelConfirm": "¿Detener la renovación? Tu plan sigue activo hasta el {{date}}; después tu práctica vuelve a la prueba gratis (hasta 3 familias).",
+    "cancelConfirmGrace": "¿Detener la renovación? El tiempo pagado de este plan terminó: tu práctica vuelve a la prueba gratis (hasta 3 familias) el {{date}}, a menos que pagues de nuevo.",
+    "cancelConfirmEnded": "¿Detener la renovación? Este plan terminó y tu práctica está en la prueba gratis (hasta 3 familias). El plan no volverá a menos que pagues de nuevo.",
     "cancelYes": "Detener la renovación",
     "cancelNo": "Mantener mi plan",
     "cancelled": "Renovación detenida. Tu plan sigue activo hasta el final del periodo que pagaste.",
+    "cancelledLapsed": "Renovación detenida. Este plan no se renovará.",
     "changed": "Tu facturación acaba de cambiar. Este es tu plan actual. Cancela de nuevo si aún quieres detenerlo.",
     "back": "Volver",
     "done": {

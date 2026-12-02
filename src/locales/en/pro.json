@@ -498,6 +498,13 @@
     "pastDueCard": "To use a new card, check out here on your current plan. That pays for your next period and adds it to what's already paid.",
     "fewerFamiliesLast": "This plan covers up to {{limit}} families, fewer than your last plan.",
     "lapsed": "Your {{plan}} plan has ended, so the free trial's limit applies: up to 3 families.",
+    "grace": {
+      "pastDue": "Renewal payment failed. Renew by {{date}} to keep this plan.",
+      "renewing": "The renewal payment hasn't arrived yet. The plan stays on until {{date}}.",
+      "ended": "This plan's paid time has ended. Renew by {{date}} to keep it."
+    },
+    "stillRenewing": "Its renewal is still set up with Square: a payment that goes through turns the plan back on. Stop the renewal below if you don't want that.",
+    "stillRenewingApp": "Its renewal is still set up outside the App Store: a payment that goes through there turns the plan back on.",
     "fewerFamilies": "This plan covers up to {{limit}} families, fewer than your current plan.",
     "alreadyOnPlan": "You're already on this plan.",
     "finishing": "Your last payment is still being set up, and your plan is already on. Try again in a few minutes.",
@@ -509,9 +516,12 @@
     "contact": "To choose a plan, contact {{email}}.",
     "cancel": "Stop automatic renewal",
     "cancelConfirm": "Stop renewing? Your plan stays active through {{date}}, then your practice returns to the free trial (up to 3 families).",
+    "cancelConfirmGrace": "Stop renewing? This plan's paid time has ended: your practice returns to the free trial (up to 3 families) on {{date}} unless you check out again.",
+    "cancelConfirmEnded": "Stop renewing? This plan has ended and your practice is on the free trial (up to 3 families). The plan won't come back unless you check out again.",
     "cancelYes": "Stop renewing",
     "cancelNo": "Keep my plan",
     "cancelled": "Renewal stopped. Your plan stays active until the end of the period you've paid for.",
+    "cancelledLapsed": "Renewal stopped. This plan won't renew.",
     "changed": "Your billing just changed. Here's your current plan. Cancel again if you still want to stop it.",
     "back": "Back",
     "done": {

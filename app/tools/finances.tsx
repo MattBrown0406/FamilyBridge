@@ -85,12 +85,15 @@ export default function Finances() {
     void loadMoneyLocks(state.familyId).then((locks) => { if (live) setServerLocks(locks); });
     return () => { live = false; };
   }, [locksKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  const earlier = (memberId: string) => (receiptsOn(rules) ? earlierRowLock(state.financeRequests, memberId, serverLocks) : undefined);
+  // `asSender` false: a request someone else logs for them, which only a receipt owed on a request of their own stops.
+  const earlier = (memberId: string, asSender = true) => (receiptsOn(rules) ? earlierRowLock(state.financeRequests, memberId, serverLocks, asSender) : undefined);
   // The receipt that stops this request, whose it reads as (`mine`), and, for one from an earlier row, whose lock it is.
   const owingInfo = ((): { r: FinanceRequest; mine: boolean; who?: string } | undefined => {
     const own = owingRequest(state.financeRequests, requester, rules) ?? loggerOwing;
     if (own) return { r: own, mine: own === loggerOwing || requester === me.id };
-    const theirs = earlier(requester);
+    // As the server's insert check: what the person asked for owes on their own requests stops it whoever sends; what
+    // they owe only as the sender of someone else's (logged for a member with no account) stops it when they send it.
+    const theirs = earlier(requester, requester === me.id);
     if (theirs) return { r: theirs, mine: requester === me.id, who: requester };
     const mine = !iApproveMoney ? earlier(me.id) : undefined;
     return mine ? { r: mine, mine: true, who: me.id } : undefined;

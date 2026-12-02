@@ -23,7 +23,10 @@ test('live coaching: what a recognizer error does, by what was heard', () => {
   assert.equal(rules.quietError('interrupted'), false);
   // Words heard: the summary step, with why; listening starts again by itself unless access was refused.
   assert.deepEqual(rules.afterRecognizerError('interrupted', true), { phase: 'ask', reason: 'interrupted', resume: true });
-  assert.deepEqual(rules.afterRecognizerError('audio-capture', true), { phase: 'ask', reason: 'micBusy', resume: true });
+  // Mid-conversation, 'audio-capture' is what leaving the app for a moment reports: an interruption, not "a call is
+  // active on this iPhone". With nothing heard yet the microphone never started: busy, as before.
+  assert.deepEqual(rules.afterRecognizerError('audio-capture', true), { phase: 'ask', reason: 'interrupted', resume: true });
+  assert.deepEqual(rules.afterRecognizerError('audio-capture', false), { phase: 'setup', reason: 'micBusy', resume: false });
   assert.deepEqual(rules.afterRecognizerError('busy', true), { phase: 'ask', reason: 'micBusy', resume: true });
   assert.deepEqual(rules.afterRecognizerError('network', true), { phase: 'ask', reason: 'unavailable', resume: true });
   assert.deepEqual(rules.afterRecognizerError('not-allowed', true), { phase: 'ask', reason: 'permission', resume: false });
@@ -75,6 +78,10 @@ async function liveCoach() {
   const handlers: Record<string, (e: any) => void> = {};
   const appState: ((s: string) => void)[] = [];
   let available = true;
+  // The screen's focus (expo-router's useFocusEffect): in front when it opens; blur() puts another screen over it.
+  let onFocus: (() => (() => void) | void) | null = null;
+  let onBlur: (() => void) | void;
+  const useFocusEffect = (fn: () => (() => void) | void) => { if (!onFocus) { onFocus = fn; onBlur = fn(); } };
   const { default: LiveCoach } = loadModule('app/tools/live-coach.tsx', {
     react: r.react,
     '@expo/vector-icons': { Ionicons: 'I' }, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' },
@@ -90,7 +97,7 @@ async function liveCoach() {
       },
       useSpeechRecognitionEvent: (name: string, fn: (e: any) => void) => { handlers[name] = fn; },
     },
-    '@/components/callNumber': { callNumber: () => {} }, 'expo-router': { Stack: { Screen: 'S' }, router: { push: () => {} }, useLocalSearchParams: () => ({}) },
+    '@/components/callNumber': { callNumber: () => {} }, 'expo-router': { Stack: { Screen: 'S' }, router: { push: () => {} }, useFocusEffect, useLocalSearchParams: () => ({}) },
     'expo-keep-awake': { useKeepAwake: () => {} },
     'react-native': {
       ActivityIndicator: 'AI', Platform: { OS: 'web' }, Pressable: 'P', StyleSheet: { create: (x: any) => x }, Switch: 'Sw', Text: 'T', View: 'V',
@@ -111,7 +118,9 @@ async function liveCoach() {
   await start.onPress();
   const hear = (transcript: string, isFinal = true) => { render(); handlers.result({ results: [{ transcript }], isFinal }); };
   const fail = (error: string) => { render(); handlers.error({ error }); };
-  return { r, calls, asked, handlers, appState, render, hear, fail, setAvailable: (v: boolean) => { available = v; } };
+  const blur = () => { if (typeof onBlur === 'function') onBlur(); onBlur = undefined; };
+  const focus = () => { onBlur = onFocus?.(); };
+  return { r, calls, asked, handlers, appState, render, hear, fail, blur, focus, setAvailable: (v: boolean) => { available = v; } };
 }
 
 test('live coaching: an interruption after words were heard offers the summary and "Keep listening"; nothing is lost', async () => {
@@ -159,13 +168,108 @@ test('live coaching: back in the app after an interruption, listening starts aga
   h.r.unmount();
 });
 
+/** The phone's clock, moved on by `ms` while `fn` runs (the screen reads Date.now when listening stops and when the app is back). */
+const later = (ms: number, fn: () => void) => {
+  const real = Date.now;
+  Date.now = () => real() + ms;
+  try { fn(); } finally { Date.now = real; }
+};
+const starts = (h: { calls: string[] }) => h.calls.filter((c) => c === 'start').length;
+
+test('live coaching: the microphone never starts by itself long after an interruption (the phone unlocked hours later)', async () => {
+  const h = await liveCoach();
+  h.hear('we need to talk about the rent');
+  // An alarm, or a call she declined: the microphone is interrupted while the app stays in front, so nothing says
+  // "back in the app" for now. She puts the phone down on the summary step, and it locks.
+  h.fail('interrupted');
+  h.render();
+  assert.equal(starts(h), 1);
+  later(5 * 3600e3, () => {
+    h.appState.forEach((fn) => fn('background'));
+    h.appState.forEach((fn) => fn('active'));
+  });
+  assert.equal(starts(h), 1, 'five hours later: nothing starts by itself');
+  const tree = h.render();
+  assert.ok(!find(tree, (p) => p.title === 'stop'), 'not listening');
+  assert.ok(find(tree, (p) => p.title === 'askYes'), 'still on the summary step');
+  // Nor at the next return, even a quick one: the chance is over.
+  h.appState.forEach((fn) => fn('active'));
+  assert.equal(starts(h), 1);
+  // Her own tap still does.
+  find(h.render(), (p) => p.title === 'stopped.keep').onPress();
+  assert.equal(starts(h), 2);
+  assert.ok(find(h.render(), (p) => p.title === 'stop'), 'listening again, because she asked');
+  h.r.unmount();
+});
+
+test('live coaching: back within a minute and a half it starts again by itself; just past that it does not', async () => {
+  assert.equal(rules.AUTO_RESUME_MS, 90_000);
+  const soon = await liveCoach();
+  soon.hear('we need to talk about the rent');
+  soon.fail('interrupted');
+  soon.render();
+  later(60_000, () => {
+    soon.appState.forEach((fn) => fn('background'));
+    soon.appState.forEach((fn) => fn('active'));
+  });
+  assert.equal(starts(soon), 2, 'a call answered and ended within the minute: listening goes on');
+  assert.ok(find(soon.render(), (p) => p.title === 'stop'));
+  soon.r.unmount();
+
+  const late = await liveCoach();
+  late.hear('we need to talk about the rent');
+  late.fail('interrupted');
+  late.render();
+  later(rules.AUTO_RESUME_MS + 5_000, () => late.appState.forEach((fn) => fn('active')));
+  assert.equal(starts(late), 1);
+  assert.ok(find(late.render(), (p) => p.title === 'stopped.keep'), '"Keep listening" is what is left');
+  late.r.unmount();
+
+  // The rule itself: a time it stopped, this screen in front, and no more than the window since.
+  assert.equal(rules.canAutoResume(null, 1_000, true), false);
+  assert.equal(rules.canAutoResume(1_000, 1_000 + rules.AUTO_RESUME_MS, true), true);
+  assert.equal(rules.canAutoResume(1_000, 1_001 + rules.AUTO_RESUME_MS, true), false);
+  assert.equal(rules.canAutoResume(1_000, 2_000, false), false, 'not underneath another screen');
+  assert.equal(rules.canAutoResume(2_000, 1_000, true), false, 'a clock set back is not "soon after"');
+});
+
+test('live coaching: with another screen in front, nothing starts underneath it, nor when she comes back to this one', async () => {
+  const h = await liveCoach();
+  h.hear('we need to talk about the rent');
+  h.fail('interrupted');
+  h.render();
+  // A notification opened another screen over Live Coaching; then she left the app and came back, all within a minute.
+  h.blur();
+  h.appState.forEach((fn) => fn('background'));
+  h.appState.forEach((fn) => fn('active'));
+  assert.equal(starts(h), 1, 'no microphone under a screen she is not looking at');
+  // Back on Live Coaching, and in and out of the app again: still nothing by itself.
+  h.focus();
+  h.appState.forEach((fn) => fn('active'));
+  assert.equal(starts(h), 1);
+  assert.ok(find(h.render(), (p) => p.title === 'stopped.keep'));
+  h.r.unmount();
+
+  // The app back in front while the other screen is still there, then back to this screen: the same.
+  const under = await liveCoach();
+  under.hear('we need to talk about the rent');
+  under.fail('interrupted');
+  under.render();
+  under.blur();
+  under.focus();
+  under.appState.forEach((fn) => fn('active'));
+  assert.equal(starts(under), 1, 'leaving the screen ends the chance, even once back');
+  under.r.unmount();
+});
+
 test('live coaching: once she chose (summary or no summary), coming back to the app does not start the microphone', async () => {
   for (const choice of ['askYes', 'askNo']) {
     const h = await liveCoach();
     h.hear('we need to talk about the rent');
     h.fail('audio-capture');
     const ask = h.render();
-    assert.ok(texts(ask).includes('errors.micBusy'));
+    assert.ok(texts(ask).includes('errors.interrupted'), 'words were heard: an interruption, not "the microphone is busy"');
+    assert.ok(!texts(ask).includes('errors.micBusy'));
     void find(ask, (p) => p.title === choice).onPress();
     await tick();
     h.appState.forEach((fn) => fn('active'));

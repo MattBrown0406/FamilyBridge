@@ -3,7 +3,7 @@ import { useAiConsent } from '@/components/AiConsent';
 import { callNumber } from '@/components/callNumber';
 import { PlusUpsell, usePlus } from '@/components/PlusUpsell';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Stack, router, useLocalSearchParams } from 'expo-router';
+import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useKeepAwake } from 'expo-keep-awake';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -13,7 +13,7 @@ import { Body, Button, Card, Chips, H2, Intro, Label, Row, Screen, Small } from 
 import { looksLikeCrisis } from '@/lib/coach';
 import { clip, LIMITS } from '@/lib/limits';
 import { askLive, demoScript, LiveError, type LiveCue, type LiveState } from '@/lib/liveCoach';
-import { afterRecognizerError, quietError } from '@/lib/liveListening';
+import { afterRecognizerError, canAutoResume, quietError } from '@/lib/liveListening';
 import { familyMembers } from '@/lib/scores';
 import i18n from '@/i18n';
 import { dayKey } from '@/lib/dates';
@@ -109,8 +109,13 @@ export default function LiveCoach() {
   // Listening stopped by itself mid-conversation (a call, an alarm, leaving the app): why, shown on the summary step,
   // where the words heard so far are still kept (on this screen only) and listening can go on.
   const [stopNote, setStopNote] = useState<string | null>(null);
-  // She was listening when it stopped: listening starts again when the app is back in front.
-  const resumeOnActive = useRef(false);
+  // She was listening when it stopped by itself: when that was (null: it didn't, or she has chosen since). Listening
+  // starts again by itself only if the app is back in front soon after, with this screen in front (canAutoResume):
+  // never hours later when she unlocks the phone, and never underneath another screen. After that, or once she has
+  // tapped anything, only "Keep listening" starts it.
+  const resumeOnActive = useRef<number | null>(null);
+  // Whether this screen is the one in front (another screen pushed over it leaves it there, underneath).
+  const focused = useRef(true);
 
   useEffect(() => {
     AsyncStorage.getItem(CONSENT_KEY)
@@ -238,7 +243,7 @@ export default function LiveCoach() {
     }
     // Words were heard (a call rang, an alarm, the app left for a moment): they stay, on this screen only, so the
     // summary can still be asked for, and listening can go on from where it stopped.
-    resumeOnActive.current = next.resume;
+    resumeOnActive.current = next.resume ? Date.now() : null;
     setStopNote(msg);
     setSaved(false);
     setLogged(false);
@@ -280,13 +285,13 @@ export default function LiveCoach() {
     setElapsed(0);
     startedAt.current = Date.now();
     sessionFamily.current = state.familyId;
-    resumeOnActive.current = false;
+    resumeOnActive.current = null;
     setStopNote(null);
   };
 
   // After listening stopped by itself: go on with the same conversation (its words so far are kept).
   const keepListening = () => {
-    resumeOnActive.current = false;
+    resumeOnActive.current = null;
     if (listening.current || sampleRef.current || !mounted.current) return;
     if (!ExpoSpeechRecognitionModule.isRecognitionAvailable()) {
       setStopNote(t('errors.unavailable'));
@@ -301,15 +306,29 @@ export default function LiveCoach() {
     setPhase('listening');
     startRecognizer();
   };
-  // The app is back in front after an interruption while she was listening: listening starts again by itself.
+  // The app (on the web: the tab) is back in front soon after an interruption while she was listening: listening starts
+  // again by itself. One chance only: back too late, or with another screen in front, nothing starts by itself any more
+  // and the "Keep listening" button is what is left.
   const keepRef = useRef(keepListening);
   keepRef.current = keepListening;
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => {
-      if (s === 'active' && resumeOnActive.current) keepRef.current();
+      if (s !== 'active' || resumeOnActive.current === null) return;
+      const may = canAutoResume(resumeOnActive.current, Date.now(), focused.current);
+      resumeOnActive.current = null;
+      if (may) keepRef.current();
     });
     return () => sub.remove();
   }, []);
+  // Another screen in front of this one (a notification opened, Crisis & Safety): nothing starts by itself underneath
+  // it, nor when she comes back to this screen later.
+  useFocusEffect(useCallback(() => {
+    focused.current = true;
+    return () => {
+      focused.current = false;
+      resumeOnActive.current = null;
+    };
+  }, []));
 
   const start = async () => {
     reset();
@@ -365,7 +384,7 @@ export default function LiveCoach() {
     } catch {
       /* not running */
     }
-    resumeOnActive.current = false;
+    resumeOnActive.current = null;
     setStopNote(null);
     setSaved(false);
     setLogged(false);
@@ -386,7 +405,7 @@ export default function LiveCoach() {
   };
 
   const wantSummary = async () => {
-    resumeOnActive.current = false;
+    resumeOnActive.current = null;
     setStopNote(null);
     setPhase('done');
     if (sample) setDebrief({ state: 'calm', cue: t(`sampleDebriefs.${setting}`) });
@@ -418,7 +437,7 @@ export default function LiveCoach() {
   };
 
   const noSummary = () => {
-    resumeOnActive.current = false;
+    resumeOnActive.current = null;
     setStopNote(null);
     newTalk();
     clearWords();
@@ -464,7 +483,7 @@ export default function LiveCoach() {
     return () => {
       mounted.current = false;
       listening.current = false;
-      resumeOnActive.current = false;
+      resumeOnActive.current = null;
       stopCue();
       sampleTimers.current.forEach(clearTimeout);
       try {

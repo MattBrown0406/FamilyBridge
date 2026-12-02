@@ -317,7 +317,7 @@ test('money lock: the server\'s answer shows a lock from before someone joined a
   const mt = loadModule('src/lib/moneyTypes.ts', { '../../supabase/functions/_shared/moneyTypes': loadModule('supabase/functions/_shared/moneyTypes.ts', {}) });
   const owed = { id: 'r1', requesterId: 'ray-old', status: 'approved', receiptOwed: true, amount: 20, category: 'transport' };
   const requests = [owed, { id: 'r2', requesterId: 'ray-new', status: 'pending' }];
-  const locks = [{ memberId: 'ray-new', requestId: 'r1' }];
+  const locks = [{ memberId: 'ray-new', requestId: 'r1', senderOnly: false }];
   // The phone's own rules find nothing for his new row (the request is on the old one)…
   assert.equal(mt.myMoneyLock(requests, 'ray-new', [{ id: 'ray-new', userId: 'u3' }, { id: 'ray-old' }], ['mom'], {}), undefined);
   // …the server ties the two together.
@@ -330,6 +330,29 @@ test('money lock: the server\'s answer shows a lock from before someone joined a
   assert.equal(mt.earlierRowLock([{ ...owed, receiptWaivedAt: 'x' }], 'ray-new', locks), undefined);
   assert.equal(mt.earlierRowLock([{ ...owed, receiptAcceptedAt: 'x' }], 'ray-new', locks), undefined);
   assert.equal(mt.earlierRowLock([], 'ray-new', locks), undefined, 'a request this phone doesn\'t hold');
+  // Someone else logging a request for him is stopped by it too: it is owed on a request of his own.
+  assert.equal(mt.earlierRowLock(requests, 'ray-new', locks, false), owed);
+});
+
+test('money lock: a receipt owed on what someone logged for a member with no account stops them sending, not a parent logging for them', () => {
+  const mt = loadModule('src/lib/moneyTypes.ts', { '../../supabase/functions/_shared/moneyTypes': loadModule('supabase/functions/_shared/moneyTypes.ts', {}) });
+  // Ray logged this for Grandpa (no account) before he was removed and joined again: the request names his old row as
+  // its sender, so only the server can tie it to him, and it says the lock is on what he sends (sender_only).
+  const forGrandpa = { id: 'g1', requesterId: 'grandpa', loggedBy: 'ray-old', status: 'approved', receiptOwed: true, amount: 20, category: 'transport' };
+  const locks = [{ memberId: 'ray-new', requestId: 'g1', senderOnly: true }];
+  // Can Ray ask (his own request, or one he logs for someone)? No: the lock card and his own Send show it.
+  assert.equal(mt.earlierRowLock([forGrandpa], 'ray-new', locks), forGrandpa);
+  assert.equal(mt.earlierRowLock([forGrandpa], 'ray-new', locks, true), forGrandpa);
+  // Can a parent log a request for Ray? Yes, as the database's insert check (it holds a logged request against its
+  // sender only): nothing stops Send.
+  assert.equal(mt.earlierRowLock([forGrandpa], 'ray-new', locks, false), undefined);
+  // The Money screen asks it that way: for whoever the request is for, as sender only when that is the person sending.
+  const screen = src('app/tools/finances.tsx');
+  assert.match(screen, /const earlier = \(memberId: string, asSender = true\) => \(receiptsOn\(rules\) \? earlierRowLock\(state\.financeRequests, memberId, serverLocks, asSender\) : undefined\);/);
+  assert.match(screen, /const theirs = earlier\(requester, requester === me\.id\);/);
+  assert.match(screen, /const mine = !iApproveMoney \? earlier\(me\.id\) : undefined;/);
+  // The lock card ("who can't ask again yet") still shows it: Ray can't ask.
+  assert.match(screen, /return r \? \{ m, r, early: false \} : \{ m, r: earlier\(m\.id\), early: true \};/);
 });
 
 test('money lock: the Money screen asks the server who is locked, and says only a parent can clear an earlier one', async () => {
@@ -342,10 +365,11 @@ test('money lock: the Money screen asks the server who is locked, and says only 
     for (const k of ['mineEarlier', 'rejoinOwed']) for (const v of ['amount', 'type', 'date']) assert.match(lock[k], new RegExp(`\\{\\{${v}\\}\\}`), `${lang} ${k} ${v}`);
   }
   // The loader: rows as the function returns them; no answer when it isn't there.
-  const rows = [{ member_id: 'm1', request_id: 'r1' }, { member_id: 5, request_id: 'r2' }];
+  const rows = [{ member_id: 'm1', request_id: 'r1', sender_only: false }, { member_id: 5, request_id: 'r2' }, { member_id: 'm3', request_id: 'r3', sender_only: true }, { member_id: 'm4', request_id: 'r4' }];
   const load = (rpc: any) => loadModule('src/lib/moneyLocks.ts', { '@/lib/supabase': { supabase: { rpc } } }).loadMoneyLocks;
   const asked: any[] = [];
-  assert.deepEqual(await load(async (name: string, args: any) => (asked.push([name, args]), { data: rows, error: null }))('fam'), [{ memberId: 'm1', requestId: 'r1' }]);
+  assert.deepEqual(await load(async (name: string, args: any) => (asked.push([name, args]), { data: rows, error: null }))('fam'),
+    [{ memberId: 'm1', requestId: 'r1', senderOnly: false }, { memberId: 'm3', requestId: 'r3', senderOnly: true }, { memberId: 'm4', requestId: 'r4', senderOnly: false }]);
   assert.deepEqual(asked, [['money_locks', { p_family: 'fam' }]]);
   assert.equal(await load(async () => ({ data: null, error: { code: 'PGRST202', message: 'no such function' } }))('fam'), null);
   assert.equal(await load(async () => { throw new Error('offline'); })('fam'), null);
@@ -353,7 +377,10 @@ test('money lock: the Money screen asks the server who is locked, and says only 
   assert.equal(await loadModule('src/lib/moneyLocks.ts', { '@/lib/supabase': { supabase: null } }).loadMoneyLocks('fam'), null);
   // The function: as the insert check decides it, for the caller, and for everyone when a parent or partner asks.
   const sql = src('supabase/migrations/20261202000400_tools_fixes.sql');
-  assert.match(sql, /create or replace function public\.money_locks\(p_family uuid\)\s+returns table \(member_id uuid, request_id uuid\)\s+language sql stable security definer set search_path = public/);
+  assert.match(sql, /drop function if exists public\.money_locks\(uuid\);\s+create or replace function public\.money_locks\(p_family uuid\)\s+returns table \(member_id uuid, request_id uuid, sender_only boolean\)\s+language sql stable security definer set search_path = public/);
+  // Both halves of the insert check, and which one it is.
+  assert.match(sql, /select m\.id, coalesce\(o\.own, o\.sent\), o\.own is null/);
+  assert.match(sql, /select money_receipt_owing\(p_family, m\.id\) as own,\s+case when not exists \(select 1 from family_approver_ids\(p_family\) a\(id\) where a\.id = m\.id\)\s+then money_receipt_owing\(p_family, m\.id, true\) end as sent\) o/);
   assert.match(sql, /and \(m\.id = my_member_id\(p_family\) or is_family_approver\(p_family\)\)/);
   assert.match(sql, /revoke all on function public\.money_locks\(uuid\) from public, anon;\s+grant execute on function public\.money_locks\(uuid\) to authenticated;/);
   assert.match(src('supabase/tests/permissions/matrix.sql'), /\('money_locks\(p_family uuid\)', 'authenticated'\)/);

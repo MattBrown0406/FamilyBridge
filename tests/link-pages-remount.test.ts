@@ -6,6 +6,7 @@
 // outside the screen, so a screen started over anyway picks up the same sign-in.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { deferred, loadModule, tick } from './helpers/module';
 
 /** One mounted screen: its own hook state (a second one is the same screen started over). */
@@ -34,7 +35,7 @@ const browser = (href: string) => {
 
 const RESET_URL = 'https://app.familybridgeapp.com/reset-password?token_hash=abc123DEF456&type=recovery';
 
-function resetPage(window: ReturnType<typeof browser>, o: { verify: () => Promise<any>; signedIn?: () => string | null }) {
+function resetPage(window: ReturnType<typeof browser>, o: { verify: () => Promise<any>; signedIn?: () => string | null; url?: () => string }) {
   const verifies: any[] = [];
   const updates: string[] = [];
   const signOuts: string[] = [];
@@ -52,7 +53,7 @@ function resetPage(window: ReturnType<typeof browser>, o: { verify: () => Promis
     const h = hooks();
     const { default: Reset } = loadModule('app/reset-password.tsx', {
       // As expo-linking on the web: the address as it is now.
-      'expo-linking': { useLinkingURL: () => h.react.useState(() => window.location.href)[0], getLinkingURL: () => window.location.href, openURL: async () => {} },
+      'expo-linking': { useLinkingURL: () => (o.url ? o.url() : h.react.useState(() => window.location.href)[0]), getLinkingURL: () => window.location.href, openURL: async () => {} },
       'expo-router': { router: { replace: (r: string) => nav.push(r) }, Stack: { Screen: 'S' } },
       react: h.react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' },
       'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) }, 'react-native': { ActivityIndicator: 'AI', Platform: { OS: 'web' } },
@@ -199,6 +200,113 @@ test('the kept sign-in never gives a new password to another account, and is for
   assert.equal(started, 1);
   assert.equal(lib.resetAttempt(1_000 + lib.RESET_ATTEMPT_MS), a);
   assert.equal(lib.resetAttempt(1_001 + lib.RESET_ATTEMPT_MS), null);
+});
+
+test('a form left open longer than the half hour still saves: the limit is on opening the page with no link, not on the form', async () => {
+  const window = browser(RESET_URL);
+  const p = resetPage(window, { verify: async () => staffSession });
+  const page = p.mount();
+  page.render(); await tick(); await tick();
+  assert.ok(find(page.render(), (x) => x.label === 'reset.new'));
+  // She is interrupted, and comes back to the form 45 minutes later.
+  const real = Date.now;
+  Date.now = () => real() + 45 * 60e3;
+  try {
+    find(page.render(), (x) => x.label === 'reset.new').onChangeText('a new password');
+    find(page.render(), (x) => x.label === 'reset.confirm').onChangeText('a new password');
+    await find(page.render(), (x) => x.title === 'reset.save').onPress();
+    assert.deepEqual(p.updates, ['a new password'], 'saved, not "this link is invalid"');
+    assert.deepEqual(texts(page.render()).filter((x) => x === 'reset.invalidTitle'), []);
+    assert.deepEqual(texts(page.render()).filter((x) => x === 'reset.doneTitle'), ['reset.doneTitle']);
+  } finally { Date.now = real; }
+
+  // The same wait, with the browser reporting the page's own cleaned address meanwhile (it does on any window
+  // message): the open form reads its own link again, and stays.
+  const w2 = browser(RESET_URL);
+  let address = w2.location.href;
+  const hooks2 = { url: () => address };
+  const p2 = resetPage(w2, { verify: async () => staffSession, url: hooks2.url });
+  const page2 = p2.mount();
+  page2.render(); await tick(); await tick();
+  assert.ok(find(page2.render(), (x) => x.label === 'reset.new'));
+  Date.now = () => real() + 45 * 60e3;
+  try {
+    address = w2.location.href; // now the cleaned one
+    assert.equal(address, 'https://app.familybridgeapp.com/reset-password');
+    page2.render(); await tick(); await tick();
+    assert.ok(find(page2.render(), (x) => x.label === 'reset.new'), 'the form stays');
+    assert.deepEqual(texts(page2.render()).filter((x) => x === 'reset.invalidTitle'), []);
+    // Opening the page afresh with no link, that long after: invalid, as before.
+    page2.unmount();
+    const fresh = p2.mount();
+    fresh.render(); await tick(); await tick();
+    assert.deepEqual(texts(fresh.render()).filter((x) => x === 'reset.invalidTitle'), ['reset.invalidTitle']);
+  } finally { Date.now = real; }
+});
+
+test('the kept link goes when its account leaves this device: the next person pressing Back finds no form and no email', async () => {
+  const window = browser(RESET_URL);
+  const p = resetPage(window, { verify: async () => staffSession });
+  const first = p.mount();
+  first.render(); await tick(); await tick();
+  assert.ok(find(first.render(), (x) => x.label === 'reset.new'));
+  assert.ok(texts(first.render()).join(' ').includes('reset.') , 'the form is up');
+  first.unmount(); // she went on into the app without saving
+  // Another account leaving (the one that was signed in here before the link opened) is not this link's.
+  p.resetLink.forgetResetOf('someone-else');
+  p.resetLink.forgetResetOf(null);
+  assert.ok(p.resetLink.heldResetAttempt(), 'kept');
+  // She signs out: the store tells the reset link (FamilyStore's teardownIdentity).
+  p.resetLink.forgetResetOf('staff-1');
+  assert.equal(p.resetLink.heldResetAttempt(), null);
+  assert.equal(p.resetLink.resetAttempt(), null);
+  // The next person presses Back to the page, minutes later: invalid, with nobody's email and no form.
+  const back = p.mount();
+  back.render(); await tick(); await tick();
+  const tree = back.render();
+  assert.deepEqual(texts(tree).filter((x) => x === 'reset.invalidTitle'), ['reset.invalidTitle']);
+  assert.equal(find(tree, (x) => x.label === 'reset.new'), null);
+  assert.equal(JSON.stringify(tree).includes('pat@practice.example'), false);
+  assert.equal(p.verifies.length, 1);
+
+  // A form still open when its account signs out saves nothing (the link is over), whoever is signed in by then.
+  const w2 = browser(RESET_URL);
+  const p2 = resetPage(w2, { verify: async () => staffSession });
+  const open = p2.mount();
+  open.render(); await tick(); await tick();
+  p2.resetLink.forgetResetOf('staff-1');
+  find(open.render(), (x) => x.label === 'reset.new').onChangeText('a new password');
+  find(open.render(), (x) => x.label === 'reset.confirm').onChangeText('a new password');
+  await find(open.render(), (x) => x.title === 'reset.save').onPress();
+  assert.deepEqual(p2.updates, []);
+  assert.deepEqual(texts(open.render()).filter((x) => x === 'reset.invalidTitle'), ['reset.invalidTitle']);
+
+  // A link that is still signing in belongs to nobody yet: the account before it leaving doesn't end it.
+  const lib = loadModule('src/lib/resetLink.ts', {});
+  const signingIn = deferred<any>();
+  const a = lib.startResetAttempt('hash:y', () => signingIn.promise, 1_000);
+  lib.forgetResetOf('u-new');
+  assert.equal(lib.heldResetAttempt(), a);
+  signingIn.resolve({ user: { id: 'u-new' } }); await tick();
+  assert.equal(a.userId, 'u-new');
+  lib.forgetResetOf('u-new');
+  assert.equal(lib.heldResetAttempt(), null);
+});
+
+test('the store tells both link pages when an account leaves, and the confirmation page\'s answer is dropped', async () => {
+  const store = readFileSync('src/store/FamilyStore.tsx', 'utf8');
+  const teardown = store.slice(store.indexOf('const teardownIdentity = useCallback('));
+  const leaving = teardown.slice(0, teardown.indexOf('identity.current = null;'));
+  assert.match(leaving, /if \(identity\.current\) \{[^}]*forgetResetOf\(identity\.current\);\s*forgetConfirmation\(\);\s*\}/, 'only when an account is leaving (not a start with nobody signed in, which a link page may be in the middle of)');
+  const lib = loadModule('src/lib/confirmLink.ts', { '@/lib/links': { APP_WEB_URL: 'https://app.familybridgeapp.com' } });
+  // An expired link read here stays "expired" for the page's own cleaned address...
+  const now = 1_000;
+  const bare = 'https://app.familybridgeapp.com/email-confirmed';
+  assert.equal(await lib.confirmationFor(`${bare}?error=access_denied&error_code=otp_expired`, async () => 'ok', now), 'expired');
+  assert.equal(await lib.confirmationFor(bare, async () => 'ok', now + 1), 'expired');
+  // ...until the account leaves: nothing of it is kept.
+  lib.forgetConfirmation();
+  assert.equal(await lib.confirmationFor(bare, async () => 'ok', now + 2), 'ok');
 });
 
 test('confirmation page started over: the same answer (an expired link stays "expired"), and the code is checked once', async () => {

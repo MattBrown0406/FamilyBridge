@@ -69,3 +69,11 @@ export function confirmationFor(url: string | null | undefined, confirm: (token:
   }
   return opened ? opened.result : Promise.resolve('ok');
 }
+
+/**
+ * An account is leaving this device (Sign out, a session that ended): what the confirmation page read is not kept
+ * for whoever uses this browser next.
+ */
+export function forgetConfirmation(): void {
+  opened = null;
+}
