@@ -629,7 +629,9 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           const writesBefore = writeCount.current;
           const busyBefore = writesInFlight.current > 0;
           let careUnreadable = false;
-          const loaded = await loadFamily(supabase, familyId, uid, local, { prevCare: showing ? stateRef.current.care : undefined, onCareUnreadable: () => { careUnreadable = true; }, deadlineMs: background ? undefined : READ_DEADLINE_MS });
+          // A quiet read while the phone's copy is on screen has the explicit read's deadline too: one that hangs must
+          // not hold the re-read loop (readAgainFromCache waits for a running read rather than replacing it).
+          const loaded = await loadFamily(supabase, familyId, uid, local, { prevCare: showing ? stateRef.current.care : undefined, onCareUnreadable: () => { careUnreadable = true; }, deadlineMs: background && !fromCache.current ? undefined : READ_DEADLINE_MS });
           if (stale()) return;
           if (showing && (busyBefore || writesInFlight.current > 0 || writeCount.current !== writesBefore)) {
             // A background reload reads again once the writes have landed. An explicit one (after connecting, approving,
@@ -1420,7 +1422,12 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   /** A quiet read of the family shown from the phone's copy (7.0), once the phone may be online again. */
   function readAgainFromCache() {
     const s = sessionRef.current;
-    if (s && identity.current === s.user.id) void loadSyncedRef.current(s, true).catch(() => {});
+    if (!s || identity.current !== s.user.id) return;
+    // A read for this account is running (the last timer's, a reconnect's, Retry): its answer is what this one would
+    // get, and starting another would make it stale and throw it away (on a slow connection, every time). Leave it be.
+    const key = `${epoch.current}:${s.user.id}`;
+    if ((readsRunning.current.get(key) ?? 0) > 0) return;
+    void quietRead(s, key);
   }
   const poll = useCallback((opts?: { afterWrite?: boolean }): Promise<void> => {
     const s = sessionRef.current;

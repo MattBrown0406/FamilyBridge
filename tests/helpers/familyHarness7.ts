@@ -52,7 +52,7 @@ export interface Harness7 {
   render: () => any; io: any; idle: () => Promise<void>; runTimers: () => Promise<void>; disk: Map<string, string>;
   client: InstanceType<typeof reactQuery.QueryClient>; families: Record<string, any>; familyCache: any; writeQueue: any;
   setOnline: (on: boolean) => void; remoteChange: (payload?: any) => void; authEvent: (event: string, s: any) => void;
-  persisted: () => Promise<void>; unmount: () => void;
+  persisted: () => Promise<void>; unmount: () => void; timers: Map<number, () => any>;
 }
 
 export function familyHarness7(o: HarnessOptions = {}): Harness7 {
@@ -149,11 +149,14 @@ export function familyHarness7(o: HarnessOptions = {}): Harness7 {
     else if (e.table === 'appointments' && e.op === 'delete') s.appointments = s.appointments.filter((x: any) => x.id !== e.where.id);
     else if (e.table === 'finance_requests' && e.op === 'insert') s.financeRequests.push({ id: e.value.id, requesterId: e.value.requester_id, amount: e.value.amount, purpose: e.value.purpose, category: e.value.category, payTo: e.value.pay_to, status: e.value.status, votes: e.value.votes, receiptConfirmed: false, createdAt: '2026-11-30T10:00:00.000Z' });
   }
-  const load = async (_sb: any, familyId: string, uid: string, local: any) => {
+  const load = async (_sb: any, familyId: string, uid: string, local: any, opts: any = {}) => {
     io.busy++; io.loads++;
+    io.loadOpts = opts;
     try {
       await tick();
       io.network.push('read:family');
+      // io.loadHold: a slow read (answers when the test lets it go).
+      if (io.loadHold) await io.loadHold();
       if (!io.online) throw new Error('Network request failed');
       const s = families[familyId];
       return { ...structuredClone(s), familyId, ...local };
@@ -239,6 +242,8 @@ export function familyHarness7(o: HarnessOptions = {}): Harness7 {
     remoteChange: (payload?: any) => onChange?.(payload),
     authEvent: (event: string, s: any) => { session = s; authChange(event, s); },
     /** Throttled saves of the cache (1 s) have reached the phone. */
+    /** The store's fake timers, by id (a test can fire them one round at a time). */
+    timers,
     persisted: () => new Promise<void>((r) => setTimeout(r, 1150)),
     unmount: () => client.unmount(),
   };

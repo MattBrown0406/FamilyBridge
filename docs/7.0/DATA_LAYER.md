@@ -114,7 +114,9 @@ Each feature owns its table specs (moved unchanged from `sync.ts`) and can be re
   that keeps failing, and a later refusal reports itself (undo + banner).
 - While the phone's copy is on screen and NetInfo says online (a start whose first read failed at the connection), the
   family is read again on a timer (2 s, doubling to 1 min) until a read is shown, and after any save that got through.
-  Its note (`common:offlineCopy`) stays until then.
+  Its note (`common:offlineCopy`) stays until then. The timer, a reconnect and a save that got through start a read
+  only when none is running for the account (a new one would make the running one stale and throw it away), and such a
+  read has the explicit read's deadline (45 s), so a hung one can't hold the loop.
 - Two tabs of the web app share the stored waiting edits: each tab writes its own plus the stored ones it has never had
   (merged by edit id), so closing one never loses the other's. Both may send the same edit; the second finds its row
   there and counts it as saved **without announcing it again** (and the notify function sends a win or a missed
