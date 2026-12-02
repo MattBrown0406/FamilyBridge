@@ -18,11 +18,12 @@ const ICON: Record<CoachRouteId, IconName> = {
  * The tools a Coach answer points to, as buttons under it (7.0, "Tell me what happened"): crisis help first when the
  * question looks like an emergency, then what the question and the answer are about (src/lib/coachRoutes.ts).
  */
-export function CoachNextTools({ question, answer, role, stage }: { question: string; answer: string; role: Role; stage: FamilyStage }) {
+export function CoachNextTools({ question, answer, role, stage, crisis = false }: { question: string; answer: string; role: Role; stage: FamilyStage; crisis?: boolean }) {
   const { t } = useTranslation('nextStep');
   // Part of the front door (switch coach_front_door): off, answers have no tool buttons, as before 7.0.
   const on = useFeature('coach_front_door');
-  const routes = coachRoutes({ question, answer, role, stage, crisis: looksLikeCrisis(question) });
+  // The word check, or the AI check's mark on the question (CoachMessage.crisis): crisis help first.
+  const routes = coachRoutes({ question, answer, role, stage, crisis: crisis || looksLikeCrisis(question) });
   if (!on || !routes.length) return null;
   return (
     <View style={{ gap: space(1.5), alignSelf: 'flex-start', maxWidth: '90%' }}>
