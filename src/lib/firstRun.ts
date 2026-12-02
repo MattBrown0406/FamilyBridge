@@ -47,6 +47,8 @@ export const OWN_WORDS_MAX = 1500;
 
 export interface FirstRun {
   familyId: string;
+  /** The account that typed it: only that account ever sees it again (a shared iPad, another member signing in). */
+  uid: string;
   situation: Situation;
   /** Their own words (optional), sent to the Coach only when they tap to send them. */
   text: string;
@@ -55,21 +57,23 @@ export interface FirstRun {
   asked?: boolean;
 }
 
-const KEY = 'fb.firstRun';
+/** Also removed when an account leaves this phone (clearPendingCodes) and by "Delete my account" (privateKeysToForget). */
+export const FIRST_RUN_KEY = 'fb.firstRun';
+const KEY = FIRST_RUN_KEY;
 
 export async function saveFirstRun(run: FirstRun): Promise<void> {
   await AsyncStorage.setItem(KEY, JSON.stringify({ ...run, text: run.text.slice(0, OWN_WORDS_MAX) })).catch(() => {});
 }
 
-/** The first-run answer for this family (made on this phone), or null. */
-export async function readFirstRun(familyId?: string | null): Promise<FirstRun | null> {
-  if (!familyId) return null;
+/** The first-run answer for this family, typed by this account on this phone, or null (anyone else's is never read). */
+export async function readFirstRun(familyId?: string | null, uid?: string | null): Promise<FirstRun | null> {
+  if (!familyId || !uid) return null;
   const v = await AsyncStorage.getItem(KEY).catch(() => null);
   if (!v) return null;
   try {
     const r = JSON.parse(v) as Partial<FirstRun>;
-    if (r && r.familyId === familyId && isSituation(r.situation)) {
-      return { familyId, situation: r.situation, text: typeof r.text === 'string' ? r.text : '', at: typeof r.at === 'string' ? r.at : '', asked: r.asked === true };
+    if (r && r.familyId === familyId && r.uid === uid && isSituation(r.situation)) {
+      return { familyId, uid, situation: r.situation, text: typeof r.text === 'string' ? r.text : '', at: typeof r.at === 'string' ? r.at : '', asked: r.asked === true };
     }
   } catch {
     /* unreadable: nothing */
@@ -77,8 +81,8 @@ export async function readFirstRun(familyId?: string | null): Promise<FirstRun |
   return null;
 }
 
-export async function markFirstRunAsked(familyId: string): Promise<void> {
-  const r = await readFirstRun(familyId);
+export async function markFirstRunAsked(familyId: string, uid: string): Promise<void> {
+  const r = await readFirstRun(familyId, uid);
   if (r) await AsyncStorage.setItem(KEY, JSON.stringify({ ...r, asked: true })).catch(() => {});
 }
 

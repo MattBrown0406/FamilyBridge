@@ -86,7 +86,13 @@ export const dismissInviteCard = (familyId?: string | null) => markFor(INVITE_CA
 export const startDetailsDone = (familyId?: string | null) => markedFor(DETAILS_KEY, familyId);
 export const markStartDetailsDone = (familyId?: string | null) => markFor(DETAILS_KEY, familyId);
 
-/** On sign-out: a code saved on a shared device isn't carried into the next person's account. */
+/** The first-run answer and the words typed with it (src/lib/firstRun.ts FIRST_RUN_KEY): an account's own, never the next person's. */
+const FIRST_RUN_KEY = 'fb.firstRun';
+
+/**
+ * On sign-out (and any account leaving this phone): a code saved on a shared device isn't carried into the next person's
+ * account, and neither are the words typed at setup.
+ */
 export async function clearPendingCodes(): Promise<void> {
-  await AsyncStorage.multiRemove([KEY, INVITE_KEY, FRESH_KEY, INVITE_CARD_KEY, DETAILS_KEY]).catch(() => {});
+  await AsyncStorage.multiRemove([KEY, INVITE_KEY, FRESH_KEY, INVITE_CARD_KEY, DETAILS_KEY, FIRST_RUN_KEY]).catch(() => {});
 }
