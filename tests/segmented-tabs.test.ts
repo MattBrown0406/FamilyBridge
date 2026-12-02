@@ -20,6 +20,10 @@ test('revealOffset: nothing moves for a tab in view; otherwise the nearest offse
   assert.equal(revealOffset({ x: 660, width: 90 }, 673, 343), 644, 'half in view on the left');
   // A tab wider than the row shows from its start.
   assert.equal(revealOffset({ x: 400, width: 500 }, 0, 343), 384);
+  // The last tab: never past the row's end (iOS would leave a blank strip there).
+  assert.equal(revealOffset({ x: 900, width: 100 }, 0, 343, undefined, 1000), 657, 'stops at content width minus the row');
+  assert.equal(revealOffset({ x: 300, width: 90 }, 0, 343, undefined, 1000), 63, 'a middle tab is unaffected');
+  assert.equal(revealOffset({ x: 100, width: 90 }, 0, 150, undefined, 190), 40, 'short content: never past its end');
   // Not measured yet: nothing to do.
   assert.equal(revealOffset({ x: 400, width: 90 }, 0, 0), null);
   assert.equal(revealOffset({ x: 400, width: 0 }, 0, 343), null);
@@ -53,15 +57,16 @@ test('a phone: the row opens on the chosen tab (no slide), and follows the choic
   const first = s.render();
   assert.equal(nodes(first).find((n: any) => n.type === 'ScrollView').props.role, 'tablist');
   layOut(first, scrolls);
-  // Messages (330–430) is cut off by a 343-point row: brought in whole, at once.
-  assert.deepEqual(scrolls, [{ x: 103, animated: false }]);
+  // Messages (330–430) is cut off by a 343-point row: brought in whole, at once. It is the last tab measured so far, so the row
+  // stops at its own end (430 − 343), not 16 points past it.
+  assert.deepEqual(scrolls, [{ x: 87, animated: false }]);
   // Laid out again (a badge's count changed): the row stays where the person left it.
   layOut(s.render(), scrolls);
   assert.equal(scrolls.length, 1);
   // Another tab chosen (by a tap, or a notification opening a tab): the row slides to it.
   s.choose('notes');
   layOut(s.render(), scrolls);
-  assert.deepEqual(scrolls[1], { x: 233, animated: true });
+  assert.deepEqual(scrolls[1], { x: 217, animated: true });
   s.choose('overview');
   s.render();
   assert.deepEqual(scrolls[2], { x: 0, animated: true });

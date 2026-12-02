@@ -45,7 +45,10 @@ export function Segmented<T extends string>({ options, value, onChange, labels, 
     const spot = spots.current.get(value);
     if (!spot || !seen.current.width) return;
     shownFor.current = value;
-    const x = revealOffset(spot, seen.current.scrolled, seen.current.width);
+    // The row's content ends where its last measured tab ends.
+    let contentEnd = 0;
+    for (const t of spots.current.values()) contentEnd = Math.max(contentEnd, t.x + t.width);
+    const x = revealOffset(spot, seen.current.scrolled, seen.current.width, undefined, contentEnd);
     if (x === null) return;
     seen.current.scrolled = x;
     row.current?.scrollTo({ x, animated });
