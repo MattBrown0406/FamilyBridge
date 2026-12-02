@@ -6,7 +6,7 @@
 // Secret: SQUARE_WEBHOOK_SIGNATURE_KEY (the subscription's signature key). SQUARE_WEBHOOK_URL overrides the URL
 // used for signing if it differs from the default.
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
-import { addNote, editNote, finalizeCheckout, notFound, paidThrough, prevKeptNote, sq, SQUARE_CANCEL_FAILED_NOTE, withoutNotes } from '../_shared/square.ts';
+import { addNote, editNote, finalizeCheckout, isPeriod, isPlan, notFound, paidThrough, prevKeptNote, sq, SQUARE_CANCEL_FAILED_NOTE, withoutNotes } from '../_shared/square.ts';
 import { BodyTooLarge, readText, tooLarge } from '../_shared/body.ts';
 /** A Square event is a few KB: generous, but bounded (read before the signature can be checked). */
 const MAX_BODY = 256 * 1024;
@@ -66,7 +66,7 @@ Deno.serve(async (req) => {
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
   const now = new Date().toISOString();
   const bySub = async (subId?: string) =>
-    subId ? (await db.from('practice_billing').select('org_id, status, source, last_payment_at, note').eq('square_subscription_id', subId).maybeSingle().throwOnError()).data : null;
+    subId ? (await db.from('practice_billing').select('org_id, status, source, last_payment_at, note, plan, period').eq('square_subscription_id', subId).maybeSingle().throwOnError()).data : null;
 
   try {
     switch (ev.type) {
@@ -106,8 +106,15 @@ Deno.serve(async (req) => {
         const { subscription } = await sq(`/v2/subscriptions/${subId}`);
         if (subscription?.charged_through_date) {
           // Never shorten: an admin extension or a longer paid period stays.
-          const { data: org } = await db.from('organizations').select('plan_until').eq('id', b.org_id).single().throwOnError();
+          const { data: org } = await db.from('organizations').select('plan, plan_until').eq('id', b.org_id).single().throwOnError();
           await db.from('organizations').update({ plan_until: later(org?.plan_until, paidThrough(subscription.charged_through_date)) }).eq('id', b.org_id).throwOnError();
+          // A paid renewal never buys nothing: a practice whose plan was taken off while this subscription kept
+          // charging (e.g. an admin's "remove plan" from before that stopped the renewal) gets back the plan this
+          // subscription pays for, as its billing record has it. Only while it still has none (an admin's or a
+          // checkout's plan saved meanwhile stays).
+          if (org?.plan === 'none' && isPlan(b.plan)) {
+            await db.from('organizations').update({ plan: b.plan, billing_period: isPeriod(b.period) ? b.period : null }).eq('id', b.org_id).eq('plan', 'none').throwOnError();
+          }
         }
         // The status follows the subscription Square just reported: one whose scheduled cancel was removed in Square
         // renews again, so it is 'active' even if this row still says 'canceling'.

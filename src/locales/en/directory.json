@@ -221,7 +221,7 @@
     "tooMany": "Three of your requests are waiting already. Withdraw one, or wait for an answer.",
     "alreadyAsked": "You already asked this professional. They will answer here.",
     "notInState": "This professional isn't available for your state.",
-    "notEligible": "You can review a professional who has worked with your family for two weeks, or whose care has ended.",
+    "notEligible": "You can review a professional who has worked with your family for two weeks, or one whose care has ended after a session or a message from them here.",
     "rating": "Choose 1 to 5 stars.",
     "notForStage": "This professional doesn't offer help for families at this stage. Try a family coach or therapist.",
     "declinedRecently": "This professional answered you recently. Try someone else for now.",

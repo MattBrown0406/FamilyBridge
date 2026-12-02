@@ -10,21 +10,29 @@
 -- guard_finance_request decides it:
 --   money_receipt_owing(family, requester) is not null
 --   or (the sender isn't a parent or partner and money_receipt_owing(family, sender, true) is not null)
--- which, for someone asking for themselves, is money_receipt_owing(family, member, not a parent or partner).
+-- Two locks, as the check has two halves, and the answer says which one holds a member (sender_only):
+--   false: money_receipt_owing(family, member) — a receipt owed on a request of their own. Nobody can ask for them,
+--          whoever sends it (a parent logging one for them is refused too).
+--   true:  only money_receipt_owing(family, member, true), for someone who isn't a parent or partner — a receipt owed
+--          on a request they logged for a member with no account. It stops them sending a request (their own, or for
+--          someone else); a parent can still log one for them, and the app must not stop that.
 -- The caller's own lock always; every current account holder's for a parent or partner (who decides on receipts).
 -- Nothing here shows more than the family's money requests already do (finance_requests is readable by the family).
+-- (Dropped first: a database that had this file's first version has it with two columns, which "or replace" can't change.)
+drop function if exists public.money_locks(uuid);
 create or replace function public.money_locks(p_family uuid)
-returns table (member_id uuid, request_id uuid)
+returns table (member_id uuid, request_id uuid, sender_only boolean)
 language sql stable security definer set search_path = public as $$
-  select m.id, o.request_id
+  select m.id, coalesce(o.own, o.sent), o.own is null
     from family_members m
    cross join lateral (
-     select money_receipt_owing(p_family, m.id,
-              not exists (select 1 from family_approver_ids(p_family) a(id) where a.id = m.id)) as request_id) o
+     select money_receipt_owing(p_family, m.id) as own,
+            case when not exists (select 1 from family_approver_ids(p_family) a(id) where a.id = m.id)
+                 then money_receipt_owing(p_family, m.id, true) end as sent) o
    where m.family_id = p_family and m.status = 'active' and m.user_id is not null and m.left_at is null
      and my_member_id(p_family) is not null
      and (m.id = my_member_id(p_family) or is_family_approver(p_family))
-     and o.request_id is not null;
+     and coalesce(o.own, o.sent) is not null;
 $$;
 revoke all on function public.money_locks(uuid) from public, anon;
 grant execute on function public.money_locks(uuid) to authenticated;

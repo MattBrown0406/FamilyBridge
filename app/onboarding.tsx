@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { AccountSection } from '@/components/AccountSection';
+import { AdminEntry } from '@/components/admin/AdminEntry';
 import { useEasyView } from '@/components/EasyView';
 import { offersEasyView } from '@/lib/easyView';
 import { useEffect, useState } from 'react';
@@ -32,7 +33,7 @@ const ORG_KINDS = ['interventionist', 'treatment_center', 'outpatient', 'sober_l
 
 export default function Onboarding() {
   const { t } = useTranslation('auth');
-  const { createFamily, joinFamily, createOrg, joinOrg, signOut, syncError, session, mode } = useFamily();
+  const { createFamily, joinFamily, createOrg, joinOrg, signOut, syncError, session, mode, isAdmin } = useFamily();
   const easy = useEasyView();
   const ROLE_LABEL: Record<Role, string> = {
     recovery: t('onboarding.roleRecovery'),
@@ -416,6 +417,9 @@ export default function Onboarding() {
           ) : null}
         </View>
 
+        {/* An admin with no family or practice of their own: the way (back) into the portal. They land there on their
+            own once the admin check answers; this covers a check that answered late, and coming here from the portal. */}
+        {isAdmin ? <AdminEntry /> : null}
         <AccountSection />
         <Button title={t('onboarding.signOut')} kind="ghost" onPress={signOut} style={{ alignSelf: 'center' }} />
         <View style={{ marginTop: 24, marginBottom: 8 }}>

@@ -69,3 +69,14 @@ test('BrandingCard deletes replaced and removed logos only after the save, best-
   assert.match(src, /const path = `\$\{org\.id\}\/logo-/);
   assert.match(readFileSync('app/pro/(tabs)/practice.tsx', 'utf8'), /owner \? <BrandingCard \/> : null/);
 });
+
+test('two branded practices: the one the family has been with longest this time, not the one whose first link is oldest', () => {
+  const a = org('a', { brandPrimary: '#2B4C8C', brandName: 'Left and came back' });
+  const b = org('b', { brandPrimary: '#7A1F3D', brandName: 'There all along' });
+  // The family first connected with A in January, left, connected with B in March, and came back to A in September:
+  // A's link row (and its created_at) is the January one, with this connection's start in connectedAt.
+  const links = [link('a', '2026-01-05T00:00:00.000Z', { connectedAt: '2026-09-20T00:00:00.000Z' }), link('b', '2026-03-01T00:00:00.000Z', { connectedAt: '2026-03-01T00:00:00.000Z' })];
+  assert.equal(familyBrand(care([a, b], links), NOW)?.name, 'There all along');
+  // A link from before connectedAt was recorded counts from when it was made, as before.
+  assert.equal(familyBrand(care([a, b], [link('a', '2026-01-05T00:00:00.000Z'), link('b', '2026-03-01T00:00:00.000Z')]), NOW)?.name, 'Left and came back');
+});

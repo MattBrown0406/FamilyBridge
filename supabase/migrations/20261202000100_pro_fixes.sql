@@ -1,10 +1,13 @@
--- Professional-side fixes from the December 2 deep audit. No new tables, columns or functions: four functions are
+-- Professional-side fixes from the December 2 deep audit. No new tables, columns or functions: five functions are
 -- redefined with the same signatures and grants.
 --
---   1) Reviews: the rule everywhere (20261123000000's header, save_review's refusal, the app's words) is "a
+--   1) Reviews: the rule everywhere (20261123000000's header, save_review's refusal, the app's words) was "a
 --      professional who has worked with your family for two weeks, or whose care has ended". The query asked for two
 --      weeks of connection on ended care too, so care that ended sooner (an intervention done in nine days) could
---      never be reviewed.
+--      never be reviewed. Ended care now counts however long it lasted, once that professional really worked with
+--      the family here: a session they attended, or a message from them. Being the family's responsible person is
+--      not enough for care that ended inside two weeks: a one-person practice is given that the moment a family
+--      connects (fill_sole_lead), so "connect, end, review" would have opened a review seconds after connecting.
 --   2) A handoff accepted without switches (an older app, or the app's own fallback) copied the sending practice's
 --      switches. A practice that pays for the family is saved with every switch off (it sees the family by its
 --      licence), so the next practice got a file with everything locked. From a paying sender it starts from the usual
@@ -19,10 +22,14 @@
 --      can find now, or that were shown or asked for help during the month.
 
 /* ---------- 1) Reviews once care has ended ---------- */
--- As 20261126000000, with the link rule: connected two weeks now, or care that has ended (however long it lasted).
--- Ended care is a revoked ongoing link, or the ended care an SOS row still carries (the family's practice was the
--- crisis line; start_crisis_session keeps it in care_ended_at). An SOS session alone is never care to review. Who
--- "actually worked with the family" is unchanged.
+-- As 20261126000000, with the link rule: connected two weeks (now, or for two weeks before it ended), or care that
+-- has ended sooner. Ended care is a revoked ongoing link, or the ended care an SOS row still carries (the family's
+-- practice was the crisis line; start_crisis_session keeps it in care_ended_at, and how long that care lasted is no
+-- longer on the row). An SOS session alone is never care to review.
+-- Who "actually worked with the family": someone who held a session the family attended, or wrote to the family (a
+-- care message, or in the family chat), whatever the link. The family's responsible person counts too, but only on a
+-- link of two weeks: lead_staff_id is filled in by itself for a one-person practice (fill_sole_lead), so on care
+-- that ended sooner it says nothing about work done.
 create or replace function public.reviewable_professionals(p_family uuid)
 returns table (staff_id uuid, staff_name text, staff_title text, org_id uuid, org_name text, review_id uuid, rating int, body text, state text)
 language sql stable security definer set search_path = public as $$
@@ -30,7 +37,11 @@ language sql stable security definer set search_path = public as $$
     select m.* from family_members m where m.id = my_member_id(p_family) and m.role not in ('recovery', 'professional')
   ),
   links as (
-    select l.* from family_links l, me
+    select l.*,
+           coalesce(coalesce(l.kind, 'ongoing') = 'ongoing'
+                    and ((l.status = 'active' and coalesce(l.connected_at, l.created_at) <= now() - interval '14 days')
+                         or (l.status = 'revoked' and l.revoked_at - coalesce(l.connected_at, l.created_at) >= interval '14 days')), false) as two_weeks
+      from family_links l, me
      where l.family_id = p_family
        and ((coalesce(l.kind, 'ongoing') = 'ongoing'
              and ((l.status = 'active' and coalesce(l.connected_at, l.created_at) <= now() - interval '14 days')
@@ -43,13 +54,39 @@ language sql stable security definer set search_path = public as $$
     join organizations o on o.id = l.org_id
     left join pro_reviews r on r.staff_id = s.id and r.member_id = (select id from me)
    where not exists (select 1 from org_staff x where x.org_id = l.org_id and x.user_id = auth.uid())
-     and (l.lead_staff_id = s.id
+     and ((l.two_weeks and l.lead_staff_id = s.id)
           or exists (select 1 from care_sessions c where c.family_id = p_family and c.staff_id = s.id and c.status = 'attended')
           or exists (select 1 from care_messages m where m.family_id = p_family and m.sender_staff_id = s.id)
           or exists (select 1 from chat_messages m where m.family_id = p_family and m.sender_staff_id = s.id))
 $$;
 revoke all on function public.reviewable_professionals(uuid) from public, anon;
 grant execute on function public.reviewable_professionals(uuid) to authenticated;
+
+-- save_review, as 20261123000000, with a refusal that says the rule as it is now. It begins as before, so every build's
+-- own words for it (src/lib/errors.ts matches on the beginning) still show.
+create or replace function public.save_review(p_family uuid, p_staff uuid, p_rating int, p_body text, p_state text)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare m family_members; s org_staff; rid uuid;
+begin
+  if auth.uid() is null then raise exception 'not authenticated'; end if;
+  if not exists (select 1 from reviewable_professionals(p_family) x where x.staff_id = p_staff) then
+    raise exception 'you can review a professional who has worked with your family for two weeks, or whose care has ended after a session or a message from them';
+  end if;
+  select * into m from family_members where id = my_member_id(p_family);
+  select * into s from org_staff where id = p_staff;
+  if p_rating is null or p_rating < 1 or p_rating > 5 then raise exception 'a rating is 1 to 5 stars'; end if;
+  if chat_is_abusive(coalesce(p_body, '')) then raise exception 'blocked by the family respect filter'; end if;
+  insert into pro_reviews (staff_id, org_id, family_id, member_id, rating, body, display_name, state)
+  values (s.id, s.org_id, p_family, m.id, p_rating, left(btrim(coalesce(p_body, '')), 1000),
+          left(coalesce(nullif(split_part(btrim(m.name), ' ', 1), ''), 'A family member'), 40),
+          case when upper(btrim(coalesce(p_state, ''))) = any(us_states()) then upper(btrim(p_state)) end)
+  on conflict (member_id, staff_id) do update set rating = excluded.rating, body = excluded.body, state = excluded.state,
+    display_name = excluded.display_name, updated_at = now()
+  returning id into rid;
+  return rid;
+end $$;
+revoke all on function public.save_review(uuid, uuid, int, text, text) from public, anon;
+grant execute on function public.save_review(uuid, uuid, int, text, text) to authenticated;
 
 /* ---------- 2) A handoff from a paying practice starts the next one from the defaults ---------- */
 -- As 20261102000000, with the fallback for a call that sends no switches: the sending practice's own, unless it pays

@@ -57,13 +57,15 @@ export function brandFor(o: Organization): Brand | null {
 
 /**
  * The brand a family sees: the white-labeled practice they've been connected to longest
- * (ongoing links only — never a 24-hour SOS session).
+ * (ongoing links only — never a 24-hour SOS session). "Longest" counts from this connection's start (connectedAt): a
+ * practice the family left and came back to keeps its link row and its first created_at, and would otherwise outrank
+ * one the family has been with all along.
  */
 export function familyBrand(care: FamilyCare | undefined, now = Date.now()): Brand | null {
   if (!care) return null;
   const links = care.links
     .filter((l) => l.status === 'active' && l.kind !== 'crisis' && (!l.expiresAt || new Date(l.expiresAt).getTime() > serverNowMs(now)))
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    .sort((a, b) => (a.connectedAt ?? a.createdAt).localeCompare(b.connectedAt ?? b.createdAt) || a.createdAt.localeCompare(b.createdAt));
   for (const l of links) {
     const org = care.orgs.find((o) => o.id === l.orgId);
     const b = org && brandFor(org);

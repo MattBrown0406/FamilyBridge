@@ -155,12 +155,25 @@ function newest(fn: string) {
   return { file: hit.f, body: hit.sql.slice(start, hit.sql.indexOf('$$', hit.sql.indexOf('$$', start) + 2)) };
 }
 
-test('reviews: care that has ended can be reviewed however long it lasted, as the app and the refusal say', () => {
+test('reviews: care that has ended can be reviewed however long it lasted, once there was a session or a message, as the app and the refusal say', () => {
   const { body } = newest('reviewable_professionals');
-  assert.match(body, /l\.status = 'active' and coalesce\(l\.connected_at, l\.created_at\) <= now\(\) - interval '14 days'\)\s+or l\.status = 'revoked'\)/);
-  assert.doesNotMatch(body, /revoked_at - coalesce/);
-  for (const l of ['en', 'es']) assert.ok(json(`src/locales/${l}/directory.json`).errors.notEligible, l);
-  assert.match(json('src/locales/en/directory.json').errors.notEligible, /for two weeks, or whose care has ended/);
+  // Ended care is looked at however long it lasted…
+  assert.match(body, /l\.status = 'active' and coalesce\(l\.connected_at, l\.created_at\) <= now\(\) - interval '14 days'\)\s+or l\.status = 'revoked'\)\)\s+or \(l\.kind = 'crisis' and l\.care_ended_at is not null\)/);
+  // …but being the responsible person (filled in by itself for a one-person practice) counts only on two weeks of it;
+  // a session the family attended or a message from the professional counts always.
+  assert.match(body, /or \(l\.status = 'revoked' and l\.revoked_at - coalesce\(l\.connected_at, l\.created_at\) >= interval '14 days'\)\), false\) as two_weeks/);
+  assert.match(body, /and \(\(l\.two_weeks and l\.lead_staff_id = s\.id\)\s+or exists \(select 1 from care_sessions c where c\.family_id = p_family and c\.staff_id = s\.id and c\.status = 'attended'\)\s+or exists \(select 1 from care_messages m where m\.family_id = p_family and m\.sender_staff_id = s\.id\)\s+or exists \(select 1 from chat_messages m where m\.family_id = p_family and m\.sender_staff_id = s\.id\)\)/);
+  assert.doesNotMatch(body, /\n\s+and \(l\.lead_staff_id = s\.id/, 'never the responsible person alone');
+  // The refusal says the rule, and begins as every build's error map expects.
+  const refusal = newest('save_review');
+  assert.equal(refusal.file, '20261202000100_pro_fixes.sql');
+  const said = refusal.body.match(/raise exception '(you can review a professional[^']+)'/)![1];
+  assert.equal(said, 'you can review a professional who has worked with your family for two weeks, or whose care has ended after a session or a message from them');
+  const mapped = readFileSync('src/lib/errors.ts', 'utf8').match(/\[\/(you can review a professional[^/]+)\/i, 'directory:errors\.notEligible'\]/)![1];
+  assert.match(said, new RegExp(mapped, 'i'));
+  // The app's words promise no more than that, in both languages.
+  assert.equal(json('src/locales/en/directory.json').errors.notEligible, 'You can review a professional who has worked with your family for two weeks, or one whose care has ended after a session or a message from them here.');
+  assert.equal(json('src/locales/es/directory.json').errors.notEligible, 'Puedes calificar a un profesional que haya trabajado con tu familia durante dos semanas, o cuya atención haya terminado después de una sesión o de un mensaje suyo aquí.');
 });
 
 test('a handoff accepted without switches: the database falls back as the app starts them', () => {

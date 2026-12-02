@@ -3,6 +3,7 @@
     "title": "Feature switches",
     "body": "Turn a feature on or off without a new build. A family's own setting beats its stage's, which beats everyone's. Crisis and help can't be switched off.",
     "everyone": "Everyone",
+    "practiceSide": "Only practices read this one, so it has one setting for everyone.",
     "stage": "Families: {{stage}}",
     "family": "This family",
     "default": "Default ({{value}})",

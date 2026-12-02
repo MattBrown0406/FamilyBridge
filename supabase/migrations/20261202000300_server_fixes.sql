@@ -1,6 +1,7 @@
 -- Server fixes from the 2026-12-02 server deep dive. Safe to run twice. Safe for the live builds 6.2 - 7.0: no table,
 -- column, policy or grant changes; six functions keep their signatures and who may call them; two new triggers only
--- shorten an over-long name as it is saved; the rest are indexes.
+-- shorten an over-long name as it is saved; requests to join that no account stands behind are removed once; the
+-- rest are indexes.
 --
 -- 1) MEDIUM. A report authorization request that ran out unanswered could never be asked again: the person in recovery
 --    was told "this request has ended; the practice can ask again", the practice "a request for this recipient is
@@ -9,7 +10,8 @@
 --    purpose; the person hears again). One that can still be signed is still "already waiting".
 -- 2) LOW. remove_member on someone still waiting to be approved (their own row, or by a parent) left a row with no
 --    account, "pending" and "left", which could then be approved into a member who had already left. A pending request
---    is now simply withdrawn (the row is deleted), as cancel_pending_request and approve_member(false) do.
+--    is now simply withdrawn (the row is deleted), as cancel_pending_request and approve_member(false) do. The rows
+--    left that way before (and any other request to join whose account is gone) are removed here, once.
 -- 3) LOW-MEDIUM. Names had no length limit, and a name is what a "wants to join" push carries. A member's name and
 --    relation and a family's name are kept to 80 characters as they are saved (cut, never refused: a build that sends a
 --    longer one still saves). Rows from before are left as they are.
@@ -116,6 +118,24 @@ begin
 end $$;
 revoke all on function public.remove_member(uuid) from public, anon;
 grant execute on function public.remove_member(uuid) to authenticated;
+
+-- One-off: requests to join with no account behind them. Nobody can be waiting on one: a request to join is always
+-- made by a signed-in account (join_family), and a member a parent adds without a phone is saved 'active', never
+-- 'pending' (the app's insert leaves status to its default). What matches is what the old remove_member left behind
+-- ("pending" and "left"), or a request whose account was deleted outright (the foreign key's "set null"); approving
+-- one would make a member out of somebody who is gone. Someone who never was a member has nothing that hangs on
+-- their row; should a row be referenced all the same, it is kept and named rather than stopping this file.
+do $$
+declare r record;
+begin
+  for r in select id from family_members where status = 'pending' and user_id is null loop
+    begin
+      delete from family_members where id = r.id;
+    exception when foreign_key_violation then
+      raise notice 'request to join % has no account but is still referenced: kept', r.id;
+    end;
+  end loop;
+end $$;
 
 /* ---------- 3. Names: at most 80 characters as they are saved ---------- */
 -- Run as the caller (no rights of their own are needed). Only a name that is new or has changed is cut, so a row from

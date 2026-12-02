@@ -1,7 +1,8 @@
 import i18n from '@/i18n';
 import { friendlyError } from '@/lib/errors';
 import { supabase } from '@/lib/supabase';
-import type { FamilyStage } from '@/types';
+import { PRACTICE_SIDE, type SwitchKey } from '@/lib/featureSwitches';
+import { FAMILY_STAGES, type FamilyStage } from '@/types';
 
 /** One row of feature_switches as the admin portal lists it. */
 export interface SwitchRow {
@@ -63,6 +64,21 @@ export function rowValue(rows: SwitchRow[], key: string, target: SwitchTarget): 
       (target.scope !== 'family' || r.family === target.family),
   );
   return row ? row.on : null;
+}
+
+/**
+ * The stages the admin can set a switch for. A switch only practices read (PRACTICE_SIDE) is set for everyone alone: a
+ * stage row would save, show as set and change nothing. A stage that already has such a row stays listed, so it can be
+ * put back to the default.
+ */
+export function stagesFor(key: SwitchKey, rows: SwitchRow[]): FamilyStage[] {
+  if (!PRACTICE_SIDE.has(key)) return [...FAMILY_STAGES];
+  return FAMILY_STAGES.filter((stage) => rowValue(rows, key, { scope: 'stage', stage }) !== null);
+}
+
+/** Whether one family can have its own setting for a switch: never one only practices read, unless a row is already there (to remove it). */
+export function familySettable(key: SwitchKey, rows: SwitchRow[], family: string): boolean {
+  return !PRACTICE_SIDE.has(key) || rowValue(rows, key, { scope: 'family', family }) !== null;
 }
 
 /** Matt's usage numbers (admins only: admin_usage_report). */
