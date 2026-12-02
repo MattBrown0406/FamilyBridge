@@ -22,6 +22,7 @@ import { ConfirmButton } from '@/components/ConfirmButton';
 import { removeStaffErrorKey } from '@/lib/removeErrors';
 import { orgPaid } from '@/lib/chatRelease';
 import { IntakeSetupSection } from '@/components/intake/IntakeParts';
+import { UsageOptOut } from '@/components/usage/UsageOptOut';
 
 function CodeCard({ label, code, body, share, children }: { label: string; code: string; body: string; share: string; children?: ReactNode }) {
   const { t } = useTranslation('pro');
@@ -256,6 +257,7 @@ export default function Practice() {
       <Section title={t('languageTitle')}>
         <LanguagePicker />
       </Section>
+      {mode === 'pro' ? <UsageOptOut /> : null}
 
       <AccountSection />
 

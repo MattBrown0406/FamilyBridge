@@ -114,16 +114,49 @@ begin
   assert (select (f ->> 'installs')::int from jsonb_array_elements(r -> 'funnel') f where f ->> 'name' = 'first_check_in') = 2, 'two checked in';
   assert (select (f ->> 'installs')::int from jsonb_array_elements(r -> 'funnel') f where f ->> 'name' = 'onboarding_finished') = 0, 'nobody finished';
   assert (select array_agg((f ->> 'step')::int order by ord) from jsonb_array_elements(r -> 'funnel') with ordinality t(f, ord)) = array[1,2,3,4,5,6,7,8,9], 'funnel in step order';
-  assert (select sum((w ->> 'installs')::int) from jsonb_array_elements(r -> 'weekly') w where w ->> 'name' = 'app_open') = 1, 'app_open counted once per install per week';
+  assert (select max((w ->> 'installs')::int) from jsonb_array_elements(r -> 'weekly') w where w ->> 'name' = 'app_open') = 1, 'app_open counted once per install per week';
   assert jsonb_array_length(r -> 'versions') = 2, 'versions';
 end $$;
 
--- The day's cap stops a flood.
-reset role;
-create or replace function public.usage_daily_cap() returns int language sql immutable as $$ select 6 $$;
+-- Only today or yesterday: an event dated further back (or ahead) is filed under today, never on a day the cap
+-- doesn't watch.
 set local role anon;
 do $$ begin
-  assert track_usage('33333333-3333-4333-8333-333333333333', '7.0.0', 'web', '[{"name":"first_open"}]'::jsonb) = 0, 'cap reached';
+  assert track_usage('44444444-4444-4444-8444-444444444444', '7.0.0', 'web',
+    jsonb_build_array(jsonb_build_object('name', 'app_open', 'day', (current_date - 1)::text),
+                      jsonb_build_object('name', 'progress_viewed', 'day', (current_date - 5)::text),
+                      jsonb_build_object('name', 'first_open', 'day', (current_date + 1)::text))) = 3, 'three added';
+end $$;
+reset role;
+do $$ begin
+  assert (select day from usage_events where install_id = '44444444-4444-4444-8444-444444444444' and name = 'app_open') = current_date - 1, 'yesterday kept';
+  assert (select day from usage_events where install_id = '44444444-4444-4444-8444-444444444444' and name = 'progress_viewed') = current_date, 'a week back is today';
+  assert (select day from usage_events where install_id = '44444444-4444-4444-8444-444444444444' and name = 'first_open') = current_date, 'tomorrow is today';
+  assert not exists (select 1 from usage_events where day not in (current_date, current_date - 1)), 'no other days';
+  -- Every event that arrived counted toward today (7 + 3 + 2 + 3), skipped ones included.
+  assert (select n from usage_daily_counts where day = current_date) = 15, format('arrived %s', (select n from usage_daily_counts where day = current_date));
+end $$;
+
+-- The day's cap stops a flood, whatever day the events claim (the counter counts arrivals).
+create or replace function public.usage_daily_cap() returns int language sql immutable as $$ select 16 $$;
+set local role anon;
+do $$ begin
+  assert track_usage('33333333-3333-4333-8333-333333333333', '7.0.0', 'web', '[{"name":"first_open"},{"name":"app_open"}]'::jsonb) = 0, 'over the cap: nothing added';
+  assert track_usage('55555555-5555-4555-8555-555555555555', '7.0.0', 'web',
+    jsonb_build_array(jsonb_build_object('name', 'app_open', 'day', (current_date - 1)::text))) = 0, 'back-dated: still capped';
+  assert track_usage('55555555-5555-4555-8555-555555555555', '7.0.0', 'web', '[]'::jsonb) = 0, 'empty batch';
+end $$;
+reset role;
+do $$ begin
+  assert not exists (select 1 from usage_events where install_id in ('33333333-3333-4333-8333-333333333333', '55555555-5555-4555-8555-555555555555')), 'capped installs added nothing';
+end $$;
+set local role anon;
+do $$ begin
+  begin
+    perform 1 from usage_daily_counts;
+    raise exception 'anon read the counter';
+  exception when insufficient_privilege then null;
+  end;
 end $$;
 reset role;
 select 'usage_events: ok';

@@ -1,3 +1,5 @@
+import i18n from '@/i18n';
+import { friendlyError } from '@/lib/errors';
 import { supabase } from '@/lib/supabase';
 import type { FamilyStage } from '@/types';
 
@@ -19,14 +21,19 @@ export interface UsageReport {
   versions: { version: string; platform: string; installs: number }[];
 }
 
-const notReady = () => new Error('Not connected.');
+const notReady = () => new Error(i18n.t('auth:errors.network'));
+/** A database function the server doesn't have yet (the 7.0 migration isn't applied): PostgREST or Postgres. */
+const missingFunction = (e: { code?: string; message?: string }) =>
+  e.code === 'PGRST202' || e.code === '42883' || /could not find the function/i.test(e.message ?? '');
+/** The admin's error in their language: "not set up on the server yet", or the app's usual wording, never raw text. */
+const adminError = (e: { code?: string; message?: string }, notSetUp: string) => new Error(missingFunction(e) ? i18n.t(notSetUp) : friendlyError(e.message));
 const arr = <T,>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
 
 /** Every switch row (admins only: admin_feature_switches). */
 export async function switchRows(): Promise<SwitchRow[]> {
   if (!supabase) throw notReady();
   const { data, error } = await supabase.rpc('admin_feature_switches');
-  if (error) throw new Error(error.message);
+  if (error) throw adminError(error, 'switches:admin.notSetUp');
   return arr<SwitchRow>(data);
 }
 
@@ -43,7 +50,7 @@ export async function setSwitch(key: string, target: SwitchTarget, value: boolea
     value === null
       ? await supabase.rpc('admin_clear_feature_switch', { p_key: key, ...targetArgs(target) })
       : await supabase.rpc('admin_set_feature_switch', { p_key: key, ...targetArgs(target), p_enabled: value });
-  if (error) throw new Error(error.message);
+  if (error) throw adminError(error, 'switches:admin.notSetUp');
 }
 
 /** The value a target's own row sets (null: no row). */
@@ -62,7 +69,7 @@ export function rowValue(rows: SwitchRow[], key: string, target: SwitchTarget): 
 export async function usageReport(weeks = 8): Promise<UsageReport> {
   if (!supabase) throw notReady();
   const { data, error } = await supabase.rpc('admin_usage_report', { p_weeks: weeks });
-  if (error) throw new Error(error.message);
+  if (error) throw adminError(error, 'usage:admin.notSetUp');
   const d = (data ?? {}) as Partial<UsageReport>;
   return { weekly: arr(d.weekly), funnel: arr(d.funnel), versions: arr(d.versions) };
 }
