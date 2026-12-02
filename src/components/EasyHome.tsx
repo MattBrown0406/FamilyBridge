@@ -10,6 +10,7 @@ import { useEasyView } from '@/components/EasyView';
 import { FirstStepCard } from '@/components/FirstStepCard';
 import { IntakePrompt } from '@/components/intake/IntakeParts';
 import { InviteNextCard } from '@/components/InviteNextCard';
+import { FirstRunCard } from '@/components/today/FirstRunCard';
 import { AuthorizationPrompt } from '@/components/reports/ReportParts';
 import { StartDetailsCard, useStartDetails } from '@/components/StartDetailsCard';
 import { Screen } from '@/components/ui';
@@ -198,7 +199,9 @@ export function EasyHome() {
         </View>
       ) : null}
 
-      {/* A family just started here: the invite link, where things are, then the first step (as on Today). */}
+      {/* A family just started here: the words and plan for what they said is happening (their own words can go to the
+          Coach from it), the invite link, where things are, then the first step (as on Today). */}
+      <FirstRunCard />
       <InviteNextCard />
       {details.pending ? <StartDetailsCard onDone={details.finish} /> : null}
       <FirstStepCard helper={helper} hold={details.pending} />
