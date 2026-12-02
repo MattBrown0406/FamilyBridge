@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { Pressable, Text, View } from 'react-native';
 import { callNumber } from '@/components/callNumber';
-import { Avatar, Body, Button, Card, H2, type IconName, Pill, Row, Small } from '@/components/ui';
+import { Avatar, Body, Button, Card, H2, type IconName, Pill, Row, Small, TextCol } from '@/components/ui';
 import { fmtDayYear } from '@/lib/dates';
 import { kitStatus, type KitStatus } from '@/lib/safety';
 import { useFamily } from '@/store/FamilyStore';
@@ -94,12 +94,12 @@ export function NaloxoneWhere({ showManage = true }: { showManage?: boolean }) {
           const status = kitStatus(k);
           const holder = k.holderId ? member(k.holderId) : undefined;
           return (
-            <Row key={k.id} style={{ alignItems: 'flex-start' }}>
+            <Row wrap key={k.id} style={{ alignItems: 'flex-start' }}>
               {holder ? <Avatar member={holder} size={26} /> : <Ionicons name="location" size={22} color={colors.sage} />}
-              <View style={{ flex: 1, gap: 2 }}>
+              <TextCol style={{ gap: 2 }}>
                 <Body style={{ fontWeight: '700' }}>{k.location || t('naloxone.noLocation')}</Body>
                 <Small>{holder ? t('naloxone.heldBy', { name: holder.name }) : t('naloxone.noHolder')}</Small>
-              </View>
+              </TextCol>
               <Pill text={status === 'noDate' ? t('naloxone.status.noDate') : t(`naloxone.status.${status}`, { day: fmtDayYear(k.expiresOn!) })} color={KIT_STATUS_COLOR[status]} />
             </Row>
           );

@@ -21,7 +21,7 @@ import { colors, radius, space, textColor, type } from '@/theme';
 import type { Member } from '@/types';
 import { ChoicePressable } from '@/components/ChoicePressable';
 import { useEasyView } from '@/components/EasyView';
-import { easyText } from '@/lib/easyView';
+import { easyText, TEXT_COLUMN_LEAD, textColumnBasis } from '@/lib/easyView';
 
 /**
  * Easy view makes text bigger everywhere these pieces are used, from one value (useEasyView().scale), on top of the
@@ -330,8 +330,23 @@ export function Stat({ label, value, sub, color = colors.bridge, icon }: { label
   );
 }
 
-export function Row({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  return <View style={[{ flexDirection: 'row', alignItems: 'center', gap: space(3) }, style]}>{children}</View>;
+/** `wrap`: what doesn't fit beside the words (see TextCol) goes on the next line instead of squeezing them. */
+export function Row({ children, style, wrap }: { children: ReactNode; style?: StyleProp<ViewStyle>; wrap?: boolean }) {
+  return <View style={[{ flexDirection: 'row', alignItems: 'center', gap: space(3) }, wrap && s.rowWrap, style]}>{children}</View>;
+}
+
+/**
+ * The words in a row that also holds a tag (a Pill, a small button, a phone number). A plain `flex: 1` column takes
+ * only what the tag leaves: with Easy view's bigger text and Spanish's longer tags that was a sliver, and "$85" read
+ * "$8 / 5", a kit's place one letter to a line (December 2). This column asks for room first (`min`, grown with Easy
+ * view), so in a `<Row wrap>` the tag moves to the next line when both don't fit; a word, a name or an amount is never
+ * broken in the middle. It still shrinks on a screen narrower than `min` itself.
+ */
+export function TextCol({ children, min, row, style }: { children: ReactNode; min?: number; row?: boolean; style?: StyleProp<ViewStyle> }) {
+  const { scale } = useEasyView();
+  // `row`: a picture (an avatar, an icon) and then the words, kept together on one line; the picture's room is added.
+  const basis = textColumnBasis(min, scale) + (row ? TEXT_COLUMN_LEAD : 0);
+  return <View style={[{ flexGrow: 1, flexShrink: 1, flexBasis: basis, minWidth: 0 }, row && s.textColRow, style]}>{children}</View>;
 }
 
 export function Intro({ icon, color = colors.bridge, children }: { icon: IconName; color?: string; children: ReactNode }) {
@@ -350,12 +365,16 @@ const s = StyleSheet.create({
   pad: { padding: space(4), gap: space(3) },
   card: { backgroundColor: colors.card, borderRadius: radius.md, padding: space(4), borderWidth: 1, borderColor: colors.line },
   sectionHead: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', columnGap: space(2), marginBottom: space(2) },
-  btn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 13, paddingHorizontal: 18, borderRadius: radius.pill, borderWidth: 1 },
+  // Never wider than its line: a long title (Spanish, Easy view) wraps inside the button instead of off the screen.
+  btn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 13, paddingHorizontal: 18, borderRadius: radius.pill, borderWidth: 1, maxWidth: '100%' },
   btnSmall: { paddingVertical: 7, paddingHorizontal: 12 },
-  btnText: { fontSize: 15, fontWeight: '700' },
+  btnText: { fontSize: 15, fontWeight: '700', flexShrink: 1, textAlign: 'center' },
   iconBtn: { padding: 4 },
-  pill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 9, paddingVertical: 3, borderRadius: radius.pill, alignSelf: 'flex-start' },
-  pillText: { fontSize: 12, fontWeight: '700' },
+  // A tag wider than its line wraps its own words (flexShrink, here and on the text) instead of running off the screen.
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 9, paddingVertical: 3, borderRadius: radius.pill, alignSelf: 'flex-start', flexShrink: 1, maxWidth: '100%' },
+  pillText: { fontSize: 12, fontWeight: '700', flexShrink: 1 },
+  rowWrap: { flexWrap: 'wrap', rowGap: space(1.5) },
+  textColRow: { flexDirection: 'row', alignItems: 'center', gap: space(3) },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { maxWidth: '100%', paddingHorizontal: 13, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line },
   chipOn: { backgroundColor: colors.bridge, borderColor: colors.bridge },

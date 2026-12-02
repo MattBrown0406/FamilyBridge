@@ -28,12 +28,15 @@ export default function Talk() {
   const { state, me } = useFamily();
   const { steps, more } = talkFlow(me.role, chosenStage(state));
   const item = (k: TalkItem) => <TalkEntry key={k} k={k} />;
+  // The person in recovery gets Live Coaching (in person, on the phone) and the Coach: the words say that, not the
+  // helpers' whole flow (plan, look back, check a message).
+  const mine = me.role === 'recovery';
   return (
     <Screen>
-      <Intro icon="chatbubbles" color={colors.bridge}>{t('talk.intro')}</Intro>
+      <Intro icon="chatbubbles" color={colors.bridge}>{t(mine ? 'talk.introMine' : 'talk.intro')}</Intro>
       {steps.map(({ step, items }) => (
         <Section key={step} title={t(`talk.steps.${step}.title`)}>
-          <Small>{t(`talk.steps.${step}.sub`)}</Small>
+          <Small>{t(mine && step === 'during' ? 'talk.steps.during.subMine' : `talk.steps.${step}.sub`)}</Small>
           {items.map(item)}
         </Section>
       ))}
@@ -60,7 +63,7 @@ function TalkEntry({ k }: { k: TalkItem }) {
           </View>
           <View style={{ flex: 1, gap: 2 }}>
             <Body style={{ fontWeight: '700' }}>{tt('items.liveCoach.title')}</Body>
-            <Small>{tt('items.liveCoach.blurb')}</Small>
+            <Small>{me.role === 'recovery' ? t('talk.live.blurbMine') : tt('items.liveCoach.blurb')}</Small>
           </View>
         </Row>
         <Row style={{ flexWrap: 'wrap', gap: space(2) }}>

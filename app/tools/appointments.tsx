@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { ConfirmButton } from '@/components/ConfirmButton';
-import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, isPickable, Label, MemberPicker, Pill, Row, Screen, Section, Sheet, Small, Stat } from '@/components/ui';
+import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, isPickable, Label, MemberPicker, Pill, Row, Screen, Section, Sheet, Small, Stat, TextCol } from '@/components/ui';
 import { DateTimeField } from '@/components/DateTimeField';
 import { addDays, fmtWhen } from '@/lib/dates';
 import { friendlyError } from '@/lib/errors';
@@ -119,8 +119,8 @@ export default function Appointments() {
     const canRemove = canManageFamily(me, state.members, mode === 'demo') || (a.status === 'upcoming' && (a.memberId === me.id || (!!p && !p.userId && !p.left)));
     return (
       <Card key={a.id} style={{ gap: space(2) }}>
-        <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-          <Row style={{ flex: 1 }}>
+        <Row wrap style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <TextCol row>
             <Avatar member={p} />
             <View style={{ flex: 1 }}>
               <H2 style={{ fontSize: 15 }}>{apptName(a, t)}</H2>
@@ -129,7 +129,7 @@ export default function Appointments() {
               </Small>
               <Small>{fmtWhen(a.at)}</Small>
             </View>
-          </Row>
+          </TextCol>
           <Pill text={t(`status.${a.status}`)} color={STATUS_COLOR[a.status]} />
         </Row>
         {a.note ? <Small style={{ color: colors.ink }}>{t('note', { note: a.note })}</Small> : null}

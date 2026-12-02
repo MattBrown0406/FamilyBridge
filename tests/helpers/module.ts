@@ -38,6 +38,9 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     if (!(name in deps) && name === './email.ts' && path.endsWith('_shared/square.ts')) return loadModule('supabase/functions/_shared/email.ts', {}, globals);
     // The shared coaching playbook (7.0) is frozen text with no imports: the real one.
     if (!(name in deps) && /(^|\/)_shared\/playbook\.ts$/.test(name)) return loadModule('supabase/functions/_shared/playbook.ts', {});
+    // Taking a link out of the address bar (December 2) is plain code over the page's own window and the screen's own
+    // navigation: the real one, with the importer's react-native (a phone, where it does nothing, unless it says web).
+    if (!(name in deps) && name === '@/lib/linkAddress') return loadModule('src/lib/linkAddress.ts', { 'react-native': { Platform: deps['react-native']?.Platform ?? { OS: 'ios' } } }, globals);
     // Insights' "what was said" and "next step" readers are plain functions: the real ones.
     if (!(name in deps) && name === '@/lib/insightView') return loadModule('src/lib/insightView.ts', {});
     // The model's crisis check (7.0) runs in the background after the word check: off in tests of other things

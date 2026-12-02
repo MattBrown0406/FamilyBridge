@@ -460,6 +460,11 @@ test('demo samples: the lab reading, the aftercare plan and the letter feedback 
   assert.deepEqual(blameEs.missing, ['requestBoundary']);
   const blameEn = await en.readDocument('letter', { text: 'You always lie to us.' }, true);
   assert.equal(blameEn.concerns[0].quote, 'always');
+  // The sample's reading time is the count shown under the letter: whole minutes at 130 words a minute, never under one
+  // (a short letter said "~0.5 min aloud" beside "about 1 min to read aloud").
+  assert.equal(blameEn.readMinutes, 1);
+  assert.equal((await en.readDocument('letter', { text: Array(300).fill('love').join(' ') }, true)).readMinutes, 2);
+  assert.match(readFileSync('app/tools/letters.tsx', 'utf8'), /minutes: Math\.max\(1, Math\.round\(words \/ 130\)\)/, 'the same rule as the sample');
   assert.equal(blameEn.concerns[0].issue, 'Blame or a label');
 });
 
