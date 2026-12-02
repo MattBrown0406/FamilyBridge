@@ -68,11 +68,14 @@ export const isSendLater = (e: unknown): boolean => e instanceof Error && (e as 
 /** The phone-only part of the family state: never part of a save. */
 const LOCAL = new Set(['coach', 'chatBlockedCount']);
 
-/** The lists an edit changed (by reference; the phone-only part left out). */
+/** Two lists holding the same rows (a screen's filter that removed nothing still makes a new array). */
+const sameRows = (a: unknown, b: unknown) => Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => x === b[i]);
+
+/** The lists an edit changed (by reference, a list of the same rows counting as unchanged; the phone-only part left out). */
 export function changedKeys(prev: FamilyState, next: FamilyState): string[] {
   const p = prev as unknown as Record<string, unknown>;
   const n = next as unknown as Record<string, unknown>;
-  return [...new Set([...Object.keys(p), ...Object.keys(n)])].filter((k) => !LOCAL.has(k) && p[k] !== n[k]);
+  return [...new Set([...Object.keys(p), ...Object.keys(n)])].filter((k) => !LOCAL.has(k) && p[k] !== n[k] && !sameRows(p[k], n[k]));
 }
 
 /** Whether a list's edit changes a row that was already there (not only adds or removes rows). */

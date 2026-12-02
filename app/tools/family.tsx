@@ -13,6 +13,7 @@ import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { memberRelation } from '@/lib/labels';
 import { withNewRow } from '@/lib/newRow';
+import { confirmSignOut } from '@/components/signOutGuard';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, memberPalette, space } from '@/theme';
 import type { Role } from '@/types';
@@ -31,7 +32,7 @@ const ROLES: readonly Role[] = ['recovery', 'parent', 'spouse', 'sibling', 'chil
 
 export default function Family() {
   const { t } = useTranslation('family');
-  const { state, me, mode, update, save, reset, signOut, leaveDemo, isAdmin, refresh } = useFamily();
+  const { state, me, mode, update, save, reset, signOut, leaveDemo, isAdmin, refresh, waitingToSend } = useFamily();
   // Easy view's switch is first on this screen while it's on (the way back to the full app), else beside the language.
   // Where it was when the screen opened: flipping it doesn't move it out from under the person's finger.
   const { on: easyNow } = useEasyView();
@@ -309,7 +310,7 @@ export default function Family() {
       {isAdmin ? <AdminEntry /> : null}
 
       {synced ? (
-        <Button title={t('signOut')} kind="ghost" icon="log-out-outline" onPress={signOut} />
+        <Button title={t('signOut')} kind="ghost" icon="log-out-outline" onPress={() => void confirmSignOut(waitingToSend).then((go) => { if (go) void signOut(); })} />
       ) : (
         <>
           <Button title={t('resetDemo')} kind="ghost" icon="refresh" onPress={resetDemo} />

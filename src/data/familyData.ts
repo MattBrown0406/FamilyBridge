@@ -7,6 +7,10 @@ export { featureForTable, featureNamed } from '@/data/features';
 export { isOnline, markReachable, onReconnect } from '@/data/online';
 export { compactEdit, editId, mayWait, onEditsChange, queueEdit, SendLater, sendWaiting, setEditSender, touchesKeptLists, waitingEdits, type QueuedEdit } from '@/data/writeQueue';
 
-/** A failure that is the connection's (none, dropped, timed out), not the server's answer. Same words as errors.ts. */
+/**
+ * A failure that is the connection's (none, dropped, timed out on the way), not the server's answer. Transport words
+ * only: a server that answered "canceling statement due to statement timeout" did answer (that is a refusal, not a
+ * reason to send again). Our own request timeouts and read deadlines say "Network request failed" (src/lib/supabase.ts).
+ */
 export const isNetworkFailure = (message: string | null | undefined): boolean =>
-  /failed to fetch|fetch failed|network request failed|networkerror|network connection was lost|could not connect to the server|timed? ?out|offline|load failed/i.test(message ?? '');
+  /failed to fetch|fetch failed|network request failed|networkerror|network connection was lost|could not connect to the server|internet connection appears to be offline|the request timed out|load failed/i.test(message ?? '');
