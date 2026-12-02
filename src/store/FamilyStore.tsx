@@ -8,7 +8,7 @@ import { saveStartIfFresh, startFresh, type UnsavedStart } from '@/data/familySt
 import { createFamilyIn, createOrgIn, joinFamilyIn, joinOrgIn, type CreateFamilyResult, type JoinInfo, type Mode, type OnboardingCtx } from '@/store/familyOnboarding';
 import { askSession, readSession, SESSION_READ_MS, SESSION_SLOW, sessionToken, within, type SessionAnswer, type SessionRead } from '@/data/sessionRead';
 import {
-  cachedFamilyNow, closeAccount, compactEdit, editId, markReachable, SendLater, touchesKeptLists, featureForTable, featureNamed, forgetFamilies, isNetworkFailure, isOnline, mayWait, onEditsChange, onReconnect, openAccount,
+  cachedFamilyNow, closeAccount, compactEdit, editId, queueAllowed, markReachable, SendLater, touchesKeptLists, featureForTable, featureNamed, forgetFamilies, isNetworkFailure, isOnline, mayWait, onEditsChange, onReconnect, openAccount,
   queueEdit, remember, restoringAccount, sendWaiting, setEditSender, waitingEdits, type QueuedEdit,
 } from '@/data/familyData';
 import { demoIsStale } from '@/lib/demoAge';
@@ -36,6 +36,9 @@ export type { CreateFamilyResult, JoinInfo, Mode };
 const SEND_LATER = Symbol('send later');
 /** How often edits waiting while NetInfo says offline ask the server whether it is reachable after all. */
 const PROBE_EVERY_MS = 15_000;
+/** Reads of the family while the phone's copy is on screen: first after this, then doubling up to the max. */
+const CACHE_READ_FIRST_MS = 2_000;
+const CACHE_READ_MAX_MS = 60_000;
 
 const DEMO_KEY = 'familybridge:v1';
 const MODE_KEY = 'familybridge:mode';
@@ -224,6 +227,10 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   const fromCache = useRef(false);
   // Edits kept from before the app was closed wait for their family to be read before they are sent.
   const shownWaiters = useRef<((familyId: string | null) => void)[]>([]);
+  // Edits restored from the phone and handed out to be sent in this run (sendWaiting); see editSender.
+  const released = useRef(new Set<string>());
+  // The next read of the family while the phone's copy is on screen (scheduleCacheRead).
+  const cacheReadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // The family the last membership read confirmed while the phone's copy was on screen (see confirmFamily).
   const confirmedFamily = useRef<string | null>(null);
 
@@ -329,6 +336,9 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     void closeAccount(keepFor).catch(() => {});
     fromCache.current = false;
     for (const id of [...localEdits.current.keys()]) editDone(id);
+    released.current.clear();
+    if (cacheReadTimer.current) clearTimeout(cacheReadTimer.current);
+    cacheReadTimer.current = null;
     setWaitingToSend(0);
     confirmedFamily.current = null;
     settleShown();
@@ -393,7 +403,10 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const offEdits = onEditsChange(() => setWaitingToSend(waitingEdits(identity.current)));
     const offOnline = onReconnect(() => {
-      if (fromCache.current && modeRef.current === 'synced') readAgainFromCache();
+      if (fromCache.current && modeRef.current === 'synced') {
+        readAgainFromCache();
+        scheduleCacheRead(CACHE_READ_FIRST_MS);
+      }
     });
     return () => {
       offEdits();
@@ -481,6 +494,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       fromCache.current = true;
       setSyncError(i18n.t('common:offlineCopy'));
       go('synced');
+      // The phone may well be online (NetInfo says so; only this read failed): keep trying until a read is shown.
+      scheduleCacheRead(CACHE_READ_FIRST_MS);
       return true;
     });
   }, [go, setBoth]);
@@ -538,7 +553,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           if (staff || membership) void clearSettledDeletion(uid);
           // Reached the server: an earlier load/offline error no longer applies, whichever screen this account lands on.
           // A save that failed unchecked keeps its warning until the family itself is read back.
-          if (!unresolvedFailure.current) setSyncError(null);
+          // (Not while the phone's copy is on screen: its note stays until the family itself has been read.)
+          if (!unresolvedFailure.current && !fromCache.current) setSyncError(null);
           // 7.0: and the phone is online, whatever NetInfo says: edits kept on the phone are sent now.
           markReachable();
           if (staff) {
@@ -726,7 +742,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           if (stale()) return;
           // Background failures retain the last synced snapshot so the next event can retry.
           // Initial/explicit loads still offer offline retry, never "no family" onboarding.
-          setSyncError(friendlyError(e instanceof Error ? e.message : null, 'auth:errors.loadFailed'));
+          // (The phone's copy on screen keeps its own note: a quiet read again that fails changes nothing.)
+          if (!(background && fromCache.current)) setSyncError(friendlyError(e instanceof Error ? e.message : null, 'auth:errors.loadFailed'));
           // A quiet read can replace the one on the splash: its failure is the one that has to get the person off it.
           if (!background || modeRef.current === 'loading') {
             // 7.0: a start with no connection shows this account's family as the phone last had it, when it has it.
@@ -772,7 +789,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       // This account's own waiting edits that couldn't be kept (an old stored shape): never dropped without a word. Said
       // once the account's first read is done (that read clears an earlier warning).
       if (dropped) void identityWork.current.then(() => { if (identity.current === uid) setSyncError(i18n.t('common:queuedDropped')); });
-      return sendWaiting(uid);
+      return sendWaiting(uid, (ids) => { if (identity.current === uid) ids.forEach((id) => released.current.add(id)); });
     }).catch(() => {});
   }, []);
 
@@ -981,18 +998,20 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
             announced.current.add(e.id);
             notifyFamily(e.event, e.id);
           });
-          if (later) return;
-          // After a moment, so a row that landed is there to read, unless a retry has announced it by then.
+          // After a moment, so a row that landed is there to read, unless a retry has announced it by then. Also for a
+          // kept edit sent again later: its retry counts a row that landed as saved without announcing it again.
           unsure?.forEach((e) => {
             if (announcing.current.has(e.id)) return;
             announcing.current.add(e.id);
             setTimeout(() => {
               announcing.current.delete(e.id);
-              if (announced.current.has(e.id)) return;
+              // Not after a sign-out: what this account may have saved is no longer this session's to announce.
+              if (announced.current.has(e.id) || epoch.current !== started) return;
               announced.current.add(e.id);
               notifyFamily(e.event, e.id);
             }, UNSURE_NOTIFY_MS);
           });
+          if (later) return;
           if (errors.length) {
             refused = errors[0];
             setSyncError(friendlyError(errors[0]));
@@ -1048,7 +1067,9 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
             if (sent !== 0 || !localOnly(prev, next)) failedBase.current = null;
             // (One that sent nothing, like a coach line, says nothing about a failed read's warning.) The care part is
             // still missing from screen: that warning stays until a read where it loads.
-            if (sent !== 0 && !unresolvedFailure.current) setSyncError(careMissing.current ? friendlyError(null, 'auth:errors.loadFailed') : null);
+            // The phone's copy is on screen: its note stays, and a save that got through means the family can be read now.
+            if (sent !== 0 && fromCache.current) readAgainFromCache();
+            else if (sent !== 0 && !unresolvedFailure.current) setSyncError(careMissing.current ? friendlyError(null, 'auth:errors.loadFailed') : null);
           }
         } catch (e) {
           if (!stale()) setSyncError(friendlyError(e instanceof Error ? e.message : null));
@@ -1077,7 +1098,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       const uid = identity.current;
       const kept = modeRef.current === 'synced' && !!supabase && !!uid && !!next.familyId;
       const waiting = kept ? waitingEdits(uid) : 0;
-      const keep = kept && mayWait(prev, next);
+      // The offline_queue switch off: nothing new is kept, as before 7.0 (edits already waiting are still sent).
+      const keep = kept && queueAllowed() && mayWait(prev, next);
       if (waiting > 0 && !keep && touchesKeptLists(prev, next)) {
         const message = i18n.t('common:waitForSend');
         setSyncError(message);
@@ -1097,8 +1119,10 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           if (editDone(id) && epoch.current === started) writesInFlight.current--;
           return null;
         });
-        // Kept on the phone, not saved yet: the banner says it waits (waitingToSend). Online, the answer is the server's.
-        return offline ? Promise.resolve(null) : sent;
+        void sent;
+        // Kept on the phone, not saved yet: the banner says it waits (waitingToSend). Also online behind kept edits: the
+        // answer could be far off (a connection that keeps failing), and a refusal later says so itself (undo + banner).
+        return Promise.resolve(null);
       }
       return sendEdit(prev, next, write, started).then((r) => (r === SEND_LATER ? null : r));
     },
@@ -1114,6 +1138,9 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     if (!local) {
       // Never sent with another account's session (its cache is never restored for this one; this is the last check).
       if (!supabase || e.uid !== identity.current) throw new Error('not saved: another account');
+      // Only an edit this run restored and handed out (sendWaiting): one dropped at a sign-out may still be asleep
+      // between retries, and must not be sent if the same account signs back in.
+      if (!released.current.has(e.id)) throw new Error('not sent: dropped');
       const started = epoch.current;
       if (!(await familyShown(e.familyId)) || epoch.current !== started || e.uid !== identity.current) {
         // The account is on another family now (or none): the edit was for a family this person left.
@@ -1375,6 +1402,21 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     return quietRead(s, `${epoch.current}:${uid}`);
   };
   const readGen = useCallback(() => readsShown.current, []);
+  /**
+   * While the phone's copy is on screen and the phone says it is online, read the family again now and then (2 s, then
+   * doubling up to a minute) until a read is shown: a start whose first read failed at the connection, with NetInfo
+   * online all along, has no offline→online change to wait for. Offline, it stops; the reconnect starts it again.
+   */
+  function scheduleCacheRead(delay: number) {
+    if (cacheReadTimer.current) clearTimeout(cacheReadTimer.current);
+    const started = epoch.current;
+    cacheReadTimer.current = setTimeout(() => {
+      cacheReadTimer.current = null;
+      if (epoch.current !== started || !fromCache.current || modeRef.current !== 'synced' || !isOnline()) return;
+      readAgainFromCache();
+      scheduleCacheRead(Math.min(delay * 2, CACHE_READ_MAX_MS));
+    }, delay);
+  }
   /** A quiet read of the family shown from the phone's copy (7.0), once the phone may be online again. */
   function readAgainFromCache() {
     const s = sessionRef.current;

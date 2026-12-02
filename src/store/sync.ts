@@ -655,7 +655,8 @@ function sameData(a: unknown, b: unknown): boolean {
   return (a ?? null) === (b ?? null) || (stamp(a) && stamp(b) && Date.parse(a as string) === Date.parse(b as string));
 }
 
-type OpResult = { error: { message: string; code?: string; details?: string } | null };
+/** `already`: saved before (a kept edit sent again found its change there): nothing new to announce. */
+type OpResult = { error: { message: string; code?: string; details?: string } | null; already?: boolean };
 /**
  * A kept edit sent again (writeQueue retries one whose answer was lost, or one sent again after the app was killed): a
  * guarded update or a read-back delete that changed no row may have landed the first time. Read the row: already as
@@ -668,7 +669,7 @@ function landedBefore(sb: SupabaseClient, table: string, id: string, op: Promise
     if (error) return r;
     const row = data as Row | null;
     const landed = want === null ? !row : !!row && Object.entries(want).every(([col, v]) => sameData(row[col], v));
-    return landed ? { error: null } : r;
+    return landed ? { error: null, already: true } : r;
   });
 }
 
@@ -745,7 +746,7 @@ export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: Fami
         // unique (med_id, day, time) / (member_id, lesson) / (member_id, kind): saved already, by another phone. A kept
         // edit sent again: only its own id already there means it landed (ownRowExists).
         ops.push(spec.sameRowSaved || opts.retry
-          ? Promise.resolve(insert).then((r: OpResult) => ((spec.sameRowSaved ? r.error?.code === '23505' : ownRowExists(r.error)) ? { ...r, error: null } : r))
+          ? Promise.resolve(insert).then((r: OpResult) => (spec.sameRowSaved && r.error?.code === '23505' ? { ...r, error: null } : ownRowExists(r.error) ? { ...r, error: null, already: true } : r))
           : insert);
       }
       else if (!spec.insertOnly && !same(spec.toRow(old, fid), spec.toRow(x, fid))) {
@@ -788,7 +789,9 @@ export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: Fami
   // A new row's save that failed may have landed with its answer lost: a retry finds the row there and announces nothing.
   // notify builds its message from the row, and finds none if it didn't land.
   const unsure = events.filter((e) => e.created && !saved(e)).map(({ event, id }) => ({ event, id }));
-  return { errors, events: events.filter(saved).map(({ event, id }) => ({ event, id })), unsure, sent: ops.length };
+  // A change found already saved (a kept edit sent again, e.g. by another tab) was announced when it first landed.
+  const fresh = (e: { op?: number }) => e.op === undefined || !(results[e.op] as OpResult).already;
+  return { errors, events: events.filter((e) => saved(e) && fresh(e)).map(({ event, id }) => ({ event, id })), unsure, sent: ops.length };
 }
 
 /** The family's live channels: `main` for its tables, `events` for delete cues (see subscribeFamily). Remove both. */
