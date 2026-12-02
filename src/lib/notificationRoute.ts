@@ -50,6 +50,8 @@ const FAMILY_ROUTES: Record<string, Href> = {
   directory_answer: '/tools/find-professional',
   // "What changed lately" (ShiftsCard) is on Insights.
   pattern_shift: '/tools/insights',
+  // A Family Insights read (its push may be a safety check): the safety warning is first on Insights.
+  insight: '/tools/insights',
   // Every pending referral or invitation is reviewed on Our Professionals.
   handoff_request: '/tools/professionals',
 };

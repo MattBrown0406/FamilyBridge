@@ -98,8 +98,8 @@ test('answering the release: the RPC with its arguments (typed name only when si
   assert.equal(await u.care.answerChatRelease('o', 'signed', '  Ann Smith '), null);
   assert.equal(await u.care.answerChatRelease('o', 'declined', 'ignored'), null);
   assert.deepEqual(calls, [
-    ['answer_chat_release', { p_family: 'f1', p_org: 'o', p_answer: 'signed', p_name: 'Ann Smith', p_version: 1, p_language: 'es' }],
-    ['answer_chat_release', { p_family: 'f1', p_org: 'o', p_answer: 'declined', p_name: null, p_version: 1, p_language: 'es' }],
+    ['answer_chat_release', { p_family: 'f1', p_org: 'o', p_answer: 'signed', p_name: 'Ann Smith', p_version: 2, p_language: 'es' }],
+    ['answer_chat_release', { p_family: 'f1', p_org: 'o', p_answer: 'declined', p_name: null, p_version: 2, p_language: 'es' }],
   ]);
   assert.equal(u.refreshed(), 2);
   u = useCareWith('synced', async () => ({ error: { message: 'type your name to sign' } }));

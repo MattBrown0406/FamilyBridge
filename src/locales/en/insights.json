@@ -101,7 +101,7 @@
     "title": "Patterns across your family",
     "why": "Counted from what your family logs here. No AI, and nothing from {{name}}.",
     "whyOther": "Counted from what your family logs here. No AI.",
-    "none": "Nothing stands out yet. Patterns show up as your family logs asks, warning signs and how talks went (\"How did it go?\" in the AI Coach).",
+    "none": "Nothing stands out yet. Patterns show up as your family logs asks, warning signs and how talks went (\"How did it go?\" in Talk).",
     "what": {
       "money": "money",
       "housing": "a place to stay",

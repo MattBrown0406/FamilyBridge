@@ -6,7 +6,7 @@ import { Fold, HubTile } from '@/components/hubs/HubParts';
 import { ToolTile } from '@/components/ToolTile';
 import { Body, Button, Card, type IconName, Intro, Row, Screen, Section, Small } from '@/components/ui';
 import { chosenStage, TOOLS, type ToolKey } from '@/data/tools';
-import { LIVE_WAYS, TALK_ROUTES, talkFlow, type TalkItem } from '@/lib/hubs';
+import { type LIVE_WAYS, liveWays, TALK_ROUTES, talkFlow, type TalkItem } from '@/lib/hubs';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 
@@ -49,8 +49,9 @@ export default function Talk() {
 function TalkEntry({ k }: { k: TalkItem }) {
   const { t } = useTranslation('hubs');
   const { t: tt } = useTranslation('tools');
+  const { me } = useFamily();
   if (k === 'liveCoach') {
-    // Live Coaching's three ways in: in person, on the phone, by text.
+    // Live Coaching's ways in: in person, on the phone, and (for family helpers) by text.
     return (
       <Card style={{ gap: space(3) }}>
         <Row style={{ alignItems: 'flex-start' }}>
@@ -63,7 +64,7 @@ function TalkEntry({ k }: { k: TalkItem }) {
           </View>
         </Row>
         <Row style={{ flexWrap: 'wrap', gap: space(2) }}>
-          {LIVE_WAYS.map((w) => (
+          {liveWays(me.role).map((w) => (
             <Button key={w.key} small kind="secondary" icon={LIVE_ICON[w.key]} title={t(`talk.live.${w.key}`)} onPress={() => router.push(w.href as Href)} />
           ))}
         </Row>

@@ -193,7 +193,7 @@
     "p3": "What is shared: what I write in my family's chat, my conversation notes and outreach drafts, and my location check-ins, from when I sign while this release stands (nothing from before I sign); and, while it stands, the medications I share with my family and the documents I keep private in FamilyBridge, including ones I added earlier.",
     "p4": "Why: so {{practice}} can understand what is happening in my family, coach us and reply to us.",
     "p5": "When it ends: when my family's connection with {{practice}} ends, or when I take it back, whichever comes first. While {{practice}} doesn't pay for our FamilyBridge, it sees nothing of mine under this release; if it pays again, it does again.",
-    "p6": "Taking it back: I can take this release back at any time in FamilyBridge (Tools, Our Professionals, {{practice}}). From then on, nothing new I write is shared, and my medications and private documents stop being shared. What I wrote while it stood stays visible to {{practice}} for as long as my family is connected with it.",
+    "p6": "Taking it back: I can take this release back at any time in FamilyBridge (Life, Our Professionals, {{practice}}). From then on, nothing new I write is shared, and my medications and private documents stop being shared. What I wrote while it stood stays visible to {{practice}} for as long as my family is connected with it.",
     "p7": "My choice: signing is up to me. If I don't sign, I keep using FamilyBridge, the family chat included, and what's mine stays hidden from {{practice}}. Everyone in my family decides for themselves, and I can see whose messages are shared.",
     "p8": "Once {{practice}} has my information, it becomes part of its records. Its own privacy duties apply, and federal privacy law may no longer protect anything it passes on.",
     "familyWide": "Whether or not you sign: while {{practice}} provides your FamilyBridge, it sees what your family shares as a family (money requests, the plan and boundaries, pacts, meetings, appointments, drug tests, daily check-ins and documents shared with the family).",
@@ -218,5 +218,10 @@
     "connectLicensed": "{{practice}} provides FamilyBridge to the families it works with. Once you connect, it sees every family-wide area (money requests, the plan and boundaries, pacts, meetings, appointments, drug tests, daily check-ins and documents shared with the family) and can use its AI Assistant to coach your family. What each person writes, their location check-ins, medications and private documents reach it only if that person signs its release; everyone will be asked.",
     "notConnected": "Your family isn't connected with this practice anymore.",
     "nameNeeded": "Type your full name to sign."
+  },
+  "releaseVersions": {
+    "v1": {
+      "p6": "Taking it back: I can take this release back at any time in FamilyBridge (Tools, Our Professionals, {{practice}}). From then on, nothing new I write is shared, and my medications and private documents stop being shared. What I wrote while it stood stays visible to {{practice}} for as long as my family is connected with it."
+    }
   }
 }

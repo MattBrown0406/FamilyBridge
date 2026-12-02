@@ -19,11 +19,13 @@ const notifyEvents = (() => {
   assert.ok(m, 'notify has an Event type');
   return [...m[1].matchAll(/'([a-z_]+)'/g)].map((x) => x[1]);
 })();
-const ALL = [...notifyEvents, 'pattern_shift', 'pro_digest'];
+const ALL = [...notifyEvents, 'pattern_shift', 'pro_digest', 'insight'];
 
 test('pattern-shifts and pro-digest still send the events mapped here', () => {
   assert.match(readFileSync('supabase/functions/pattern-shifts/index.ts', 'utf8'), /data: \{ event: 'pattern_shift', id: familyId \}/);
   assert.match(readFileSync('supabase/functions/pro-digest/index.ts', 'utf8'), /data: \{ event: 'pro_digest' \}/);
+  // A Family Insights read (often its safety check): Insights, where the warning is first.
+  assert.match(readFileSync('supabase/functions/insights/index.ts', 'utf8'), /data: \{ event: 'insight', id \}/);
 });
 
 // With nothing loaded yet: where each event leads on each side (null: stays put). Every event is listed.
@@ -58,6 +60,7 @@ const EXPECTED: Record<string, { family: unknown; practice: unknown }> = {
   practice_full: { family: null, practice: '/pro/billing' },
   report_authorization: { family: '/', practice: null },
   pattern_shift: { family: '/tools/insights', practice: null },
+  insight: { family: '/tools/insights', practice: null },
   pro_digest: { family: null, practice: '/pro' },
 };
 

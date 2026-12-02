@@ -6,6 +6,7 @@ import { useEasyView } from '@/components/EasyView';
 import { HeaderMe } from '@/components/HeaderMe';
 import { markChatSeen } from '@/lib/chatSeen';
 import { tabShown } from '@/lib/easyView';
+import { useFeature } from '@/lib/featureSwitches';
 import { useFamily } from '@/store/FamilyStore';
 import { colors } from '@/theme';
 import type { IconName } from '@/components/ui';
@@ -28,6 +29,9 @@ export default function TabsLayout() {
   // Six tabs (7.0: Today, Plan, Talk, Life, Chat, Help); Easy view shows three (Home, Family, Help). The others stay as
   // routes, so a link or a notification still opens them; switching Easy view off brings every tab back.
   const shown = (name: string) => (tabShown(name, easy) ? {} : NO_TAB_BUTTON);
+  // Switch talk_tab off: no Talk tab, and the AI Coach gets its tab back (as before 7.0: plan a talk, practice, Live
+  // Coaching, "How did it go?" and Check my reply are on it). Easy view's three tabs don't change.
+  const talkOn = useFeature('talk_tab');
   const iconSize = easy ? 30 : 23;
   // Opening the family chat marks its messages seen on this phone (Easy view's "Message the family" count).
   const seen = () => void markChatSeen(state.familyId, me.id, state.chat);
@@ -47,7 +51,7 @@ export default function TabsLayout() {
     >
       <Tabs.Screen name="index" options={{ title: easy ? t('easy:tabs.home') : t('common:tabs.today'), headerTitle: () => <BrandTitle />, ...tab(easy ? 'home-outline' : 'sunny-outline', easy ? 'home' : 'sunny', iconSize) }} />
       <Tabs.Screen name="plan" options={{ title: t('hubs:tabs.plan'), headerTitle: t('hubs:plan.title'), ...tab('document-text-outline', 'document-text'), ...shown('plan') }} />
-      <Tabs.Screen name="talk" options={{ title: t('hubs:tabs.talk'), ...tab('mic-outline', 'mic'), ...shown('talk') }} />
+      <Tabs.Screen name="talk" options={{ title: t('hubs:tabs.talk'), ...tab('mic-outline', 'mic'), ...(talkOn ? shown('talk') : NO_TAB_BUTTON) }} />
       <Tabs.Screen name="life" options={{ title: t('hubs:tabs.life'), headerTitle: t('hubs:life.title'), ...tab('leaf-outline', 'leaf'), ...shown('life') }} />
       <Tabs.Screen
         name="chat"
@@ -57,7 +61,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="help" options={{ title: t('easy:tabs.help'), ...tab('medkit-outline', 'medkit', iconSize), ...shown('help') }} />
       {/* Routes without a tab (7.0): the AI Coach is Today's front door ("Tell me what happened"), and /tools now opens
           Life. Both still open from links and notifications. */}
-      <Tabs.Screen name="coach" options={{ title: t('common:tabs.coach'), ...tab('sparkles-outline', 'sparkles'), ...shown('coach') }} />
+      <Tabs.Screen name="coach" options={{ title: t('common:tabs.coach'), ...tab('sparkles-outline', 'sparkles'), ...(talkOn || easy ? shown('coach') : {}) }} />
       <Tabs.Screen name="tools" options={{ title: t('hubs:tabs.life'), ...shown('tools') }} />
     </Tabs>
   );
