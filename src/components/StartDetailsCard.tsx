@@ -21,7 +21,9 @@ const STAGE_ICON: Record<FamilyStage, 'alert-circle' | 'medkit' | 'sunny'> = { a
  * starts the count today), the days so far when they gave them, and what's hardest when they picked it.
  */
 export function withStartDetails(s: FamilyState, stage: FamilyStage, startDay: string | undefined, focus: FamilyFocus | null): FamilyState {
-  let next = pickStage(s, stage);
+  // Where the family started (not a move into treatment on Our progress), however long after sign-up it is answered.
+  // Still using (no change): nothing to mark.
+  let next: FamilyState = stage === s.stage ? pickStage(s, stage) : { ...pickStage(s, stage), stageStartMark: stage };
   if (stage !== 'active' && startDay) next = { ...next, recoveryStartDay: startDay, recoveryStartSaved: startDay };
   if (focus) next = { ...next, focus };
   return next;

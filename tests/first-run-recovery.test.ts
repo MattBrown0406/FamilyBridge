@@ -34,22 +34,22 @@ test('each answer starts the family as it says: the stage when the answer gives 
 test('the first-run answer is kept for the family it was made for only, cut to what the Coach takes, and goes on "Got it"', async () => {
   const st = memoryStorage();
   const FR = loadModule('src/lib/firstRun.ts', { '@react-native-async-storage/async-storage': st.mod });
-  await FR.saveFirstRun({ familyId: 'fam', situation: 'money', text: 'x'.repeat(2000), at: '2026-11-30T10:00:00Z' });
-  const r = await FR.readFirstRun('fam');
+  await FR.saveFirstRun({ familyId: 'fam', uid: 'ana', situation: 'money', text: 'x'.repeat(2000), at: '2026-11-30T10:00:00Z' });
+  const r = await FR.readFirstRun('fam', 'ana');
   assert.equal(r.situation, 'money');
   assert.equal(r.text.length, FR.OWN_WORDS_MAX);
   assert.equal(r.asked, false);
-  assert.equal(await FR.readFirstRun('other'), null, 'another family on this phone');
-  assert.equal(await FR.readFirstRun(undefined), null);
-  await FR.markFirstRunAsked('fam');
-  assert.equal((await FR.readFirstRun('fam')).asked, true);
-  st.disk.set('fb.firstRun', JSON.stringify({ familyId: 'fam', situation: 'not-a-thing', text: '' }));
-  assert.equal(await FR.readFirstRun('fam'), null, 'an answer this build doesn\'t know');
+  assert.equal(await FR.readFirstRun('other', 'ana'), null, 'another family on this phone');
+  assert.equal(await FR.readFirstRun(undefined, 'ana'), null);
+  await FR.markFirstRunAsked('fam', 'ana');
+  assert.equal((await FR.readFirstRun('fam', 'ana')).asked, true);
+  st.disk.set('fb.firstRun', JSON.stringify({ familyId: 'fam', uid: 'ana', situation: 'not-a-thing', text: '' }));
+  assert.equal(await FR.readFirstRun('fam', 'ana'), null, 'an answer this build doesn\'t know');
   st.disk.set('fb.firstRun', '{oops');
-  assert.equal(await FR.readFirstRun('fam'), null);
-  await FR.saveFirstRun({ familyId: 'fam', situation: 'using', text: '', at: '' });
+  assert.equal(await FR.readFirstRun('fam', 'ana'), null);
+  await FR.saveFirstRun({ familyId: 'fam', uid: 'ana', situation: 'using', text: '', at: '' });
   await FR.clearFirstRun();
-  assert.equal(await FR.readFirstRun('fam'), null);
+  assert.equal(await FR.readFirstRun('fam', 'ana'), null);
   const now = Date.parse('2026-11-30T12:00:00Z');
   assert.equal(FR.typedWithinADay('2026-11-30T10:00:00Z', now), true);
   assert.equal(FR.typedWithinADay('2026-11-29T11:00:00Z', now), false);
@@ -102,7 +102,7 @@ function onboarding(opts: { crisis?: (s: string) => boolean; storage?: ReturnTyp
     '@/lib/onboardingForm': loadModule('src/lib/onboardingForm.ts', {}),
     '@/lib/coach': { looksLikeCrisis: opts.crisis ?? (() => false) },
     '@/lib/firstRun': loadModule('src/lib/firstRun.ts', { '@react-native-async-storage/async-storage': storage.mod }),
-    '@/store/FamilyStore': { useFamily: () => ({ syncError: null, mode: 'noFamily', createFamily: async (...a: any[]) => { made.push(a); return { error: null, created: true, familyId: 'fam' }; }, joinFamily: async () => null, createOrg: async () => null, joinOrg: async () => null }) },
+    '@/store/FamilyStore': { useFamily: () => ({ syncError: null, mode: 'noFamily', session: { user: { id: 'ana' } }, createFamily: async (...a: any[]) => { made.push(a); return { error: null, created: true, familyId: 'fam' }; }, joinFamily: async () => null, createOrg: async () => null, joinOrg: async () => null }) },
     '@/theme': { colors: {}, radius: {}, space: () => 0 },
     '@/components/ChoicePressable': { ChoicePressable: 'CP' },
     '@/components/safety/EmergencyFooter': { EmergencyFooter: 'EmergencyFooter' },
@@ -139,6 +139,7 @@ test('an answer starts the family with its stage and focus, a default family nam
   assert.deepEqual(m.fresh, [['fam', null]], 'the focus is saved with the family');
   await tick();
   const saved = JSON.parse(m.storage.disk.get('fb.firstRun')!);
+  assert.equal(saved.uid, 'ana', 'kept with the account that typed it');
   assert.equal(saved.familyId, 'fam');
   assert.equal(saved.situation, 'recovery');
   assert.equal(saved.text, 'He came home Friday and I keep checking his room.');
@@ -215,7 +216,7 @@ function firstRunCard(run: any, opts: { plus?: boolean; left?: number | null; cr
     '@/components/PlusUpsell': { usePlus: () => !!opts.plus }, '@/lib/freeAi': { useFreeAi: () => ({ left: opts.left === undefined ? 2 : opts.left }) },
     '@/lib/coach': { looksLikeCrisis: () => !!opts.crisis }, '@/lib/firstRun': FR, '@/lib/limits': { clip: (s: string) => s },
     '@/lib/talk': { armAutoSend: (q: string) => { armed.push(q); return 'tok'; }, TALK_QUESTION_MAX: 3000 },
-    '@/store/FamilyStore': { useFamily: () => ({ state: { familyId: 'fam' }, mode: 'synced' }) },
+    '@/store/FamilyStore': { useFamily: () => ({ state: { familyId: 'fam' }, me: { id: 'm', userId: 'ana' }, mode: 'synced' }) },
     '@/theme': { colors: {}, radius: {}, space: () => 0 },
   });
   const render = () => { at = 0; return all(FirstRunCard()); };
@@ -223,7 +224,7 @@ function firstRunCard(run: any, opts: { plus?: boolean; left?: number | null; cr
 }
 
 test('Today\'s first card: words and three steps for the answer, the Coach for their own words, the family as an offer', async () => {
-  const m = firstRunCard({ familyId: 'fam', situation: 'money', text: 'He wants $500 for rent', at: new Date().toISOString() });
+  const m = firstRunCard({ familyId: 'fam', uid: 'ana', situation: 'money', text: 'He wants $500 for rent', at: new Date().toISOString() });
   m.render();
   await tick();
   const texts = () => m.render().map((n) => n.props?.children).flat().filter((c) => typeof c === 'string');
@@ -244,20 +245,20 @@ test('Today\'s first card: words and three steps for the answer, the Coach for t
 });
 
 test('the first card never leads to a paywall, shows danger first, and isn\'t there without an answer from this phone', async () => {
-  const none = firstRunCard({ familyId: 'fam', situation: 'using', text: 'He drinks every night', at: '' }, { left: 0 });
+  const none = firstRunCard({ familyId: 'fam', uid: 'ana', situation: 'using', text: 'He drinks every night', at: '' }, { left: 0 });
   none.render(); await tick();
   assert.equal(none.render().some((n) => n.props?.title === 'plan.ask'), false, 'no free question left: no Coach button');
-  const plus = firstRunCard({ familyId: 'fam', situation: 'using', text: 'He drinks every night', at: '' }, { left: 0, plus: true });
+  const plus = firstRunCard({ familyId: 'fam', uid: 'ana', situation: 'using', text: 'He drinks every night', at: '' }, { left: 0, plus: true });
   plus.render(); await tick();
   assert.ok(plus.render().some((n) => n.props?.title === 'plan.ask'));
-  const scary = firstRunCard({ familyId: 'fam', situation: 'scary', text: '', at: '' });
+  const scary = firstRunCard({ familyId: 'fam', uid: 'ana', situation: 'scary', text: '', at: '' });
   scary.render(); await tick();
   assert.ok(scary.render().some((n) => n.props?.title === 'plan.dangerButton'));
   assert.equal(scary.render().some((n) => n.props?.title === 'plan.ask'), false, 'no words typed: nothing to send');
-  const words = firstRunCard({ familyId: 'fam', situation: 'using', text: 'she took all her pills', at: '' }, { crisis: true });
+  const words = firstRunCard({ familyId: 'fam', uid: 'ana', situation: 'using', text: 'she took all her pills', at: '' }, { crisis: true });
   words.render(); await tick();
   assert.ok(words.render().some((n) => n.props?.title === 'plan.dangerButton'));
-  const other = firstRunCard({ familyId: 'another', situation: 'using', text: '', at: '' });
+  const other = firstRunCard({ familyId: 'another', uid: 'ana', situation: 'using', text: '', at: '' });
   other.render(); await tick();
   assert.deepEqual(other.render(), []);
 });

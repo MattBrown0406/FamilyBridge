@@ -21,6 +21,8 @@ function loadModule(path: string, mocks: Record<string, unknown>, globals: Recor
     if (id === '@/lib/chatRelease' && !(id in mocks)) return { orgPaid: () => false, licensedLink: (l: unknown) => l };
     // 7.0 data layer: the features' table specs (src/data/features) load with the importer's own dependencies.
     if (/^@\/data\/features\/[a-z]+$/i.test(id) && !(id in mocks)) return loadModule(`src/${id.slice(2)}.ts`, mocks);
+    // The start's save rules (sync.ts reads isMissingColumn from them): no dependencies of their own beyond types.
+    if (id === '@/data/familyStart' && !(id in mocks)) return loadModule('src/data/familyStart.ts', mocks);
     assert.ok(id in mocks, `Unexpected dependency: ${id}`);
     return mocks[id];
   }, module, module.exports, ...Object.values(globals));

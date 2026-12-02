@@ -209,7 +209,8 @@ export default function Onboarding() {
       // Today shows the first step.
       if (role !== 'recovery' && made.familyId) void markFreshFamily(made.familyId, helper && !helperStart.focus ? focus : null);
       // Today opens with words and a plan for their answer (and their own words, for the Coach if they choose).
-      if (situation && made.familyId) void saveFirstRun({ familyId: made.familyId, situation, text: ownWords.trim(), at: new Date().toISOString() });
+      // Kept with this account: another member signing in on this phone never sees these words.
+      if (situation && made.familyId && userId) void saveFirstRun({ familyId: made.familyId, uid: userId, situation, text: ownWords.trim(), at: new Date().toISOString() });
     }
     // Already in the person's language (a wrong invite code and a wrong staff code each have their own message).
     if (e) setErr(e);

@@ -20,7 +20,9 @@ import { colors, radius, space } from '@/theme';
  */
 export function FirstRunCard() {
   const { t } = useTranslation('firstRun');
-  const { state, mode } = useFamily();
+  const { state, me, mode } = useFamily();
+  // Only the account that typed the words sees them (readFirstRun checks it).
+  const uid = me.userId;
   const plus = usePlus();
   // The Coach button shows only while a question is known to be left (unknown counts as none): it never leads to a paywall.
   const coach = useFreeAi('coach', plus);
@@ -29,13 +31,13 @@ export function FirstRunCard() {
   useFocusEffect(
     useCallback(() => {
       let live = true;
-      void readFirstRun(familyId).then((r) => {
+      void readFirstRun(familyId, uid).then((r) => {
         if (live) setRun(r);
       });
       return () => {
         live = false;
       };
-    }, [familyId]),
+    }, [familyId, uid]),
   );
   if (mode !== 'synced' || !run || !familyId) return null;
   const s = run.situation;
@@ -44,7 +46,7 @@ export function FirstRunCard() {
   const canAsk = !!run.text.trim() && (plus || (coach.left ?? 0) > 0);
   const ask = () => {
     const q = t('plan.askPrompt', { situation: t(`situations.${s}.title`), text: run.text.trim() });
-    void markFirstRunAsked(familyId);
+    if (uid) void markFirstRunAsked(familyId, uid);
     setRun({ ...run, asked: true });
     router.push({ pathname: '/(tabs)/coach', params: { send: armAutoSend(clip(q, TALK_QUESTION_MAX)) } });
     if (looksLikeCrisis(run.text)) router.push('/tools/crisis');

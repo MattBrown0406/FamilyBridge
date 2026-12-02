@@ -71,7 +71,7 @@ export function TodayFocus({ todos: own, helper, hold, children }: { todos: Toda
     useCallback(() => {
       let live = true;
       void readChatSeen(familyId, me.id).then((v) => live && setSeenAt(v));
-      void readFirstRun(familyId).then((r) => live && setRun(r));
+      void readFirstRun(familyId, me.userId).then((r) => live && setRun(r));
       // "Not now" lasts the rest of the day on this phone.
       void readAside(familyId, today).then((k) => {
         if (live) setAside((a) => ({ familyId, keys: [...new Set([...(a.familyId === familyId ? a.keys : []), ...k])] }));
@@ -79,7 +79,7 @@ export function TodayFocus({ todos: own, helper, hold, children }: { todos: Toda
       return () => {
         live = false;
       };
-    }, [familyId, me.id, today]),
+    }, [familyId, me.id, me.userId, today]),
   );
 
   const now = Date.now();
