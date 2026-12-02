@@ -9,11 +9,11 @@ import { useCareTodos } from '@/components/today/useCareTodos';
 import { type IconName, Section, Small } from '@/components/ui';
 import { readChatSeen, unreadCount } from '@/lib/chatSeen';
 import { looksLikeCrisis } from '@/lib/coach';
-import { dayKey } from '@/lib/dayKeys';
+import { addDays, dayKey } from '@/lib/dayKeys';
 import { useFeature } from '@/lib/featureSwitches';
 import { DEFAULT_FINANCE_RULES } from '@/lib/financeRules';
 import { readFirstRun, typedWithinADay, type FirstRun } from '@/lib/firstRun';
-import { isCrisisStep, nextStep, rankSteps, type NextStep, type NextStepFacts, type PlanSection, type StepKind } from '@/lib/nextStep';
+import { crisisInOwnCheckIn, isCrisisStep, nextStep, rankSteps, type NextStep, type NextStepFacts, type PlanSection, type StepKind } from '@/lib/nextStep';
 import { kitStatus } from '@/lib/safety';
 import { canManageFamily } from '@/lib/scores';
 import { putAside as keepAside, readAside } from '@/lib/stepAside';
@@ -83,11 +83,13 @@ export function TodayFocus({ todos: own, helper, hold, children }: { todos: Toda
   );
 
   const now = Date.now();
-  // Words that look like an emergency, typed by this person today: to the Coach, or at sign-up.
+  // Words that look like an emergency, typed by this person today: to the Coach, at sign-up, or in their own check-in
+  // note (the crisis card there is gone once the screen is left; the next morning Today still leads with safety).
   const crisisWords =
     // The word check, or the AI check's mark on the question (it said emergency).
     state.coach.some((m) => m.from === 'me' && typedWithinADay(m.at, now) && (m.crisis || looksLikeCrisis(m.text))) ||
-    (!!run?.text && typedWithinADay(run.at, now) && looksLikeCrisis(run.text));
+    (!!run?.text && typedWithinADay(run.at, now) && looksLikeCrisis(run.text)) ||
+    crisisInOwnCheckIn(state.checkIns ?? [], me.id, today, dayKey(addDays(new Date(now), -1)), looksLikeCrisis);
   const meeting = state.nextFamilyMeeting ? Date.parse(state.nextFamilyMeeting) : NaN;
   // A safety warning in the latest Family Insights read (helpers, while Insights is on) is a safety step for a week.
   const read = state.insightsEnabled ? state.insights?.[0] : undefined;

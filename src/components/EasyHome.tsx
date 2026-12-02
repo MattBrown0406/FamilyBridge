@@ -10,6 +10,7 @@ import { useEasyView } from '@/components/EasyView';
 import { FirstStepCard } from '@/components/FirstStepCard';
 import { IntakePrompt } from '@/components/intake/IntakeParts';
 import { InviteNextCard } from '@/components/InviteNextCard';
+import { FamilyPlanEnded } from '@/components/plan/PlanNotices';
 import { FirstRunCard } from '@/components/today/FirstRunCard';
 import { AuthorizationPrompt } from '@/components/reports/ReportParts';
 import { StartDetailsCard, useStartDetails } from '@/components/StartDetailsCard';
@@ -37,8 +38,8 @@ type Big = { key: string; icon: IconName; title: string; sub?: string; badge?: s
  * Easy view's Home: a simplified Today. A greeting, "Read to me", how the loved one is doing (helpers only, from what
  * Today already works out), four big buttons, and a plain way back to the full app. Nothing here is new data.
  * What Today must never skip shows here too, under the same conditions as on Today: a practice's request waiting for an
- * answer (intake, a report authorization), and a new family's invite link, its two questions and its first step
- * (connecting the practice whose code was given at setup).
+ * answer (intake, a report authorization), that the practice's plan ended (and Family Plus with it), and a new family's
+ * invite link, its two questions and its first step (connecting the practice whose code was given at setup).
  */
 export function EasyHome() {
   const { t, i18n } = useTranslation('easy');
@@ -178,6 +179,8 @@ export function EasyHome() {
       {/* A practice's request waiting for this person's answer (each shows only to whom it is for, as on Today). */}
       <IntakePrompt />
       <AuthorizationPrompt />
+      {/* The practice that paid for the family's plan let it end: said here as on Today (never to the person in recovery). */}
+      <FamilyPlanEnded state={state} isRecovery={me.role === 'recovery'} />
 
       {canRead ? (
         <Pressable accessibilityRole="button" onPress={() => void read()} style={({ pressed }) => [styles.read, pressed && { opacity: 0.8 }]}>

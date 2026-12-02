@@ -108,7 +108,7 @@ async function handle(req: Request, onFail: { fallback?: () => Promise<Response>
 
   const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
   const { data: r, error: rowErr } = await admin.from('finance_requests')
-    .select('id, family_id, requester_id, amount, category, pay_to, status, created_at, decided_at, proof_path, receipt_path, receipt_source, proof_check, receipt_check, receipt_checks')
+    .select('id, family_id, requester_id, logged_by, amount, category, pay_to, status, created_at, decided_at, proof_path, receipt_path, receipt_source, proof_check, receipt_check, receipt_checks')
     .eq('id', body.requestId).maybeSingle();
   if (rowErr || !r) return json({ error: 'Try again in a minute.' }, 503);
   const path: string | null = kind === 'proof' ? r.proof_path : r.receipt_path;
@@ -181,12 +181,20 @@ async function handle(req: Request, onFail: { fallback?: () => Promise<Response>
     const { data } = await admin.auth.admin.getUserById(userId);
     return !!data?.user?.user_metadata?.ai_consent_at;
   };
-  // The person whose request it is said no (or the sender did, sending for someone with no account): parents see
-  // "not checked by AI". Anyone else without AI turned on (a parent opening Money) gets an answer and saves nothing,
-  // so their choice never shows on someone else's receipt.
+  // Whether the caller is the one who sent this file: the bill of a request they logged, or a file they uploaded
+  // themselves (the storage object's owner, read by money_file_sender; unknown on a database without it).
+  const sentByCaller = async () => {
+    if (kind === 'proof' && r.logged_by === me.id) return true;
+    const { data: owner, error } = await admin.rpc('money_file_sender', { p_path: path });
+    return !error && typeof owner === 'string' && owner === u.user!.id;
+  };
+  // The person whose request it is said no, or the sender did (sending for someone with no account, or a parent with
+  // AI off sending a loved one's bill or receipt: it used to wait on "the check isn't back yet" until the loved one
+  // opened Money): parents see "not checked by AI". Anyone else without AI turned on (a parent opening Money) gets an
+  // answer and saves nothing, so their choice never shows on someone else's receipt.
   if (requester?.user_id && !(await consented(requester.user_id))) return record(notChecked('no_consent', duplicate));
   if (!(await consented(u.user.id))) {
-    if (me.id === r.requester_id || forNoAccount) return record(notChecked('no_consent', duplicate));
+    if (me.id === r.requester_id || forNoAccount || (await sentByCaller())) return record(notChecked('no_consent', duplicate));
     return json({ error: 'ai_consent_required' }, 403);
   }
   if (unreadable) return record(notChecked('file_unreadable', duplicate));

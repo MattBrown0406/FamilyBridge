@@ -92,13 +92,15 @@ test('asking again can never push twice: every event the app asks for is claimed
   const fromApp = asked.filter((e) => !byServer[1].includes(`'${e}'`));
   // How each is claimed: push_claims (onceKey), the receipt's own claim, or a compare-and-set that is put back only
   // when no push was accepted.
-  const onceKeyed = ['member_pending', 'finance_request', 'finance_vote', 'pause', 'appointment_missed', 'win', 'boundary_proposed', 'ask', 'pact_updated', 'trust_earned', 'moment', 'came_home'];
+  const onceKeyed = ['member_pending', 'finance_request', 'finance_vote', 'finance_receipt_decision', 'pause', 'appointment_missed', 'win', 'boundary_proposed', 'ask', 'pact_updated', 'trust_earned', 'moment', 'came_home'];
   const ownClaim = ['finance_receipt', 'warning_sign', 'location_request', 'location_answer'];
   assert.deepEqual([...fromApp].sort(), [...onceKeyed, ...ownClaim].sort(), 'every event the app asks for is listed here with its claim');
   // The join request is claimed by its own member row (it wasn't, so it could also be asked for over and over).
   assert.match(fn, /event === 'member_pending'[\s\S]{0,600}onceKey = me\.id;/);
   assert.match(fn, /if \(event !== 'finance_receipt'\) onceKey = event === 'finance_vote' \? `\$\{row\.id\}:\$\{row\.status\}` : row\.id;/);
   assert.match(fn, /onceKey = event === 'ask' \?/);
+  // A parent's decision on a receipt: once per decision (which one, and when it was made).
+  assert.match(fn, /onceKey = `\$\{row\.id\}:\$\{decision\.kind\}:\$\{decision\.at\}`;/);
   assert.match(fn, /if \(!row\.told_family\) return json\(\{ sent: 0 \}\);\s*onceKey = row\.id;/);
   assert.match(fn, /onceKey = `\$\{familyId\}:\$\{home\.day\}:\$\{home\.from \?\? ''\}`;/);
   assert.match(fn, /admin\.rpc\('claim_receipt_push'/);

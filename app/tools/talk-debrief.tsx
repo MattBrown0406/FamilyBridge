@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Platform, Switch, View } from 'react-native';
 import { CrisisNotice } from '@/components/safety/CrisisNotice';
-import { Body, Button, Card, Chips, Field, Intro, Label, Row, Screen, Small } from '@/components/ui';
+import { Body, Button, Card, Chips, Empty, Field, Intro, Label, Row, Screen, Small } from '@/components/ui';
 import { looksLikeCrisis } from '@/lib/coach';
 import { useCrisisCheck } from '@/lib/crisisCheck';
 import i18n from '@/i18n';
@@ -29,6 +29,22 @@ const MOODS: LovedOneMood[] = ['calm', 'receptive', 'remorseful', 'defensive', '
  * Dictation is the phone's own speech-to-text; nothing is recorded.
  */
 export default function TalkDebrief() {
+  const { t } = useTranslation('talk');
+  const { me } = useFamily();
+  // A family helper's tool (the Talk tab and the Coach's buttons never offer it to the person in recovery): opened by
+  // its address, it says so, as Practice does.
+  if (me.role === 'recovery') {
+    return (
+      <Screen>
+        <Stack.Screen options={{ title: t('debrief.title') }} />
+        <Empty icon="chatbubbles-outline" title={t('forHelpers.title')} body={t('forHelpers.body')} />
+      </Screen>
+    );
+  }
+  return <TalkDebriefForm />;
+}
+
+function TalkDebriefForm() {
   const { t } = useTranslation('talk');
   const { state, me, update, session } = useFamily();
   const people = familyMembers(state).filter((p) => p.id !== me.id);

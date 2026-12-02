@@ -35,6 +35,8 @@ const FAMILY_ROUTES: Record<string, Href> = {
   finance_request: '/tools/finances',
   finance_vote: '/tools/finances',
   finance_receipt: '/tools/finances',
+  // A parent decided on this person's receipt (accepted, a new photo asked for, or new requests unlocked).
+  finance_receipt_decision: '/tools/finances',
   pause: '/chat',
   pro_chat: '/chat',
   appointment_missed: '/tools/appointments',

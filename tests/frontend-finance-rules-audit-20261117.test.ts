@@ -13,7 +13,7 @@ function editor() {
     'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) }, 'react-native': { View: 'View', Switch: 'Switch' },
     '@/components/amount': loadModule('src/components/amount.ts', {}), '@/components/ui': new Proxy({}, { get: (_, k) => k }),
     '@/components/ConfirmButton': {}, '@/components/ReceiptAttach': {}, '@/lib/errors': {}, '@/lib/id': {}, '@/lib/limits': {},
-    '@/lib/financeRules': rules, '@/lib/dates': { money: String }, '@/lib/scores': { moneyApprovers: () => [me], recoveryMember: () => null, moneyThisMonth: () => 0 },
+    '@/lib/financeRules': rules, '@/lib/dates': { money: String }, '@/lib/scores': { canManageFamily: () => true, moneyApprovers: () => [me], recoveryMember: () => null, moneyThisMonth: () => 0 },
     '@/theme': { colors: {}, space: Number }, '@/store/FamilyStore': { useFamily: () => ({ me, state, mode: 'demo', update: (f: (s: typeof state) => typeof state) => { state = f(state); } }) },
   }).default;
   const control = (type: string, label: string) => nodes(render(screen)).find(n => n.type === type && (n.props.title ?? n.props.label) === label).props;

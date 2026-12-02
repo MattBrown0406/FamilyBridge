@@ -313,3 +313,40 @@ test('the screens place the parts, and the SOS line has no Reports tab', () => {
   // Web prints the report's own HTML in a frame (expo-print alone would print the app's page).
   assert.match(readFileSync('src/components/reports/printReport.ts', 'utf8'), /Print\.printAsync\(\{ html \}\)[\s\S]*createElement\('iframe'\)/);
 });
+
+// Round 2 journeys (December 2): an authorization ends with the connection it was given under.
+test('a practice that is no longer connected: a standing authorization can still be taken back, nothing new is signed, reports made stay listed', async () => {
+  const signed = auth();
+  const requested = auth({ id: 'a2', recipient: 'Probation officer', status: 'requested', signedName: null, signedAt: null });
+  // Connected: the request to sign and the signed card, as before.
+  const live = mountFamily('recovery', [signed, requested]);
+  const both = await live.settle(live.mod.AuthorizationCards, { orgId: 'o1' });
+  assert.ok(nodes(both).some((n) => n.type === 'Button' && n.props.title === 'family.sign'), 'connected: the request can be signed');
+  // Not connected (the page's `ended`): only what is still standing, with Take back; no request to sign.
+  const f = mountFamily('recovery', [signed, requested]);
+  const tree = await f.settle(f.mod.AuthorizationCards, { orgId: 'o1', ended: true });
+  assert.ok(!nodes(tree).some((n) => n.type === 'Button' && n.props.title === 'family.sign'), 'nothing to sign for a practice that is not connected');
+  assert.doesNotMatch(texts(tree).join('\n'), /Probation officer/);
+  const revoke = nodes(tree).find((n) => n.type === 'ConfirmButton' && n.props.title === 'family.revoke');
+  assert.ok(revoke, 'a signed one can be taken back there');
+  await revoke.props.onConfirm();
+  assert.deepEqual(f.calls.find((c) => c[0] === 'revoke'), ['revoke', 'a1']);
+  assert.match(texts(tree).join('\n'), /family\.reportsTitle/, 'the reports made under it stay listed');
+  // Nothing standing and no report made: no card at all.
+  const none = mountFamily('recovery', [auth({ id: 'a9', orgId: 'o2', status: 'revoked' })]);
+  assert.equal(await none.settle(none.mod.AuthorizationCards, { orgId: 'o2', ended: true }), null);
+  // The practice's page shows them when it isn't connected, above the review card.
+  const page = readFileSync('app/tools/professional/[orgId].tsx', 'utf8');
+  assert.match(page, /if \(!link \|\| !org\) \{[\s\S]{0,700}<AuthorizationCards orgId=\{orgId\} ended \/>[\s\S]{0,300}<RateProfessionals orgId=\{orgId\} \/>/);
+});
+
+test('the database ends report authorizations with the connection, and never honors one from before the current connection', () => {
+  const sql = readFileSync('supabase/migrations/20261202000600_journey_fixes.sql', 'utf8');
+  // The same trigger that ends chat releases (a link that stops being active; ongoing links only).
+  assert.match(sql, /create or replace function public\.end_releases_with_link\(\)[\s\S]*update chat_releases set ended_at = now\(\)[\s\S]*update report_authorizations set status = 'revoked', answered_at = now\(\)\s+where family_id = new\.family_id and org_id = new\.org_id and status in \('signed', 'requested'\);/);
+  assert.match(sql, /when \(old\.status = 'active' and new\.status <> 'active' and coalesce\(new\.kind, 'ongoing'\) = 'ongoing'\)/);
+  // log_report: signed under the connection that is live now.
+  assert.match(sql, /if a\.signed_at is null or a\.signed_at < coalesce\(l\.connected_at, l\.created_at\) then\s+raise exception 'this authorization is not signed or has ended';/);
+  // Those an earlier disconnect left standing are taken back once.
+  assert.match(sql, /update public\.report_authorizations a\s+set status = 'revoked', answered_at = now\(\)\s+where a\.status in \('signed', 'requested'\)\s+and not exists \(/);
+});

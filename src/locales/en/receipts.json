@@ -55,5 +55,7 @@
   },
   "waitingParent": "Sent. A parent looks at it next; if it needs a new photo, they’ll ask.",
   "chooseWebPhoto": "Choose a photo of the receipt",
-  "webPhotoNote": "Send a clear photo of the paper receipt. From a browser a parent confirms the receipt (the AI only gives advice)."
+  "webPhotoNote": "Send a clear photo of the paper receipt. From a browser a parent confirms the receipt (the AI only gives advice).",
+  "unlockSelfWhy": "Right now nobody else in the family can accept this receipt. You can unlock new requests yourself.",
+  "unlockSelfConfirm": "Make new requests again without this receipt? It stays in the history as unlocked by you."
 }

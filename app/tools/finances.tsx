@@ -57,11 +57,14 @@ export default function Finances() {
   // Only approvers with an account can vote (a no-account placeholder never can), matching the server.
   const approvers = moneyApprovers(state.members, mode !== 'synced');
   // Money rules are for parents/partners (or, while no parent/partner has an account, others — not the person in recovery).
-  const canEditRules = mode !== 'synced' || canManageFamily(me, state.members);
+  // The demo goes by the same rule (everyone counted as having an account): seen as the person in recovery, no rules to edit.
+  const canEditRules = canManageFamily(me, state.members, mode !== 'synced');
   // Someone logs a request for themselves, the person in recovery, or a no-account member — never as another
   // parent/partner (that would take away their vote; the server enforces this too).
   const approverIds = approvers.map((a) => a.id);
-  const askers = state.members.filter((m) => m.id === me.id || (!m.left && (mode !== 'synced' || (!approverIds.includes(m.id) && (m.role === 'recovery' || !m.userId))))).map((m) => m.id);
+  // (The demo's members have no accounts at all: there only the person in recovery is logged for, as in a family where
+  // everyone has one, so seen as the person in recovery nobody asks "as" a parent.)
+  const askers = state.members.filter((m) => m.id === me.id || (!m.left && !approverIds.includes(m.id) && (m.role === 'recovery' || (mode === 'synced' && !m.userId)))).map((m) => m.id);
   const lovedOneId = recoveryMember(state)?.id;
   const requester = requesterPick && askers.includes(requesterPick) ? requesterPick : lovedOneId && askers.includes(lovedOneId) ? lovedOneId : me.id;
   // The receipt that keeps the person asking from asking again (the server refuses the request too). It holds for whoever
@@ -216,13 +219,16 @@ export default function Finances() {
   // who asked, or whoever logs for someone with no account) and only with AI turned on: another phone's AI choice
   // must never show up on their receipt. The one exception is a file on this person's own request: with their AI off
   // the answer is "not checked by AI" whoever asks (the server looks at the requester's own choice), so asking for it
-  // saves that and tells the parents, instead of the file waiting on a check that never comes.
+  // saves that and tells the parents, instead of the file waiting on a check that never comes. The same goes for the
+  // bill of a request this person logged (they sent that file): with their AI off the server saves "not checked by AI",
+  // as the note under the bill said it would.
   const unchecked = mode !== 'synced' ? [] : state.financeRequests.flatMap((r) => {
     const mine = r.requesterId === me.id || (noAccount(r.requesterId) && r.loggedBy === me.id);
-    if (!mine || (!ai.granted && r.requesterId !== me.id)) return [];
+    const ask = mine && (ai.granted || r.requesterId === me.id);
+    const askBill = ask || r.loggedBy === me.id;
     const out: { id: string; kind: 'proof' | 'receipt'; path: string }[] = [];
-    if (r.proofPath && (!r.proofCheck || (r.proofCheck.path && r.proofCheck.path !== r.proofPath))) out.push({ id: r.id, kind: 'proof', path: r.proofPath });
-    if (r.status === 'approved' && r.receiptOwed && r.receiptPath && (!r.receiptCheck || (r.receiptCheck.path && r.receiptCheck.path !== r.receiptPath))) out.push({ id: r.id, kind: 'receipt', path: r.receiptPath });
+    if (askBill && r.proofPath && (!r.proofCheck || (r.proofCheck.path && r.proofCheck.path !== r.proofPath))) out.push({ id: r.id, kind: 'proof', path: r.proofPath });
+    if (ask && r.status === 'approved' && r.receiptOwed && r.receiptPath && (!r.receiptCheck || (r.receiptCheck.path && r.receiptCheck.path !== r.receiptPath))) out.push({ id: r.id, kind: 'receipt', path: r.receiptPath });
     return out;
   }).slice(0, 5);
   const uncheckedKey = unchecked.map((u) => `${u.id}:${u.kind}:${u.path}`).join('|');

@@ -83,5 +83,9 @@
     "sampleTitle": "Lo que diría el Coach de IA",
     "sampleTag": "Ejemplo: en la app, el Coach de IA lee tus mensajes reales",
     "sampleFeedback": "Lo que funciona: dijiste que no con claridad, y rápido. Eso es lo más difícil.\nQué cambiar: “nunca” y “cajero automático” convierten un límite en una pelea. Jordan va a responder al insulto en vez de al no.\nPrueba enviar: “Te quiero. No te voy a mandar dinero. Si necesitas que te lleve al trabajo antes del viernes, yo te llevo”.\nAntes de enviarlo: coincide con lo que tu familia acordó en Antes de decir que sí: nada de efectivo, ayuda con la necesidad real."
+  },
+  "forHelpers": {
+    "title": "Esta herramienta es para tu familia",
+    "body": "Esta herramienta es para familiares que se preparan para una conversación difícil. Tú puedes usar el Coach en vivo y el Coach IA."
   }
 }

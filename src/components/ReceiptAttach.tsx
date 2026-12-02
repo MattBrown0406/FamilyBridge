@@ -8,6 +8,7 @@ import { dayKey } from '@/lib/dates';
 import { friendlyError } from '@/lib/errors';
 import { forFamily } from '@/lib/familyGuard';
 import { locksNewRequests, receiptScreenshotOk, receiptSourcesOn, receiptState, requesterCanSend, sendsForThem } from '@/lib/moneyTypes';
+import { notifyFamily } from '@/lib/notify';
 import { checkWithRetry, markSaving, pickMoneyFile, uploadReceipt } from '@/lib/receipts';
 import { moneyApprovers } from '@/lib/scores';
 import { supabase } from '@/lib/supabase';
@@ -65,6 +66,11 @@ export function ReceiptAttach({ request }: { request: FinanceRequest }) {
   const synced = mode === 'synced';
   const approvers = moneyApprovers(state.members, !synced);
   const iDecide = approvers.some((a) => a.id === me.id) && me.id !== request.requesterId;
+  // The family's only parent or partner, on her own request (the other one left): nobody else can ever accept this
+  // receipt or unlock her, and she can't delete the request or turn the rule off while it is owed. She may let it go
+  // herself, kept with who, when and why like any unlock. Never the person in recovery, and never "accept" (the server's
+  // money_receipt_action goes by the same rule).
+  const soleApprover = me.id === request.requesterId && me.role !== 'recovery' && approvers.length === 1 && approvers[0].id === me.id;
   const asker = member(request.requesterId);
   // The person who asked sends it; so may a parent (who may have paid the bill), or anyone for a member with no account
   // (exactly who guard_finance_request and the money-proof function allow).
@@ -141,6 +147,10 @@ export function ReceiptAttach({ request }: { request: FinanceRequest }) {
     }
     setUnlocking(false);
     setNote('');
+    // The person whose receipt it is hears how it was decided (accepted, a new photo, or free to ask again): until now
+    // they only found out by opening Money. The server sends it to them alone, once per decision.
+    // (Not for her own unlock: there is nobody else to tell.)
+    if (me.id !== request.requesterId) notifyFamily('finance_receipt_decision', request.id);
     await poll({ afterWrite: true });
   };
 
@@ -172,6 +182,9 @@ export function ReceiptAttach({ request }: { request: FinanceRequest }) {
   };
   // A check of an earlier file says nothing about the one there now.
   const currentCheck = request.receiptCheck && (!request.receiptCheck.path || request.receiptCheck.path === request.receiptPath) ? request.receiptCheck : undefined;
+  const decides = iDecide && !final && (!legacy || (!request.receiptPath && !request.receiptConfirmed));
+  // Only while the receipt still keeps her from asking again.
+  const selfUnlock = soleApprover && !final && !legacy && locksNewRequests(request, state.financeRules);
   const label = (s: ReceiptSource) => (busy ? t('uploading') : s === 'camera' ? (request.receiptPath ? t('sendNew') : t('takePhoto')) : s === 'web_photo' ? t('chooseWebPhoto') : s === 'library' ? t('chooseScreenshot') : t('chooseFile'));
 
   return (
@@ -181,7 +194,7 @@ export function ReceiptAttach({ request }: { request: FinanceRequest }) {
       {earlier.map((c, i) => (
         <Small key={`${c.path ?? ''}-${i}`}>{earlierLine(c)}</Small>
       ))}
-      {!legacy && !final && me.id === request.requesterId && !showSend && request.receiptPath ? <Small>{t('waitingParent')}</Small> : null}
+      {!legacy && !final && me.id === request.requesterId && !showSend && request.receiptPath && !soleApprover ? <Small>{t('waitingParent')}</Small> : null}
       {st === 'retake' ? <Small>{name(request.receiptRetakeBy) ? t('retakeAsked', { name: name(request.receiptRetakeBy) }) : t('retakeAskedSomeone')}</Small> : null}
       {st === 'unlocked' && request.receiptWaiveNote ? <Small>{t('waivedNote', { note: request.receiptWaiveNote })}</Small> : null}
       {showSend ? (
@@ -195,15 +208,20 @@ export function ReceiptAttach({ request }: { request: FinanceRequest }) {
           </Row>
         </>
       ) : null}
-      {iDecide && !final && (!legacy || (!request.receiptPath && !request.receiptConfirmed)) ? (
+      {decides || selfUnlock ? (
         unlocking ? (
           <View style={{ gap: 6 }}>
-            <Body>{t('unlockConfirm', { name: asker?.name ?? '' })}</Body>
+            <Body>{selfUnlock ? t('unlockSelfConfirm') : t('unlockConfirm', { name: asker?.name ?? '' })}</Body>
             <Field label={t('unlockNote')} value={note} onChangeText={setNote} placeholder={t('unlockNotePlaceholder')} maxLength={300} />
             <Row style={{ flexWrap: 'wrap', gap: 8 }}>
               <Button small kind="primary" icon="lock-open" title={t('unlock')} disabled={busy} onPress={() => decide('unlock')} />
               <Button small kind="ghost" title={t('cancel')} disabled={busy} onPress={() => { setUnlocking(false); setNote(''); }} />
             </Row>
+          </View>
+        ) : selfUnlock ? (
+          <View style={{ gap: 6 }}>
+            <Small>{t('unlockSelfWhy')}</Small>
+            <Button small kind="ghost" icon="lock-open" title={t('unlock')} disabled={busy} onPress={() => setUnlocking(true)} style={{ alignSelf: 'flex-start' }} />
           </View>
         ) : (
           <Row style={{ flexWrap: 'wrap', gap: 8 }}>

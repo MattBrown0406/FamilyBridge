@@ -60,7 +60,7 @@ const URGENT_EMAIL_GAP_MS = 10 * 60e3;
 /** How many of a day's urgent messages the run check reads. */
 const URGENT_RUN_READ = 1000;
 
-type Event = 'member_pending' | 'finance_request' | 'finance_vote' | 'finance_receipt' | 'pause' | 'appointment_missed' | 'win' | 'boundary_proposed' | 'care_message' | 'care_task' | 'crisis_started' | 'handoff_request' | 'handoff_accepted' | 'care_completed' | 'pro_chat' | 'ask' | 'pact_updated' | 'trust_earned' | 'moment' | 'warning_sign' | 'came_home' | 'location_request' | 'location_answer' | 'directory_request' | 'directory_answer' | 'listing_pending' | 'report_authorization' | 'listing_changed' | 'practice_full';
+type Event = 'member_pending' | 'finance_request' | 'finance_vote' | 'finance_receipt' | 'finance_receipt_decision' | 'pause' | 'appointment_missed' | 'win' | 'boundary_proposed' | 'care_message' | 'care_task' | 'crisis_started' | 'handoff_request' | 'handoff_accepted' | 'care_completed' | 'pro_chat' | 'ask' | 'pact_updated' | 'trust_earned' | 'moment' | 'warning_sign' | 'came_home' | 'location_request' | 'location_answer' | 'directory_request' | 'directory_answer' | 'listing_pending' | 'report_authorization' | 'listing_changed' | 'practice_full';
 interface Member { id: string; user_id: string | null; name: string; role: string; status: string; left_at?: string | null; created_at?: string }
 
 /**
@@ -545,7 +545,7 @@ async function handle(req: Request): Promise<Response> {
       [`${loved?.name ?? 'Tu ser querido'} está en casa`, 'Abre FamilyBridge para ver qué tener listo esta semana.'],
     );
   } else {
-    const table = { finance_request: 'finance_requests', finance_vote: 'finance_requests', finance_receipt: 'finance_requests', pause: 'chat_messages', appointment_missed: 'appointments', win: 'wins', boundary_proposed: 'boundaries' }[event];
+    const table = { finance_request: 'finance_requests', finance_vote: 'finance_requests', finance_receipt: 'finance_requests', finance_receipt_decision: 'finance_requests', pause: 'chat_messages', appointment_missed: 'appointments', win: 'wins', boundary_proposed: 'boundaries' }[event];
     if (!table) return json({ error: 'unknown event' }, 400);
     const row = await load(table);
     if (!row) return json({ error: 'not found' }, 404);
@@ -558,7 +558,8 @@ async function handle(req: Request): Promise<Response> {
     const all = active.filter((m) => m.id !== me.id);
     const name = (mid: string) => others.find((m) => m.id === mid)?.name ?? me.name;
 
-    // Once per row; a vote once per outcome. (finance_receipt has its own claim, claim_receipt_push.)
+    // Once per row; a vote once per outcome. (finance_receipt has its own claim, claim_receipt_push; a decision on a
+    // receipt replaces this key with its own below: once per decision.)
     if (event !== 'finance_receipt') onceKey = event === 'finance_vote' ? `${row.id}:${row.status}` : row.id;
     if (event === 'finance_request') {
       recipients = approversOf(active).filter((m) => m.id !== me.id && m.id !== row.requester_id);
@@ -585,6 +586,29 @@ async function handle(req: Request): Promise<Response> {
       if (verdict === 'needs_review') set(['Receipt needs a look', `${who}'s receipt needs your look. Open FamilyBridge.`], ['Recibo por revisar', `El recibo de ${who} necesita que lo revises. Abre FamilyBridge.`]);
       else if (verdict === 'not_checked' || (verdict === 'looks_ok' && (row.receipt_source !== 'camera' || flagged))) set(['Receipt to accept', `${who}'s receipt is waiting for a parent to accept it.`], ['Recibo por aceptar', `El recibo de ${who} espera que uno de los padres lo acepte.`]);
       else set(['Receipt sent', `${who} sent a receipt. Open FamilyBridge to see it.`], ['Recibo enviado', `${who} envió un recibo. Abre FamilyBridge para verlo.`]);
+    } else if (event === 'finance_receipt_decision') {
+      // A parent or partner decided on a receipt (money_receipt_action): accepted it, asked for a new photo, or unlocked
+      // new requests. Announced by the one who decided, read from the row (so it can't be made up), to the person whose
+      // request it is and nobody else: until now they only found out by opening Money, and after "ask for a new photo"
+      // they stayed locked without knowing. No amount, purpose or picture on a lock screen.
+      if (row.status !== 'approved') return json({ sent: 0 });
+      const decision =
+        row.receipt_accepted_at && row.receipt_accepted_by === me.id ? { kind: 'accepted', at: row.receipt_accepted_at }
+        : row.receipt_waived_at && row.receipt_waived_by === me.id ? { kind: 'unlocked', at: row.receipt_waived_at }
+        : row.receipt_retake_at && row.receipt_retake_by === me.id && !row.receipt_accepted_at && !row.receipt_waived_at ? { kind: 'retake', at: row.receipt_retake_at }
+        : null;
+      // Not this caller's decision (or none stands now: a new photo already answered the ask).
+      if (!decision) return json({ sent: 0 });
+      // Once per decision (its own time): asking again sends nothing more; a later decision on the same request does.
+      onceKey = `${row.id}:${decision.kind}:${decision.at}`;
+      // Whose it is: the person who asked, or, when they have no account, whoever logged it for them (the one the
+      // receipt holds). Never the one who decided, and nobody when the person has left the family.
+      const asker = active.find((m) => m.id === row.requester_id);
+      const holder = !asker ? undefined : asker.user_id ? asker : active.find((m) => m.id === row.logged_by);
+      recipients = holder && holder.id !== me.id ? [holder] : [];
+      if (decision.kind === 'accepted') set(['Receipt accepted', 'Your receipt was accepted. Open FamilyBridge to see it.'], ['Recibo aceptado', 'Tu recibo fue aceptado. Abre FamilyBridge para verlo.']);
+      else if (decision.kind === 'unlocked') set(['You can ask again', 'New money requests are open to you again.'], ['Ya puedes pedir de nuevo', 'Ya puedes volver a hacer solicitudes de dinero.']);
+      else set(['New photo needed', 'Your receipt needs a new photo. Open FamilyBridge to send it.'], ['Hace falta otra foto', 'Tu recibo necesita otra foto. Abre FamilyBridge para enviarla.']);
     } else if (event === 'pause') {
       if (row.kind !== 'pause') return json({ sent: 0 });
       // A pause the server recorded a poster for is announced only by that poster, with their name as it is now and

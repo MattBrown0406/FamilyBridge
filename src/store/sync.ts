@@ -226,6 +226,7 @@ export type NotifyEvent =
   | 'finance_request'
   | 'finance_vote'
   | 'finance_receipt'
+  | 'finance_receipt_decision'
   | 'pause'
   | 'appointment_missed'
   | 'win'

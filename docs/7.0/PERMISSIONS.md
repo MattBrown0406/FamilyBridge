@@ -204,7 +204,7 @@ All 183 pin `search_path`. Who may EXECUTE (exact signatures in `matrix.sql`):
   `clear_family_insights`, `clear_old_locations`, `crisis_cycle`, `delete_account_membership`, `directory_matches`,
   `families_due_shift_check`, `families_needing_insights`, `family_all_released`, `family_approver_ids`,
   `family_is_premium`, `family_sponsor`, `free_ai_limit`, `listing_live`, `member_declined`,
-  `money_approval_blocked`, `money_file_exists`, `money_person_rows`, `money_receipt_owing`, `move_apple_plan`,
+  `money_approval_blocked`, `money_file_exists`, `money_file_sender`, `money_person_rows`, `money_receipt_owing`, `move_apple_plan`,
   `org_can_list`, `org_family_count`, `org_family_limit`, `org_plan_active`, `pro_digest_items`, `pro_monthly_items`,
   `record_money_check`, `refund_free_ai`, `refund_live_usage`, `refund_trial_ai`, `sole_active_staff`,
   `take_money_check`, `use_trial_ai`; since 20261128 / 7.0: `bump_ai_attempt`, `claim_push`, `release_push_claim`,

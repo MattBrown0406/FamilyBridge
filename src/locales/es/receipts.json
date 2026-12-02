@@ -55,5 +55,7 @@
   },
   "waitingParent": "Enviado. Ahora lo revisa uno de los padres; si hace falta otra foto, te la pedirán.",
   "chooseWebPhoto": "Elegir una foto del recibo",
-  "webPhotoNote": "Envía una foto clara del recibo en papel. Desde un navegador, uno de los padres confirma el recibo (la IA solo da su opinión)."
+  "webPhotoNote": "Envía una foto clara del recibo en papel. Desde un navegador, uno de los padres confirma el recibo (la IA solo da su opinión).",
+  "unlockSelfWhy": "Ahora mismo nadie más en la familia puede aceptar este recibo. Puedes desbloquear las nuevas solicitudes tú misma.",
+  "unlockSelfConfirm": "¿Volver a hacer solicitudes sin este recibo? Queda en el historial como desbloqueado por ti."
 }
