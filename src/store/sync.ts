@@ -641,6 +641,44 @@ function changedRow(table: string, q: UpdateQuery, always = false): PromiseLike<
   );
 }
 
+/** Equal as data, whatever the order of an object's keys (jsonb hands them back in its own order). */
+function sameData(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (Array.isArray(a) || Array.isArray(b)) return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => sameData(x, b[i]));
+  if (a && b && typeof a === 'object' && typeof b === 'object') {
+    const ka = Object.keys(a as Row).filter((k) => (a as Row)[k] !== undefined);
+    const kb = Object.keys(b as Row).filter((k) => (b as Row)[k] !== undefined);
+    return ka.length === kb.length && ka.every((k) => sameData((a as Row)[k], (b as Row)[k]));
+  }
+  // Timestamps come back in the server's own format ("+00:00", microseconds): the same instant is the same value.
+  const stamp = (v: unknown) => typeof v === 'string' && /^\d{4}-\d\d-\d\dT/.test(v);
+  return (a ?? null) === (b ?? null) || (stamp(a) && stamp(b) && Date.parse(a as string) === Date.parse(b as string));
+}
+
+type OpResult = { error: { message: string; code?: string; details?: string } | null };
+/**
+ * A kept edit sent again (writeQueue retries one whose answer was lost, or one sent again after the app was killed): a
+ * guarded update or a read-back delete that changed no row may have landed the first time. Read the row: already as
+ * this edit leaves it (the update's columns, or gone) counts as saved; anything else stays "not saved".
+ */
+function landedBefore(sb: SupabaseClient, table: string, id: string, op: PromiseLike<OpResult>, want: Row | null): PromiseLike<OpResult> {
+  return Promise.resolve(op).then(async (r) => {
+    if (!r.error || !/^not saved: no \w+ row was changed$/.test(r.error.message)) return r;
+    const { data, error } = await sb.from(table).select('*').eq('id', id).maybeSingle();
+    if (error) return r;
+    const row = data as Row | null;
+    const landed = want === null ? !row : !!row && Object.entries(want).every(([col, v]) => sameData(row[col], v));
+    return landed ? { error: null } : r;
+  });
+}
+
+/**
+ * The new row's own key is already there (its primary key: the id this phone made for it), so it was saved before —
+ * not another row colliding with a unique rule (another phone's check-in for the same day), which stays an error.
+ */
+const ownRowExists = (e: { code?: string; message?: string; details?: string } | null | undefined) =>
+  e?.code === '23505' && (/_pkey"/.test(e.message ?? '') || /^Key \(id\)=/.test(e.details ?? ''));
+
 /**
  * Write every difference between two states to the server. `retry`: an edit that may already have been sent once (one
  * kept on the phone while offline, sent again after a dropped connection): a new row whose own id is already there
@@ -704,8 +742,11 @@ export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: Fami
       const at = ops.length;
       if (!old) {
         const insert = sb.from(spec.table).insert(spec.toRow(x, fid));
-        // unique (med_id, day, time) / (member_id, lesson) / (member_id, kind): saved already, by another phone.
-        ops.push(spec.sameRowSaved || opts.retry ? Promise.resolve(insert).then((r) => (r.error?.code === '23505' ? { ...r, error: null } : r)) : insert);
+        // unique (med_id, day, time) / (member_id, lesson) / (member_id, kind): saved already, by another phone. A kept
+        // edit sent again: only its own id already there means it landed (ownRowExists).
+        ops.push(spec.sameRowSaved || opts.retry
+          ? Promise.resolve(insert).then((r: OpResult) => ((spec.sameRowSaved ? r.error?.code === '23505' : ownRowExists(r.error)) ? { ...r, error: null } : r))
+          : insert);
       }
       else if (!spec.insertOnly && !same(spec.toRow(old, fid), spec.toRow(x, fid))) {
         const row = spec.toRow(x, fid);
@@ -714,7 +755,7 @@ export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: Fami
         void family_id;
         let q = sb.from(spec.table).update(patch).eq('id', row.id);
         for (const [col, val] of Object.entries(spec.updateMatch ? spec.updateMatch(old) : {})) q = q.eq(col, val);
-        ops.push(changedRow(spec.table, q));
+        ops.push(opts.retry && READ_BACK.has(spec.table) ? landedBefore(sb, spec.table, row.id, changedRow(spec.table, q), patch) : changedRow(spec.table, q));
       }
       if (ev) events.push({ event: ev, id: key, op: ops.length > at ? at : undefined, created: !old });
     }
@@ -722,7 +763,8 @@ export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: Fami
       if (after.has(key)) continue;
       let q = sb.from(spec.table).delete();
       for (const [col, val] of Object.entries(spec.deleteMatch ? spec.deleteMatch(x) : { id: key })) q = q.eq(col, val);
-      ops.push(spec.deleteReadBack?.(x) ? changedRow(spec.table, q as unknown as UpdateQuery, true) : q);
+      const del = spec.deleteReadBack?.(x) ? changedRow(spec.table, q as unknown as UpdateQuery, true) : q;
+      ops.push(opts.retry && spec.deleteReadBack?.(x) ? landedBefore(sb, spec.table, key, del, null) : del);
     }
   }
 

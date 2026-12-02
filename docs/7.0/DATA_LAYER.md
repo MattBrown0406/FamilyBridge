@@ -97,6 +97,16 @@ Each feature owns its table specs (moved unchanged from `sync.ts`) and can be re
   refused: it stays on screen and waiting, in its place, and is retried (1 s, 2 s, … up to 30 s; paused while offline).
   Only the server's answer undoes it. A row that landed the first time counts as saved on the retry (23505 on its own
   id), and its push goes out once.
+- An edit kept from before the app was closed is released once the server confirms the account's family: a read shown,
+  or — while the phone's copy is on screen — the membership read (`confirmFamily`). Waiting for a shown read alone could
+  deadlock: edits made on the phone's copy queue behind it, and a read overlapping them is never shown.
+- On a retry (`pushDiff({ retry })`), a guarded update or read-back delete that changed no row reads the row: already as
+  the edit leaves it (or gone) counts as saved (a lost answer, a killed app, two web tabs). A new row's `23505` counts
+  as saved only for its own primary key, never for another unique rule (another phone's check-in for the same day).
+- A list of the same rows counts as unchanged (meetings.tsx always rebuilds `locationCheckins` when deleting a meeting).
+- Only the connection's failures are retried (transport words); a server's own timeout ("canceling statement due to
+  statement timeout") is its answer.
+- Signing out with edits waiting asks first (`confirmSignOut`, en/es): they are only on this phone and would be lost.
 - NetInfo can be wrong: any read that reaches the server marks the phone online (which sends what waits), and while
   edits wait with NetInfo saying offline, a live change asks the server (`server_now`, at most every 15 s).
 - On reconnect the query client resumes them (`resumePausedMutations`); each goes through the store's own save

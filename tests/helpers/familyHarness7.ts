@@ -96,8 +96,9 @@ export function familyHarness7(o: HarnessOptions = {}): Harness7 {
             if (!io.online) return { error: { message: 'Network request failed' } };
             const refused = io.refuse?.(entry);
             if (refused) return { error: { message: refused } };
-            // An update guarded by the copy it was edited from (spec.updateMatch) changes no row once the row differs.
-            if (op === 'update' && !matches(entry)) return entry.select ? { error: null, data: [] } : { error: null };
+            // An update guarded by the copy it was edited from (spec.updateMatch) changes no row once the row differs; an
+            // update or delete of a row that isn't there (deleted already) changes none either.
+            if ((op === 'update' && !matches(entry)) || (op !== 'insert' && !rowThere(entry))) return entry.select ? { error: null, data: [] } : { error: null };
             io.pushes.push(`${op}:${table}:${entry.value?.id ?? entry.where.id ?? ''}`);
             apply(entry);
             return entry.select ? { error: null, data: [{ id: entry.where.id }] } : { error: null };
@@ -106,7 +107,28 @@ export function familyHarness7(o: HarnessOptions = {}): Harness7 {
       };
       return chain;
     };
-    return { from: (t: string) => ({ insert: (v: any) => q(t, 'insert', v), update: (v: any) => q(t, 'update', v), delete: () => q(t, 'delete') }) };
+    // A read of one row by id (pushDiff checks whether a kept edit sent again had landed the first time).
+    const select = (table: string) => {
+      const where: any = {};
+      const chain: any = {
+        eq: (c: string, v: any) => { where[c] = v; return chain; },
+        maybeSingle: async () => {
+          await tick();
+          io.network.push(`select:${table}`);
+          if (!io.online) return { data: null, error: { message: 'Network request failed' } };
+          const row = listOf(table)?.find((x: any) => x.id === where.id);
+          return { data: row ? structuredClone(row) : null, error: null };
+        },
+      };
+      return chain;
+    };
+    return { from: (t: string) => ({ insert: (v: any) => q(t, 'insert', v), update: (v: any) => q(t, 'update', v), delete: () => q(t, 'delete'), select: () => select(t) }) };
+  }
+  const TABLE_LISTS: Record<string, string> = { goals: 'goals', wins: 'wins', appointments: 'appointments', meeting_logs: 'meetings', check_ins: 'checkIns' };
+  const listOf = (table: string): any[] | undefined => (TABLE_LISTS[table] ? server(session?.user.id)?.[TABLE_LISTS[table]] : undefined);
+  function rowThere(e: any): boolean {
+    const list = listOf(e.table);
+    return !list || !('id' in e.where) || list.some((x: any) => x.id === e.where.id);
   }
   function matches(e: any): boolean {
     const list = e.table === 'goals' ? server(session?.user.id)?.goals : null;
@@ -122,6 +144,7 @@ export function familyHarness7(o: HarnessOptions = {}): Harness7 {
     else if (e.table === 'wins' && e.op === 'update') { const w = s.wins.find((x: any) => x.id === e.where.id); if (w && e.value.cheers) w.cheers = [...w.cheers.filter((c: string) => c !== 'm1'), ...(e.value.cheers.includes('m1') ? ['m1'] : [])]; }
     else if (e.table === 'goals' && e.op === 'update') { const g = s.goals.find((x: any) => x.id === e.where.id); if (g && e.value.steps) g.steps = structuredClone(e.value.steps); }
     else if (e.table === 'wins' && e.op === 'delete') s.wins = s.wins.filter((x: any) => x.id !== e.where.id);
+    else if (e.table === 'appointments' && e.op === 'delete') s.appointments = s.appointments.filter((x: any) => x.id !== e.where.id);
     else if (e.table === 'finance_requests' && e.op === 'insert') s.financeRequests.push({ id: e.value.id, requesterId: e.value.requester_id, amount: e.value.amount, purpose: e.value.purpose, category: e.value.category, payTo: e.value.pay_to, status: e.value.status, votes: e.value.votes, receiptConfirmed: false, createdAt: '2026-11-30T10:00:00.000Z' });
   }
   const load = async (_sb: any, familyId: string, uid: string, local: any) => {

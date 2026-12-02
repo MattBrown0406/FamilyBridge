@@ -72,6 +72,12 @@
   "offlineCopy": "You're offline. This is your family as this phone last saw it. It updates when you're back online.",
   "queuedDropped": "A change made offline wasn't sent: you're no longer in that family.",
   "waitForSend": "A change made offline is still waiting to be sent. Try this again once it's sent.",
+  "signOutWaiting": {
+    "question_one": "1 change you made offline is saved only on this phone and hasn't been sent yet. If you sign out now, it will be lost.",
+    "question_other": "{{count}} changes you made offline are saved only on this phone and haven't been sent yet. If you sign out now, they will be lost.",
+    "stay": "Stay signed in",
+    "signOut": "Sign out anyway"
+  },
   "noAccount": "No account",
   "you": "You",
   "formerMember": "Former family member",

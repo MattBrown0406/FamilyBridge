@@ -224,6 +224,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   const fromCache = useRef(false);
   // Edits kept from before the app was closed wait for their family to be read before they are sent.
   const shownWaiters = useRef<((familyId: string | null) => void)[]>([]);
+  // The family the last membership read confirmed while the phone's copy was on screen (see confirmFamily).
+  const confirmedFamily = useRef<string | null>(null);
 
   const setBoth = useCallback((next: FamilyState) => {
     stateRef.current = next;
@@ -234,18 +236,31 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     setMode(m);
   }, []);
 
-  /** Tell kept edits waiting for their family which family (if any) a read put on screen. */
-  const settleShown = useCallback(() => {
+  /**
+   * Tell kept edits waiting for their family which family (if any) the server says is this account's: the one a read put
+   * on screen, or the one the membership read confirmed (confirmFamily). None (null): the account is on no family now.
+   */
+  const settleShown = useCallback((familyId: string | null = loadedFamily.current) => {
     const waiters = shownWaiters.current;
     shownWaiters.current = [];
-    for (const w of waiters) w(loadedFamily.current);
+    for (const w of waiters) w(familyId);
   }, []);
   /**
-   * Whether `familyId` is (or becomes) the family a server read put on screen; false once another family, none, or another
-   * account is. The phone's copy doesn't count: an edit kept from before is sent only once the server has been reached.
+   * The membership read reached the server and says this account is in `familyId`, while the phone's copy of it is on
+   * screen: edits kept from before for it may go now. (Waiting for a read to be shown instead could wait forever: a read
+   * that overlaps edits waiting behind them is never shown, so nothing would ever be sent or read.)
+   */
+  const confirmFamily = useCallback((familyId: string) => {
+    confirmedFamily.current = familyId;
+    settleShown(familyId);
+  }, [settleShown]);
+  /**
+   * Whether `familyId` is (or becomes) this account's family as the server says it (a read shown, or the membership read
+   * with the phone's copy on screen); false once another family, none, or another account is. The phone's copy alone
+   * doesn't count: an edit kept from before is sent only once the server has been reached.
    */
   const familyShown = useCallback((familyId: string) => {
-    if (loadedFamily.current === familyId && modeRef.current === 'synced' && !fromCache.current) return Promise.resolve(true);
+    if ((loadedFamily.current === familyId && modeRef.current === 'synced' && !fromCache.current) || confirmedFamily.current === familyId) return Promise.resolve(true);
     return new Promise<boolean>((resolve) => { shownWaiters.current.push((f) => resolve(f === familyId)); });
   }, []);
   /** A kept edit is no longer waiting here (being sent, or dropped). */
@@ -315,6 +330,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     fromCache.current = false;
     for (const id of [...localEdits.current.keys()]) editDone(id);
     setWaitingToSend(0);
+    confirmedFamily.current = null;
     settleShown();
     stopRealtime();
     pending.current = Promise.resolve();
@@ -529,6 +545,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
             dropFailure();
             stopRealtime(); // a family's channels from before (this account is a professional now)
             loadedFamily.current = null;
+            confirmedFamily.current = null;
             failedBase.current = null;
             forgetFamilies(uid);
             settleShown();
@@ -546,6 +563,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
             dropFailure();
             stopRealtime();
             loadedFamily.current = null;
+            confirmedFamily.current = null;
             failedBase.current = null;
             forgetFamilies(uid);
             settleShown();
@@ -563,6 +581,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
             dropFailure();
             stopRealtime();
             loadedFamily.current = null;
+            confirmedFamily.current = null;
             failedBase.current = null;
             forgetFamilies(uid);
             settleShown();
@@ -576,6 +595,9 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
             return;
           }
           const familyId = membership.familyId;
+          // The phone's copy is on screen: its kept edits for this family may be sent (confirmFamily); another family's
+          // are dropped with a word.
+          if (modeRef.current === 'synced' && fromCache.current) confirmFamily(familyId);
           const rawLocal = await AsyncStorage.getItem(localKey(uid)).catch(() => null);
           // This family is on screen (synced, or behind the offline screen): its in-flight edits and care copy count.
           const showing = stateRef.current.familyId === familyId;
@@ -614,7 +636,12 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
               setSyncError(friendlyError(null, 'auth:errors.loadFailed'));
             }
             go('synced');
-            void settled().then(() => { if (!stale()) reloadSoon.current?.(); });
+            void settled().then(() => {
+              if (stale()) return;
+              if (reloadSoon.current) reloadSoon.current();
+              // The phone's copy is on screen and no live channel is set up yet: read once what waited has landed.
+              else if (fromCache.current) readAgainFromCache();
+            });
             return;
           }
           setBoth(loaded);
@@ -622,6 +649,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           loadedFamily.current = loaded.familyId ?? null;
           failedBase.current = null;
           fromCache.current = false;
+          // A read shown: the family on screen is the server's, and it alone says which family kept edits are for.
+          confirmedFamily.current = null;
           settleShown();
           // The care part (professional messages, tasks) couldn't be read. With a save failed, it may still show what the
           // server rejected; with no earlier copy to keep, it shows nothing at all (no professionals, no messages). Either

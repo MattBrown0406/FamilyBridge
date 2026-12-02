@@ -5,13 +5,14 @@ import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { EmergencyButtons } from '@/components/safety/SafetyBits';
 import { Body, Button, H1, Screen, Small } from '@/components/ui';
+import { confirmSignOut } from '@/components/signOutGuard';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 
 /** Shown when a signed-in account couldn't be loaded (usually no connection). Emergency help stays one tap away. */
 export default function Offline() {
   const { t } = useTranslation('auth');
-  const { refresh, signOut, stillLoading } = useFamily();
+  const { refresh, signOut, stillLoading, waitingToSend } = useFamily();
   const [busy, setBusy] = useState(false);
   const retry = async () => {
     setBusy(true);
@@ -26,7 +27,7 @@ export default function Offline() {
         <Body style={{ textAlign: 'center', maxWidth: 420 }}>{t(stillLoading ? 'offline.slowBody' : 'offline.body')}</Body>
         {/* The read still running gives up by itself (READ_DEADLINE_MS); a second one now would only queue behind it. */}
         <Button icon="refresh" title={busy || stillLoading ? t('common:actions.oneMoment') : t('offline.retry')} disabled={busy || stillLoading} onPress={retry} />
-        <Button kind="ghost" title={t('offline.signOut')} onPress={() => signOut()} />
+        <Button kind="ghost" title={t('offline.signOut')} onPress={() => void confirmSignOut(waitingToSend).then((go) => { if (go) void signOut(); })} />
       </View>
       {/* Help in an emergency doesn't wait for the connection: the phone lines and Crisis & Safety work offline. */}
       <View style={{ gap: space(2) }}>

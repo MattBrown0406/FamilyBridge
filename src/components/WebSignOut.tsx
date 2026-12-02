@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Platform, Pressable, Text, useWindowDimensions } from 'react-native';
+import { confirmSignOut } from '@/components/signOutGuard';
 import { useFamily } from '@/store/FamilyStore';
 import { colors } from '@/theme';
 
@@ -12,7 +13,7 @@ import { colors } from '@/theme';
  */
 export function WebSignOut() {
   const { t } = useTranslation('common');
-  const { mode, signOut } = useFamily();
+  const { mode, signOut, waitingToSend } = useFamily();
   const { width } = useWindowDimensions();
   const busy = useRef(false);
   if (Platform.OS !== 'web' || process.env.EXPO_PUBLIC_DEMO_SITE === '1') return null;
@@ -25,10 +26,13 @@ export function WebSignOut() {
       onPress={() => {
         if (busy.current) return;
         busy.current = true;
+        // Edits made offline that haven't been sent would be lost: ask first (confirmSignOut).
         // Signing out also removes this account's private data from this browser (forget), as a shared computer needs.
-        void signOut({ forget: true }).finally(() => {
-          busy.current = false;
-        });
+        void confirmSignOut(waitingToSend)
+          .then((go) => (go ? signOut({ forget: true }) : undefined))
+          .finally(() => {
+            busy.current = false;
+          });
       }}
       hitSlop={8}
       style={(state) => ({
