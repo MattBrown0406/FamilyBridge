@@ -5,8 +5,8 @@ import type { FamilyStage, Role } from '@/types';
  * Today already works out (its to-dos) and a few facts around them. Pure: Today gathers the facts, this ranks them.
  *
  * The order, first wins:
- * 1. Safety. Words that look like an emergency, an overdose-risk window with no usable naloxone, warning signs adding
- *    up. Crisis always wins.
+ * 1. Safety. Words that look like an emergency, a safety warning in the latest Family Insights read, an overdose-risk
+ *    window with no usable naloxone, warning signs adding up. Crisis always wins and can't be put aside.
  * 2. The loved one asking for help (the window may be open).
  * 3. Someone waiting on this person: asked where they are, a relative struggling, someone asking to join, a practice's
  *    recommended next step to decide, a money request to decide, a receipt to look at or to send, an appointment to
@@ -15,7 +15,8 @@ import type { FamilyStage, Role } from '@/types';
  * 5. Today's own, time-bound things: an appointment today, a family meeting in the next day, their outreach day,
  *    doses left, today's check-in, naloxone to replace, tasks from the care team.
  * 6. The plan: the family agreement to sign, a boundary to answer, taking care of themselves, this month's Alignment
- *    Check, the part of the plan that isn't written yet for the stage, this week's lesson.
+ *    Check, the part of the plan that isn't written yet for the stage, this week's lesson; then an overdose-risk window
+ *    while naloxone is at hand (a reminder, no longer a crisis: it can be put aside).
  * 7. Everything else on the list (what changed lately, an answer to "where are you", a refill, a receipt waiting on a
  *    parent, a practice's recommendation a parent decides), then the offer to bring the family in.
  * 8. Nothing waiting: a calm suggestion for the stage (practise the words, write a letter, share a win), or for the
@@ -24,29 +25,32 @@ import type { FamilyStage, Role } from '@/types';
 
 /** Kinds of to-do Today makes, and the steps that come from facts rather than a to-do. */
 export type StepKind =
-  | 'crisisWords' | 'overdoseRisk' | 'huddle'
+  | 'crisisWords' | 'insightSafety' | 'overdoseRisk' | 'huddle'
   | 'helpWindow'
   | 'locationAsked' | 'someoneStruggling' | 'joinRequest' | 'handoff' | 'moneyVote' | 'receiptToLook' | 'receiptOwed' | 'apptCheckIn' | 'unreadChat' | 'careMessage'
   | 'firstStep'
   | 'apptToday' | 'meetingSoon' | 'outreachDay' | 'doses' | 'checkIn' | 'kit' | 'careTask'
-  | 'pactToSign' | 'boundaryToAgree' | 'carrying' | 'alignmentCheck' | 'planGap' | 'lesson'
+  | 'pactToSign' | 'boundaryToAgree' | 'carrying' | 'alignmentCheck' | 'planGap' | 'lesson' | 'overdoseWatch'
   | 'shift' | 'locationAnswered' | 'refill' | 'receiptWaiting' | 'handoffInfo' | 'invite'
   | 'restPractice' | 'restLetter' | 'restWin' | 'restProgress';
 
-/** The ranking, first wins. `overdoseRisk` moves down to `checkIn`'s neighbourhood when naloxone is ready (see rank). */
+/**
+ * The ranking, first wins. An overdose-risk to-do ('overdoseRisk') becomes 'overdoseWatch' while the family has usable
+ * naloxone (see rankSteps): a reminder after the plan, not a crisis.
+ */
 export const STEP_ORDER: readonly StepKind[] = [
-  'crisisWords', 'overdoseRisk', 'huddle',
+  'crisisWords', 'insightSafety', 'overdoseRisk', 'huddle',
   'helpWindow',
   'locationAsked', 'someoneStruggling', 'joinRequest', 'handoff', 'moneyVote', 'receiptToLook', 'receiptOwed', 'apptCheckIn', 'unreadChat', 'careMessage',
   'firstStep',
   'apptToday', 'meetingSoon', 'outreachDay', 'doses', 'checkIn', 'kit', 'careTask',
-  'pactToSign', 'boundaryToAgree', 'carrying', 'alignmentCheck', 'planGap', 'lesson',
+  'pactToSign', 'boundaryToAgree', 'carrying', 'alignmentCheck', 'planGap', 'lesson', 'overdoseWatch',
   'shift', 'locationAnswered', 'refill', 'receiptWaiting', 'handoffInfo', 'invite',
   'restPractice', 'restLetter', 'restWin', 'restProgress',
 ];
 
 /** Safety steps: shown as "Safety first", never below anything else. */
-export const CRISIS_KINDS: readonly StepKind[] = ['crisisWords', 'overdoseRisk', 'huddle'];
+export const CRISIS_KINDS: readonly StepKind[] = ['crisisWords', 'insightSafety', 'overdoseRisk', 'huddle'];
 
 /** One of Today's to-dos, tagged with its kind (the title and words stay Today's own). */
 export interface StepTodo {
@@ -78,6 +82,11 @@ export interface NextStepFacts {
   todos: readonly StepTodo[];
   /** Words that look like an emergency, typed by this person in the last day (the regex check, as the Coach uses). */
   crisisWords?: boolean;
+  /**
+   * The latest Family Insights read (recent) carries a safety warning (helpers only, while Family Insights is on): its
+   * 911/988 note is on the Insights screen, first.
+   */
+  insightSafety?: boolean;
   /** At least one naloxone kit in the family that hasn't expired. */
   naloxoneReady?: boolean;
   /** Family chat messages from others since this person last opened the chat here. */
@@ -138,18 +147,16 @@ function restStep(f: NextStepFacts): NextStep {
 }
 
 /** Where a step sits in the ranking (lower comes first). */
-function rank(step: NextStep, f: NextStepFacts): number {
-  // An overdose-risk window is a crisis while the family has no usable naloxone; with a kit at hand it is still on the
-  // list, beside today's other things, rather than the one step for a month.
-  if (step.kind === 'overdoseRisk' && f.naloxoneReady) return STEP_ORDER.indexOf('checkIn') + 0.5;
-  return STEP_ORDER.indexOf(step.kind);
-}
+const rank = (step: NextStep) => STEP_ORDER.indexOf(step.kind);
 
 /** Every candidate step for this person right now, best first (skipped ones left out). */
 export function rankSteps(f: NextStepFacts): NextStep[] {
   const out: NextStep[] = [];
   if (f.crisisWords) out.push({ kind: 'crisisWords', key: 'crisisWords', href: '/tools/crisis' });
-  for (const t of f.todos) out.push({ kind: t.kind, key: t.key, href: t.href, todoKey: t.key });
+  if (f.insightSafety && f.helper) out.push({ kind: 'insightSafety', key: 'insightSafety', href: '/tools/insights' });
+  // An overdose-risk window is a crisis while the family has no usable naloxone. With a kit at hand it is a reminder
+  // after the plan (it lasts up to a month after coming home): not "Safety first", and it can be put aside.
+  for (const t of f.todos) out.push({ kind: t.kind === 'overdoseRisk' && f.naloxoneReady ? 'overdoseWatch' : t.kind, key: t.key, href: t.href, todoKey: t.key });
   if ((f.unreadChat ?? 0) > 0) out.push({ kind: 'unreadChat', key: 'unreadChat', href: '/(tabs)/chat', count: f.unreadChat });
   if (f.meetingSoon && f.role !== 'professional') out.push({ kind: 'meetingSoon', key: 'meetingSoon', href: '/tools/family-meeting' });
   if (f.firstStep) out.push({ kind: 'firstStep', key: `first-${f.firstStep.key}`, href: f.firstStep.href });
@@ -158,7 +165,7 @@ export function rankSteps(f: NextStepFacts): NextStep[] {
   const skip = new Set(f.skip ?? []);
   // Stable: two to-dos of one kind keep Today's order (oldest money request first, and so on).
   return out
-    .map((s, i) => ({ s, i, r: rank(s, f) }))
+    .map((s, i) => ({ s, i, r: rank(s) }))
     // A safety step can't be put aside: a new emergency (or the same one) always comes first.
     .filter(({ s }) => isCrisisStep(s) || !skip.has(s.key))
     .sort((a, b) => a.r - b.r || a.i - b.i)
