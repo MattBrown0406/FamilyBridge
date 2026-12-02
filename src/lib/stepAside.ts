@@ -3,6 +3,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 /**
  * Today's "Not now" (7.0): a step put aside stays aside for the rest of that day, on this phone, for that family. A
  * new day starts with nothing aside. Only step keys are kept (no names, nothing typed).
+ * "I'm okay" on the safety step raised by today's own check-in note is kept here too, under that note's key (the
+ * check-in's id and a short mark of its wording, never the words: checkInOkKey in nextStep.ts), for the same day.
  */
 const KEY = 'fb.nextStepAside';
 
