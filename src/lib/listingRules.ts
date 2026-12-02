@@ -30,6 +30,14 @@ export function listingDraft(l: ProListing | null): ListingInput {
   };
 }
 
+/**
+ * The kinds of practice whose people can be listed (the database's org_can_list): never a treatment center, an
+ * outpatient/IOP program or a sober living home. Asked before the form shows, so nobody at one of those fills it all in
+ * to be refused at the end.
+ */
+export const LISTABLE_KINDS: readonly string[] = ['interventionist', 'therapist', 'coach', 'other'];
+export const orgCanList = (kind: string | null | undefined): boolean => !!kind && LISTABLE_KINDS.includes(kind);
+
 /** A therapist or a counselor: a state credential, shown only in the states it's valid in. */
 export const needsLicense = (roles: readonly ListingRole[]) => roles.some((r) => REGULATED_ROLES.includes(r));
 

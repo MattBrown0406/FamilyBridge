@@ -226,8 +226,8 @@
   "instantBriefLabel": "⚡ Resumen instantáneo (basado en reglas, no IA)",
   "aiNeedsAccount": "Con una cuenta de consulta activa, el asistente IA redacta esto por ti a partir de los datos compartidos de la familia.",
   "aiError": "El asistente no pudo responder: {{message}}",
-  "familyAiOff": "Esta familia no ha activado la IA para tu práctica, así que el asistente no puede trabajar con su información.",
-  "familyAiOffBody": "Esta familia no ha activado la IA para tu práctica, así que el asistente no puede trabajar con su información. Es su decisión: pueden activarla en la Privacidad de tu práctica en su app. Todo lo demás de su expediente funciona como siempre.",
+  "familyAiOff": "Esta familia no ha activado la IA para tu consulta, así que el asistente no puede trabajar con su información.",
+  "familyAiOffBody": "Esta familia no ha activado la IA para tu consulta, así que el asistente no puede trabajar con su información. Es su decisión: pueden activarla en la Privacidad de tu consulta en su app. Todo lo demás de su expediente funciona como siempre.",
   "brief": {
     "header": "{{family}} — {{status}}",
     "days_one": "{{name}}: {{count}} día en recuperación",
@@ -259,7 +259,7 @@
     "confirm": "¿Crear un nuevo código de equipo? El código anterior dejará de funcionar para quien aún no se haya unido. Tu personal actual sigue en el equipo.",
     "done": "Nuevo código de equipo listo. Compártelo con quien todavía tenga que unirse.",
     "failed": "No se pudo crear un nuevo código de equipo. Revisa tu conexión e inténtalo de nuevo.",
-    "notOwner": "Solo el propietario de la práctica puede cambiar el código de equipo."
+    "notOwner": "Solo el propietario de la consulta puede cambiar el código de equipo."
   },
   "staffShare": "Únete a {{name}} en FamilyBridge: crea una cuenta, elige \"Unirme al equipo de mi consulta\" e ingresa el código de equipo:\n\n{{code}}",
   "shareCode": "Compartir código",
@@ -318,16 +318,16 @@
   "scheduleAt": "Agendar · {{when}}",
   "crisisPill_one": "Sesión de crisis · queda {{count}} h",
   "crisisPill_other": "Sesión de crisis · quedan {{count}} h",
-  "testsNotShared": "Esta familia no ha compartido las pruebas de drogas con tu práctica.",
+  "testsNotShared": "Esta familia no ha compartido las pruebas de drogas con tu consulta.",
   "logProgramTest": "Registrar una prueba de {{name}}",
-  "programTestNote": "La familia verá tu resultado como registrado por tu práctica, y solo tu práctica puede cambiarlo.",
+  "programTestNote": "La familia verá tu resultado como registrado por tu consulta, y solo tu consulta puede cambiarlo.",
   "correctTest": "Corregir",
   "correctTestTitle": "Corregir este resultado",
   "removeTest": "Quitar",
   "removeTestConfirm": "¿Quitar esta prueba del registro de la familia? No se puede deshacer.",
   "saveResult": "Guardar resultado",
-  "yourPractice": "tu práctica",
-  "insightsNotShared": "Family Insights se basa en el chat, el plan, los registros diarios, el dinero, las citas, las pruebas y las reuniones de la familia, así que solo los verás si la familia comparte todo eso con tu práctica.",
+  "yourPractice": "tu consulta",
+  "insightsNotShared": "Family Insights se basa en el chat, el plan, los registros diarios, el dinero, las citas, las pruebas y las reuniones de la familia, así que solo los verás si la familia comparte todo eso con tu consulta.",
   "insightsTurnedOff": "Esta familia desactivó Family Insights, así que no hay nada que mostrar aquí. Pueden volver a activarlo cuando quieran.",
   "insightsNone": "Aún no hay Family Insights. Se crean cuando la familia los pide, o automáticamente cada noche cuando hay actividad nueva.",
   "lettersTitle": "Cartas de intervención compartidas contigo",
@@ -335,7 +335,7 @@
   "letterFrom": "{{from}} → {{to}}",
   "brand": {
     "title": "Marca blanca",
-    "body": "Las familias conectadas a tu práctica ven tu nombre, logo y colores en toda su app, con un pequeño “con FamilyBridge”.",
+    "body": "Las familias conectadas a tu consulta ven tu nombre, logo y colores en toda su app, con un pequeño “con FamilyBridge”.",
     "previewHero": "RECUPERACIÓN DE JORDAN",
     "previewButton": "Registrar resultado",
     "previewChip": "Seleccionado",
@@ -378,9 +378,9 @@
     "earlierMessages_one": "{{count}} mensaje con proveedores anteriores forma parte del historial de esta familia.",
     "earlierMessages_other": "{{count}} mensajes con proveedores anteriores forman parte del historial de esta familia.",
     "referBody": "Transfiere a esta familia al siguiente proveedor: un centro de tratamiento, vivienda sobria, IOP o terapeuta. La familia lo aprueba y elige qué puede ver el nuevo proveedor.",
-    "theirCode": "El código de la consulta de la otra práctica",
+    "theirCode": "El código de la otra consulta",
     "demoCodes": "Demo: prueba PATHWAYS o SERENITY.",
-    "notYourself": "Ese es el código de tu propia práctica.",
+    "notYourself": "Ese es el código de tu propia consulta.",
     "note": "Nota de transferencia",
     "notePlaceholder": "Dónde están, qué ha funcionado, riesgos, a quién escucha su ser querido, recomendaciones…",
     "draftWithAi": "Redactar la nota con el Asistente de IA",
@@ -392,15 +392,15 @@
     "stayBody": "Sigue trabajando con la familia junto al nuevo proveedor. Desactívalo para retirarte cuando acepten.",
     "familyApproves": "La familia recibe una notificación y debe aprobarla antes de que se comparta nada.",
     "send": "Enviar transferencia",
-    "alreadyPending": "Ya hay una transferencia esperando para esta práctica.",
+    "alreadyPending": "Ya hay una transferencia esperando para esta consulta.",
     "completeBody": "Úsalo cuando la familia termine su etapa contigo: graduación, alta o paso a una vida independiente. Su historial se queda con la familia; Family Plus sigue activo 14 días y después pueden continuar con su propia suscripción.",
     "completeNote": "Un mensaje para la familia (opcional)",
     "completePlaceholder": "p. ej. Felicidades por 6 meses, estamos orgullosos de ustedes.",
     "completeConfirm": "Completar el cuidado",
     "crisisOnly": "Esta es una sesión SOS de 24 horas, así que no se puede referir ni completar el cuidado. Para seguir trabajando con esta familia, usa «Invitar a ser cliente» arriba.",
     "notOngoing": "Esta familia no es una de tus familias en seguimiento, así que no se puede hacer esto.",
-    "crisisPending": "Una invitación para continuar con tu práctica está esperando a la familia. Podrás referir y completar el cuidado cuando un padre, madre o pareja la acepte.",
-    "codeNotFound": "Ninguna práctica tiene ese código. Confírmalo con la otra práctica: es su código de práctica (para familias)."
+    "crisisPending": "Una invitación para continuar con tu consulta está esperando a la familia. Podrás referir y completar el cuidado cuando un padre, madre o pareja la acepte.",
+    "codeNotFound": "Ninguna consulta tiene ese código. Confírmalo con la otra consulta: es su código de la consulta (para familias)."
   },
   "plan": {
     "title": "Tu plan",
@@ -438,10 +438,10 @@
     "capacity": "Aceptar cuenta para el límite de familias de tu plan.",
     "already": "Esta familia ya tiene una invitación o ya es tu cliente.",
     "send": "Enviar invitación",
-    "pendingReferral": "Una referencia a tu práctica está esperando que un padre, madre o pareja la acepte."
+    "pendingReferral": "Una referencia a tu consulta está esperando que un padre, madre o pareja la acepte."
   },
   "chat": {
-    "notShared": "Esta familia no ha compartido su chat familiar con tu práctica. Un padre, madre o pareja puede activar “Chat familiar” en Nuestros profesionales.",
+    "notShared": "Esta familia no ha compartido su chat familiar con tu consulta. Un padre, madre o pareja puede activar “Chat familiar” en Nuestros profesionales.",
     "intro": "Chat familiar: {{family}}. Todos en la familia ven lo que publiques aquí; toca un mensaje para responderlo.",
     "empty": "Aún no hay mensajes.",
     "otherPractice": "Otro profesional",
@@ -449,14 +449,14 @@
     "tapToReply": "Responder a este mensaje",
     "replyingTo": "Respondiendo a {{name}}",
     "placeholder": "Escribe a la familia…",
-    "visibleNote": "Se publica con tu nombre y el de tu práctica. Se aplica el filtro de respeto.",
+    "visibleNote": "Se publica con tu nombre y el de tu consulta. Se aplica el filtro de respeto.",
     "post": "Publicar",
     "blocked": "Ese mensaje sería bloqueado por el filtro de respeto de la familia. Intenta reformularlo."
   },
   "billing": {
     "open": "Plan y facturación",
     "title": "Plan y facturación",
-    "ownerOnly": "Solo el dueño de la práctica puede ver y cambiar el plan.",
+    "ownerOnly": "Solo el dueño de la consulta puede ver y cambiar el plan.",
     "current": "Tu plan",
     "trial": "Prueba gratis: hasta 3 familias.",
     "demo": "No se pueden comprar planes en la demostración.",
@@ -491,7 +491,7 @@
     "stillUpdating": "La App Store ya tiene tu suscripción, pero tu plan todavía no se ha actualizado aquí. Vuelve a revisar en unos minutos.",
     "failed": "No se pudo completar. Inténtalo de nuevo.",
     "storeUnavailable": "Los planes no están disponibles en la App Store en este momento. Inténtalo más tarde.",
-    "moreFamiliesIos": "Cada plan indica cuántas familias incluye. Elige el que mejor se adapte a tu práctica.",
+    "moreFamiliesIos": "Cada plan indica cuántas familias incluye. Elige el que mejor se adapte a tu consulta.",
     "appleLegal": "Las suscripciones se renuevan automáticamente a menos que las canceles al menos 24 horas antes de que termine el periodo. El pago se carga a tu Apple ID; adminístralas o cancélalas en la configuración de tu Apple ID.",
     "onWebIos": "Tu plan se cobra fuera de la App Store, así que no se puede cambiar desde la app.",
     "appleActive": "Tu plan se cobra a través de la App Store. Para cambiar al cobro en línea, primero cancélalo en tu iPhone (Configuración → tu nombre → Suscripciones) y vuelve cuando termine.",
@@ -515,9 +515,9 @@
     "squareNote": "Square procesa los pagos de forma segura. Tu plan se renueva automáticamente hasta que lo canceles. Todos los planes incluyen marca blanca, el Asistente de IA y Family Plus para tus familias.",
     "contact": "Para elegir un plan, escribe a {{email}}.",
     "cancel": "Detener la renovación automática",
-    "cancelConfirm": "¿Detener la renovación? Tu plan sigue activo hasta el {{date}}; después tu práctica vuelve a la prueba gratis (hasta 3 familias).",
-    "cancelConfirmGrace": "¿Detener la renovación? El tiempo pagado de este plan terminó: tu práctica vuelve a la prueba gratis (hasta 3 familias) el {{date}}, a menos que pagues de nuevo.",
-    "cancelConfirmEnded": "¿Detener la renovación? Este plan terminó y tu práctica está en la prueba gratis (hasta 3 familias). El plan no volverá a menos que pagues de nuevo.",
+    "cancelConfirm": "¿Detener la renovación? Tu plan sigue activo hasta el {{date}}; después tu consulta vuelve a la prueba gratis (hasta 3 familias).",
+    "cancelConfirmGrace": "¿Detener la renovación? El tiempo pagado de este plan terminó: tu consulta vuelve a la prueba gratis (hasta 3 familias) el {{date}}, a menos que pagues de nuevo.",
+    "cancelConfirmEnded": "¿Detener la renovación? Este plan terminó y tu consulta está en la prueba gratis (hasta 3 familias). El plan no volverá a menos que pagues de nuevo.",
     "cancelConfirmOld": "¿Detener la renovación de tu plan anterior? Square no volverá a cobrarla a tu tarjeta. Tu plan actual sigue activo hasta el {{date}}.",
     "oldRenewal": "Este plan no se renueva por sí solo, pero la renovación de tu plan anterior sigue configurada en Square y todavía se cobra a tu tarjeta. Detenla abajo si no quieres eso.",
     "cancelYes": "Detener la renovación",
@@ -545,18 +545,18 @@
   "assistantPaid": {
     "title": "El Asistente de IA está incluido en los planes de pago",
     "owner": "Elige un plan Solo, Práctica u Organización para usar el Asistente de IA en resúmenes, preparación de sesiones y borradores de mensajes.",
-    "staff": "Pregunta al dueño de tu práctica por un plan de pago para usar el Asistente de IA."
+    "staff": "Pregunta al dueño de tu consulta por un plan de pago para usar el Asistente de IA."
   },
-  "loadFailed": "No pudimos cargar tu práctica. Revisa tu conexión e inténtalo de nuevo.",
+  "loadFailed": "No pudimos cargar tu consulta. Revisa tu conexión e inténtalo de nuevo.",
   "removeStaff": {
     "button": "Quitar a {{name}}",
-    "confirm": "¿Quitar a {{name}} de tu práctica? Pierde el acceso a todas las familias de inmediato.",
+    "confirm": "¿Quitar a {{name}} de tu consulta? Pierde el acceso a todas las familias de inmediato.",
     "failed": "No se pudo quitar. Inténtalo de nuevo.",
-    "lastSeat": "Es el último miembro activo de tu práctica, así que no se puede quitar.",
+    "lastSeat": "Es el último miembro activo de tu consulta, así que no se puede quitar.",
     "notOwner": "No se completó. Solo un titular puede quitar personal, y tu rol pudo haber cambiado. Revisa la lista del equipo.",
     "changed": "No se completó porque el equipo cambió. Revisa la lista del equipo."
   },
-  "declineConfirm": "¿Rechazar la solicitud de {{name}} para unirse a tu práctica?",
+  "declineConfirm": "¿Rechazar la solicitud de {{name}} para unirse a tu consulta?",
   "connectFamilies": {
     "title": "Enlace de conexión y código QR",
     "body": "Pon el código QR en los paquetes de admisión, los papeles de alta o un cartel en la sala de espera. Al escanearlo, se abre FamilyBridge en su iPhone si ya lo tiene, o una página con tu código de la consulta y el enlace a la App Store.",
@@ -608,7 +608,7 @@
       "families_one": "{{count}} familia conectada (nuevas: {{added}}); activas: {{engaged}}.",
       "families_other": "{{count}} familias conectadas (nuevas: {{added}}); activas: {{engaged}}."
     },
-    "footnote": "Solo incluye lo que las familias comparten con tu práctica, y las familias conectadas ahora.",
+    "footnote": "Solo incluye lo que las familias comparten con tu consulta, y las familias conectadas ahora.",
     "integrity": {
       "title": "Integrity Check de 13 semanas de Blueprint",
       "body": "En qué punto está cada familia de sus primeras 13 semanas contigo, desde el día en que se conectó.",
@@ -619,17 +619,17 @@
   },
   "cancelSessionConfirm": "¿Cancelar esta sesión ({{when}})? No se puede reabrir; agenda una nueva si cambian los planes.",
   "keepSession": "Mantenerla",
-  "leadOwnerOnly": "Solo la persona dueña de la práctica asigna quién es responsable de cada familia.",
-  "leadSolo": "Eres la única persona en tu práctica, así que eres responsable de todas las familias.",
+  "leadOwnerOnly": "Solo la persona dueña de la consulta asigna quién es responsable de cada familia.",
+  "leadSolo": "Eres la única persona en tu consulta, así que eres responsable de todas las familias.",
   "licensedLine": "Incluida en tu plan: ves todas las áreas de la familia. Los mensajes, notas, registros de ubicación, medicamentos y documentos privados de cada persona llegan con su propia autorización.",
   "locationTitle": "Registros de ubicación",
   "locationLeft": "salió {{time}}",
   "chatRelease": {
-    "byRelease": "{{family}} tiene FamilyBridge a través de tu práctica, así que cada persona decide con su propia autorización si sus mensajes te llegan.",
+    "byRelease": "{{family}} tiene FamilyBridge a través de tu consulta, así que cada persona decide con su propia autorización si sus mensajes te llegan.",
     "shared": "Compartido contigo: {{names}}",
     "declined": "No compartido (sus mensajes están ocultos aquí): {{names}}",
     "waiting": "Sin responder la autorización todavía: {{names}}",
-    "nobody": "Nadie ha firmado todavía, así que solo ves los mensajes de tu práctica."
+    "nobody": "Nadie ha firmado todavía, así que solo ves los mensajes de tu consulta."
   },
   "insightsWaitingRelease": "La información de Family Insights resume a toda la familia, así que te llega cuando todas las personas hayan firmado tu autorización.",
   "today": {
@@ -657,10 +657,10 @@
   },
   "paidPreview": {
     "title": "Lo que abre un plan de pago",
-    "body": "Con un plan de pago, {{family}} recibe Family Plus de tu práctica, y ves todas las áreas de la familia sin pedir cada interruptor: solicitudes de dinero, el plan y los límites, los pactos, las reuniones, las citas, las pruebas de drogas, los registros diarios y los documentos de la familia. Los mensajes, registros de ubicación, medicamentos y documentos privados de cada persona llegan con su autorización firmada. Tu Asistente de IA puede acompañarte con todo eso, y recibes el resumen de la mañana de quién te necesita.",
-    "staff": "La persona dueña de tu práctica puede elegir un plan."
+    "body": "Con un plan de pago, {{family}} recibe Family Plus de tu consulta, y ves todas las áreas de la familia sin pedir cada interruptor: solicitudes de dinero, el plan y los límites, los pactos, las reuniones, las citas, las pruebas de drogas, los registros diarios y los documentos de la familia. Los mensajes, registros de ubicación, medicamentos y documentos privados de cada persona llegan con su autorización firmada. Tu Asistente de IA puede acompañarte con todo eso, y recibes el resumen de la mañana de quién te necesita.",
+    "staff": "La persona dueña de tu consulta puede elegir un plan."
   },
-  "leadNotActive": "Esa persona no está activa en tu práctica.",
+  "leadNotActive": "Esa persona no está activa en tu consulta.",
   "connectCodeBodyPaid": "Dáselo a una familia que está empezando: crea una cuenta, elige qué está pasando, toca \"¿Tienes un código de un profesional?\" y lo escribe ahí. Una familia que ya usa FamilyBridge lo ingresa en Día a día → Nuestros profesionales. Tu plan le da Family Plus a su familia. Ves las áreas de toda la familia, como las solicitudes de dinero, el plan, las reuniones, las citas, las pruebas de drogas y los registros diarios. Los mensajes de cada persona, sus registros de ubicación, sus medicamentos y sus documentos privados te llegan solo con la autorización firmada de esa persona.",
   "connectSharePaid": "{{name}} ofrece FamilyBridge a las familias con las que trabaja. ¿Es tu primera vez en FamilyBridge? Crea una cuenta, elige qué está pasando, toca \"¿Tienes un código de un profesional?\" e ingresa el código de la consulta:\n\n{{code}}\n\nSi alguien de tu familia ya usa FamilyBridge, pídele el código de invitación familiar y elige Unirme a mi familia. ¿Ya lo usas? Abre Día a día → Nuestros profesionales e ingresa el código."
 }

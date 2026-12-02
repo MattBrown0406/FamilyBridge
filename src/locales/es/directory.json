@@ -66,7 +66,7 @@
   },
   "trust": {
     "noKickbacks": "Cada profesional de esta lista confirmó que no recibe pagos de programas de tratamiento por referir pacientes, y FamilyBridge revisó cada perfil, incluida la licencia con la junta estatal, antes de mostrártelo.",
-    "order": "Los profesionales aparecen según qué tan bien encajan con tus respuestas y luego en un orden que cambia cada día. El fundador de FamilyBridge tiene una práctica que puede aparecer aquí; nadie aparece primero por eso ni por pagar más.",
+    "order": "Los profesionales aparecen según qué tan bien encajan con tus respuestas y luego en un orden que cambia cada día. El fundador de FamilyBridge tiene una consulta que puede aparecer aquí; nadie aparece primero por eso ni por pagar más.",
     "notEmergency": "Esto no es para emergencias. Si alguien está en peligro, busca ayuda de crisis ahora.",
     "crisis": "Ayuda en una crisis"
   },
@@ -110,14 +110,14 @@
     "loading": "Cargando reseñas…",
     "none": "Aún no hay reseñas para mostrar.",
     "from": "{{name}}, {{state}}",
-    "reply": "Respuesta de la práctica"
+    "reply": "Respuesta de la consulta"
   },
   "ask": {
     "title": "Pedirle ayuda a {{name}}",
     "messageLabel": "Tu mensaje (opcional)",
     "placeholder": "Unas palabras sobre tu familia y lo que esperas.",
     "count": "{{count}} de {{max}}",
-    "consent": "Al enviarlo, compartimos tu nombre de pila, el nombre de tu familia, tus respuestas a estas preguntas y este mensaje con {{name}} y su práctica, {{practice}}. No se comparte nada más a menos que decidas conectarte más adelante.",
+    "consent": "Al enviarlo, compartimos tu nombre de pila, el nombre de tu familia, tus respuestas a estas preguntas y este mensaje con {{name}} y su consulta, {{practice}}. No se comparte nada más a menos que decidas conectarte más adelante.",
     "send": "Enviar solicitud",
     "sent": "Enviada. {{name}} te responderá aquí, en Tus solicitudes.",
     "flagged": "Todavía no se envió: nuestro filtro de respeto marcó algunas palabras de tu mensaje ({{reasons}}). Cuenta lo que pasa de otra manera y envíalo de nuevo."

@@ -13,7 +13,7 @@
   "ourPlan": "Nuestro plan",
   "lastMeeting": "Última reunión familiar",
   "scheduleNext": "Programa la próxima",
-  "ownerDecides": "La persona dueña de la práctica puede resolverlo en Consulta, Plan y facturación.",
+  "ownerDecides": "La persona dueña de la consulta puede resolverlo en Consulta, Plan y facturación.",
   "lapsed": {
     "title": "Tu plan terminó",
     "body": "Tu plan terminó el {{ended}}. Renuévalo antes del {{by}} para que todo siga funcionando. Después, a tus familias se les pedirá buscar a otra profesional o suscribirse ellas mismas a Family Plus.",

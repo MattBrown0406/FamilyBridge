@@ -40,7 +40,10 @@ export default function OutcomesReportScreen() {
   const sos = month === thisMonth ? pro.cases.filter((c) => c.link.kind === 'crisis' && (!c.link.expiresAt || new Date(c.link.expiresAt).getTime() > serverNowMs())).length : 0;
   const label = new Date(`${month}-15T12:00:00Z`).toLocaleDateString(i18n.language, { month: 'long', year: 'numeric', timeZone: 'UTC' });
   const name = pro.org.brandName || pro.org.name;
-  const reply = r.medianReplyHours === null ? '–' : t('report.hours', { count: Math.round(r.medianReplyHours * 10) / 10, hours: new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 }).format(r.medianReplyHours) });
+  // Numbers read as everywhere else in the app (src/lib/dates.ts): Spanish in the United States writes 2.2, where the
+  // bare "es" gave "2,2 h" on a page whose other numbers ($1,499, 4.0/5) use a point.
+  const numberLocale = i18n.language === 'es' ? 'es-US' : 'en-US';
+  const reply = r.medianReplyHours === null ? '–' : t('report.hours', { count: Math.round(r.medianReplyHours * 10) / 10, hours: new Intl.NumberFormat(numberLocale, { maximumFractionDigits: 1 }).format(r.medianReplyHours) });
   const inCheck = pro.cases
     .filter((c) => c.link.kind !== 'crisis')
     .map((c) => ({ c, week: integrityWeek(linkStartedAt(c.link)) }))

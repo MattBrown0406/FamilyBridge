@@ -216,7 +216,7 @@
     "needsConnection": "Para responder necesitas conexión. Inténtalo de nuevo cuando estés en línea.",
     "shareFailed": "No se pudo compartir una copia aquí. Puedes leer la autorización completa arriba.",
     "connectLicensed": "{{practice}} ofrece FamilyBridge a las familias con las que trabaja. Cuando te conectes, verá todas las áreas de la familia (solicitudes de dinero, el plan y los límites, los pactos, las reuniones, las citas, las pruebas de drogas, los registros diarios y los documentos compartidos con la familia) y podrá usar su Asistente de IA para acompañar a tu familia. Lo que cada persona escribe, sus registros de ubicación, sus medicamentos y sus documentos privados le llegan solo si esa persona firma su autorización; a todas se les preguntará.",
-    "notConnected": "Tu familia ya no está conectada con esta práctica.",
+    "notConnected": "Tu familia ya no está conectada con esta consulta.",
     "nameNeeded": "Escribe tu nombre completo para firmar."
   },
   "releaseVersions": {

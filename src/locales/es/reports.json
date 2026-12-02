@@ -27,7 +27,7 @@
   "pro": {
     "title": "Informes de progreso",
     "intro": "Haz con un toque un informe de progreso para un tribunal, libertad condicional, un empleador, una aseguradora o un programa que refirió el caso. Solo puedes hacerlo con una autorización que la persona en recuperación firma en su propio teléfono, donde dice quién lo recibe, qué incluye y hasta cuándo.",
-    "demo": "En la demostración puedes ver cómo funcionan los informes. Con una familia real, pides aquí la autorización, la persona en recuperación la firma o la rechaza en su app, y cada informe que haces queda registrado y aparece en el registro de acceso de la familia.",
+    "demo": "En la demostración no se hacen informes. Con una familia real, pides aquí la autorización, la persona en recuperación la firma o la rechaza en su app, y cada informe que haces queda registrado y aparece en el registro de acceso de la familia.",
     "authorizations": "Autorizaciones",
     "loading": "Cargando autorizaciones…",
     "noAuthorizations": "Todavía no hay autorizaciones. Pídele una a la persona en recuperación antes de hacer un informe.",
@@ -157,7 +157,7 @@
     "whatParts": "Qué podrían incluir:",
     "bullet": "• {{text}}",
     "until": "Hasta: {{date}}",
-    "statement": "{{practice}} podrá compartir estas partes de tu progreso con {{recipient}} hasta el {{date}}, de cualquier fecha que la práctica elija, incluso de antes de hoy. El registro de accesos de tu familia mostrará cada informe hecho. Puedes retirarla cuando quieras; los informes ya enviados no se pueden deshacer.",
+    "statement": "{{practice}} podrá compartir estas partes de tu progreso con {{recipient}} hasta el {{date}}, de cualquier fecha que la consulta elija, incluso de antes de hoy. El registro de accesos de tu familia mostrará cada informe hecho. Puedes retirarla cuando quieras; los informes ya enviados no se pueden deshacer.",
     "nameLabel": "Escribe tu nombre completo para firmar",
     "nameNeeded": "Escribe tu nombre completo para firmar.",
     "sign": "Firmar",
@@ -183,6 +183,6 @@
     "sections": "Un informe solo puede incluir lo que permite la autorización.",
     "range": "Elige fechas que ya pasaron.",
     "pending": "Ya hay una solicitud para este destinatario esperando su respuesta.",
-    "requestEnded": "Esta solicitud terminó. La práctica puede volver a pedirla."
+    "requestEnded": "Esta solicitud terminó. La consulta puede volver a pedirla."
   }
 }

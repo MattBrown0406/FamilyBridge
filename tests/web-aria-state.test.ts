@@ -39,7 +39,7 @@ test('MultiChips, MemberPicker and Segmented say which are chosen on the web', (
   const pick = html(ui.MemberPicker, { value: 'm2', onChange: () => {} });
   assert.match(pick, /role="radiogroup"/);
   assert.deepEqual(chips(pick).map((x) => /aria-checked="true"/.test(x)), [false, true]);
-  const { Segmented } = loadModule('src/components/care/Segmented.tsx', { 'react/jsx-runtime': jsx, 'react-native': rnw, '@/theme': theme, '@/components/ChoicePressable': choice });
+  const { Segmented } = loadModule('src/components/care/Segmented.tsx', { react: React, 'react/jsx-runtime': jsx, 'react-native': rnw, '@/theme': theme, '@/components/ChoicePressable': choice });
   const seg = html(Segmented, { options: ['x', 'y'], value: 'y', onChange: () => {}, labels: { x: 'X', y: 'Y' } });
   assert.match(seg, /role="tablist"/);
   assert.deepEqual(chips(seg).map((x) => /aria-selected="true"/.test(x)), [false, true]);

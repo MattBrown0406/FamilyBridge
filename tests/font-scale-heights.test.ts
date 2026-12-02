@@ -25,7 +25,7 @@ test('alignment: the history chart grows with font scale; the spread count is no
 });
 
 test('Segmented: the badge has a minimum height, not a fixed one', () => {
-  loadModule('src/components/care/Segmented.tsx', { 'react/jsx-runtime': { jsx: () => null, jsxs: () => null }, 'react-native': rn, '@/theme': { colors: {}, radius: {} }, '@/components/ChoicePressable': { ChoicePressable: 'CP' } });
+  loadModule('src/components/care/Segmented.tsx', { react: {}, 'react/jsx-runtime': { jsx: () => null, jsxs: () => null }, 'react-native': rn, '@/theme': { colors: {}, radius: {} }, '@/components/ChoicePressable': { ChoicePressable: 'CP' } });
   const s = sheets.pop();
   assert.equal(s.badge.height, undefined);
   assert.equal(s.badge.minHeight, 18);

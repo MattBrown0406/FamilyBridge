@@ -11,6 +11,7 @@ import { uid } from '@/lib/id';
 import { LIMITS, limitTyped, overLimit } from '@/lib/limits';
 import { getCrisisPackage } from '@/lib/purchases';
 import { useNow } from '@/lib/useNow';
+import { useOnReturn } from '@/lib/useOnReturn';
 import { HandoffReview } from '@/components/care/HandoffReview';
 import { isLinkLive, serverNowMs } from '@/store/careMap';
 import { useFamily } from '@/store/FamilyStore';
@@ -60,6 +61,20 @@ export function CrisisReach() {
       live = false;
     };
   }, [crisisStatus]);
+
+  // The Help tab stays open behind the others for as long as the app runs, so what was read when it first showed can be
+  // days old: the subscription has renewed since (a new included session), or a free session was given. Read again each
+  // time the screen or the app comes back, so "Buy" isn't offered to a family with a session to use. Not while a
+  // session is being started or bought (that sets the status itself), and only the latest read lands.
+  const working = useRef(false);
+  working.current = busy;
+  const statusRead = useRef(0);
+  useOnReturn(() => {
+    if (working.current) return;
+    const mine = ++statusRead.current;
+    crisisStatus().then((st) => { if (mine === statusRead.current && !working.current) setStatus(st); }).catch(() => {});
+    if (creditPending()) setAwaitingCredit(true);
+  });
 
   // While a purchase is on its way, keep checking until the credit shows up.
   useEffect(() => {
@@ -251,6 +266,12 @@ export function CrisisReach() {
     setBusy(true);
     setNote(null);
     const r = await buyExtraSession();
+    if (r === 'covered') {
+      // The family has a session to use after all (this screen's count was out of date): nothing was bought. Start
+      // it, which reads the count again.
+      await begin();
+      return;
+    }
     if (r === 'ok') {
       // The credit is on the server. If the next read fails, this screen still offers to start, never to buy again; the
       // purchase counts as still on its way until a session opens.

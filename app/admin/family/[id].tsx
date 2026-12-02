@@ -40,7 +40,9 @@ export default function AdminFamily() {
     });
 
   // A failed read or a deleted record: Try again, and Back so the screen isn't a dead end.
-  if (!f) return <Screen><AdminLoading error={error} reload={reload} back /></Screen>;
+  // Named from the start: without a title of its own the bar shows the screen's file name ("family/[id]") while the
+  // record is read, and for good when it can't be (deleted, or the read failed).
+  if (!f) return <Screen><Stack.Screen options={{ title: t('familyTitle') }} /><AdminLoading error={error} reload={reload} back /></Screen>;
 
   const { current, former } = splitMembers(f.members);
 

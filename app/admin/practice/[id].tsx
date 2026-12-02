@@ -54,7 +54,9 @@ export default function AdminPractice() {
       }
     });
   // A failed read or a deleted record: Try again, and Back so the screen isn't a dead end.
-  if (!p) return <Screen><AdminLoading error={error} reload={reload} back /></Screen>;
+  // Named from the start: without a title of its own the bar shows the screen's file name ("practice/[id]") while the
+  // record is read, and for good when it can't be.
+  if (!p) return <Screen><Stack.Screen options={{ title: t('practiceTitle') }} /><AdminLoading error={error} reload={reload} back /></Screen>;
   // On through the 3 days to renew after a lapse (as the server counts it), so a lapsed plan can still be removed.
   const planOn = !!p.plan && p.plan !== 'none' && !!p.planUntil && new Date(p.planUntil).getTime() + PLAN_GRACE_MS > Date.now();
   const paidPlan = planOn ? (p.plan as Exclude<(typeof PLANS)[number], 'none'>) : null;
