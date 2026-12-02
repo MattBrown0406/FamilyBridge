@@ -66,7 +66,7 @@ export default function Meetings() {
       try {
         // A place read more than two minutes ago is read again: a check-in says where the phone is now, not where it
         // was when an earlier try failed.
-        if (!placeRead.current || Date.now() - placeRead.current.readAt > 2 * 60e3) placeRead.current = { place: await capturePlace(), readAt: Date.now() };
+        if (!placeRead.current || Date.now() - placeRead.current.readAt > 2 * 60e3) placeRead.current = { place: await capturePlace({ sample: mode === 'demo' }), readAt: Date.now() };
         place = placeRead.current.place;
       } catch (e) {
         inFlight.current = false;
@@ -120,7 +120,8 @@ export default function Meetings() {
     setLeaving(c.id);
     setOutFailed(null);
     try {
-      const p = await capturePlace();
+      // The sample family never asks for the phone's real location (as on the Location screen).
+      const p = await capturePlace({ sample: mode === 'demo' });
       const refused = await saveEdit((s) => ({ ...s, locationCheckins: s.locationCheckins.map((x) => (x.id === c.id && !x.outAt ? { ...x, outAt: new Date().toISOString(), outLat: p.lat, outLng: p.lng, outPlace: p.place } : x)) }));
       if (refused) setOutFailed({ id: c.id, text: friendlyError(refused) });
     } catch (e) {

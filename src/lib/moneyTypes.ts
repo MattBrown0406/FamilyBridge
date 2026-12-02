@@ -118,3 +118,22 @@ export const receiptSourcesOn = (category: string | null | undefined, web: boole
 
 /** A member who can be sent for: no account of their own and still in the family (one who left is not). */
 export const sendsForThem = (m: Pick<Member, 'userId' | 'left'> | undefined) => !!m && !m.userId && !m.left;
+
+/** Who the server says can't ask for money right now, and the request whose receipt keeps them (money_locks). */
+export interface MoneyLock {
+  memberId: string;
+  requestId: string;
+}
+
+/**
+ * The receipt that keeps this member from asking, as the server sees it, when the phone's own rules find none: the lock
+ * follows the person, and a request from before they were removed and joined again sits on their earlier row, which the
+ * phone can't tie to them (the row no longer names an account). Undefined when the phone already shows the lock, when
+ * the server named none (or wasn't asked: an older server), or when the request isn't on this phone.
+ */
+export function earlierRowLock(requests: FinanceRequest[], memberId: string, locks: readonly MoneyLock[] | null | undefined): FinanceRequest | undefined {
+  const lock = (locks ?? []).find((l) => l.memberId === memberId);
+  const r = lock ? requests.find((x) => x.id === lock.requestId) : undefined;
+  // On their own current row, the phone's rules cover it (and say what to do about it).
+  return r && r.requesterId !== memberId && r.status === 'approved' && !r.receiptAcceptedAt && !r.receiptWaivedAt ? r : undefined;
+}

@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { EmergencyButtons, NaloxoneWhere, OverdoseSteps, SITUATION_ICON, type EmergencyLine } from '@/components/safety/SafetyBits';
+import { ConfirmButton } from '@/components/ConfirmButton';
 import { useTogether } from '@/components/together/useTogether';
 import { Avatar, Body, Button, Card, Field, H1, H2, type IconName, Intro, Label, Row, Screen, Section, Small } from '@/components/ui';
 import { relTime } from '@/lib/dates';
@@ -57,6 +58,7 @@ export default function RightNow() {
   // The situation on screen now: a save that ends after the person picked another one leaves that one's note alone.
   const shown = useRef(sel);
   const momentIds = useRef<Record<string, string>>({});
+  const [removeFailed, setRemoveFailed] = useState<string | null>(null);
   shown.current = sel;
   // Other helpers who can get a notification (in the demo, everyone counts).
   const helpers = state.members.filter((m) => m.role !== 'recovery' && m.role !== 'professional' && !m.left && m.id !== me.id && (m.userId || demo));
@@ -108,6 +110,15 @@ export default function RightNow() {
     if (shown.current === situation) setNote('');
   };
   const recent = recentMoments(state, 30).slice(0, 8);
+  // A mistaken tap can be taken back by whoever made it (a "using again" one keeps an overdose warning on for two weeks).
+  const removeMine = async (id: string) => {
+    setRemoveFailed(null);
+    const refused = await saveFamily((s) => ({ ...s, moments: s.moments.filter((x) => !(x.id === id && x.memberId === me.id)) }));
+    if (refused) return setRemoveFailed(friendlyError(refused));
+    // The same moment saved again is a new one, with its own row.
+    for (const k of Object.keys(momentIds.current)) if (momentIds.current[k] === id) delete momentIds.current[k];
+    setSaved(null);
+  };
 
   if (!sel) {
     const order = situationsFor(state.stage);
@@ -147,9 +158,13 @@ export default function RightNow() {
                     <Body><Text style={{ fontWeight: '700' }}>{member(m.memberId)?.name ?? ''}</Text> · {label(m.situation)}</Body>
                     {m.note ? <Small>{m.note}</Small> : null}
                     <Small>{relTime(m.createdAt)}{m.toldFamily ? ` · ${t('rightNow.toldFamilyShort')}` : ''}</Small>
+                    {m.memberId === me.id ? (
+                      <ConfirmButton title={t('rightNow.removeMine')} message={t('rightNow.removeMineConfirm')} confirmTitle={t('common:actions.remove')} icon="trash" onConfirm={() => removeMine(m.id)} />
+                    ) : null}
                   </View>
                 </Row>
               ))}
+              {removeFailed ? <Small style={{ color: colors.coralDeep }}>{removeFailed}</Small> : null}
             </Card>
           </Section>
         ) : null}

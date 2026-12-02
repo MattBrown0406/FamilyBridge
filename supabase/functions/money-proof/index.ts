@@ -131,21 +131,25 @@ async function handle(req: Request, onFail: { fallback?: () => Promise<Response>
     return json({ error: 'Only the person who asked or a parent can do this.' }, 403);
   }
 
+  // The parents hear about a receipt once its check is in: "sent", or that it needs them (notify sends each once).
+  const tellParents = () => fetch(`${url}/functions/v1/notify`, {
+    method: 'POST',
+    headers: { Authorization: auth, apikey: Deno.env.get('SUPABASE_ANON_KEY') ?? '', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ event: 'finance_receipt', id: r.id }),
+  }).then(() => {}, (e) => console.error('money-proof notify', e));
   const record = async (check: MoneyCheck) => {
     const { error } = await admin.rpc('record_money_check', { p_request: r.id, p_kind: kind, p_path: path, p_check: check });
     if (error) console.error('money-proof record', error.message);
-    // The parents hear about the receipt once its check is in: "sent", or that it needs them (notify sends each once).
-    if (!error && kind === 'receipt') {
-      await fetch(`${url}/functions/v1/notify`, {
-        method: 'POST',
-        headers: { Authorization: auth, apikey: Deno.env.get('SUPABASE_ANON_KEY') ?? '', 'Content-Type': 'application/json' },
-        body: JSON.stringify({ event: 'finance_receipt', id: r.id }),
-      }).catch((e) => console.error('money-proof notify', e));
-    }
+    if (!error && kind === 'receipt') await tellParents();
     return json({ check: { ...check, path } });
   };
   onFail.fallback = async () => {
-    await admin.rpc('record_money_check', { p_request: r.id, p_kind: kind, p_path: path, p_check: notChecked('ai_unavailable'), p_only_if_none: true }).then(() => {}, () => {});
+    await admin.rpc('record_money_check', { p_request: r.id, p_kind: kind, p_path: path, p_check: notChecked('ai_unavailable'), p_only_if_none: true }).then(
+      // Saved now as "not checked by AI" after something failed here: the parents are still told the receipt is
+      // waiting for them (it used to wait with no word to anyone).
+      async (saved: { data?: unknown }) => { if (saved?.data === true && kind === 'receipt') await tellParents(); },
+      () => {},
+    );
     return json({ error: 'Try again in a minute.' }, 503);
   };
 

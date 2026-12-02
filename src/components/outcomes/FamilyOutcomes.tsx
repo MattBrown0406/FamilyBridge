@@ -1,12 +1,12 @@
 import { isFamilyHelper } from '@/data/tools';
-import { router } from 'expo-router';
-import { useMemo } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { Body, Button, Card, H2, Intro, Progress, Row, Small } from '@/components/ui';
 import { useStageChanges } from '@/components/outcomes/useStageChanges';
 import { fmtDayYear } from '@/lib/dates';
-import { familyOutcomes, type HeldCount } from '@/lib/outcomes7';
+import { familyOutcomes, type HeldCount, STAGE_REREAD_MS, stageHistoryBehind } from '@/lib/outcomes7';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 
@@ -21,7 +21,29 @@ export function FamilyOutcomes() {
   const { state, mode, me } = useFamily();
   const demo = mode === 'demo';
   const synced = mode === 'synced' && !!state.familyId;
-  const { changes, loading } = useStageChanges(state.familyId ? [state.familyId] : [], synced, state.stage);
+  // The stage is changed on another screen (Family Members) while this one stays open underneath: back here, the
+  // history is read again.
+  const [again, setAgain] = useState(0);
+  const opened = useRef(false);
+  useFocusEffect(useCallback(() => {
+    if (opened.current) setAgain((n) => n + 1);
+    opened.current = true;
+  }, []));
+  const { changes, loading: reading } = useStageChanges(state.familyId ? [state.familyId] : [], synced, state.stage, again);
+  // A read that came in before the save of the stage it should show (outcomes7.ts: stageHistoryBehind): read again, a
+  // few times, and say "loading" meanwhile instead of a treatment line that is about to change.
+  const [tries, setTries] = useState({ stage: state.stage, n: 0 });
+  const tried = tries.stage === state.stage ? tries.n : 0;
+  const behind = synced && !reading && stageHistoryBehind(state.stage, changes) && tried < STAGE_REREAD_MS.length;
+  useEffect(() => {
+    if (!behind) return;
+    const timer = setTimeout(() => {
+      setTries({ stage: state.stage, n: tried + 1 });
+      setAgain((n) => n + 1);
+    }, STAGE_REREAD_MS[tried]);
+    return () => clearTimeout(timer);
+  }, [behind, tried, state.stage, changes]);
+  const loading = reading || behind;
   const o = useMemo(() => familyOutcomes(state, synced ? changes : null, { demo }), [state, synced, changes, demo]);
   const monthName = (m: string) => new Date(`${m}-15T12:00:00Z`).toLocaleDateString(i18n.language, { month: 'long', year: 'numeric', timeZone: 'UTC' });
   // A family helper (not the person in recovery, not a professional): the Alignment Check is theirs.

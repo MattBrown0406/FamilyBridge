@@ -103,13 +103,32 @@ export function markSaving(requestId: string, on: boolean) {
  * check: a check that never came back). Answers whether it asked now.
  */
 export async function checkOnce(requestId: string, kind: 'proof' | 'receipt', path: string): Promise<boolean> {
+  return (await tryCheck(requestId, kind, path)) === 'asked';
+}
+/** 'asked': the call went through now. 'skipped': asked already, or its save is on its way. 'failed': the call failed. */
+async function tryCheck(requestId: string, kind: 'proof' | 'receipt', path: string): Promise<'asked' | 'skipped' | 'failed'> {
   const key = `${requestId}:${kind}:${path}`;
-  if (asked.has(key) || saving.has(requestId)) return false;
+  if (asked.has(key) || saving.has(requestId)) return 'skipped';
   asked.add(key);
   const ok = await requestMoneyCheck(requestId, kind);
   // A call that failed (no row yet, no signal) can be made again later.
   if (!ok) asked.delete(key);
-  return ok;
+  return ok ? 'asked' : 'failed';
+}
+
+/** How long to wait before asking again for a check whose call failed. */
+export const CHECK_RETRY_MS: readonly number[] = [4000, 20000];
+/**
+ * checkOnce, asked again (twice at most) when the call itself failed: a receipt sent on a poor connection otherwise
+ * stayed "the check isn't back yet" with no word to the parents until the sender opened Money again. The server answers
+ * every call that reaches it with a saved result ("not checked by AI" when the AI isn't used) and tells the parents.
+ */
+export async function checkWithRetry(requestId: string, kind: 'proof' | 'receipt', path: string, waits: readonly number[] = CHECK_RETRY_MS, sleep: (ms: number) => Promise<void> = (ms) => new Promise((done) => setTimeout(done, ms))): Promise<boolean> {
+  for (let i = 0; ; i++) {
+    const got = await tryCheck(requestId, kind, path);
+    if (got !== 'failed' || i >= waits.length) return got === 'asked';
+    await sleep(waits[i]);
+  }
 }
 
 /**

@@ -17,7 +17,7 @@ import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 import { LIMITS, limitTyped } from '@/lib/limits';
 import { withNewRow } from '@/lib/newRow';
-import { familyLoggerGone, negativeStreak, newestFirst, RESULT_COLOR, SUBSTANCES } from '@/lib/drugTests';
+import { familyLoggerGone, kitRemovable, negativeStreak, newestFirst, RESULT_COLOR, SUBSTANCES } from '@/lib/drugTests';
 import { colors, space } from '@/theme';
 import type { DrugTest, LabKit, TestKind, TestResult, TestSource } from '@/types';
 
@@ -54,6 +54,7 @@ export default function DrugTests() {
   const [kitCode, setKitCode] = useState('');
   const [pickedLab, setKitLab] = useState(state.labs?.[0]?.id ?? '');
   const [kitErr, setKitErr] = useState('');
+  const [kitRemoveFailed, setKitRemoveFailed] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   // Holds off a second tap made before the re-render that disables the button.
@@ -220,6 +221,16 @@ export default function DrugTests() {
     );
   };
 
+  // A kit the lab hasn't started on can be taken back (a code typed wrong, a kit never sent): by whoever registered it,
+  // or a parent or partner once that person is gone. The lab's own steps are never undone here.
+  const removeKit = async (k: LabKit) => {
+    setKitRemoveFailed(null);
+    if (!live || !supabase) return update((s) => ({ ...s, labKits: (s.labKits ?? []).filter((x) => x.id !== k.id) }));
+    // A delete the policy refuses (the lab moved it on meanwhile) removes no row and answers no error: read back.
+    const { data, error } = await supabase.from('lab_kits').delete().eq('id', k.id).eq('status', 'registered').select('id').then((r) => r, () => ({ data: null, error: { message: 'failed' } }));
+    if (error || !data?.length) setKitRemoveFailed(k.id);
+    await refresh().catch(() => {});
+  };
   const kitCard = (k: LabKit) => (
     <Card key={k.id} style={{ gap: space(1.5) }}>
       <Row style={{ justifyContent: 'space-between' }}>
@@ -231,6 +242,10 @@ export default function DrugTests() {
         </View>
         <Pill text={t(`kits.status.${k.status}`)} color={k.status === 'rejected' ? colors.coral : colors.bridge} />
       </Row>
+      {kitRemovable(k, me.id, state.members, canManageFamily(me, state.members, demo)) ? (
+        <ConfirmButton icon="trash-outline" title={t('kits.remove')} message={t('kits.removeConfirm')} confirmTitle={t('kits.remove')} onConfirm={() => removeKit(k)} />
+      ) : null}
+      {kitRemoveFailed === k.id ? <Small style={{ color: colors.coralDeep }}>{t('kits.removeFailed')}</Small> : null}
     </Card>
   );
 

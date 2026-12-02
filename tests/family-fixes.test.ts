@@ -279,8 +279,12 @@ function radarScreen(me: any, over: any, windows: any[], helper: boolean) {
   return mount('app/tools/radar.tsx', {
     'expo-router': { Stack: { Screen: 'S' }, router: {}, useLocalSearchParams: () => ({}) },
     '@/components/together/useTogether': { useTogether: () => ({ ...usable, helper }) },
-    '@/lib/dates': { dayKey: () => '', fmtDay: () => '', relTime: () => '' }, '@/lib/limits': { clip: (s: string) => s },
-    '@/lib/safety': { radar: () => ({ level: 'huddle', signs: [], reasons: [{ key: 'missedAppointments', count: 2 }, { key: 'signs', count: 3 }] }), riskWindows: () => windows },
+    '@/lib/dates': { dayKey: () => '', fmtDay: () => '', fmtDayYear: () => '', relTime: () => '' }, '@/lib/limits': { clip: (s: string) => s },
+    '@/lib/safety': {
+      radar: () => ({ level: 'huddle', signs: [], reasons: [{ key: 'missedAppointments', count: 2 }, { key: 'signs', count: 3 }] }), riskWindows: () => windows,
+      // The saved hard dates beyond the cards (December 2): none here.
+      savedRiskDates: () => [], liveRiskDates: () => [], addRiskDate: (d: any[]) => ({ dates: d, result: 'added' }), removeRiskDate: (d: any[]) => d, ownObservationIds: () => [], MAX_RISK_DATES: 30,
+    },
     '@/lib/scores': { canManageFamily: () => helper },
     '@/store/FamilyStore': { useFamily: () => ({ state, me, member: () => undefined, update() {}, mode: 'demo' }) },
     '@/types': { CAME_HOME_FROM: [] },

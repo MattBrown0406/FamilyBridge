@@ -51,6 +51,11 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     const checksCrisis = ['src/components/care/Thread.tsx', 'app/tools/professional/[orgId].tsx', 'app/tools/outreach.tsx', 'app/tools/check-in.tsx', 'app/onboarding.tsx'].includes(path);
     if (!(name in deps) && checksCrisis && name === '@/components/safety/CrisisNotice') return { CrisisNotice: 'CrisisNotice' };
     if (!(name in deps) && checksCrisis && name === '@/lib/coach') return { looksLikeCrisis: () => false };
+    // Who the server says is locked out of money requests (money_locks): not asked in tests of other things, as on a
+    // server from before the function (the phone's own rules stand alone).
+    if (!(name in deps) && name === '@/lib/moneyLocks') return { loadMoneyLocks: async () => null };
+    // "Remove mine" on a hard moment or an ask (December 2): a plain confirm button, by name, for tests of the rest.
+    if (!(name in deps) && name === '@/components/ConfirmButton' && ['app/tools/right-now.tsx', 'app/tools/ask.tsx'].includes(path)) return { ConfirmButton: 'ConfirmButton' };
     // Small screens' pieces a test of something else needn't name.
     if (!(name in deps) && name === '@/components/LeaveFamily') return { LeaveFamily: 'LeaveFamily' };
     if (!(name in deps) && (name === '@/lib/recoveryRows' || name === './recoveryRows')) return loadModule('src/lib/recoveryRows.ts', {});

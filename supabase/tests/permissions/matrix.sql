@@ -228,6 +228,7 @@ insert into perm_functions(signature, access) values
   ('log_access(p_family uuid, p_org uuid, p_action text)', 'authenticated'),
   ('log_report(p_authorization uuid, p_sections text[], p_from date, p_to date)', 'authenticated'),
   ('merge_placeholder_member(p_from uuid, p_to uuid)', 'authenticated'),
+  ('money_locks(p_family uuid)', 'authenticated'),
   ('money_owed_by_joining(p_family uuid)', 'authenticated'),
   ('money_receipt_action(p_request uuid, p_action text, p_note text, p_path text)', 'authenticated'),
   ('my_family_linked_to(oid uuid)', 'authenticated'),

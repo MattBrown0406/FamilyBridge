@@ -10,7 +10,7 @@
     "button": "Delete my account",
     "title": "Delete your account",
     "warning": "This can't be undone.",
-    "what": "Your account and your personal information will be permanently deleted — your check-ins, medications, tests, letters, requests and messages. If you're the only account in your family (or on your practice's team), the family or practice is deleted too. Everyone else keeps their own information.",
+    "what": "Your account and your personal information will be permanently deleted — your check-ins, medications, tests, letters, requests and messages. The documents you uploaded to the family's Documents (the ones shared with the whole family too) and the releases you signed are deleted with it, so if the family still needs one, ask someone else to save a copy first. If you're the only account in your family (or on your practice's team), the family or practice is deleted too. Everyone else keeps their own information.",
     "subscriptions": "If you pay for Family Plus through Apple, cancel it in Settings → your name → Subscriptions; deleting your account doesn't cancel it.",
     "typeLabel": "Type DELETE to confirm",
     "confirm": "Permanently delete my account",

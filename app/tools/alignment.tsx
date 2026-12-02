@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Stack, router } from 'expo-router';
-import { useRef, useState } from 'react';
+import { Stack, router, useFocusEffect } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useTogether } from '@/components/together/useTogether';
@@ -19,7 +19,7 @@ export default function AlignmentMap() {
   const { t } = useTranslation('together');
   // Larger text (Dynamic Type / font scale) needs a taller history chart, or its labels spill above the card.
   const { fontScale } = useWindowDimensions();
-  const { state, me, save } = useFamily();
+  const { state, me, save, poll } = useFamily();
   const { lovedName, helper, current, previous, rounds, round } = useTogether();
   const [added, setAdded] = useState<string[]>([]);
   const [adding, setAdding] = useState<string | null>(null);
@@ -27,6 +27,11 @@ export default function AlignmentMap() {
   // Holds off a second tap made before the re-render that disables the button.
   const inFlight = useRef(false);
   const mine = myResponse(state, me.id, round);
+  // Each person's answers are private to them, so nothing live arrives when someone else answers: the family's map
+  // comes with a read of the family, made each time this screen opens (nothing happens in the sample family).
+  useFocusEffect(useCallback(() => {
+    void poll();
+  }, [poll]));
 
   if (!helper) {
     return (

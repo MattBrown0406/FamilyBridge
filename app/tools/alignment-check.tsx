@@ -1,5 +1,5 @@
-import { Stack, router } from 'expo-router';
-import { useRef, useState } from 'react';
+import { Stack, router, useFocusEffect } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, Switch, Text, View } from 'react-native';
 import { useTogether } from '@/components/together/useTogether';
@@ -17,7 +17,7 @@ const OPTIONS = [1, 2, 3, 4, 5] as const;
 /** The monthly Alignment Check: private answers, one question at a time. */
 export default function AlignmentCheck() {
   const { t } = useTranslation('together');
-  const { state, me, save: saveEdit } = useFamily();
+  const { state, me, save: saveEdit, poll } = useFamily();
   const { lovedName, helper, round, demo } = useTogether();
   const questions = alignmentQuestions(state.stage);
   const mine = myResponse(state, me.id, round);
@@ -30,6 +30,11 @@ export default function AlignmentCheck() {
   // Holds off a second tap made before the re-render that disables the button.
   const inFlight = useRef(false);
   const takers = checkTakers(state, demo).length;
+  // The others' answers come only with a read of the family (see alignment.tsx): one when this screen opens, so the
+  // map it leads to is the family's latest.
+  useFocusEffect(useCallback(() => {
+    void poll();
+  }, [poll]));
 
   if (!helper) {
     return (

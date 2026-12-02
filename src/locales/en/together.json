@@ -294,6 +294,8 @@
     "moneyVote": "Want the family to vote on it? Start a money request.",
     "recent": "Recent asks",
     "none": "Nothing logged yet.",
+    "removeMine": "Remove",
+    "removeMineConfirm": "Remove this one? It comes off the family's list.",
     "responseShort": {
       "holding": "Held the line",
       "family": "Brought to the family",
@@ -451,6 +453,9 @@
     "messengerHint": "The person {{name}} listens to most right now.",
     "save": "Save the plan",
     "saved": "Saved",
+    "changedUnder": "Someone else in your family saved a change to this plan while you were editing. Nothing of yours is lost. See their version (your unsaved changes here go away), or keep yours: saving it then replaces theirs.",
+    "seeTheirs": "See their version",
+    "keepMine": "Keep mine",
     "helpersOnly": "Only family helpers can see this plan."
   },
   "trust": {

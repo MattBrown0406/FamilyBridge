@@ -102,6 +102,9 @@
     "notAccepted": "That kit code can't be registered. Check it against the code printed on the kit.",
     "limit": "You can't register another kit right now. A family can have 5 kits waiting for results, and each person can register 5 a day.",
     "failed": "Couldn't register the kit. Try again.",
+    "remove": "Remove kit",
+    "removeConfirm": "Remove this kit? Use this for a code typed wrong or a kit you won't send. A result for this code would no longer show up here.",
+    "removeFailed": "Couldn't remove the kit. The lab may have started on it already.",
     "status": {
       "registered": "Registered",
       "collected": "Collected",
