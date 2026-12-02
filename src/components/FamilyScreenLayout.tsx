@@ -4,11 +4,12 @@ import { useFamily } from '@/store/FamilyStore';
 import { colors } from '@/theme';
 
 /**
- * Route groups whose screens show (and copy into their own state) the family's data: the tabs and every tool.
+ * Route groups whose screens show (and copy into their own state) the family's data: the tabs, every tool, and What's
+ * going on.
  * The store starts from demo data and the navigator mounts under the splash while it loads, so without this a web
  * refresh or a cold-start deep link would mount a form pre-filled from the demo family and save it into the real one.
  */
-const FAMILY_ROUTES = (name: string) => name === '(tabs)' || name.startsWith('tools/');
+const FAMILY_ROUTES = (name: string) => name === '(tabs)' || name.startsWith('tools/') || name === 'whats-going-on';
 
 function FamilyReady({ children }: { children: ReactElement }) {
   const { mode, state } = useFamily();

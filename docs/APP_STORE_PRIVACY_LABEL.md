@@ -1,4 +1,4 @@
-# App Store privacy label for FamilyBridge 6.3.1
+# App Store privacy label for FamilyBridge (6.3.1, with the 7.0 changes below)
 
 Enter in App Store Connect, App Privacy (it can't be set by API). Prepared November 20, 2026 from what the app does.
 For every type below: **linked to the user's identity: yes**; **used for tracking: no** (FamilyBridge doesn't track
@@ -26,3 +26,23 @@ Notes for the reviewer field ("App Review Information, Notes"), if asked about h
   authorization.
 - Reviews of professionals: users can report a review and block a reviewer; FamilyBridge moderates reported reviews.
 - Not a medical device and not for emergencies: the app shows 911 and 988.
+
+## 7.0: anonymous usage counts (what changes on the label)
+
+7.0 adds privacy-safe usage counts (`src/lib/usage.ts`, `supabase/migrations/20261201000100_usage_events.sql`). Each
+event is only: an event name from a fixed list (for example "first check-in"), the app version, the platform, the day
+(a date, not a time), and a random id the app makes the first time it sends. It holds no user id, family id, name,
+content or free text, is sent with the anonymous key (never the person's sign-in), and the database refuses anything
+else. Only signed-in accounts are counted: a signed-out visitor (the welcome screen, the website) never is, so there is
+nothing for them to turn off. A family member turns it off in Family Members → "Help improve FamilyBridge"; a practice
+account on the Practice tab (same switch). It is off in the website demo and the in-app demos.
+
+**These counts are not linked to the user's identity and are not used for tracking.** On the label:
+
+| Apple data type | 7.0 change | Linked to identity | Purposes |
+|---|---|---|---|
+| Usage Data: Product Interaction | Adds the anonymous usage counts | The counts themselves: **no**. Apple asks once per data type, and this type already includes the directory views counted per signed-in account (above), so the type's answer stays **yes** until those are counted without the account. | App Functionality, **Analytics** (already ticked) |
+| Identifiers: Device ID | Adds the random install id used only to count each install once | The install id: **no**. The type stays **yes** because of the push token (above). | App Functionality, **Analytics** (add Analytics) |
+
+If a later version stops tying directory views to an account, Product Interaction can move to "Data Not Linked to You".
+Nothing here is shared with third parties, advertisers or data brokers.

@@ -1,0 +1,40 @@
+{
+  "admin": {
+    "title": "Interruptores de funciones",
+    "body": "Activa o desactiva una función sin una versión nueva. El ajuste propio de una familia gana sobre el de su etapa, y este sobre el de todas. La ayuda en crisis no se puede desactivar.",
+    "everyone": "Todas",
+    "stage": "Familias: {{stage}}",
+    "family": "Esta familia",
+    "default": "Predeterminado ({{value}})",
+    "on": "Activado",
+    "off": "Desactivado",
+    "useDefault": "Predeterminado",
+    "always": "Siempre activado",
+    "familyRows": "Ajustes de una sola familia",
+    "familyRow": "{{family}}: {{value}}",
+    "noFamilyRows": "Ninguna familia tiene un ajuste propio.",
+    "clear": "Quitar",
+    "saved": "Guardado. Los teléfonos lo toman la próxima vez que se abra la app.",
+    "demo": "Los interruptores se ajustan en el portal de administración real, no en la demostración.",
+    "familyBody": "Ajustes solo para esta familia. Predeterminado sigue a la etapa y al ajuste de todas.",
+    "keys": {
+      "coach_front_door": "El Coach como puerta de entrada en Hoy",
+      "one_next_step": "Un siguiente paso en Hoy",
+      "ai_crisis_check": "Revisión de crisis con IA (después de la revisión de palabras)",
+      "talk_tab": "La pestaña Hablar",
+      "whats_going_on": "Qué está pasando",
+      "family_progress": "Nuestro progreso (resultados de la familia)",
+      "practice_outcomes": "Resultados en el informe de la consulta",
+      "offline_queue": "Guardar los cambios sin conexión y enviarlos después",
+      "usage_analytics": "Conteos de uso anónimos",
+      "crisis_help": "Ayuda en crisis",
+      "help_tab": "La pestaña Ayuda"
+    },
+    "notSetUp": "Los interruptores de funciones todavía no están configurados en el servidor."
+  },
+  "stages": {
+    "active": "todavía consume",
+    "treatment": "en tratamiento",
+    "recovery": "en recuperación"
+  }
+}

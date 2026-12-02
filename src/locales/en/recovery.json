@@ -1,0 +1,101 @@
+{
+  "card": {
+    "label": "My progress",
+    "open": "See my progress",
+    "days_one": "{{count}} day",
+    "days_other": "{{count}} days",
+    "noDays": "No start day yet",
+    "streak_one": "{{count}}-day check-in streak",
+    "streak_other": "{{count}}-day check-in streak",
+    "noStreak": "Check in today to start a streak",
+    "trustNext": "Next trust step: {{title}}",
+    "trustAll": "Every trust step earned",
+    "trustNone": "No trust steps yet"
+  },
+  "page": {
+    "title": "My progress",
+    "intro": "This is yours: what you've done, the trust you're earning back, and the money rules your family agreed. No scores, no judgment.",
+    "notYours": "This page is for the person in recovery, about their own progress.",
+    "days": {
+      "label": "Days",
+      "count_one": "{{count}} day",
+      "count_other": "{{count}} days",
+      "none": "No start day is saved yet. It can be added on the Family Members screen.",
+      "toYear_one": "{{count}} day to {{next}}",
+      "toYear_other": "{{count}} days to {{next}}"
+    },
+    "checkins": {
+      "label": "Check-ins",
+      "streak_one": "{{count}} day in a row",
+      "streak_other": "{{count}} days in a row",
+      "none": "Check in today to start your streak.",
+      "today": "Checked in today.",
+      "notToday": "Not checked in yet today.",
+      "button": "Check in"
+    },
+    "wins": {
+      "label": "Wins",
+      "count_one": "{{count}} win shared",
+      "count_other": "{{count}} wins shared",
+      "cheers_one": "{{count}} cheer from your family",
+      "cheers_other": "{{count}} cheers from your family",
+      "none": "Share your first win. Small ones count.",
+      "latest": "Latest: {{text}}",
+      "button": "Share a win"
+    },
+    "meetings": {
+      "label": "Meetings this week",
+      "count_one": "{{count}} meeting logged in the last 7 days",
+      "count_other": "{{count}} meetings logged in the last 7 days",
+      "none": "No meetings logged in the last 7 days.",
+      "button": "Log a meeting"
+    },
+    "trust": {
+      "label": "Trust earned back",
+      "earned_one": "{{count}} of {{total}} steps earned",
+      "earned_other": "{{count}} of {{total}} steps earned",
+      "none": "Your family hasn't added trust steps yet. Steps are things like the car keys or a later curfew, earned back with time and follow-through. You can suggest one to them.",
+      "next": "Next: {{title}}",
+      "needs": "What it takes: {{requirement}}",
+      "daysLeft_one": "{{count}} more day",
+      "daysLeft_other": "{{count}} more days",
+      "daysReached": "The days are there. The family agrees it's earned, and then it's yours.",
+      "paused": "Paused for now. Talk with your family about what starts it again.",
+      "allEarned": "Every step on the ladder is earned.",
+      "earnedList": "Earned",
+      "button": "Open the Trust Ladder"
+    },
+    "money": {
+      "label": "Fair money",
+      "rules": "Your family's rules",
+      "cap": "Up to {{cap}} a month",
+      "capSuggested": "Up to {{cap}} a month (the starting suggestion, not agreed yet)",
+      "noCash": "No cash: bills are paid directly",
+      "cashOk": "Cash is allowed",
+      "receipt": "A receipt for anything paid",
+      "noReceipt": "No receipt needed",
+      "approvals_one": "{{count}} person decides each request",
+      "approvals_other": "{{count}} people decide each request",
+      "unlock": {
+        "canAsk": "Nothing is holding you up. You can ask when you need something.",
+        "waitDecision": "Your request for {{amount}} is waiting for the family's decision.",
+        "sendReceipt": "Send the receipt for {{amount}}. Then you can ask again.",
+        "waitReceiptLook": "Your receipt for {{amount}} is in. A parent or partner looks at it next, and then you can ask again."
+      },
+      "accepted_one": "{{count}} receipt accepted",
+      "accepted_other": "{{count}} receipts accepted",
+      "button": "Open money"
+    }
+  },
+  "invite": {
+    "button": "Invite the person in recovery",
+    "why": "It's for them too: their own days and wins, the trust they're earning back, and money rules that are clear and the same every time.",
+    "message": "I'd like you with us on FamilyBridge. It's yours too: your own days and wins, the trust you're earning back step by step, and money rules that are clear and the same every time. Join us here: {{link}}\n\nOr in the FamilyBridge app: create an account, choose \"Join my family\" and enter our family invite code {{code}}."
+  },
+  "join": {
+    "title": "What's in it for you",
+    "days": "Your own days, wins and check-ins, in one place.",
+    "trust": "The trust you're earning back, step by step, and what comes next.",
+    "money": "Clear money rules: what was agreed, where your receipts stand, and when you can ask again."
+  }
+}

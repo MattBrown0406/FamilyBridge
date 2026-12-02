@@ -67,6 +67,17 @@
     "stay": "Seguir editando"
   },
   "syncError": "No se pudo guardar un cambio: {{message}}",
+  "waitingToSend_one": "1 cambio hecho sin conexión está guardado en este teléfono. Se enviará cuando vuelvas a tener conexión.",
+  "waitingToSend_other": "{{count}} cambios hechos sin conexión están guardados en este teléfono. Se enviarán cuando vuelvas a tener conexión.",
+  "offlineCopy": "No tienes conexión. Esta es tu familia como la vio este teléfono la última vez. Se actualiza cuando vuelvas a tener conexión.",
+  "queuedDropped": "Un cambio hecho sin conexión no se envió: ya no estás en esa familia.",
+  "waitForSend": "Un cambio hecho sin conexión todavía está esperando para enviarse. Vuelve a intentarlo cuando se haya enviado.",
+  "signOutWaiting": {
+    "question_one": "1 cambio que hiciste sin conexión está guardado solo en este teléfono y todavía no se ha enviado. Si cierras sesión ahora, se perderá.",
+    "question_other": "{{count}} cambios que hiciste sin conexión están guardados solo en este teléfono y todavía no se han enviado. Si cierras sesión ahora, se perderán.",
+    "stay": "Seguir con la sesión abierta",
+    "signOut": "Cerrar sesión de todos modos"
+  },
   "noAccount": "Sin cuenta",
   "you": "Tú",
   "formerMember": "Antiguo miembro de la familia",

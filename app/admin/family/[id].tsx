@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { DangerConfirm } from '@/components/admin/DangerConfirm';
+import { FeatureSwitchesAdmin } from '@/components/admin/FeatureSwitchesAdmin';
 import { useAdminQuery } from '@/components/admin/useAdmin';
 import { AdminLoading } from '@/components/admin/AdminLoading';
 import { Avatar, Body, Button, Card, Chips, H2, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
@@ -129,6 +130,7 @@ export default function AdminFamily() {
         ))}
       </Section>
       {msg ? <Small style={{ color: colors.coralDeep }}>{msg}</Small> : null}
+      <FeatureSwitchesAdmin familyId={f.id} />
       <Section title={t('dangerZone')}>
         <DangerConfirm label={t('deleteFamily')} expected={f.name} body={t('deleteFamilyBody')} onConfirm={async (typed) => { await api.run({ action: 'family.delete', id: f.id, confirm: typed }); if (router.canGoBack()) router.back(); else router.replace('/admin'); }} />
       </Section>

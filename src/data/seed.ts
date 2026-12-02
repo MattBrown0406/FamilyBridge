@@ -185,24 +185,28 @@ export function seedFamily(now: Date = new Date()): FamilyState {
         createdAt: at(0, 7, 30),
         trigger: 'daily',
         data: {
-          headline: 'Jordan is opening up to Sam about stress and an old using friend — a good moment to gently encourage him to bring it to Kim this week.',
+          version: 2,
+          headline: 'Jordan told Sam about stress and an old using friend, and wondered about bringing it to Kim. A good week to keep things warm and let him lead.',
           safety: null,
-          stage: 'maintenance',
-          window: {
-            state: 'opening',
-            confidence: 'medium',
-            why: 'Jordan named a real risk (an old friend texting) and floated getting support himself. That is a window to reinforce, not to push.',
-            signals: [
-              { quote: 'He said maybe he should tell Kim about it.', source: "Sam's conversation log, yesterday", meaning: 'He is considering asking for help on his own — the best kind of readiness.' },
-              { quote: 'an old friend (Tyler) keeps texting him', source: "Sam's conversation log, yesterday", meaning: 'A known relapse risk he is willing to talk about.' },
-            ],
-            move: 'Sam follows up casually: "I\'m really glad you told me about Tyler. Want me to sit with you while you text Kim?" Dana and Mike reinforce anything he does — without asking about it first.',
-            timing: 'In the next day or two, before his next therapy session.',
-          },
-          messengers: [
-            { memberId: sam, why: 'Jordan confides in Sam ("I just listened") — she is his safest, least-pressured connection right now.' },
-            { memberId: dana, why: 'Jordan responds well to Dana when she keeps it short and warm.' },
+          said: [
+            { quote: 'He said maybe he should tell Kim about it.', source: "Sam's conversation log, yesterday", meaning: 'He brought up getting support himself. Reinforcing that, without pushing, keeps it his.' },
+            { quote: 'an old friend (Tyler) keeps texting him', source: "Sam's conversation log, yesterday", meaning: 'A risk he was willing to talk about: something to add to Thursday\'s family session.' },
           ],
+          nextStep: 'Sam follows up casually: "I\'m really glad you told me about Tyler. Want me to sit with you while you text Kim?" Dana and Mike notice anything he does, without asking about it first.',
+          // Kept neutral for app builds up to 6.3.x (see legacyFields in supabase/functions/insights).
+          stage: 'unknown',
+          window: {
+            state: 'closed',
+            confidence: 'low',
+            why: '',
+            signals: [
+              { quote: 'He said maybe he should tell Kim about it.', source: "Sam's conversation log, yesterday", meaning: 'He brought up getting support himself. Reinforcing that, without pushing, keeps it his.' },
+              { quote: 'an old friend (Tyler) keeps texting him', source: "Sam's conversation log, yesterday", meaning: 'A risk he was willing to talk about: something to add to Thursday\'s family session.' },
+            ],
+            move: 'Sam follows up casually: "I\'m really glad you told me about Tyler. Want me to sit with you while you text Kim?" Dana and Mike notice anything he does, without asking about it first.',
+            timing: '',
+          },
+          messengers: [],
           coaching: [
             { memberId: dana, working: 'You held the cash boundary calmly and brought up the family session without pressure.', shifts: [], nextLine: 'I noticed how hard you\'re working. Anything I can take off your plate this week?' },
             { memberId: mike, working: '"Proud of you, bud" landed — Jordan answered warmly right away.', shifts: [{ said: 'Are you still going to meetings every day?', instead: "I saw you made it to Tuesday's Big Book study — that's great." }], nextLine: 'Want to grab breakfast Saturday? My treat, no agenda.' },
@@ -212,7 +216,7 @@ export function seedFamily(now: Date = new Date()): FamilyState {
             { area: 'goal', title: '"Stop checking location" is stalled', detail: 'One step done out of two for over a week. Worth bringing to your own therapy session Thursday.', severity: 'low', memberId: dana },
             { area: 'communication', title: 'Questions that feel like checking up', detail: 'Direct "are you still…" questions got a defensive reply. Reinforcing what he did works better.', severity: 'medium', memberId: mike },
           ],
-          patterns: ['Jordan opens up to people who listen without asking for proof.', 'The family is consistent on money — keep that going.'],
+          patterns: ['Talks where someone listened without asking for proof went calmly.', 'The family is consistent on money — keep that going.'],
           nextSteps: ['Sam checks in with Jordan casually in the next 48 hours.', 'Mike swaps one check-up question for one specific compliment this week.', 'Bring "old friends texting" to Thursday\'s family session agenda.'],
         },
       },

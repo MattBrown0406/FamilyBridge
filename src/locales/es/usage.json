@@ -1,0 +1,33 @@
+{
+  "optOut": {
+    "title": "Ayuda a mejorar FamilyBridge",
+    "label": "Enviar conteos de uso anónimos",
+    "body": "Solo qué pasos se usaron (como \"primer check-in\"), la versión de la app y el día. Nunca tu nombre, tu familia ni nada que escribas, y no se vincula con tu cuenta."
+  },
+  "admin": {
+    "title": "Uso (anónimo)",
+    "body": "Conteos de instalaciones, no de personas: sin nombres, familias ni contenido. Cada instalación es un identificador al azar.",
+    "funnel": "Embudo",
+    "funnelRow": "{{step}}. {{name}}: {{installs}} ({{installs30}} en los últimos 30 días)",
+    "weekly": "Semana por semana",
+    "weekRow": "Semana del {{week}}: {{name}} {{installs}}",
+    "versions": "Versiones de la app, últimos 7 días",
+    "versionRow": "{{version}} · {{platform}}: {{installs}}",
+    "empty": "Todavía no hay nada contado.",
+    "demo": "La demostración de administración no tiene números de uso.",
+    "events": {
+      "first_open": "Abrió la app",
+      "onboarding_started": "Empezó a configurar",
+      "onboarding_finished": "Terminó de configurar",
+      "first_coach_question": "Primera pregunta al Coach",
+      "first_plan_item": "Primer elemento del plan",
+      "family_invited": "Invitó a la familia",
+      "invite_accepted": "Se unió con una invitación",
+      "first_check_in": "Primer check-in",
+      "subscription_started": "Empezó Family Plus",
+      "app_open": "Abrió la app (días)",
+      "progress_viewed": "Vio el progreso (días)"
+    },
+    "notSetUp": "Los conteos de uso todavía no están configurados en el servidor."
+  }
+}

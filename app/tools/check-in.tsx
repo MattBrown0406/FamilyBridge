@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Text, View } from 'react-native';
 import { CrisisNotice } from '@/components/safety/CrisisNotice';
 import { looksLikeCrisis } from '@/lib/coach';
+import { useCrisisCheck } from '@/lib/crisisCheck';
 import { Avatar, Body, Button, Card, Field, H2, Intro, Label, Row, Screen, Section, Small } from '@/components/ui';
 import { friendlyError } from '@/lib/errors';
 import { dayKey, fmtDay } from '@/lib/dates';
@@ -48,7 +49,7 @@ function Scale({ value, onChange, max = 10, color, label }: { value: number; onC
 export default function CheckIn() {
   const { t } = useTranslation('checkin');
   const selfCareLabel = (v: string) => (SELF_CARE_KEYS[v] ? t(`selfCare.${SELF_CARE_KEYS[v]}`) : v);
-  const { state, me, member, save: saveFamily } = useFamily();
+  const { state, me, member, save: saveFamily, waitingToSend } = useFamily();
   const { scale: z } = useEasyView();
   const today = dayKey();
   const existing = state.checkIns.find((c) => c.memberId === me.id && c.day === today);
@@ -90,6 +91,8 @@ export default function CheckIn() {
   }, [existingId]);
   const inRecovery = me.role === 'recovery';
   const [crisis, setCrisis] = useState(false);
+  // The model's crisis check, after the instant word check (src/lib/crisisCheck.ts).
+  const aiCrisis = useCrisisCheck();
 
   const save = async () => {
     if (saving) return;
@@ -101,6 +104,7 @@ export default function CheckIn() {
     setSaved(false);
     // The person writing may be the one in danger, and no one reads this at once: help comes up right here.
     setCrisis(looksLikeCrisis(note));
+    aiCrisis(note, () => setCrisis(true));
     let refused: string | null;
     try {
       refused = await saveFamily((s) => {
@@ -164,7 +168,7 @@ export default function CheckIn() {
         {/* Above the button, where the tap was: below it, it opens off screen. */}
         {crisis ? <CrisisNotice onDismiss={() => setCrisis(false)} /> : null}
         {saveErr ? <Small style={{ color: colors.coralDeep }}>{saveErr}</Small> : null}
-        <Button title={saved ? t('saved') : existing ? t('update') : t('save')} disabled={saving} onPress={save} kind={saved ? 'success' : 'primary'} />
+        <Button title={saved ? (waitingToSend > 0 ? t('savedOnPhone') : t('saved')) : existing ? t('update') : t('save')} disabled={saving} onPress={save} kind={saved ? 'success' : 'primary'} />
         {/* Said plainly: the helpers' "What changed lately" is drawn from what this person shares. */}
         {inRecovery ? <Small>{t('familySummary')}</Small> : null}
       </Card>

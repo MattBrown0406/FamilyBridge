@@ -1,0 +1,55 @@
+{
+  "title": "Nuestro progreso",
+  "intro": "Tres señales de cómo va tu familia con el tiempo, a partir de lo que tu familia ha registrado. Una o un profesional con quien estén en contacto ve la puntuación de acuerdo y los límites sostenidos solo si tu familia comparte su plan; la etapa forma parte de toda conexión.",
+  "off": "El progreso no está disponible ahora.",
+  "loading": "Leyendo la historia de tu familia…",
+  "alignment": {
+    "title": "Cuánto estamos de acuerdo",
+    "body": "Del Chequeo de alineación mensual: 100 significa que todas respondieron igual sobre qué hacer.",
+    "score": "{{score}} de 100",
+    "month": "{{month}}",
+    "up": "Subió {{points}} desde {{month}}",
+    "down": "Bajó {{points}} desde {{month}}",
+    "same": "Igual que en {{month}}",
+    "empty": "Cuando tres de ustedes respondan el Chequeo de alineación mensual, su puntuación de acuerdo aparecerá aquí.",
+    "emptyRecovery": "Quienes apoyan en tu familia hacen el Chequeo de alineación; su puntuación combinada les aparece aquí.",
+    "open": "Hacer el chequeo de este mes"
+  },
+  "lines": {
+    "title": "Límites sostenidos",
+    "body": "Cada vez que alguien registra si uno de sus límites se sostuvo o no.",
+    "recent_one": "Últimos 30 días: se sostuvo {{held}} de {{count}} vez ({{rate}})",
+    "recent_many": "Últimos 30 días: se sostuvo {{held}} de {{count}} veces ({{rate}})",
+    "recent_other": "Últimos 30 días: se sostuvo {{held}} de {{count}} veces ({{rate}})",
+    "earlier_one": "Los 30 días anteriores: se sostuvo {{held}} de {{count}} vez ({{rate}})",
+    "earlier_many": "Los 30 días anteriores: se sostuvo {{held}} de {{count}} veces ({{rate}})",
+    "earlier_other": "Los 30 días anteriores: se sostuvo {{held}} de {{count}} veces ({{rate}})",
+    "noEarlier": "Nada registrado en los 30 días anteriores.",
+    "noRecent": "Nada registrado en los últimos 30 días.",
+    "monthHeld": "{{month}}: se sostuvo {{held}}, no se sostuvo {{broken}}",
+    "empty": "Cuando se ponga a prueba un límite, registra si se sostuvo. Aquí lo verás con el tiempo.",
+    "open": "Abrir nuestros límites"
+  },
+  "treatment": {
+    "title": "Inicio del tratamiento",
+    "started": "El tratamiento empezó el {{day}}.",
+    "startedAfter_one": "Fue {{count}} día después de que tu familia se unió a FamilyBridge.",
+    "startedAfter_other": "Fue {{count}} días después de que tu familia se unió a FamilyBridge.",
+    "atStart": "Tu familia ya estaba en tratamiento o en recuperación cuando se unió a FamilyBridge.",
+    "before": "En tratamiento o en recuperación desde antes de que FamilyBridge guardara estas fechas.",
+    "notYet": "Todavía no. Cuando empiece el tratamiento, cambia dónde está tu familia en Miembros de la familia, y el día queda guardado aquí.",
+    "unknown": "En tratamiento o en recuperación.",
+    "nowActive": "Ahora la etapa de tu familia dice que todavía consume. Volver a empezar es parte del camino; el día en que empezó el tratamiento queda guardado.",
+    "openSettings": "Miembros de la familia"
+  },
+  "pro": {
+    "title": "Resultados",
+    "alignment": "Chequeo de alineación: {{families}} familias con puntuación este mes, mediana de {{median}} de 100 ({{improved}} subieron, {{worse}} bajaron respecto a su última puntuación).",
+    "alignmentNone": "Chequeo de alineación: ninguna familia con puntuación este mes.",
+    "lines": "Límites sostenidos: {{held}} de {{total}} veces registradas ({{rate}}) en {{families}} familias.",
+    "linesNone": "Límites sostenidos: nada registrado este mes.",
+    "footnote": "Las puntuaciones de acuerdo y los límites vienen solo de las familias que comparten su plan contigo.",
+    "treatment": "Tratamiento: empezaron este mes: {{started}}; en tratamiento o en recuperación al final del mes: {{inCare}} de {{families}} familias.",
+    "treatmentUnknown": "Tratamiento: en tratamiento o en recuperación: {{inCare}} de {{families}} familias."
+  }
+}

@@ -35,7 +35,7 @@ function mount(practice: string | null) {
 }
 
 async function typeIntoJoin(m: ReturnType<typeof mount>) {
-  m.render().filter((n) => n.type === 'CP')[1].props.onPress(); // Join my family
+  m.render().find((n) => n.type === 'CP' && n.props.testID === 'path-join').props.onPress(); // Join my family
   m.render().find((n) => n.props?.label === 'onboarding.inviteCode').props.onChangeText('3f692c70');
   m.render().find((n) => n.props?.label === 'onboarding.firstName').props.onChangeText('Carrie');
   m.render().filter((n) => n.type === 'Chips')[0].props.onChange('spouse');
@@ -53,7 +53,7 @@ test('a practice code in Join my family moves to Start our family, filled in, wi
   assert.ok(m.shows('onboarding.practiceCodeMoved:Freedom Interventions'), 'says whose code it is and what to do');
   assert.equal(m.shows('onboarding.invalidCode'), false, 'not the "didn\'t match" error');
   // Back to Join: the explanation is about the move, so it goes.
-  m.render().filter((n) => n.type === 'CP')[1].props.onPress();
+  m.render().find((n) => n.type === 'CP' && n.props.testID === 'path-join').props.onPress();
   m.render().filter((n) => n.type === 'CP')[0].props.onPress();
   assert.equal(m.shows('onboarding.practiceCodeMoved:Freedom Interventions'), false);
 });

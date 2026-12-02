@@ -1,5 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Stack, router } from 'expo-router';
+import { Stack, router, useFocusEffect } from 'expo-router';
+import { useCallback } from 'react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Platform, Pressable, Text, View } from 'react-native';
 import { callNumber } from '@/components/callNumber';
@@ -9,6 +11,7 @@ import { DEMO_FAMILY_ID } from '@/data/seed';
 import { CoachingAfterSosOffer } from '@/components/ServiceOffers';
 import { NaloxoneWhere } from '@/components/safety/SafetyBits';
 import { Body, Button, Card, H2, Label, Screen, Section, Small } from '@/components/ui';
+import { setCrisisShown } from '@/lib/crisisOpen';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 
@@ -23,10 +26,20 @@ const LINES: { id: string; url: string; icon: React.ComponentProps<typeof Ionico
 
 const NARCAN_STEPS = ['check', 'call', 'naloxone', 'breathing', 'secondDose', 'stay'] as const;
 
-/** inTab: shown as Easy view's Help tab, where there is nothing to go back to and Home is a tab away. */
-export default function Crisis({ inTab = false }: { inTab?: boolean } = {}) {
+/**
+ * inTab: shown as the Help tab, where there is nothing to go back to and Home is a tab away. quick: the Help tab's
+ * one-tap links (Right now, Overdose Ready), right under the call buttons.
+ */
+export default function Crisis({ inTab = false, quick }: { inTab?: boolean; quick?: ReactNode } = {}) {
   const { t } = useTranslation('crisis');
   const { mode, state } = useFamily();
+  // While this is in front, a late AI crisis verdict from the Coach doesn't open a second crisis screen on top.
+  useFocusEffect(
+    useCallback(() => {
+      setCrisisShown(true);
+      return () => setCrisisShown(false);
+    }, []),
+  );
   // Easy view: the call buttons' words grow too.
   const { scale: z } = useEasyView();
   // Offline (an account that couldn't be loaded) this screen is reachable from the offline screen, and the state may
@@ -55,6 +68,8 @@ export default function Crisis({ inTab = false }: { inTab?: boolean } = {}) {
         </Pressable>
       ))}
 
+      {/* Other screens: not offline (the Gate keeps the rest of the app on /offline) nor before there's a family. */}
+      {offline || noFamily ? null : quick}
       {noFamily ? null : <CrisisReach />}
       {offline || noFamily ? null : <CoachingAfterSosOffer />}
 

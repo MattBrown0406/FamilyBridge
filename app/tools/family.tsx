@@ -13,6 +13,7 @@ import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { memberRelation } from '@/lib/labels';
 import { withNewRow } from '@/lib/newRow';
+import { confirmSignOut } from '@/components/signOutGuard';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, memberPalette, space } from '@/theme';
 import type { Role } from '@/types';
@@ -22,6 +23,8 @@ import { ConfirmButton } from '@/components/ConfirmButton';
 import { StagePicker } from '@/components/together/StagePicker';
 import { inviteLink } from '@/lib/links';
 import { shareText } from '@/lib/shareText';
+import { track } from '@/lib/usage';
+import { UsageOptOut } from '@/components/usage/UsageOptOut';
 import { savedStartDay } from '@/lib/recoveryDays';
 import { removeMemberErrorKey } from '@/lib/removeErrors';
 
@@ -29,7 +32,7 @@ const ROLES: readonly Role[] = ['recovery', 'parent', 'spouse', 'sibling', 'chil
 
 export default function Family() {
   const { t } = useTranslation('family');
-  const { state, me, mode, update, save, reset, signOut, leaveDemo, isAdmin, refresh } = useFamily();
+  const { state, me, mode, update, save, reset, signOut, leaveDemo, isAdmin, refresh, waitingToSend } = useFamily();
   // Easy view's switch is first on this screen while it's on (the way back to the full app), else beside the language.
   // Where it was when the screen opened: flipping it doesn't move it out from under the person's finger.
   const { on: easyNow } = useEasyView();
@@ -133,6 +136,17 @@ export default function Family() {
     const message = t('shareMessageLink', { code: inviteCode, link: inviteLink(inviteCode ?? '') });
     // On the web without a share sheet it's copied, and the page itself says so (Alert does nothing there).
     void shareText(message).then((r) => {
+      if (r !== 'failed') track('family_invited');
+      if (r === 'copied') { setCopied(true); setCopyFailed(false); }
+      else if (r === 'failed') { setCopied(false); setCopyFailed(true); }
+    });
+  };
+
+  // 7.0: the person in recovery is invited with what's in it for them (their own progress, trust, fair money).
+  const recoveryOnApp = state.members.some((m) => m.role === 'recovery' && !!m.userId && !m.left);
+  const shareRecoveryInvite = () => {
+    const message = t('recovery:invite.message', { code: inviteCode, link: inviteLink(inviteCode ?? '') });
+    void shareText(message).then((r) => {
       if (r === 'copied') { setCopied(true); setCopyFailed(false); }
       else if (r === 'failed') { setCopied(false); setCopyFailed(true); }
     });
@@ -160,6 +174,12 @@ export default function Family() {
           <Small style={{ color: colors.ink }}>{t('inviteHelpLink')}</Small>
           <Text selectable style={{ color: colors.bridgeDeep, fontWeight: '700', fontSize: 13 }}>{inviteLink(inviteCode ?? '')}</Text>
           <Button small icon="share-outline" title={t('shareInvite')} onPress={shareInvite} />
+          {me.role !== 'recovery' && me.role !== 'professional' && !recoveryOnApp ? (
+            <>
+              <Small style={{ color: colors.ink }}>{t('recovery:invite.why')}</Small>
+              <Button small kind="secondary" icon="heart-outline" title={t('recovery:invite.button')} onPress={shareRecoveryInvite} />
+            </>
+          ) : null}
           {copied ? <Small style={{ color: colors.ink }}>{t('copiedTitle')} · {t('copiedBody')}</Small> : null}
           {copyFailed ? <Small style={{ color: colors.coralDeep }}>{t('copyFailed')}</Small> : null}
           {canManage ? <ConfirmButton icon="refresh" title={t('newCode.button')} confirmTitle={t('newCode.confirmTitle')} message={t('newCode.confirm')} onConfirm={regenerateCode} /> : null}
@@ -231,6 +251,7 @@ export default function Family() {
           <EasyViewSwitch />
         </View>
       )}
+      <UsageOptOut />
 
       <Section title="FamilyBridge Plus">
         <Pressable accessibilityRole="button" onPress={() => router.push('/tools/subscription')}>
@@ -289,7 +310,7 @@ export default function Family() {
       {isAdmin ? <AdminEntry /> : null}
 
       {synced ? (
-        <Button title={t('signOut')} kind="ghost" icon="log-out-outline" onPress={signOut} />
+        <Button title={t('signOut')} kind="ghost" icon="log-out-outline" onPress={() => void confirmSignOut(waitingToSend).then((go) => { if (go) void signOut(); })} />
       ) : (
         <>
           <Button title={t('resetDemo')} kind="ghost" icon="refresh" onPress={resetDemo} />

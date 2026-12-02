@@ -55,7 +55,8 @@ test('Start our family asks three things: family name, your name, your role', as
   const m = onboarding();
   m.render().filter((n) => n.type === 'CP')[0].props.onPress();
   const fields = m.render().filter((n) => n.type === 'Field').map((n) => n.props.label);
-  assert.deepEqual(fields, ['onboarding.familyName', 'onboarding.firstName']);
+  // 7.0: their own words about what's happening come first (optional), then the same three answers.
+  assert.deepEqual(fields, ['ownWords', 'onboarding.familyName', 'onboarding.firstName']);
   assert.equal(m.render().filter((n) => n.type === 'Chips').length, 1, 'the role, and no "what\'s hardest" chips');
   assert.equal(m.render().some((n) => n.props?.children === 'onboarding.stage.question'), false, 'no stage question');
   // The practice code and the relationship are one tap away.
@@ -79,7 +80,8 @@ test('a helper\'s family is made as "still using" with no day count; the button 
   assert.equal(familyName, 'The Lees');
   assert.equal(you.role, 'parent');
   assert.equal(start, undefined, 'no start day');
-  assert.deepEqual(stage, { stage: 'active' }, 'without a stage the store would start the count today');
+  // 7.0: "Someone I love is drinking or using" (the first answer) says where things are and what's hardest.
+  assert.deepEqual(stage, { stage: 'active', focus: 'treatment' }, 'without a stage the store would start the count today');
   assert.deepEqual(m.saved, ['cleared'], 'no code typed: nothing kept');
 });
 
@@ -428,9 +430,12 @@ test('round 3: "Start with these" only for a stage the family chose, and only fo
   // Every tool a view leaves out of the list is one "Show all tools" brings back.
   const v = toolsView('parent', 'active');
   assert.equal(v.first.length + v.rest.length + v.hidden, TOOLS.length);
-  const tab = readFileSync('app/(tabs)/tools.tsx', 'utf8');
-  assert.match(tab, /chosenStage\(state\)/, 'the tab orders by the chosen stage, not state.stage');
-  assert.doesNotMatch(tab, /orderForStage\(shown, state\.stage\)/);
+  // 7.0: the Tools tab became the hubs (Plan, Talk, Life); each orders by the chosen stage, not state.stage.
+  for (const file of ['app/(tabs)/plan.tsx', 'app/(tabs)/talk.tsx', 'app/(tabs)/life.tsx']) {
+    const tab = readFileSync(file, 'utf8');
+    assert.match(tab, /chosenStage\(state\)/, `${file} orders by the chosen stage, not state.stage`);
+    assert.doesNotMatch(tab, /(planSections|talkFlow|lifeView)\(me\.role, state\.stage/);
+  }
 });
 
 test('round 3: practice share messages tell a relative whose family already started to join it instead', () => {
@@ -464,9 +469,11 @@ test('every code is named for what it is, in English and Spanish', () => {
     assert.match(at(care, 'connect.placeholder'), practice, lang);
     assert.match(at(pro, 'connectCodeLabel'), practice, lang);
     assert.match(at(pro, 'staffCodeLabel'), staff, lang);
-    // Professionals are told the code is for a family starting out, under Start our family.
+    // Professionals are told the code is for a family starting out, under the setup screen's practice-code choice (7.0:
+    // they pick what's happening, then "Have a code from a professional?").
+    const choice = at(auth, 'onboarding.haveCode');
     for (const k of ['connectCodeBody', 'connectCodeBodyPaid', 'connectShare', 'connectSharePaid', 'connectFamilies.message', 'connectFamilies.messagePaid']) {
-      assert.match(at(pro, k), lang === 'en' ? /Start our family/ : /Crear nuestra familia/, `${lang} ${k}`);
+      assert.ok(at(pro, k).includes(choice), `${lang} ${k}`);
     }
   }
 });

@@ -22,6 +22,10 @@ type Opts = {
   drugTests?: Row[];
   financeRules?: unknown;
   windowState?: string;
+  safety?: string | null;
+  said?: Row[];
+  previous?: Row;
+  language?: string;
   lovedName?: string;
   empty?: boolean;
   usageFails?: boolean;
@@ -54,6 +58,7 @@ function setup(opts: Opts) {
     appointments: (opts.appointments ?? []).map((a) => ({ family_id: FID, member_id: 'm2', at: now, ...a })),
     drug_tests: (opts.drugTests ?? []).map((t) => ({ family_id: FID, member_id: 'm2', day: now.slice(0, 10), ...t })),
     push_tokens: [{ user_id: 'u1', token: 'T1', locale: 'en' }, { user_id: 'u3', token: 'T3', locale: 'es' }],
+    family_insights: opts.previous ? [{ family_id: FID, ...opts.previous }] : [],
   };
   const from = (t: string) => {
     let op = 'select';
@@ -115,7 +120,8 @@ function setup(opts: Opts) {
         options.push(o);
         prompts.push(p.messages.map((m) => m.content).join('\n'));
         systems.push((p.system ?? []).map((b) => b.text).join('\n'));
-        return { stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ headline: 'h', safety: null, stage: 'unknown', window: { state: opts.windowState ?? 'closed', confidence: 'low', why: '', signals: [], move: '', timing: '' }, messengers: [], coaching: [], drift: [], patterns: [], nextSteps: [] }) }] };
+        // The 7.0 shape, plus (as a model might still write) an old rating and ranking, which must be dropped.
+        return { stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ headline: 'h', safety: opts.safety ?? null, said: opts.said ?? [{ quote: 'hard week', source: 'Family chat, today', meaning: 'm' }], nextStep: 'Ask what kind of help he would consider.', stage: 'action', window: { state: opts.windowState ?? 'closed', confidence: 'high', why: 'w', signals: [], move: 'x', timing: 't' }, messengers: [{ member: 'M3', why: 'listens' }], coaching: [], drift: [], patterns: [], nextSteps: [] }) }] };
       },
     };
   }
@@ -128,7 +134,7 @@ function setup(opts: Opts) {
   }, { Deno: { env: { get: (k: string) => env[k] }, serve: (h: any) => { handler = h; } }, EdgeRuntime: { waitUntil: (p: Promise<unknown>) => bg.push(p) }, console: { ...console, error: () => {} } });
   const call = async () => {
     const headers: Record<string, string> = opts.manual ? { Authorization: 'Bearer t' } : { 'x-internal-secret': 'sec' };
-    const r = await handler(new Request('https://x', { method: 'POST', headers, body: JSON.stringify({ familyId: FID }) }));
+    const r = await handler(new Request('https://x', { method: 'POST', headers, body: JSON.stringify({ familyId: FID, ...(opts.language ? { language: opts.language } : {}) }) }));
     await Promise.all(bg);
     return { status: r.status, body: await r.json().catch(() => null) };
   };
@@ -294,15 +300,53 @@ test('insights: the money agreement\'s monthly cap goes into the prompt only as 
   assert.match((await capLine({ a: 1 }))!, /monthly cap \$\?,/);
 });
 
-test('insights: a window push with a 5000-character loved one\'s name stays under Expo\'s 4096-byte limit', async () => {
+// 7.0 (the coaching playbook, answer A): no readiness rating and no ranking of relatives, whatever the model writes.
+test('insights: no "window" push, even when the model still rates a window open; the safety push stays', async () => {
   const h = setup({ windowState: 'open', lovedName: '😊'.repeat(5000) });
   await h.call();
-  assert.equal(h.pushed.length, 2, 'both readers with the app are told');
-  for (const m of h.pushed) {
+  assert.equal(h.pushed.length, 0, 'no window push');
+  const s = setup({ safety: 'Call 911 now.', lovedName: '😊'.repeat(5000) });
+  await s.call();
+  assert.equal(s.pushed.length, 2, 'both readers with the app get the safety push');
+  for (const m of s.pushed) {
     assert.ok(new TextEncoder().encode(JSON.stringify(m)).length < 4096, 'payload under 4096 bytes');
-    assert.ok(Array.from(m.title as string).length <= 100);
-    assert.doesNotMatch(m.title, /[\uD800-\uDBFF](?![\uDC00-\uDFFF])/, 'cut on a character boundary');
+    assert.doesNotMatch(`${m.title} ${m.body}`, /window|ventana/i);
   }
+});
+
+test('insights: the stored read has no rating or ranking, and keeps neutral old fields that builds up to 6.3.x read', async () => {
+  const h = setup({ windowState: 'open' });
+  await h.call();
+  const ins = h.writes.find((w) => w.t === 'family_insights' && w.op === 'insert')!.val;
+  assert.equal(ins.window_state, 'closed');
+  const d = ins.data;
+  assert.equal(d.version, 2);
+  assert.deepEqual(d.said, [{ quote: 'hard week', source: 'Family chat, today', meaning: 'm' }]);
+  assert.equal(d.nextStep, 'Ask what kind of help he would consider.');
+  // The old app indexes WINDOW[d.window.state] and maps d.window.signals and d.messengers: all present, none a verdict.
+  assert.equal(d.window.state, 'closed');
+  assert.equal(d.window.confidence, 'low');
+  assert.deepEqual(d.window.signals, d.said);
+  assert.equal(d.window.move, d.nextStep);
+  assert.equal(d.window.timing, '');
+  // Those builds show `why` right under the meter: it says the rating means nothing now, in the reader's language.
+  assert.match(d.window.why, /no longer rates readiness, so the rating above means nothing\. Update the app/);
+  const es = setup({ manual: true, language: 'es' });
+  await es.call();
+  const esData = es.writes.find((w) => w.t === 'family_insights' && w.op === 'insert')!.val.data;
+  assert.match(esData.window.why, /^Esta versión de FamilyBridge ya no evalúa la disposición.*Actualiza la app/);
+  assert.equal(esData.window.state, 'closed');
+  assert.deepEqual(d.messengers, []);
+  assert.equal(d.stage, 'unknown');
+});
+
+test('insights: the prompt never asks for a rating, and an earlier read\'s rating isn\'t passed on', async () => {
+  const h = setup({ previous: { created_at: new Date().toISOString(), window_state: 'open', data: { headline: 'earlier' } } });
+  await h.call();
+  assert.doesNotMatch(h.prompts[0], /window/i);
+  assert.match(h.prompts[0], /Previous insight \([^)]*\)\. Headline: "earlier"/);
+  assert.match(h.system()[0], /never rate how ready the loved one is, never rank family members/);
+  assert.doesNotMatch(h.system()[0], /WINDOWS OF OPPORTUNITY|MESSENGERS/);
 });
 
 test('insights: the model call has a timeout and retries that end before the platform\'s 150 s limit', async () => {

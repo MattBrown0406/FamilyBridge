@@ -1,0 +1,172 @@
+{
+  "label": "Your next step",
+  "safetyLabel": "Safety first",
+  "start": "Start",
+  "notNow": "Not now",
+  "cta": {
+    "crisisWords": "Open crisis help",
+    "overdoseRisk": "Get ready",
+    "huddle": "See the signs",
+    "helpWindow": "Open the plan",
+    "locationAsked": "Answer",
+    "someoneStruggling": "Reach out",
+    "joinRequest": "Review",
+    "moneyVote": "Decide",
+    "receiptToLook": "Look at it",
+    "receiptOwed": "Send it",
+    "apptCheckIn": "Answer",
+    "unreadChat": "Open the chat",
+    "checkIn": "Check in",
+    "pactToSign": "Read and sign",
+    "boundaryToAgree": "Answer",
+    "invite": "Invite",
+    "restProgress": "See my progress",
+    "handoff": "Review",
+    "careMessage": "Open",
+    "careTask": "Open",
+    "insightSafety": "Read it",
+    "overdoseWatch": "Check naloxone"
+  },
+  "why": {
+    "crisisWords": "What you wrote sounds like it could be an emergency. Help comes first; everything else can wait.",
+    "overdoseRisk": "After time away from using, the body can't handle what it used to. Have naloxone ready.",
+    "huddle": "Several warning signs this week. A calm family huddle now beats a crisis later.",
+    "helpWindow": "When someone asks for help, the window may not stay open long. Have the next step ready.",
+    "locationAsked": "Someone in your family is waiting. Answering is always your choice.",
+    "someoneStruggling": "Someone in your family said they're struggling to hold the line. A short call can help.",
+    "joinRequest": "Someone is waiting to be let in.",
+    "moneyVote": "Deciding together keeps money from turning into a fight.",
+    "receiptToLook": "Looking at it lets them ask again when they need to.",
+    "receiptOwed": "Sending it keeps things fair, and then you can ask again.",
+    "apptCheckIn": "A quick answer keeps everyone's picture honest.",
+    "unreadChat": "Your family wrote while you were away.",
+    "firstStep": "Picked from what you said is happening.",
+    "apptToday": "It's today.",
+    "meetingSoon": "A few minutes of getting ready makes it calmer.",
+    "outreachDay": "It's your day to reach out. One kind message, no pressure.",
+    "doses": "Still to take today.",
+    "checkIn": "Thirty seconds. You matter here too.",
+    "kit": "Naloxone past its date may not work when it's needed.",
+    "pactToSign": "The family agreement changed. Signing says you're with it.",
+    "boundaryToAgree": "A boundary works when the family can keep it together.",
+    "carrying": "You've been carrying a lot lately. Take care of you today.",
+    "alignmentCheck": "Two private minutes. It shows where the family agrees.",
+    "planGap": "Easier to decide now, while it's calm, than in the moment.",
+    "lesson": "Five minutes this week.",
+    "shift": "Something has changed in the last two weeks.",
+    "locationAnswered": "They answered you.",
+    "refill": "A refill is coming up.",
+    "receiptWaiting": "Nothing to do but wait: then you can ask again.",
+    "invite": "FamilyBridge works best when the people who help your loved one work from one plan. Whenever you're ready.",
+    "restPractice": "Nothing is waiting on you. A good day to practice the words for your next talk.",
+    "restLetter": "Nothing is waiting on you. A letter can say what's hard to say out loud.",
+    "restWin": "Nothing is waiting on you. Notice something going right, and say so.",
+    "restProgress": "Nothing is waiting on you. See how far you've come.",
+    "handoff": "Your care team recommends a next step. You choose what's shared.",
+    "careMessage": "Your care team wrote to you.",
+    "careTask": "From your care team.",
+    "handoffInfo": "A parent or partner decides this one.",
+    "insightSafety": "Family Insights noticed something about safety in what your family logged. Read it now.",
+    "overdoseWatch": "Naloxone is at hand. These first weeks still carry a higher overdose risk: keep it where everyone can find it."
+  },
+  "steps": {
+    "crisisWords": {
+      "title": "Get help now",
+      "sub": "Call 911 · Call or text 988 · Use naloxone (Narcan) for a suspected opioid overdose."
+    },
+    "unreadChat": {
+      "title_one": "{{count}} new family message",
+      "title_other": "{{count}} new family messages",
+      "sub": "In the family chat."
+    },
+    "meetingSoon": {
+      "title": "Your family meeting is coming up",
+      "sub": "Look over the agenda together."
+    },
+    "planGap": {
+      "pact": {
+        "title": "Write your family agreement",
+        "sub": "What you're working toward, and what you won't do anymore."
+      },
+      "boundaries": {
+        "title": "Write your first boundary",
+        "sub": "\"If ___, then I will ___\": something you can really carry out."
+      },
+      "money": {
+        "title": "Agree on your money rules",
+        "sub": "How requests work, before the next one comes in."
+      },
+      "relapse": {
+        "title": "Make a plan for the hard days",
+        "sub": "Warning signs and what everyone will do, decided while it's calm."
+      },
+      "trust": {
+        "title": "Start the Trust Ladder",
+        "sub": "What can be earned back, and what it takes."
+      }
+    },
+    "restPractice": {
+      "title": "Practice what you'll say",
+      "sub": "Rehearse a hard conversation, safely."
+    },
+    "restLetter": {
+      "title": "Write a letter",
+      "sub": "Say what matters, in your own time."
+    },
+    "restWin": {
+      "title": "Share something going right",
+      "sub": "Small wins count."
+    },
+    "restProgress": {
+      "title": "See my progress",
+      "sub": "Your days, your wins, trust earned back, and the money rules."
+    },
+    "careMessage": {
+      "title": "New from {{name}}"
+    },
+    "careTask": {
+      "title_one": "{{count}} task from your care team",
+      "title_other": "{{count}} tasks from your care team"
+    },
+    "insightSafety": {
+      "title": "A safety note from Family Insights"
+    }
+  },
+  "tell": {
+    "title": "Tell me what happened",
+    "sub": "In your own words. The Coach answers with what to say and what to do next, and points you to the right tool.",
+    "subRecovery": "In your own words. The Coach answers with what you can do next.",
+    "placeholder": "What happened? What's worrying you?",
+    "send": "Ask the Coach",
+    "private": "Only you see your Coach conversations. They aren't shared with your family."
+  },
+  "also": {
+    "title": "Also today",
+    "more_one": "Show {{count}} more",
+    "more_other": "Show {{count}} more",
+    "less": "Show less",
+    "none": "Nothing else waiting today.",
+    "rightNow": "What's happening right now?"
+  },
+  "routes": {
+    "title": "Next tools for this",
+    "crisis": "Crisis help",
+    "rightNow": "What to do right now",
+    "talkPlan": "Plan the talk",
+    "rehearse": "Practice it",
+    "replyCheck": "Check my reply",
+    "debrief": "How did it go?",
+    "boundaries": "Boundaries",
+    "money": "Money",
+    "findProfessional": "Find a professional",
+    "treatmentPlan": "Treatment plan",
+    "meetings": "Find a meeting",
+    "relapsePlan": "Relapse plan",
+    "trust": "Trust Ladder",
+    "letters": "Write a letter",
+    "naloxone": "Naloxone",
+    "support": "Support for you",
+    "familyMeeting": "Family meeting",
+    "checkIn": "Check in"
+  }
+}

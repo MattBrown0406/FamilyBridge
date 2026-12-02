@@ -224,7 +224,7 @@ function easyHome(opts: { me?: any; careTeam?: any[]; status?: any[]; chat?: any
     '@/components/callNumber': { callNumber: (n: string) => called.push(n) },
     '@/components/EasyView': { useEasyView: () => ({ on: true, scale: 1.25, set: async (v: boolean) => { sets.push(v); return null; } }) },
     '@/components/ui': ui, '@/lib/chatSeen': chatSeen(opts.seen ?? null), '@/lib/earCue': { bestVoice: () => opts.voice ?? Promise.resolve('voice') },
-    '@/components/FirstStepCard': { FirstStepCard: 'FirstStepCard' }, '@/components/InviteNextCard': { InviteNextCard: 'InviteNextCard' },
+    '@/components/FirstStepCard': { FirstStepCard: 'FirstStepCard' }, '@/components/InviteNextCard': { InviteNextCard: 'InviteNextCard' }, '@/components/today/FirstRunCard': { FirstRunCard: 'FirstRunCard' },
     '@/components/intake/IntakeParts': { IntakePrompt: 'IntakePrompt' }, '@/components/reports/ReportParts': { AuthorizationPrompt: 'AuthorizationPrompt' },
     '@/components/StartDetailsCard': { StartDetailsCard: 'StartDetailsCard', useStartDetails: (helper: boolean) => ({ pending: !!opts.startPending && helper, finish() {} }) },
     '@/lib/easyStatus': { easyStatus: () => opts.status ?? [{ key: 'neutral' }] }, '@/lib/easyView': easyLib,
@@ -331,7 +331,10 @@ function tabs(on: boolean) {
     '@/store/FamilyStore': { useFamily: () => ({ state: { familyId: 'fam', chat: [] }, me: { id: 'gran' } }) }, '@/theme': { colors: {} },
   });
   const screens = all(Layout()).filter((n) => n.type === 'Screen');
-  const shown = screens.filter((s) => s.props.options.href !== null).map((s) => s.props.name);
+  // A route without a tab has no tab button (not href: null, which since SDK 58 redirects to the first tab).
+  for (const s of screens) assert.equal(s.props.options.href, undefined, `${s.props.name}: no href: null`);
+  const shown = screens.filter((s) => !s.props.options.tabBarButton).map((s) => s.props.name);
+  for (const s of screens.filter((x) => x.props.options.tabBarButton)) assert.equal(s.props.options.tabBarButton(), null);
   const titles = Object.fromEntries(screens.map((s) => [s.props.name, s.props.options.title]));
   return { shown, titles, screens, marked };
 }
@@ -342,9 +345,11 @@ test('Easy view shows three tabs (Home, Family, Help); the others stay as routes
   assert.equal(easy.titles.index, 'easy:tabs.home');
   assert.equal(easy.titles.chat, 'easy:tabs.family');
   assert.equal(easy.titles.help, 'easy:tabs.help');
-  assert.equal(easy.screens.length, 6, 'hidden, not removed: links and notifications still open them');
+  assert.equal(easy.screens.length, 8, 'hidden, not removed: links and notifications still open them');
   const full = tabs(false);
-  assert.deepEqual(full.shown, ['index', 'plan', 'chat', 'coach', 'tools']);
+  // 7.0's six jobs: the AI Coach (Today's front door) and /tools (now Life) keep their routes without a tab.
+  assert.deepEqual(full.shown, ['index', 'plan', 'talk', 'life', 'chat', 'help']);
+  assert.deepEqual(full.screens.map((s) => s.props.name).filter((n) => !full.shown.includes(n)), ['coach', 'tools']);
   assert.equal(full.titles.index, 'common:tabs.today');
   // Opening the chat marks it seen (Easy Home's count).
   full.screens.find((s) => s.props.name === 'chat').props.listeners.focus();
@@ -352,11 +357,11 @@ test('Easy view shows three tabs (Home, Family, Help); the others stay as routes
 });
 
 test('the Help tab is Crisis & Safety; a screen opened from a notification or link in Easy view has a big Home button', () => {
-  assert.match(readFileSync('app/(tabs)/help.tsx', 'utf8'), /import Crisis from '\.\.\/tools\/crisis';[\s\S]*<Crisis inTab \/>/);
+  assert.match(readFileSync('app/(tabs)/help.tsx', 'utf8'), /import Crisis from '\.\.\/tools\/crisis';[\s\S]*const links = easy \? \[\] : helpLinks\(me\.role\);[\s\S]*<Crisis inTab quick=\{quick\} \/>/, 'Easy view: the Help tab as before');
   const layout = readFileSync('app/_layout.tsx', 'utf8');
   assert.match(layout, /easy && route\.name\.startsWith\('tools\/'\) \? \{ headerRight: \(\) => <EasyHomeButton \/> \}/);
   assert.match(layout, /<EasyViewProvider>[\s\S]*<Gate \/>[\s\S]*<NotificationTaps \/>[\s\S]*<\/EasyViewProvider>/, 'the gate and notification taps see it');
-  assert.deepEqual(easyLib.FULL_TABS.filter((n: string) => easyLib.tabShown(n, true)), ['index', 'chat']);
+  assert.deepEqual(easyLib.FULL_TABS.filter((n: string) => easyLib.tabShown(n, true)), ['index', 'chat', 'help']);
 });
 
 /* ---------- 5. Switching off restores everything ---------- */
@@ -437,7 +442,7 @@ test('every Easy view string is in English and Spanish (tú), with no jargon and
   const esText = JSON.stringify(es);
   assert.doesNotMatch(esText, /\busted\b/i);
   assert.doesNotMatch(JSON.stringify(en) + esText, /Alignment|Insights|doctor|médico/i);
-  assert.match(readFileSync('src/i18n/index.ts', 'utf8'), /'talk', 'easy'\] as const/);
+  assert.match(readFileSync('src/i18n/index.ts', 'utf8'), /'talk', 'easy'(, '[a-zA-Z]+')*\] as const/);
   for (const lang of ['en', 'es']) assert.match(JSON.parse(readFileSync(`src/locales/${lang}/family.json`, 'utf8')).shareMessageLink, lang === 'en' ? /Easy view/ : /Vista fácil/);
 });
 
@@ -469,6 +474,8 @@ test('audit 2 and 7: Easy Home shows a practice\'s waiting request, and a new fa
   for (const type of ['IntakePrompt', 'AuthorizationPrompt', 'InviteNextCard', 'StartDetailsCard', 'FirstStepCard']) assert.ok(at(type) >= 0, type);
   const firstButton = tree.findIndex((n) => n.type === 'P' && texts(n).includes('buttons.message'));
   assert.ok(at('FirstStepCard') < firstButton && at('InviteNextCard') < firstButton, 'above the four buttons');
+  // 7.0: the words and plan from setup ("What's happening?") come first, as on Today; their own words reach the Coach from it.
+  assert.ok(at('FirstRunCard') >= 0 && at('FirstRunCard') < at('InviteNextCard'), 'the first-run plan, before the invite');
   assert.deepEqual(tree.find((n) => n.type === 'FirstStepCard').props, { helper: true, hold: true }, 'the first step waits for the questions, as on Today');
   // Not pending: no questions card, and the first step isn't held.
   const later = all(easyHome().render());
@@ -510,7 +517,8 @@ test('audit 4: a new family\'s empty chat is marked when opened, so its first me
 });
 
 test('audit 5: signing out and forgetting (or deleting the account) removes Easy view\'s marks from the phone', () => {
-  const src = readFileSync('src/store/FamilyStore.tsx', 'utf8');
+  // Moved with the account's phone data to src/data/accountData.ts (7.0 data layer).
+  const src = readFileSync('src/data/accountData.ts', 'utf8');
   const fn = src.match(/export function privateKeysToForget[\s\S]*?\n}\n/)![0];
   const js = ts.transpileModule(fn.replace('export ', ''), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
   const forget = new Function('localKey', `${js}; return privateKeysToForget;`)((uid: string) => `familybridge:local:${uid}`);

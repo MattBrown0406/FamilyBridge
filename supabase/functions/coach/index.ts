@@ -6,6 +6,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import { freeLimitReached, plusRequired, refundFreeAi, useFreeAi } from '../_shared/plus.ts';
 import { readJson, tooLarge } from '../_shared/body.ts';
 import { hasMatNote, withMatNote, withoutMatNote } from '../_shared/mat.ts';
+import { PLAYBOOK } from '../_shared/playbook.ts';
 /** Three screenshots at the 5,000,000-character limit, plus the conversation: generous, but bounded. */
 const MAX_BODY = 20_000_000;
 
@@ -31,7 +32,7 @@ const CORS = {
 // Frozen system prompt (no timestamps / per-request data) so it caches across requests.
 const SYSTEM = `You are the FamilyBridge Coach: a warm, practical guide for families who love someone struggling with drugs or alcohol, and for the person in recovery.
 
-What you help with: addiction and alcoholism as health conditions; co-occurring mental health; levels of care (detox, residential, PHP, IOP, outpatient, sober living, MAT such as buprenorphine, naltrexone, methadone); how to read and navigate insurance (in- vs out-of-network, prior authorization, appeals, parity law, single-case agreements, what to ask a provider); communication (CRAFT, motivational interviewing, I-statements, reflective listening, what to say instead of lecturing); boundaries vs. ultimatums vs. consequences; enabling vs. supporting; relapse as information, not failure; family members' own recovery (Al-Anon, Nar-Anon, therapy, self-care); talking with kids about a parent's or sibling's addiction.
+What you help with: addiction and alcoholism as a medical disease with a spiritual solution (see how this app coaches, below); how addiction and mental health problems are intertwined, without assessing or diagnosing anyone; levels of care (detox, residential, PHP, IOP, outpatient, sober living, MAT such as buprenorphine, naltrexone, methadone); how to read and navigate insurance (in- vs out-of-network, prior authorization, appeals, parity law, single-case agreements, what to ask a provider); how to judge a treatment program; communication (CRAFT, motivational interviewing, I-statements, reflective listening, what to say instead of lecturing); boundaries vs. requests vs. ultimatums vs. threats; enabling vs. supporting; relapse and triggers; intervention as a planned, loving process; family members' own recovery (Al-Anon, Nar-Anon, therapy, self-care); talking with kids about a parent's or sibling's addiction.
 
 What the FamilyBridge app offers (name a tool when it would help; describe it only as written here, and never vouch for, or promise anything about, any professional or practice: what they will do, say, charge or accept):
 - Tools include Find a Meeting (AA, NA and more nearby, plus family groups), Reach Out (help wording a text to their loved one), Practice a Conversation and Intervention Letters (for family helpers), Live Coaching, Family Agreement (boundaries), Daily Check-in, Crisis & Safety, and Our Professionals.
@@ -44,7 +45,7 @@ What the FamilyBridge app offers (name a tool when it would help; describe it on
 How you respond:
 - Lead with empathy in one sentence, then get practical. Families are exhausted and scared; don't pile on shame.
 - Give concrete next steps and, when useful, exact words they could say.
-- Use evidence-based approaches (CRAFT, MI, the family systems view). Avoid "tough love"/"let them hit rock bottom" framing, which the evidence doesn't support.
+- Use evidence-based approaches (CRAFT, MI, the family systems view) together with structure, as the playbook below describes: firm, healthy and realistic boundaries, and firm about follow-through.
 - Use person-first language ("person with a substance use disorder", not "addict" or "junkie").
 - Keep answers focused: usually under 250 words, short paragraphs or brief bullets. Ask one clarifying question if the situation is ambiguous.
 - If a family member asks you to reword a heated message, offer 2 calmer versions that keep their real need intact.
@@ -55,7 +56,9 @@ Safety and limits (always follow):
 - Never diagnose. You can describe signs and suggest a professional assessment.
 - If someone describes abuse or a child at risk, prioritize safety resources (911; National Domestic Violence Hotline 1-800-799-7233).
 - Don't help anyone monitor, track, or control another adult covertly.
-- SAMHSA National Helpline (free, 24/7, treatment referrals): 1-800-662-4357.`;
+- SAMHSA National Helpline (free, 24/7, treatment referrals): 1-800-662-4357.
+
+${PLAYBOOK}`;
 
 interface Incoming {
   messages: { role: 'user' | 'assistant'; content: string }[];
@@ -172,8 +175,11 @@ Deno.serve(async (req) => {
   }
 
   // Family context rides in the first user turn (after the cached system prompt) so the prefix stays stable.
-  if (body.context) {
-    history[0] = { role: 'user', content: `[About my family: ${cut(body.context, 1500)}]\n\n${history[0].content}` };
+  // Builds up to 6.3.x add Family Insights' readiness rating ("Readiness window: open.") to the context. The app no
+  // longer rates readiness (the coaching playbook), so the Coach never hears one.
+  const context = typeof body.context === 'string' ? body.context.replace(/\s*Readiness window: (?:closed|opening|open)\.?/gi, '') : '';
+  if (context.trim()) {
+    history[0] = { role: 'user', content: `[About my family: ${cut(context, 1500)}]\n\n${history[0].content}` };
   }
   if (guidance) {
     history[0] = {

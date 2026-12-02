@@ -1,0 +1,40 @@
+{
+  "admin": {
+    "title": "Feature switches",
+    "body": "Turn a feature on or off without a new build. A family's own setting beats its stage's, which beats everyone's. Crisis and help can't be switched off.",
+    "everyone": "Everyone",
+    "stage": "Families: {{stage}}",
+    "family": "This family",
+    "default": "Default ({{value}})",
+    "on": "On",
+    "off": "Off",
+    "useDefault": "Default",
+    "always": "Always on",
+    "familyRows": "Set for single families",
+    "familyRow": "{{family}}: {{value}}",
+    "noFamilyRows": "No family has its own setting.",
+    "clear": "Remove",
+    "saved": "Saved. Phones pick it up the next time they open the app.",
+    "demo": "Switches are set in the live admin portal, not the demo.",
+    "familyBody": "Settings for this family only. Default follows the stage and everyone's setting.",
+    "keys": {
+      "coach_front_door": "Coach as the front door on Today",
+      "one_next_step": "One next step on Today",
+      "ai_crisis_check": "AI crisis check (behind the word check)",
+      "talk_tab": "The Talk tab",
+      "whats_going_on": "What's going on",
+      "family_progress": "Our progress (family outcomes)",
+      "practice_outcomes": "Outcomes in the practice report",
+      "offline_queue": "Keep offline changes and send them later",
+      "usage_analytics": "Anonymous usage counts",
+      "crisis_help": "Crisis help",
+      "help_tab": "The Help tab"
+    },
+    "notSetUp": "Feature switches aren't set up on the server yet."
+  },
+  "stages": {
+    "active": "still using",
+    "treatment": "in treatment",
+    "recovery": "in recovery"
+  }
+}

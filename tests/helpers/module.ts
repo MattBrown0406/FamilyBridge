@@ -24,14 +24,31 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
   new Function('require', 'exports', ...Object.keys(globals), code)((name: string) => {
     // The edge functions' shared body reader (no imports of its own) is the real one unless a test passes its own.
     if (!(name in deps) && /(^|\/)_shared\/body\.ts$/.test(name)) return loadModule('supabase/functions/_shared/body.ts', {});
+    // 7.0 data layer: the family store's cache and offline queue are off (always online, nothing kept on the phone)
+    // unless a test gives its own (data-layer7.test.ts runs the real ones).
+    if (!(name in deps) && name === '@/data/familyData') return familyDataOff();
+    // Moved out of the family store unchanged (7.0): they run for real, on the store's own doubles.
+    if (!(name in deps) && ['@/data/accountData', '@/data/familyStart', '@/data/sessionRead', '@/store/familyOnboarding'].includes(name)) return loadModule(`src/${name.slice(2)}.ts`, deps, globals);
+    // 7.0 data layer: the features' table specs (src/data/features) are plain code over the importer's own dates and
+    // careMap, so the real ones load with the importer's dependencies.
+    if (!(name in deps) && /^@\/data\/features\/[a-z]+$/i.test(name)) return loadModule(`src/${name.slice(2)}.ts`, deps);
     // The medication note's wording and rules are plain functions with no imports: the real ones.
     if (!(name in deps) && /(^|\/)_shared\/mat\.ts$/.test(name)) return loadModule('supabase/functions/_shared/mat.ts', {});
     // square.ts's admin email goes through the real sender, with the test's own Deno and fetch.
     if (!(name in deps) && name === './email.ts' && path.endsWith('_shared/square.ts')) return loadModule('supabase/functions/_shared/email.ts', {}, globals);
+    // The shared coaching playbook (7.0) is frozen text with no imports: the real one.
+    if (!(name in deps) && /(^|\/)_shared\/playbook\.ts$/.test(name)) return loadModule('supabase/functions/_shared/playbook.ts', {});
+    // Insights' "what was said" and "next step" readers are plain functions: the real ones.
+    if (!(name in deps) && name === '@/lib/insightView') return loadModule('src/lib/insightView.ts', {});
+    // The model's crisis check (7.0) runs in the background after the word check: off in tests of other things
+    // (crisis-check.test.ts tests it).
+    if (!(name in deps) && name === '@/lib/crisisCheck') return { useCrisisCheck: () => () => {}, checkCrisisInBackground: () => {} };
+    // Whether the crisis screen is in front (a plain flag): the real one, fresh for each module loaded.
+    if (!(name in deps) && name === '@/lib/crisisOpen') return loadModule('src/lib/crisisOpen.ts', {});
     // useCare keeps a purchase's mark on the device; a test that cares passes its own storage.
     if (!(name in deps) && name === '@react-native-async-storage/async-storage' && path === 'src/store/useCare.ts') return { __esModule: true, default: { getItem: async () => null, setItem: async () => {} } };
     // Screens' crisis checks (the real wording is tested in crisis-wording.test.ts).
-    const checksCrisis = ['src/components/care/Thread.tsx', 'app/tools/professional/[orgId].tsx', 'app/tools/outreach.tsx', 'app/tools/check-in.tsx'].includes(path);
+    const checksCrisis = ['src/components/care/Thread.tsx', 'app/tools/professional/[orgId].tsx', 'app/tools/outreach.tsx', 'app/tools/check-in.tsx', 'app/onboarding.tsx'].includes(path);
     if (!(name in deps) && checksCrisis && name === '@/components/safety/CrisisNotice') return { CrisisNotice: 'CrisisNotice' };
     if (!(name in deps) && checksCrisis && name === '@/lib/coach') return { looksLikeCrisis: () => false };
     // Small screens' pieces a test of something else needn't name.
@@ -73,6 +90,15 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     if (!(name in deps) && name === '@/lib/confirmLink') return { CONFIRM_REDIRECT: 'https://app.familybridgeapp.com/email-confirmed', confirmResult: () => 'ok' };
     // The Coach tab's one-time send token and the earbud check's native piece (November 20 audit).
     if (!(name in deps) && name === '@/lib/talk' && path === 'app/(tabs)/coach.tsx') return { takeAutoSend: () => null, TALK_QUESTION_MAX: 3000 };
+    // 7.0 Today: the tools under a Coach answer (tests of their own: today-next-step.test.ts).
+    if (!(name in deps) && name === '@/components/today/CoachNextTools') return { CoachNextTools: () => null };
+    if (!(name in deps) && name === '@/lib/coachRoutes') return loadModule('src/lib/coachRoutes.ts', {});
+    if (!(name in deps) && name === '@/lib/nextStep') return loadModule('src/lib/nextStep.ts', {});
+    // 7.0 first run: the real answers and rules, over a storage of the test's own (empty unless it gives one).
+    if (!(name in deps) && name === '@/lib/firstRun') {
+      const disk = new Map<string, string>();
+      return loadModule('src/lib/firstRun.ts', { '@react-native-async-storage/async-storage': deps['@react-native-async-storage/async-storage'] ?? { __esModule: true, default: { getItem: async (k: string) => disk.get(k) ?? null, setItem: async (k: string, v: string) => { disk.set(k, v); }, removeItem: async (k: string) => { disk.delete(k); } } } });
+    }
     if (!(name in deps) && name === '../../modules/audio-route') return { onRouteLost: () => () => {}, currentOutputs: () => [] };
     if (!(name in deps) && name === '@/components/insights/FamilyPatternsCard') return { FamilyPatternsCard: () => null, patternsForCoach: () => null, patternHelperIds: () => [] };
     // Intake and reports' parts have tests of their own (intake.test.ts, reports.test.ts).
@@ -89,6 +115,8 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     if (!(name in deps) && name === '@/components/pro/ProNotLoaded') return { ProNotLoaded: 'ProNotLoaded' };
     if (!(name in deps) && name === '@/components/pro/ProDocuments') return { ProDocuments: 'ProDocuments' };
     if (!(name in deps) && name === '@/components/unsavedChanges') return { confirmLeave: async () => true, useUnsavedGuard() {} };
+    // Signing out with edits waiting asks first (7.0); screens' tests of other things go straight on.
+    if (!(name in deps) && name === '@/components/signOutGuard') return { confirmSignOut: async () => true };
     // The directory's practice-side pieces have their own tests (directory-pro.test.ts).
     if (!(name in deps) && name === '@/components/pro/DirectoryRequests') return { DirectoryRequests: 'DirectoryRequests' };
     if (!(name in deps) && name === '@/components/pro/ListingSection') return { ListingSection: 'ListingSection' };
@@ -108,10 +136,33 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     // Easy view (November 24): off unless a test turns it on (easy-view.test.ts tests it on its own).
     if (!(name in deps) && name === '@/components/EasyView') return { useEasyView: () => ({ on: false, scale: 1, set: async () => null }), EasyViewProvider: ({ children }: any) => children, EasyViewSwitch: () => null, EasyHomeButton: () => null };
     if (!(name in deps) && name === '@/lib/easyView') return loadModule('src/lib/easyView.ts', {});
+    // 7.0 switches + numbers (track B): anonymous usage counts do nothing, every switch is on, and the outcome pieces
+    // are stand-ins, unless a test gives its own (usage.test.ts, feature-switches.test.ts, outcomes7.test.ts test them).
+    if (!(name in deps) && name === '@/lib/usage') return { track() {}, startUsage() {}, setUsageActive() {}, flushUsage: async () => 0, eventsFromChange: () => [], usageOff: async () => false, setUsageOff: async () => {} };
+    if (!(name in deps) && name === '@/lib/featureSwitches') return { useFeature: () => true, featureOn: () => true, loadFeatureSwitches: async () => {}, PROTECTED: new Set(), SWITCH_KEYS: [], SWITCH_DEFAULTS: {} };
+    if (!(name in deps) && name === '@/lib/outcomes7') return loadOutcomes7();
+    if (!(name in deps) && name === '@/components/SwitchesAndUsage') return { SwitchesAndUsage: () => null };
+    if (!(name in deps) && name === '@/components/usage/UsageOptOut') return { UsageOptOut: () => null };
+    if (!(name in deps) && name === '@/components/admin/FeatureSwitchesAdmin') return { FeatureSwitchesAdmin: 'FeatureSwitchesAdmin' };
+    if (!(name in deps) && name === '@/components/admin/UsageReportAdmin') return { UsageReportAdmin: 'UsageReportAdmin' };
+    if (!(name in deps) && name === '@/components/outcomes/PracticeOutcomes') return { ProofLines: () => null, proofLines: () => [] };
+    if (!(name in deps) && name === '@/components/outcomes/useStageChanges') return { useStageChanges: () => ({ changes: null, loading: false }) };
+    if (!(name in deps) && name === '@/components/outcomes/FamilyOutcomes') return { FamilyOutcomes: () => null };
     assert.ok(name in deps, `Missing dependency: ${name}`);
     return deps[name];
   }, exports, ...Object.values(globals));
   return exports;
+}
+
+/**
+ * The real outcomes proof (src/lib/outcomes7.ts) over the real Alignment Check analysis (together.ts), with the real
+ * day keys and a dates module whose formatting needs no i18n.
+ */
+export function loadOutcomes7(extra: Record<string, any> = {}) {
+  const dayKeys = loadModule('src/lib/dayKeys.ts', {});
+  const dates = loadModule('src/lib/dates.ts', { '@/i18n': { __esModule: true, default: { t: (k: string) => k, language: 'en' } }, './dayKeys': dayKeys });
+  const together = loadModule('src/lib/together.ts', { '@/lib/dates': dates, '@/lib/recoveryDays': loadModule('src/lib/recoveryDays.ts', { '@/lib/dates': dates }) });
+  return loadModule('src/lib/outcomes7.ts', { '@/lib/dayKeys': dayKeys, '@/lib/together': together, ...extra });
 }
 
 export function deferred<T = any>() {
@@ -120,3 +171,14 @@ export function deferred<T = any>() {
   return { promise, resolve };
 }
 export const tick = () => new Promise<void>(r => setImmediate(r));
+
+/** The family store's 7.0 data layer, switched off: online, nothing kept on the phone, nothing waiting. */
+export function familyDataOff() {
+  return {
+    cachedFamilyNow: () => null, closeAccount: async () => {}, forgetFamilies() {}, openAccount: () => undefined, remember() {}, restoringAccount: () => null,
+    isOnline: () => true, onReconnect: () => () => {}, compactEdit: (prev: any, next: any) => ({ prev, next }), editId: () => 'edit', mayWait: () => false,
+    onEditsChange: () => () => {}, queueEdit: async () => null, sendWaiting: async () => {}, setEditSender() {}, waitingEdits: () => 0,
+    isNetworkFailure: () => false, featureForTable: () => undefined, featureNamed: () => undefined,
+    markReachable() {}, touchesKeptLists: () => false, SendLater: class SendLater extends Error {}, queueAllowed: () => true,
+  };
+}

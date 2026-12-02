@@ -1,0 +1,33 @@
+{
+  "optOut": {
+    "title": "Help improve FamilyBridge",
+    "label": "Send anonymous usage counts",
+    "body": "Only which steps were used (like \"first check-in\"), the app version and the day. Never your name, your family, or anything you write, and not linked to your account."
+  },
+  "admin": {
+    "title": "Usage (anonymous)",
+    "body": "Counts of installs, not people: no names, families or content. Each install is a random id.",
+    "funnel": "Funnel",
+    "funnelRow": "{{step}}. {{name}}: {{installs}} ({{installs30}} in the last 30 days)",
+    "weekly": "Week by week",
+    "weekRow": "Week of {{week}}: {{name}} {{installs}}",
+    "versions": "App versions, last 7 days",
+    "versionRow": "{{version}} · {{platform}}: {{installs}}",
+    "empty": "Nothing counted yet.",
+    "demo": "The admin demo has no usage numbers.",
+    "events": {
+      "first_open": "Opened the app",
+      "onboarding_started": "Started setting up",
+      "onboarding_finished": "Finished setting up",
+      "first_coach_question": "First Coach question",
+      "first_plan_item": "First plan item",
+      "family_invited": "Invited family",
+      "invite_accepted": "Joined by invite",
+      "first_check_in": "First check-in",
+      "subscription_started": "Started Family Plus",
+      "app_open": "Opened (days)",
+      "progress_viewed": "Viewed progress (days)"
+    },
+    "notSetUp": "Usage counts aren't set up on the server yet."
+  }
+}

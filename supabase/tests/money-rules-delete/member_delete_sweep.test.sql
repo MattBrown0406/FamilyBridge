@@ -72,6 +72,7 @@ insert into practice_checkouts(id, org_id, plan, period, amount_cents, created_b
 insert into pro_listings(id, staff_id, org_id, roles, no_kickbacks_at, telehealth, languages, reviewed_by) values
   ('00000000-0000-0000-0000-0000000846e4', :s1, :o1, array['interventionist'], now(), true, array['en'], :ux);
 insert into intake_templates(org_id, updated_by) values (:o1, :ux);
+insert into feature_switches(id, key, scope, family_id, enabled, updated_by) values ('00000000-0000-0000-0000-0000000846e5', 'sweep_switch', 'family', :fam, true, :ux);
 -- org_staff: S2 (and organizations: O2)
 insert into chat_messages(id, family_id, sender_staff_id, org_id, text) values ('00000000-0000-0000-0000-0000000847e1', :fam, :s2, :o2, 'from a practice');
 insert into care_sessions(id, family_id, org_id, at, staff_id) values ('00000000-0000-0000-0000-0000000847e2', :fam, :o1, now(), :s2);

@@ -28,7 +28,8 @@ function mount(store: { mode: string; createFamily: () => Promise<{ error: strin
   const all = (n: any): any[] => (!n || typeof n !== 'object' ? [] : Array.isArray(n) ? n.flatMap(all) : [n, ...all(n.props?.children)]);
   const render = () => { at = 0; const out = all(Onboarding()); while (effects.length) effects.shift()!(); return out; };
   const fill = async (k: 0 | 1, submit: string) => {
-    render().filter((n) => n.type === 'CP')[k].props.onPress();
+    // 7.0: the first answer under "What's happening?" starts a family; "Join my family" is its own choice.
+    render().find((n) => n.type === 'CP' && n.props.testID === (k ? 'path-join' : 'situation-using')).props.onPress();
     for (const n of render()) if (n.props?.onChangeText && typeof n.props.label === 'string') n.props.onChangeText(n.props.label === 'onboarding.inviteCode' ? 'CODE12' : 'Ana');
     await render().find((n) => n.props?.title === submit).props.onPress();
     render();

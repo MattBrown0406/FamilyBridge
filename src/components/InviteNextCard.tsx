@@ -6,6 +6,7 @@ import { Button, Card, H2, Label, Row, Small } from '@/components/ui';
 import { inviteLink } from '@/lib/links';
 import { dismissInviteCard, inviteCardDismissed } from '@/lib/pendingConnect';
 import { shareText } from '@/lib/shareText';
+import { track } from '@/lib/usage';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 
@@ -40,8 +41,12 @@ export function InviteNextCard() {
   if (mode !== 'synced' || me.role === 'professional' || !code || dismissed !== false) return null;
   if (!aloneInFamily(state.members, me.id, state.pendingMembers?.length ?? 0)) return null;
   const link = inviteLink(code);
-  const share = () => {
-    void shareText(t('shareMessageLink', { code, link })).then((r) => {
+  // 7.0: the person in recovery gets an invite that says what's in it for them (no one in recovery has an account yet:
+  // this card shows only while this person is the only one with an account).
+  const recoveryInvite = me.role !== 'recovery';
+  const share = (message = t('shareMessageLink', { code, link })) => {
+    void shareText(message).then((r) => {
+      if (r !== 'failed') track('family_invited');
       setCopied(r === 'copied');
       setCopyFailed(r === 'failed');
     });
@@ -60,9 +65,15 @@ export function InviteNextCard() {
       {/* Easy view has no Tools tab: Our Professionals is at the bottom of its Home. */}
       <Small>{t(easy ? 'next.relativesOnlyEasy' : 'next.relativesOnly')}</Small>
       <Row style={{ gap: space(2), flexWrap: 'wrap' }}>
-        <Button small icon="share-outline" title={t('shareInvite')} onPress={share} />
+        <Button small icon="share-outline" title={t('shareInvite')} onPress={() => share()} />
         <Button small kind="ghost" title={t('next.later')} onPress={later} />
       </Row>
+      {recoveryInvite ? (
+        <>
+          <Small style={{ color: colors.ink }}>{t('recovery:invite.why')}</Small>
+          <Button small kind="secondary" icon="heart-outline" title={t('recovery:invite.button')} onPress={() => share(t('recovery:invite.message', { code, link }))} style={{ alignSelf: 'flex-start' }} />
+        </>
+      ) : null}
       {copied ? <Small style={{ color: colors.ink }}>{t('copiedTitle')} · {t('copiedBody')}</Small> : null}
       {copyFailed ? <Small style={{ color: colors.coralDeep }}>{t('copyFailed')}</Small> : null}
     </Card>

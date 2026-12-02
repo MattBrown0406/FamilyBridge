@@ -80,7 +80,8 @@ export function StartDetailsCard({ onDone }: { onDone: () => void }) {
     setBusy(false);
     if (refused) return setErr(friendlyError(refused));
     // Kept on the phone too, as setup kept it: the first step still knows what's hardest on a server without the column.
-    if (familyId) void markFreshFamily(familyId, focus);
+    // None picked here: what the person said at sign-up ("What's happening?") stays.
+    if (familyId && focus) void markFreshFamily(familyId, focus);
     onDone();
   };
 
