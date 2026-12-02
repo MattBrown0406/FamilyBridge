@@ -55,6 +55,18 @@ export function easyText(style: { fontSize?: number; lineHeight?: number } | nul
   return out;
 }
 
+/** The least room the words in a row get beside a tag (TextCol): fits a money amount or a first name in a heading. */
+export const TEXT_COLUMN_MIN = 110;
+
+/** Room for the picture before the words (an avatar and the gap after it) when a text column leads with one. */
+export const TEXT_COLUMN_LEAD = 46;
+
+/** That room in points: it grows with Easy view's bigger text (never shrinks), so the same words still fit. */
+export function textColumnBasis(min: number | undefined, scale: number): number {
+  const base = typeof min === 'number' && min > 0 ? min : TEXT_COLUMN_MIN;
+  return Math.round(base * (scale > 1 ? scale : 1));
+}
+
 /** "Call someone": the family's care contacts that have a phone number to call. */
 export function callableContacts(careTeam: readonly CareContact[] | undefined): CareContact[] {
   return (careTeam ?? []).filter((c) => (c.phone ?? '').replace(/\D/g, '').length >= 3);

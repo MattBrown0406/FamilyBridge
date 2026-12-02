@@ -4,7 +4,7 @@ import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useTogether } from '@/components/together/useTogether';
-import { Body, Button, Card, Empty, H2, Intro, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
+import { Body, Button, Card, Empty, H2, Intro, Label, Pill, Row, Screen, Section, Small, TextCol } from '@/components/ui';
 import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { analyzeRound, myResponse, type TopicResult, type TopicStatus } from '@/lib/together';
@@ -67,12 +67,12 @@ export default function AlignmentMap() {
       <Intro icon="git-network" color={colors.plum}>{t('map.intro')}</Intro>
 
       <Card style={{ gap: space(3) }}>
-        <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-          <View style={{ flex: 1, gap: 2 }}>
+        <Row wrap style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <TextCol style={{ gap: 2 }}>
             <Label>{t('map.score')}</Label>
             <Small>{t('map.scoreSub')}</Small>
             <Small>{t('map.respondents', { count: current?.respondents ?? 0 })}</Small>
-          </View>
+          </TextCol>
           <View style={{ alignItems: 'flex-end' }}>
             <Text style={[styles.score, { color: textColor(scoreColor(current?.score ?? null)) }]}>{current?.score ?? '—'}</Text>
             {change !== null ? <Small style={{ color: change >= 0 ? colors.sageDeep : colors.coralDeep, fontWeight: '700' }}>{t('hub.trend', { change: `${change >= 0 ? '+' : ''}${change}` })}</Small> : null}
@@ -90,8 +90,8 @@ export default function AlignmentMap() {
           <Section title={t('map.approach')}>
             {[...approach].sort((a, b) => b.max - b.min - (a.max - a.min)).map((x) => (
               <Card key={x.key} style={{ gap: space(2.5) }}>
-                <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                  <Body style={{ flex: 1, fontWeight: '700' }}>{t(`check.q.${x.key}.text`, { name: lovedName })}</Body>
+                <Row wrap style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                  <TextCol><Body style={{ fontWeight: '700' }}>{t(`check.q.${x.key}.text`, { name: lovedName })}</Body></TextCol>
                   <Pill text={t(`map.${x.status}`)} color={STATUS_COLOR[x.status]} icon={STATUS_ICON[x.status]} />
                 </Row>
                 <Spread counts={x.counts} color={STATUS_COLOR[x.status]} />

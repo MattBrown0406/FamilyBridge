@@ -55,7 +55,7 @@ test('reset password: a double Enter updates the password once', async () => {
   const nav: string[] = [];
   const { default: Reset } = loadModule('app/reset-password.tsx', {
     'expo-linking': { useLinkingURL: () => 'x', getLinkingURL: () => 'x' },
-    'expo-router': { router: { replace: (r: string) => nav.push(r) }, Stack: { Screen: 'S' } },
+    'expo-router': { router: { replace: (r: string) => nav.push(r) }, useNavigation: () => ({ setParams: () => {} }), Stack: { Screen: 'S' } },
     react: h.react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' },
     'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) }, 'react-native': { ActivityIndicator: 'AI', Platform: { OS: 'ios' } },
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }), '@/lib/authErrors': { friendlyAuthError: (m: string) => m },

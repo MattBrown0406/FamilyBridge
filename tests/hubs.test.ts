@@ -142,7 +142,8 @@ test('Life: what fits the stage first, everything else one tap away; the person 
       const { first, rest } = lifeView(role, stage);
       assert.equal(new Set([...first, ...rest]).size, first.length + rest.length);
       const helper = !['recovery', 'professional'].includes(role);
-      assert.deepEqual([...first, ...rest].sort(), LIFE_ITEMS.filter((k) => helper || k !== 'directory').sort(), `${role} ${stage}`);
+      // "Support for you" is written for relatives (Al-Anon, Nar-Anon, a counselor of your own): helpers only, like the directory.
+      assert.deepEqual([...first, ...rest].sort(), LIFE_ITEMS.filter((k) => helper || (k !== 'directory' && k !== 'support')).sort(), `${role} ${stage}`);
     }
   }
   // Matt: lab kits (on Drug Tests), location check-ins, documents and the directory stay reachable.

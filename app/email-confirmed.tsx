@@ -1,11 +1,12 @@
 import * as Linking from 'expo-linking';
-import { router, Stack } from 'expo-router';
+import { router, Stack, useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Platform } from 'react-native';
 import { Body, Button, Card, H2, Screen } from '@/components/ui';
 import { ActivityIndicator } from 'react-native';
 import { confirmationFor } from '@/lib/confirmLink';
+import { clearLinkFromAddress, ownParams } from '@/lib/linkAddress';
 import { APP_STORE_URL } from '@/lib/links';
 import { colors, space } from '@/theme';
 
@@ -21,15 +22,15 @@ export default function EmailConfirmed() {
   // A link with a one-time code is confirmed here, once; an older link (confirmed by the auth server before landing)
   // only says how it went.
   const [result, setResult] = useState<'ok' | 'expired' | null>(null);
+  // This screen's own route, to take the link out of it (clearLinkFromAddress).
+  const navigation = useNavigation();
   useEffect(() => {
     let on = true;
     void confirmationFor(Linking.getLinkingURL()).then((r) => on && setResult(r));
     // The link arrives with a sign-in in the address (#access_token=…&refresh_token=…, or a one-time code). This page
     // keeps none of it there: take it out of the address bar and the browser's history, so nobody using this browser
     // later finds a working sign-in there.
-    if (Platform.OS === 'web' && typeof window !== 'undefined' && (window.location.hash || window.location.search)) {
-      window.history.replaceState(window.history.state, '', window.location.pathname);
-    }
+    clearLinkFromAddress(ownParams(navigation));
     return () => {
       on = false;
     };

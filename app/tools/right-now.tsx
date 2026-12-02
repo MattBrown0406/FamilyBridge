@@ -289,7 +289,7 @@ export default function RightNow() {
         {def.links.filter((l): l is Exclude<SituationLink, 'rehearse'> => l !== 'rehearse').map((l) => (
           <Button key={l} kind="secondary" icon={LINK[l].icon} title={t(`rightNow.links.${l}`)} onPress={() => router.push(LINK[l].href)} />
         ))}
-        <Button kind="secondary" icon="sparkles" title={t('rightNow.coach')} onPress={() => router.push({ pathname: '/(tabs)/coach', params: { ask: t('rightNow.coachAsk', { situation: label(sel) }) } })} />
+        <Button kind="secondary" icon="sparkles" title={t('rightNow.coach')} onPress={() => router.push({ pathname: '/(tabs)/coach', params: { ask: carryText(t('rightNow.coachAsk', { situation: label(sel) })) } })} />
       </View>
 
       <Section title={t('rightNow.logTitle')}>

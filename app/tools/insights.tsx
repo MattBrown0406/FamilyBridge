@@ -6,7 +6,7 @@ import { Stack, router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Switch, View } from 'react-native';
-import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
+import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, Pill, Row, Screen, Section, Sheet, Small, TextCol } from '@/components/ui';
 import { dayKey, fmtDay, relTime } from '@/lib/dates';
 import { serverNowMs } from '@/lib/serverClock';
 import { uid } from '@/lib/id';
@@ -262,8 +262,8 @@ export default function Insights() {
             <Section title={t('drift')}>
               {d.drift.map((x) => (
                 <Card key={x.title} style={{ gap: space(1) }}>
-                  <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                    <H2 style={{ fontSize: 15, flex: 1 }}>{x.title}</H2>
+                  <Row wrap style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                    <TextCol><H2 style={{ fontSize: 15 }}>{x.title}</H2></TextCol>
                     <Pill text={t(`severity.${x.severity}`)} color={SEV[x.severity]} />
                   </Row>
                   <Small style={{ color: colors.ink }}>{x.detail}</Small>

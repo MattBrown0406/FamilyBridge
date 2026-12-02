@@ -33,6 +33,7 @@
   },
   "talk": {
     "intro": "Todo para hablar, en orden: prepárate, recibe ayuda discreta mientras hablas y luego mira cómo fue. Revisa un mensaje antes de enviarlo.",
+    "introMine": "Ayuda discreta mientras hablas, en persona o por teléfono, y el Coach IA cuando quieras pensar algo con calma.",
     "steps": {
       "before": {
         "title": "Antes",
@@ -40,7 +41,8 @@
       },
       "during": {
         "title": "Durante",
-        "sub": "Ayuda discreta mientras hablas: en persona, por teléfono o por mensaje."
+        "sub": "Ayuda discreta mientras hablas: en persona, por teléfono o por mensaje.",
+        "subMine": "Ayuda discreta mientras hablas: en persona o por teléfono."
       },
       "after": {
         "title": "Después",
@@ -68,7 +70,8 @@
     "live": {
       "inPerson": "En persona",
       "phone": "Por teléfono",
-      "text": "Por mensaje"
+      "text": "Por mensaje",
+      "blurbMine": "Ayuda en tiempo real en una llamada o charla"
     },
     "more_one": "Más para hablar ({{count}})",
     "more_other": "Más para hablar ({{count}})",

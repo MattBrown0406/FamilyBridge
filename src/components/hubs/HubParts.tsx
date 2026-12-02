@@ -3,7 +3,7 @@ import { router, type Href } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Body, Card, type IconName, Pill, Small } from '@/components/ui';
+import { Body, Card, type IconName, Pill, Small, TextCol } from '@/components/ui';
 import { colors, radius, space, textColor } from '@/theme';
 
 /**
@@ -14,14 +14,14 @@ export function HubCard({ href, icon, color, title, sub, tint, badge, badgeColor
   const { t } = useTranslation('hubs');
   return (
     <Pressable accessibilityRole="button" accessibilityHint={t('open')} onPress={() => router.push(href)} style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}>
-      <Card tint={tint} style={{ flexDirection: 'row', alignItems: 'center', gap: space(3) }}>
+      <Card tint={tint} style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 6, alignItems: 'center', gap: space(3) }}>
         <View style={[styles.icon, { backgroundColor: `${color}1C` }]}>
           <Ionicons name={icon} size={20} color={color} />
         </View>
-        <View style={{ flex: 1, gap: 2 }}>
+        <TextCol style={{ gap: 2 }}>
           <Body style={{ fontWeight: '800' }}>{title}</Body>
           {sub ? <Small>{sub}</Small> : null}
-        </View>
+        </TextCol>
         {badge ? <Pill text={badge} color={badgeColor ?? colors.sunrise} /> : null}
         <Text style={[styles.open, { color: textColor(colors.bridge) }]}>{t('open')}</Text>
       </Card>

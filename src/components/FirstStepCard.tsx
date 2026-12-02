@@ -6,6 +6,7 @@ import { Text, View } from 'react-native';
 import { Button, Card, Label, Row, Small } from '@/components/ui';
 import { usePlus } from '@/components/PlusUpsell';
 import { firstStep, type FirstStep } from '@/lib/firstStep';
+import { carryText } from '@/lib/talk';
 import { useFreeAi } from '@/lib/freeAi';
 import { canManageFamily } from '@/lib/scores';
 import { clearFreshFamily, clearPendingConnect, readFreshFamily, readPendingConnect } from '@/lib/pendingConnect';
@@ -96,7 +97,8 @@ export function useFirstStep(helper: boolean, hold?: boolean): FirstStepNow | nu
   const start = () => {
     // A provider's code stays until it's used (Our Professionals clears it), so backing out doesn't lose it.
     if (!usableCode) done();
-    if (step.ask) router.push({ pathname: '/(tabs)/coach', params: { ask: t(`firstStep.ask.${step.ask}`) } });
+    // The question waits under a one-time token (carryText): its words never sit in the address bar.
+    if (step.ask) router.push({ pathname: '/(tabs)/coach', params: { ask: carryText(t(`firstStep.ask.${step.ask}`)) } });
     else router.push(step.href as Href);
   };
   return { step, start, done };

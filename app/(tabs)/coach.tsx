@@ -4,7 +4,7 @@ import { FreeLeft, PlusUpsell, usePlus } from '@/components/PlusUpsell';
 import { useFreeAi } from '@/lib/freeAi';
 import { orgName } from '@/lib/orgName';
 import { isLinkLive } from '@/store/careMap';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { crisisShown, setCrisisShown } from '@/lib/crisisOpen';
 import { useEffect, useRef, useState } from 'react';
 import { useHeaderHeight } from 'expo-router/react-navigation';
@@ -15,6 +15,7 @@ import { CrisisNotice } from '@/components/safety/CrisisNotice';
 import { patternsForCoach } from '@/components/insights/FamilyPatternsCard';
 import { CoachNextTools } from '@/components/today/CoachNextTools';
 import { flagCrisis } from '@/lib/coachRoutes';
+import { ownParams } from '@/lib/linkAddress';
 import { takeAutoSend, takeCarried, TALK_QUESTION_MAX } from '@/lib/talk';
 import { Body, Button, Card, H2, Label, Pill, Row, Small } from '@/components/ui';
 import * as ImagePicker from 'expo-image-picker';
@@ -51,6 +52,11 @@ export default function Coach() {
   const { t } = useTranslation('coach');
   const { state, me, mode, update } = useFamily();
   const params = useLocalSearchParams<{ reword?: string; ask?: string; send?: string }>();
+  // Takes a used token out of this screen's own address. Through this screen's navigation, not router.setParams: that
+  // goes to whichever route is in front, and when the Coach is opened from a tool's screen (Plan a talk, Right now) its
+  // tab is not yet in front as this runs, so the token stayed in the address bar.
+  const navigation = useNavigation();
+  const clearParams = (names: ('reword' | 'ask' | 'send')[]) => ownParams(navigation)(Object.fromEntries(names.map((n) => [n, undefined])));
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [shots, setShots] = useState<(CoachImage & { uri: string })[]>([]);
@@ -120,7 +126,7 @@ export default function Coach() {
       // The message to reword comes from memory under the one-time token the chat made (never from the link: on the
       // web the words would sit in the address bar and the browser's history).
       const words = takeCarried(params.reword);
-      router.setParams({ reword: undefined });
+      clearParams(['reword']);
       if (words) setText(t('rewordPrompt', { text: words }));
     }
   }, [params.reword]);
@@ -130,14 +136,18 @@ export default function Coach() {
   useEffect(() => {
     if (params.send) {
       const q = takeAutoSend(params.send);
-      router.setParams({ send: undefined, ask: undefined });
+      clearParams(['send', 'ask']);
       if (!q) return;
       // Still answering an earlier question: this one waits in the composer instead of being dropped.
       if (!busy && !sending.current) void send(clip(q, TALK_QUESTION_MAX), 'screen');
       else if (!composer.current.text.trim()) setText(clip(q, TALK_QUESTION_MAX));
     } else if (params.ask) {
-      setText(clip(params.ask, 1500));
-      router.setParams({ ask: undefined });
+      // A question to look at before sending ("What's happening right now?", the first step): also under a one-time
+      // token, never the words themselves. They name the loved one and what is happening ("Jordan is using again"),
+      // and in the link they sat in the address bar and the browser's history (December 2).
+      const q = takeCarried(params.ask);
+      clearParams(['ask']);
+      if (q) setText(clip(q, 1500));
     }
   }, [params.ask, params.send]);
 
@@ -418,8 +428,9 @@ export default function Coach() {
 }
 
 const styles = StyleSheet.create({
-  modes: { flexDirection: 'row', gap: 10 },
-  mode: { flex: 1, backgroundColor: colors.card, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, padding: space(3.5), gap: 4 },
+  // Three across where they fit; on a narrow phone (iPhone SE) the third goes below, so no word is cut in the middle.
+  modes: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  mode: { flexGrow: 1, flexShrink: 1, flexBasis: 104, backgroundColor: colors.card, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, padding: space(3.5), gap: 4 },
   modeTitle: { fontWeight: '800', color: colors.ink, fontSize: 14 },
   modeSub: { color: colors.muted, fontSize: 12, lineHeight: 16 },
   shotsRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: space(3), paddingTop: space(2), backgroundColor: colors.card, borderTopWidth: 1, borderTopColor: colors.line },

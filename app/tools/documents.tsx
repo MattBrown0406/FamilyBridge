@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Platform, Share, Switch, View } from 'react-native';
 import { openWhenReady, shareText } from '@/lib/openLater';
 import { ConfirmButton } from '@/components/ConfirmButton';
-import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, MultiChips, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
+import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, MultiChips, Pill, Row, Screen, Section, Sheet, Small, TextCol } from '@/components/ui';
 import { addDays, dayKey, fmtDayYear, relTime } from '@/lib/dates';
 import { audiencesFor, canRemoveDocument, fileSize, RELEASE_DEFAULT_DAYS, releaseState, visibleDocuments, visibleReleases, type ReleaseState } from '@/lib/documentRules';
 import { currentRelease, licensedPractices } from '@/lib/chatRelease';
@@ -267,14 +267,14 @@ export default function Documents() {
           const mine = d.uploadedBy === me.id;
           return (
             <Card key={d.id} style={{ gap: space(2) }}>
-              <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                <Row style={{ flex: 1 }}>
+              <Row wrap style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                <TextCol row>
                   <Ionicons name={d.mime === 'application/pdf' ? 'document-text' : 'image'} size={22} color={colors.bridge} />
                   <View style={{ flex: 1, gap: 2 }}>
                     <H2 style={{ fontSize: 16 }}>{d.title}</H2>
                     <Small>{t('docs.meta', { name: member(d.uploadedBy)?.name ?? t('docs.someone'), when: relTime(d.createdAt), size: fileSize(d.sizeBytes) })}</Small>
                   </View>
-                </Row>
+                </TextCol>
                 <Pill text={t(`category.${d.category}`)} color={colors.plum} />
               </Row>
               {mine ? (
@@ -314,14 +314,14 @@ export default function Documents() {
           const st = releaseState(r, today);
           return (
             <Card key={r.id} style={{ gap: space(2) }}>
-              <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                <Row style={{ flex: 1 }}>
+              <Row wrap style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                <TextCol row>
                   <Avatar member={member(r.signerId)} size={28} />
                   <View style={{ flex: 1, gap: 2 }}>
                     <H2 style={{ fontSize: 16 }}>{r.provider}</H2>
                     <Small>{t('release.signedBy', { name: r.signedName, date: fmtDayYear(dayKey(new Date(r.signedAt))) })}</Small>
                   </View>
-                </Row>
+                </TextCol>
                 <Pill text={t(`release.state.${st}`)} color={STATE_COLOR[st]} />
               </Row>
               <Small style={{ color: colors.ink }}>{t('release.mayTalkWith', { names: r.recipientNames })}</Small>

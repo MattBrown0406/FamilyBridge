@@ -8,7 +8,7 @@ import { ConfirmButton } from '@/components/ConfirmButton';
 import { MoneyCheckNote } from '@/components/MoneyCheckNote';
 import { MoneyFile } from '@/components/MoneyFile';
 import { ReceiptAttach, sampleCheck } from '@/components/ReceiptAttach';
-import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, MemberPicker, Pill, Progress, Row, Screen, Section, Sheet, Small, Stat } from '@/components/ui';
+import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, MemberPicker, Pill, Progress, Row, Screen, Section, Sheet, Small, Stat, TextCol } from '@/components/ui';
 import { withNewRow } from '@/lib/newRow';
 import { friendlyError } from '@/lib/errors';
 import { money, relTime } from '@/lib/dates';
@@ -208,7 +208,9 @@ export default function Finances() {
 
   /** "Nov 20": the day a request was approved, in the lock's message. */
   const onDay = (iso: string) => new Date(iso).toLocaleDateString(i18n?.language === 'es' ? 'es-US' : 'en-US', { month: 'short', day: 'numeric' });
-  const lockValues = (r: FinanceRequest) => ({ amount: money(r.amount), type: (CAT_LABEL[r.category] ?? r.category).toLowerCase(), date: onDay(r.decidedAt ?? r.createdAt), name: member(r.requesterId)?.name ?? '' });
+  // The day it was asked: the day History lists the request under (the day it was approved, a day later, named a
+  // request nobody could find there).
+  const lockValues = (r: FinanceRequest) => ({ amount: money(r.amount), type: (CAT_LABEL[r.category] ?? r.category).toLowerCase(), date: onDay(r.createdAt), name: member(r.requesterId)?.name ?? '' });
   /** `who`: only for a lock from an earlier row (earlierRowLock): the member, on their current row, it holds. */
   const lockText = (r: FinanceRequest, mine: boolean, who?: string) => {
     const o = lockValues(r);
@@ -337,8 +339,8 @@ export default function Finances() {
           const flags = ruleFlags(r);
           return (
             <Card key={r.id} style={{ gap: space(2.5) }}>
-              <Row style={{ justifyContent: 'space-between' }}>
-                <Row style={{ flex: 1, minWidth: 0 }}>
+              <Row wrap style={{ justifyContent: 'space-between' }}>
+                <TextCol row>
                   <Avatar member={who} />
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <H2>{money(r.amount)}</H2>
@@ -346,7 +348,7 @@ export default function Finances() {
                       {who?.name} · {relTime(r.createdAt)}
                     </Small>
                   </View>
-                </Row>
+                </TextCol>
                 <Pill text={PAY_LABEL[r.payTo]} color={r.payTo === 'cash' ? colors.coral : colors.bridge} />
               </Row>
               <Body>{r.purpose}</Body>
@@ -394,11 +396,13 @@ export default function Finances() {
       <Section title={t('history')}>
         {history.map((r) => (
           <Card key={r.id} style={{ gap: 6 }}>
-            <Row style={{ justifyContent: 'space-between' }}>
-              {/* Shrinks (and wraps) so the status pill stays on screen at large text. */}
-              <Body style={{ fontWeight: '700', flex: 1, minWidth: 0 }}>
-                {money(r.amount)} · {CAT_LABEL[r.category] ?? r.category}
-              </Body>
+            <Row wrap style={{ justifyContent: 'space-between' }}>
+              {/* Keeps its room: at large text the status pill goes to the next line, and the amount stays whole. */}
+              <TextCol>
+                <Body style={{ fontWeight: '700' }}>
+                  {money(r.amount)} · {CAT_LABEL[r.category] ?? r.category}
+                </Body>
+              </TextCol>
               <Pill text={r.status === 'approved' ? t('status.approved') : t('status.declined')} color={r.status === 'approved' ? colors.sage : colors.coral} />
             </Row>
             <Small>
