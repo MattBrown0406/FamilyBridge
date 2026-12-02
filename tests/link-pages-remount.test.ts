@@ -40,6 +40,7 @@ function resetPage(window: ReturnType<typeof browser>, o: { verify: () => Promis
   const updates: string[] = [];
   const signOuts: string[] = [];
   const nav: string[] = [];
+  const cleared: string[][] = []; // what the page took off its own route (so the router can't put the link back)
   const resetLink = loadModule('src/lib/resetLink.ts', {}); // loaded once: what it keeps outlives a screen
   const auth = {
     setSession: async () => ({ data: { session: null }, error: new Error('no') }),
@@ -54,7 +55,7 @@ function resetPage(window: ReturnType<typeof browser>, o: { verify: () => Promis
     const { default: Reset } = loadModule('app/reset-password.tsx', {
       // As expo-linking on the web: the address as it is now.
       'expo-linking': { useLinkingURL: () => (o.url ? o.url() : h.react.useState(() => window.location.href)[0]), getLinkingURL: () => window.location.href, openURL: async () => {} },
-      'expo-router': { router: { replace: (r: string) => nav.push(r) }, Stack: { Screen: 'S' } },
+      'expo-router': { router: { replace: (r: string) => nav.push(r) }, useNavigation: () => ({ setParams: (p: Record<string, undefined>) => { cleared.push(Object.keys(p)); } }), Stack: { Screen: 'S' } },
       react: h.react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' },
       'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) }, 'react-native': { ActivityIndicator: 'AI', Platform: { OS: 'web' } },
       '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }), '@/lib/authErrors': { friendlyAuthError: (m: string) => m },
@@ -65,7 +66,7 @@ function resetPage(window: ReturnType<typeof browser>, o: { verify: () => Promis
     }, { window });
     return { render: () => h.run(Reset), unmount: h.unmount };
   };
-  return { mount, verifies, updates, signOuts, nav, resetLink };
+  return { mount, verifies, updates, signOuts, nav, cleared, resetLink };
 }
 const staffSession = { data: { session: { user: { id: 'staff-1', email: 'pat@practice.example' } } }, error: null };
 
@@ -103,6 +104,46 @@ test('the app stack keeps its key while a link page is in front, and takes the b
   assert.equal(stackKey('pro', 'familybridge', 'welcome'), 'pro');
   assert.equal(stackKey('pro', undefined, 'reset-password'), 'pro', 'the first key is the brand\'s');
   assert.equal(stackKey('pro', 'familybridge', 'billing-complete'), 'familybridge');
+});
+
+test('reset page: a link that arrives with an error is cleaned from the address and stays invalid, also after an earlier good link', async () => {
+  // An earlier link signed in fine and is kept (the form was open in this tab).
+  const good = browser(RESET_URL);
+  const p = resetPage(good, { verify: async () => staffSession });
+  const first = p.mount();
+  first.render(); await tick(); await tick();
+  assert.ok(find(first.render(), (x) => x.label === 'reset.new'), 'the form');
+  assert.deepEqual(p.cleared.at(-1), ['token_hash', 'type', '#'], 'the link came off the screen\'s own route too');
+  first.unmount();
+  // Then an expired link is opened: its error used to stay in the address bar (the page returned before cleaning).
+  const dead = browser('https://app.familybridgeapp.com/reset-password#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid');
+  // The same kept link as the first page (one browser tab): the module that keeps it is shared.
+  const again = (window: ReturnType<typeof browser>) => {
+    const h = hooks();
+    const { default: Reset } = loadModule('app/reset-password.tsx', {
+      'expo-linking': { useLinkingURL: () => window.location.href, getLinkingURL: () => window.location.href, openURL: async () => {} },
+      'expo-router': { router: { replace: () => {} }, useNavigation: () => ({ setParams: () => {} }), Stack: { Screen: 'S' } },
+      react: h.react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' },
+      'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) }, 'react-native': { ActivityIndicator: 'AI', Platform: { OS: 'web' } },
+      '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }), '@/lib/authErrors': { friendlyAuthError: (m: string) => m },
+      '@/lib/resetLink': p.resetLink,
+      '@/lib/supabase': { supabase: { auth: { verifyOtp: async () => staffSession, getSession: async () => ({ data: { session: null } }) } } },
+      '@/store/FamilyStore': { useFamily: () => ({ signIn: async () => null }) },
+      '@/theme': { colors: {}, space: () => 0 },
+    }, { window });
+    return { render: () => h.run(Reset), unmount: h.unmount };
+  };
+  const second = again(dead);
+  second.render(); await tick(); await tick();
+  assert.equal(dead.location.href, 'https://app.familybridgeapp.com/reset-password', 'the error is out of the address bar');
+  assert.equal(find(second.render(), (x) => x.label === 'reset.new'), null, 'no form');
+  assert.ok(texts(second.render()).includes('reset.invalidTitle'), 'it says the link didn\'t work');
+  // Started over on the cleaned address (or the address read again): still invalid, never the earlier link's form.
+  second.unmount();
+  const third = again(dead);
+  third.render(); await tick(); await tick();
+  assert.equal(find(third.render(), (x) => x.label === 'reset.new'), null, 'the earlier link\'s form is not offered in its place');
+  assert.equal(p.resetLink.heldResetAttempt()?.key, 'error', 'kept as a link with no sign-in (nothing of the link itself)');
 });
 
 test('reset page started over while its link is being verified: one verify, and the form (not "invalid") once it lands', async () => {
@@ -311,11 +352,12 @@ test('the store tells both link pages when an account leaves, and the confirmati
 
 test('confirmation page started over: the same answer (an expired link stays "expired"), and the code is checked once', async () => {
   const lib = loadModule('src/lib/confirmLink.ts', { '@/lib/links': { APP_WEB_URL: 'https://app.familybridgeapp.com' } });
+  const cleared: string[][] = [];
   const mountOn = (window: ReturnType<typeof browser>, confirm: typeof lib.confirmWithToken) => {
     const h = hooks();
     const { default: Page } = loadModule('app/email-confirmed.tsx', {
       'expo-linking': { getLinkingURL: () => window.location.href, openURL: async () => {} },
-      'expo-router': { router: { replace: () => {} }, Stack: { Screen: 'S' } },
+      'expo-router': { router: { replace: () => {} }, useNavigation: () => ({ setParams: (p: Record<string, undefined>) => { cleared.push(Object.keys(p)); } }), Stack: { Screen: 'S' } },
       react: h.react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' },
       'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) }, 'react-native': { ActivityIndicator: 'AI', Platform: { OS: 'web' } },
       '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
@@ -332,6 +374,7 @@ test('confirmation page started over: the same answer (an expired link stays "ex
   const first = mountOn(window, confirm);
   first.render(); await tick();
   assert.equal(window.location.href, 'https://app.familybridgeapp.com/email-confirmed');
+  assert.deepEqual(cleared, [['token_hash', 'type', '#']], 'and off the screen\'s own route, so the router does not write the link back');
   first.unmount();
   const second = mountOn(window, confirm);
   second.render(); await tick();

@@ -518,6 +518,8 @@
     "cancelConfirm": "Stop renewing? Your plan stays active through {{date}}, then your practice returns to the free trial (up to 3 families).",
     "cancelConfirmGrace": "Stop renewing? This plan's paid time has ended: your practice returns to the free trial (up to 3 families) on {{date}} unless you check out again.",
     "cancelConfirmEnded": "Stop renewing? This plan has ended and your practice is on the free trial (up to 3 families). The plan won't come back unless you check out again.",
+    "cancelConfirmOld": "Stop your earlier plan's renewal? Square won't charge your card for it again. Your current plan stays active through {{date}}.",
+    "oldRenewal": "This plan doesn't renew on its own, but your earlier plan's renewal is still set up with Square and still charges your card. Stop it below if you don't want that.",
     "cancelYes": "Stop renewing",
     "cancelNo": "Keep my plan",
     "cancelled": "Renewal stopped. Your plan stays active until the end of the period you've paid for.",

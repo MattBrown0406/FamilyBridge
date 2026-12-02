@@ -232,7 +232,8 @@ export function CrisisReach() {
       setStatus(st);
       if (!st.configured) {
         setNote('notConfigured');
-      } else if (st.requiresPlus && !st.premium && st.includedRemaining < 1) {
+      } else if (st.requiresPlus && !st.premium && st.includedRemaining < 1 && st.credits < 1) {
+        // A session already paid for is used whatever the family's Plus says (start_crisis_session, 20261202000700).
         setNote('plus');
       } else {
         const r = await startCrisis();

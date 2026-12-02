@@ -157,3 +157,50 @@ test('billing wording for the 3 days to renew and a renewal still set up is ther
     assert.match(b.cancelConfirmGrace, /\{\{date\}\}/, l);
   }
 });
+
+// December 2 (round 3): a plan change whose card couldn't be saved leaves the new plan 'manual' with the previous
+// plan's subscription still charging. The status read as "doesn't renew", so the owner had no way to stop it.
+test('practice-billing status: says whether a Square subscription on file still charges (squareRenews)', async () => {
+  const on = (s: string, sub: string | null, source = 'square') => status({ plan: 'practice', plan_until: at(20) }, { source, status: s, plan: 'practice', period: 'monthly', note: null, square_subscription_id: sub });
+  assert.equal((await on('manual', 'SUB_OLD')).squareRenews, true, 'the previous subscription kept under a manual plan');
+  assert.equal((await on('manual', null)).squareRenews, false, 'a manual plan with nothing on file');
+  assert.equal((await on('active', 'SUB')).squareRenews, true);
+  assert.equal((await on('past_due', 'SUB')).squareRenews, true);
+  assert.equal((await on('canceling', 'SUB')).squareRenews, false);
+  assert.equal((await on('canceled', 'SUB')).squareRenews, false);
+  assert.equal((await on('active', 'SUB_LEFTOVER', 'apple')).squareRenews, false, 'an App Store plan is managed with Apple');
+  assert.equal((await status({ plan: 'practice', plan_until: at(20) }, null)).squareRenews, false, 'a plan an admin granted');
+});
+
+test('billing phases: the server\'s squareRenews decides what Stop renewal covers; an older function is read as before', () => {
+  const b = loadModule('src/lib/billingPhase.ts', {});
+  assert.equal(b.renewsOnSquare({ source: 'square', status: 'manual', squareRenews: true }), true);
+  assert.equal(b.renewsOnSquare({ source: 'square', status: 'manual', squareRenews: false }), false);
+  assert.equal(b.renewsOnSquare({ source: 'square', status: 'manual' }), false, 'older function: manual never renews');
+  assert.equal(b.renewsOnSquare({ source: 'square', status: 'active' }), true, 'older function: as before');
+  assert.equal(b.renewsOnSquare({ source: 'square', status: 'active', squareRenews: false }), false);
+  assert.equal(b.oldPlanRenews({ source: 'square', status: 'manual', squareRenews: true }), true);
+  assert.equal(b.oldPlanRenews({ source: 'square', status: 'manual', squareRenews: false }), false);
+  assert.equal(b.oldPlanRenews({ source: 'square', status: 'active', squareRenews: true }), false);
+});
+
+test('billing screen: under a plan that doesn\'t renew, the earlier plan\'s renewal that still charges can be stopped, and is named', async () => {
+  const s = mount({ plan: 'practice', planUntil: at(20), billingPeriod: 'monthly', source: 'square', status: 'manual', squareRenews: true });
+  s.render(); await tick();
+  assert.ok(s.shown('plan.names.practice'));
+  assert.ok(s.shown('billing.oldRenewal'), 'says the earlier plan still charges');
+  s.button('billing.cancel').onPress();
+  assert.ok(s.shown('billing.cancelConfirmOld'), 'the confirmation is about the earlier plan\'s renewal');
+  await s.button('billing.cancelYes').onPress(); await tick();
+  assert.equal(s.cancels(), 1);
+  // A manual plan with nothing left charging: no button, no note.
+  const quietPlan = mount({ plan: 'practice', planUntil: at(20), billingPeriod: 'monthly', source: 'square', status: 'manual', squareRenews: false });
+  quietPlan.render(); await tick();
+  assert.equal(quietPlan.button('billing.cancel'), null);
+  assert.ok(!quietPlan.shown('billing.oldRenewal'));
+  for (const l of ['en', 'es']) {
+    const billing = JSON.parse(readFileSync(`src/locales/${l}/pro.json`, 'utf8')).billing;
+    assert.ok(billing.oldRenewal, `${l} oldRenewal`);
+    assert.match(billing.cancelConfirmOld, /\{\{date\}\}/, l);
+  }
+});

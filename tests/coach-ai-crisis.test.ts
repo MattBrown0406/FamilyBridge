@@ -40,7 +40,7 @@ function mount(opts: { usedUp: boolean; regex?: (s: string) => boolean; ask?: ()
     '@/lib/crisisCheck': { useCrisisCheck: () => (text: string, onCrisis: () => void) => { const verdict = deferred<boolean>(); checks.push({ text, onCrisis, verdict }); return verdict.promise; } },
     '@/store/careMap': { isLinkLive: () => false },
     '@/lib/crisisOpen': { crisisShown: () => crisisOpen.shown, setCrisisShown: (v: boolean) => { crisisOpen.shown = v; } },
-    'expo-router': { router: { setParams: () => {}, push: (h: any) => pushed.push(h) }, useLocalSearchParams: () => ({}), useFocusEffect: (fn: any) => { focus = fn; } },
+    'expo-router': { router: { setParams: () => {}, push: (h: any) => pushed.push(h) }, useNavigation: () => ({ setParams: () => {} }), useLocalSearchParams: () => ({}), useFocusEffect: (fn: any) => { focus = fn; } },
     react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' },
     'expo-router/react-navigation': { useHeaderHeight: () => 0 },
     'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },

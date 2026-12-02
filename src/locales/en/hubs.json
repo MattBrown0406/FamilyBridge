@@ -33,6 +33,7 @@
   },
   "talk": {
     "intro": "Everything about talking, in order: get ready, get quiet help while you talk, then look back. Check a message before you send it.",
+    "introMine": "Quiet help while you talk, in person or on the phone, and the AI Coach when you want to think something through.",
     "steps": {
       "before": {
         "title": "Before",
@@ -40,7 +41,8 @@
       },
       "during": {
         "title": "During",
-        "sub": "Quiet help while you talk: in person, on the phone or by text."
+        "sub": "Quiet help while you talk: in person, on the phone or by text.",
+        "subMine": "Quiet help while you talk: in person or on the phone."
       },
       "after": {
         "title": "After",
@@ -68,7 +70,8 @@
     "live": {
       "inPerson": "In person",
       "phone": "On the phone",
-      "text": "By text"
+      "text": "By text",
+      "blurbMine": "Real-time help during a call or a talk"
     },
     "more_one": "More for talking ({{count}})",
     "more_other": "More for talking ({{count}})",

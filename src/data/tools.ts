@@ -117,7 +117,8 @@ export const TOOLS: ToolDef[] = [
   { key: 'meeting', icon: 'people-circle', color: colors.bridge, href: '/tools/family-meeting', group: 'samePage' },
   { key: 'rehearse', icon: 'chatbubbles', color: colors.bridge, href: '/tools/rehearse', group: 'wellbeing', helpersOnly: true },
   { key: 'liveCoach', icon: 'ear', color: colors.plum, href: '/tools/live-coach', group: 'wellbeing' },
-  { key: 'support', icon: 'heart-circle', color: colors.coral, href: '/tools/support', group: 'wellbeing' },
+  // Written for relatives (Al-Anon, Nar-Anon, a counselor of your own): not on the list of the person in recovery.
+  { key: 'support', icon: 'heart-circle', color: colors.coral, href: '/tools/support', group: 'wellbeing', helpersOnly: true },
   { key: 'checkin', icon: 'heart', color: colors.coral, href: '/tools/check-in', group: 'wellbeing' },
   { key: 'wins', icon: 'trophy', color: colors.sunrise, href: '/tools/wins', group: 'wellbeing', stages: LATER },
   { key: 'professionals', icon: 'briefcase', color: colors.bridgeDeep, href: '/tools/professionals', group: 'samePage' },

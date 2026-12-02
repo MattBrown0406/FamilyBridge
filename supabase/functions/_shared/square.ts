@@ -285,6 +285,22 @@ export async function finalizeCheckout(db: SupabaseClient, by: { checkoutId?: st
     if (billError) throw billError;
     const done = { ok: true as const, plan, period, until: org?.plan_until, renews: !!bill?.square_subscription_id };
     const age = Date.now() - (c.completed_at ? new Date(c.completed_at).getTime() : 0);
+    // Claimed, but the plan was never turned on: the call that claimed it stopped between the two (it was cut off, or
+    // its release failed), so the practice paid and has nothing for it. Nothing was made in Square either (the renewal
+    // comes after the plan), so the plan step and the renewal are done now as on a first run, whatever the checkout's
+    // age. Only where the checkout records its plan step (plan_applied_at, 20261202000700): without the column a paid
+    // checkout reads as before.
+    if (c.completed_at && 'plan_applied_at' in c && !c.plan_applied_at) {
+      // The call that claimed it may still be working.
+      if (age < FINISHING_MS) return { ok: false, pending: true, error: 'Still finishing this checkout.' };
+      const pay = await completedPayment(c, by.paymentId);
+      if (!pay.ok) return pay;
+      const variationId = await ensureVariation(db, plan, period); // a failure throws before anything is changed
+      const step = await applyPlan(db, c, c.completed_at);
+      // Another call got there at the same moment (it sets up the renewal), or the claim is no longer this one.
+      if (step === 'lost' || step.already) return { ok: false, pending: true, error: 'Still finishing this checkout.' };
+      return saveRenewal(db, c, step.org, pay.payment, pay.paymentId, step.until, variationId);
+    }
     if (!c.completed_at || age > RESUME_MS) return done;
     // A later checkout for this practice has been paid since (e.g. both were opened at once): redoing this one would
     // overwrite its record. Checked before this one's own record, because on the same plan the later record reads as
@@ -302,15 +318,18 @@ export async function finalizeCheckout(db: SupabaseClient, by: { checkoutId?: st
       return renewalRecorded(c, bill) ? done : { ok: false, pending: true, error: 'Still finishing this checkout.' };
     }
     if (renewalRecorded(c, bill)) return done;
-    // The plan is on but the renewal record isn't saved: the call that claimed the checkout may still be working.
-    if (age < FINISHING_MS) return { ok: false, pending: true, error: 'Still finishing this checkout.' };
+    // The plan is on but the renewal record isn't saved: the call that claimed the checkout (or the one that turned
+    // its plan on later, after a first call was cut off) may still be working.
+    const sinceApplied = c.plan_applied_at ? Date.now() - new Date(c.plan_applied_at).getTime() : age;
+    if (Math.min(age, sinceApplied) < FINISHING_MS) return { ok: false, pending: true, error: 'Still finishing this checkout.' };
     // That call failed after turning the plan on: set up the renewal, reusing a subscription it already made in
     // Square, and save it, without extending the plan again.
     const pay = await completedPayment(c, by.paymentId);
     if (!pay.ok) return pay;
     const variationId = await ensureVariation(db, plan, period); // a failure throws before anything is changed
-    // The renewal starts where the first call set it (plan_until carries a day's grace past that start).
-    const until = org?.plan_until ? renewalStartOf(org.plan_until) : addMonths(null, PERIOD_MONTHS[period]);
+    // The renewal starts where the first call set it: as the checkout recorded it, or (a checkout from before it did)
+    // worked back from plan_until, which carries a day's grace past that start.
+    const until = c.renewal_start ? new Date(c.renewal_start) : org?.plan_until ? renewalStartOf(org.plan_until) : addMonths(null, PERIOD_MONTHS[period]);
     return saveRenewal(db, c, org, pay.payment, pay.paymentId, until, variationId, true);
   }
   if (!c.square_order_id) return { ok: false, error: 'Checkout was never opened.' };
@@ -343,17 +362,44 @@ export async function finalizeCheckout(db: SupabaseClient, by: { checkoutId?: st
       return release(e);
     }
   }
+  // Turn the plan on (recorded on the checkout in the same statement, so a retry knows whether it happened).
+  let step: Awaited<ReturnType<typeof applyPlan>>;
+  try {
+    step = await applyPlan(db, c, claimedAt);
+  } catch (e) {
+    return release(e);
+  }
+  // The checkout is no longer this call's (it went with its practice, say): nothing more to do here.
+  if (step === 'lost') return { ok: false, pending: true, error: 'Still finishing this checkout.' };
+  // step.already: an earlier attempt turned the plan on and then gave its claim back (its answer was lost). It never
+  // reached the renewal, which is set up now, from where that attempt put the period's end.
+  return saveRenewal(db, c, step.org, pay.payment, pay.paymentId, step.until, variationId);
+}
+
+/** A database function this server doesn't have yet (its migration isn't applied): PostgREST's or Postgres's answer. */
+export const noSuchFunction = (e: { code?: string; message?: string } | null | undefined): boolean =>
+  !!e && (e.code === 'PGRST202' || e.code === '42883' || /could not find the function/i.test(e.message ?? ''));
+
+/**
+ * The plan step of a claimed checkout: work out the practice's plan and paid-through date from this payment and write
+ * them. With apply_checkout_plan (20261202000700) the write and the checkout's own record of it (plan_applied_at, and
+ * where the renewal starts) are one statement, and only for the claim that asks: a call cut off before or after it
+ * leaves either both or neither, so a retry can tell a checkout whose plan is on from one that only has its claim, and
+ * a plan is never turned on twice for one payment. On a server without the function, the plan is written as before
+ * (a compare-and-set update, nothing recorded).
+ * Returns where the period ends (`until`: the renewal's start), `already` when an earlier call had turned it on, or
+ * 'lost' when the checkout is gone, unpaid again or claimed by another call. Throws when a read or write fails.
+ */
+async function applyPlan(db: SupabaseClient, c: Row, claimedAt: string): Promise<{ org: Row | null; until: Date; already?: boolean } | 'lost'> {
+  const plan = c.plan as Plan, period = c.period as Period;
   // The plan change is a compare-and-set on the plan and paid-through date it was worked out from: if another payment
   // changed them meanwhile (e.g. a later checkout finished first), read again and work it out again.
-  let org: Row | null = null;
-  let until = new Date();
   for (let attempt = 1; ; attempt++) {
-    const { data: read, error: orgError } = await db.from('organizations').select('name, plan, plan_until, billing_period').eq('id', c.org_id).single();
-    if (orgError) return release(orgError);
-    org = read;
+    const { data: org, error: orgError } = await db.from('organizations').select('name, plan, plan_until, billing_period').eq('id', c.org_id).single();
+    if (orgError) throw orgError;
     // Buying the same plan again adds a period to what's already paid. A different plan starts today, and whatever was
     // left of the old plan's paid time carries over as extra days at the new plan's rate (nothing prepaid is lost).
-    until = addMonths(org?.plan === plan ? org?.plan_until : null, PERIOD_MONTHS[period]);
+    let until = addMonths(org?.plan === plan ? org?.plan_until : null, PERIOD_MONTHS[period]);
     if (org?.plan !== plan) until.setTime(until.getTime() + carryOverMs(org, plan, period));
     // `until` is the period's end, where the renewal starts (start_date); plan_until runs past Square's charge on that day.
     let change: Row = { plan, plan_until: firstPeriodUntil(until).toISOString(), billing_period: period };
@@ -362,22 +408,36 @@ export async function finalizeCheckout(db: SupabaseClient, by: { checkoutId?: st
     // the later one's record alone.
     const { data: later, error: laterError } = await db.from('practice_checkouts').select('id').eq('org_id', c.org_id).eq('status', 'paid')
       .gt('completed_at', claimedAt).limit(1);
-    if (laterError) return release(laterError);
+    if (laterError) throw laterError;
     if (later?.length && org && isPlan(org.plan)) {
       const paidMs = addMonths(null, PERIOD_MONTHS[period]).getTime() - Date.now();
       const asCurrent = carryOverMs({ plan, billing_period: period, plan_until: new Date(Date.now() + paidMs).toISOString() }, org.plan, isPeriod(org.billing_period) ? org.billing_period : 'monthly');
       until = new Date(Math.max(org.plan_until ? new Date(org.plan_until).getTime() : 0, Date.now()) + asCurrent);
       change = { plan_until: until.toISOString() };
     }
-    let upd = db.from('organizations').update(change).eq('id', c.org_id);
-    upd = org?.plan_until == null ? upd.is('plan_until', null) : upd.eq('plan_until', org.plan_until);
-    upd = org?.plan == null ? upd.is('plan', null) : upd.eq('plan', org.plan);
-    const { data: changed, error: planError } = await upd.select('id');
-    if (planError) return release(planError);
-    if (changed?.length) break;
-    if (attempt >= 5) return release(new Error('The practice plan kept changing; try again.'));
+    const { data: applied, error: applyError } = await db.rpc('apply_checkout_plan', {
+      p_checkout: c.id, p_claimed_at: claimedAt, p_expect_plan: org?.plan ?? null, p_expect_until: org?.plan_until ?? null,
+      p_plan: change.plan ?? null, p_plan_until: change.plan_until, p_billing_period: change.billing_period ?? null, p_renewal_start: until.toISOString(),
+    });
+    if (applyError && !noSuchFunction(applyError)) throw applyError;
+    const outcome = applyError ? null : (applied as Row | null)?.outcome;
+    if (outcome === 'lost') return 'lost';
+    if (outcome === 'applied') return { org, until };
+    if (outcome === 'already') {
+      const start = (applied as Row).renewal_start;
+      return { org, until: start ? new Date(start) : org?.plan_until ? renewalStartOf(org.plan_until) : until, already: true };
+    }
+    if (outcome !== 'changed') {
+      // A server from before apply_checkout_plan: the plan alone, as a compare-and-set.
+      let upd = db.from('organizations').update(change).eq('id', c.org_id);
+      upd = org?.plan_until == null ? upd.is('plan_until', null) : upd.eq('plan_until', org.plan_until);
+      upd = org?.plan == null ? upd.is('plan', null) : upd.eq('plan', org.plan);
+      const { data: changed, error: planError } = await upd.select('id');
+      if (planError) throw planError;
+      if (changed?.length) return { org, until };
+    }
+    if (attempt >= 5) throw new Error('The practice plan kept changing; try again.');
   }
-  return saveRenewal(db, c, org, pay.payment, pay.paymentId, until, variationId);
 }
 
 /**
@@ -618,7 +678,7 @@ async function saveRenewal(db: SupabaseClient, c: Row, org: Row | null, payment:
   // A plan change replaces the previous Square subscription (it stops at the end of its paid period). Only a new one
   // replaces it: with none (the card couldn't be saved), the previous one is what still renews, so it stays on file
   // and the note says so, until an admin sets the new plan up.
-  const { data: prev, error: prevError } = await db.from('practice_billing').select('square_subscription_id').eq('org_id', c.org_id).maybeSingle();
+  const { data: prev, error: prevError } = await db.from('practice_billing').select('square_subscription_id, source, status').eq('org_id', c.org_id).maybeSingle();
   if (prevError) throw prevError;
   const prevId: string | null = prev?.square_subscription_id ?? null;
   // Set once the previous subscription is known to be stopped: an earlier attempt's "couldn't be cancelled" for it is
@@ -634,7 +694,17 @@ async function saveRenewal(db: SupabaseClient, c: Row, org: Row | null, payment:
       prevNote = prevCancelFailedNote(prevId);
     });
   }
-  if (prevId && !subscriptionId) prevNote = prevKeptNote(prevId);
+  // "Still running and still charges the old plan" only of one that does: a previous subscription already stopped or
+  // set to stop (the owner cancelled it, say) charges nothing more, and is no longer kept on file as what renews.
+  let keptPrevId: string | null = null;
+  if (prevId && !subscriptionId) {
+    if (await stillCharges(prev as Row, prevId)) {
+      keptPrevId = prevId;
+      prevNote = prevKeptNote(prevId);
+    } else {
+      prevStopped = true;
+    }
+  }
   // The note keeps every message this flow doesn't own (an admin's, a stray-subscription or double-billing warning, an
   // earlier "previous subscription couldn't be cancelled" for another subscription). It clears what this payment
   // settles: a failed or refunded renewal, "confirm who pays" (an owner just paid), a takeover's "cancel it in Square"
@@ -654,7 +724,7 @@ async function saveRenewal(db: SupabaseClient, c: Row, org: Row | null, payment:
     apple_user_id: null,
     square_customer_id: customerId,
     square_card_id: cardId,
-    square_subscription_id: subscriptionId ?? prevId,
+    square_subscription_id: subscriptionId ?? keptPrevId,
     // A reused subscription someone has since set to cancel stays 'canceling'.
     status: subscriptionId ? (existing?.canceled_date ? 'canceling' : 'active') : 'manual',
     plan,
@@ -667,7 +737,23 @@ async function saveRenewal(db: SupabaseClient, c: Row, org: Row | null, payment:
   // The plan is on; a later call (Square's retry of the webhook, or the return page) saves this record.
   if (saveError) throw saveError;
   if (!subscriptionId) await alertManualRenewal(db, c, org, own);
-  return { ok: true, plan, period, until: firstPeriodUntil(until).toISOString(), renews: !!(subscriptionId ?? prevId) };
+  return { ok: true, plan, period, until: firstPeriodUntil(until).toISOString(), renews: !!(subscriptionId ?? keptPrevId) };
+}
+
+/**
+ * Whether a subscription on file still charges: Square has it, it hasn't ended and no cancel is scheduled. If Square
+ * can't be asked, the billing record decides (a Square row marked stopped or stopping doesn't); anything unknown counts
+ * as charging, so a subscription that may bill the card is never lost track of.
+ */
+async function stillCharges(row: Row, subId: string): Promise<boolean> {
+  try {
+    const { subscription: s } = await sq(`/v2/subscriptions/${encodeURIComponent(subId)}`);
+    if (s) return !(subscriptionEnded(s) || s.canceled_date);
+  } catch (e) {
+    if (notFound(e)) return false;
+    console.error('square: could not read the previous subscription', subId, e instanceof Error ? e.message : e);
+  }
+  return !(row.source === 'square' && (row.status === 'canceled' || row.status === 'canceling'));
 }
 
 /**
@@ -886,6 +972,10 @@ export async function cancelSquareSubscription(db: SupabaseClient, orgId: string
     const { data: rows, error: e } = await thisSub(db.from('practice_billing').update({ status: 'canceling', updated_at: updatedAt })).select('org_id');
     if (e) console.error('cancelSquareSubscription: record canceling', orgId, e);
     else if (!rows?.length) return moved(true);
+    // A plan change whose renewal couldn't be set up left this one "still running and still charges the old plan":
+    // it no longer does. Best effort (the subscription is stopped either way).
+    await editNote(db, orgId, withoutNotes(prevKeptNote(subId)), {}, { source: 'square', square_subscription_id: subId })
+      .catch((e2) => console.error('cancelSquareSubscription: clear the still-running note', orgId, e2));
   } else {
     // The App Store row keeps its own status; the Square subscription is no longer something to follow up on.
     if (!(await forgetLeftover(db, orgId, subId, false, updatedAt))) return moved(true);

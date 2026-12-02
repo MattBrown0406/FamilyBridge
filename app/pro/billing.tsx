@@ -6,7 +6,7 @@ import type { PurchasesStoreProduct } from 'react-native-purchases';
 import { Body, Button, Card, Chips, H2, Intro, Label, Row, Screen, Small } from '@/components/ui';
 import { dayKey, fmtDay } from '@/lib/dates';
 import { PRIVACY_URL, TERMS_URL } from '@/lib/legal';
-import { billingPhase, graceLine, renewsOnSquare } from '@/lib/billingPhase';
+import { billingPhase, graceLine, oldPlanRenews, renewsOnSquare } from '@/lib/billingPhase';
 import { billingStatus, cancelRenewal, settleAppStorePlan, startCheckout, type PracticeBillingStatus } from '@/lib/practiceBilling';
 import { buyStoreProduct, getPracticeProducts, PRACTICE_PRODUCTS, purchasesAvailable, restorePracticePlan, isPaymentPending } from '@/lib/purchases';
 import { useFamily } from '@/store/FamilyStore';
@@ -237,6 +237,8 @@ export default function PracticeBilling() {
               {t(`billing.status.${status.status ?? 'manual'}`, { date: fmtDay(dayKey(new Date(status.planUntil!))) })}
             </Small>
             {status.source ? <Small>{t(`billing.source.${status.source}`)}</Small> : null}
+            {/* This plan doesn't renew itself, but the one before it still does: say what "Stop renewal" below stops. */}
+            {web && oldPlanRenews(status) ? <Small style={{ color: colors.ink }}>{t('billing.oldRenewal')}</Small> : null}
           </>
         ) : inGrace && endedPlan ? (
           <>
@@ -336,7 +338,9 @@ export default function PracticeBilling() {
         confirmCancel ? (
           <Card tint={colors.coralSoft} style={{ gap: space(2) }}>
             <Body>
-              {active
+              {active && oldPlanRenews(status)
+                ? t('billing.cancelConfirmOld', { date: fmtDay(dayKey(new Date(status!.planUntil!))) })
+                : active
                 ? t('billing.cancelConfirm', { date: fmtDay(dayKey(new Date(status!.planUntil!))) })
                 : inGrace
                   ? t('billing.cancelConfirmGrace', { date: fmtDay(dayKey(new Date(status!.graceUntil!))) })

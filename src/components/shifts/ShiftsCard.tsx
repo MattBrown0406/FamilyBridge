@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { useTogether } from '@/components/together/useTogether';
-import { Body, Card, H2, type IconName, Pill, Row, Section, Small } from '@/components/ui';
+import { Body, Card, H2, type IconName, Pill, Row, Section, Small, TextCol } from '@/components/ui';
 import { familyShifts, type Shift, type ShiftKey, type Trajectory } from '@/lib/shifts';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space, textColor } from '@/theme';
@@ -33,8 +33,8 @@ export function ShiftsCard() {
   return (
     <Section title={t('title')}>
       <Card style={{ gap: space(2) }}>
-        <Row style={{ justifyContent: 'space-between' }}>
-          <H2 style={{ flex: 1, fontSize: 16 }}>{t(`trajectory.${report.trajectory}.title`)}</H2>
+        <Row wrap style={{ justifyContent: 'space-between' }}>
+          <TextCol><H2 style={{ fontSize: 16 }}>{t(`trajectory.${report.trajectory}.title`)}</H2></TextCol>
           <Pill text={t(`trajectory.${report.trajectory}.pill`)} color={tint} />
         </Row>
         <Small style={{ color: colors.ink }}>{t(`trajectory.${report.trajectory}.body`, { name: lovedName })}</Small>
@@ -43,12 +43,12 @@ export function ShiftsCard() {
         const color = s.tone === 'better' ? colors.sage : s.size === 'notable' ? colors.coral : colors.sunrise;
         return (
           <Card key={s.key} style={{ gap: space(1.5) }}>
-            <Row style={{ alignItems: 'flex-start' }}>
+            <Row wrap style={{ alignItems: 'flex-start' }}>
               <Ionicons name={ICON[s.key]} size={20} color={color} />
-              <View style={{ flex: 1, gap: 2 }}>
+              <TextCol style={{ gap: 2 }}>
                 <Body style={{ fontWeight: '700' }}>{t(`items.${s.key}.title`, { name: lovedName })}</Body>
                 <Small style={{ color: colors.ink }}>{t(`items.${s.key}.detail`, { name: lovedName, ...numbers(s) })}</Small>
-              </View>
+              </TextCol>
               <Pill text={t(`size.${s.tone === 'better' ? 'better' : s.size}`)} color={color} />
             </Row>
             <Small style={{ color: textColor(colors.plum) }}>{t(`items.${s.key}.prompt`, { name: lovedName })}</Small>

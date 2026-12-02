@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Linking, Platform, Switch, View } from 'react-native';
 import { ConfirmButton } from '@/components/ConfirmButton';
-import { Avatar, Body, Button, Card, Empty, Field, H2, Intro, Label, MemberPicker, Pill, Row, Screen, Section, Small } from '@/components/ui';
+import { Avatar, Body, Button, Card, Empty, Field, H2, Intro, Label, MemberPicker, Pill, Row, Screen, Section, Small, TextCol } from '@/components/ui';
 import { fmtWhen } from '@/lib/dates';
 import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
@@ -252,11 +252,11 @@ export default function LocationCheckins() {
           const sent = r.requesterId === me.id;
           return (
             <Card key={r.id} style={{ gap: space(1.5) }}>
-              <Row style={{ justifyContent: 'space-between' }}>
-                <Row style={{ flex: 1 }}>
+              <Row wrap style={{ justifyContent: 'space-between' }}>
+                <TextCol row>
                   <Avatar member={member(sent ? r.targetId : r.requesterId)} size={28} />
                   <Body style={{ flex: 1, fontWeight: '700' }}>{t(sent ? 'history.youAsked' : 'history.askedYou', { name: nameOf(sent ? r.targetId : r.requesterId) })}</Body>
-                </Row>
+                </TextCol>
                 <Pill text={t(`state.${st}`)} color={STATE_COLOR[st]} />
               </Row>
               <Small>{fmtWhen(r.createdAt)}</Small>
@@ -272,11 +272,11 @@ export default function LocationCheckins() {
           const p = member(c.memberId);
           return (
             <Card key={c.id} style={{ gap: space(1.5) }}>
-              <Row style={{ justifyContent: 'space-between' }}>
-                <Row style={{ flex: 1 }}>
+              <Row wrap style={{ justifyContent: 'space-between' }}>
+                <TextCol row>
                   <Avatar member={p} size={28} />
                   <Body style={{ flex: 1, fontWeight: '700' }}>{c.label || t(c.kind === 'meeting' ? 'history.meeting' : 'history.checkin', { name: p?.name ?? '' })}</Body>
-                </Row>
+                </TextCol>
                 <Pill text={t(c.kind === 'meeting' ? 'kind.meeting' : 'kind.checkin')} icon={c.kind === 'meeting' ? 'people' : 'location'} color={colors.bridge} />
               </Row>
               <Small>

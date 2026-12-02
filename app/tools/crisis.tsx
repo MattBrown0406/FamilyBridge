@@ -3,7 +3,7 @@ import { Stack, router, useFocusEffect } from 'expo-router';
 import { useCallback } from 'react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Platform, Pressable, Text, View } from 'react-native';
+import { Platform, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { callNumber } from '@/components/callNumber';
 import { CrisisReach } from '@/components/care/CrisisReach';
 import { useEasyView } from '@/components/EasyView';
@@ -42,6 +42,10 @@ export default function Crisis({ inTab = false, quick }: { inTab?: boolean; quic
   );
   // Easy view: the call buttons' words grow too.
   const { scale: z } = useEasyView();
+  // Easy view's bigger text on a narrow phone (iPhone SE): the arrow gives its room to the words, so a long one
+  // ("Envenenamientos") isn't cut in the middle. The whole card is the button either way.
+  const { width } = useWindowDimensions();
+  const tight = z > 1 && width < 360;
   // Offline (an account that couldn't be loaded) this screen is reachable from the offline screen, and the state may
   // still be the demo family's from the cold start: show the family's kits only when a read loaded this family, and
   // offer nothing that needs the connection or another screen (the Gate keeps the rest of the app on /offline).
@@ -63,7 +67,7 @@ export default function Crisis({ inTab = false, quick }: { inTab?: boolean; quic
               <Text style={{ color: '#fff', fontWeight: '800', fontSize: 18 * z }}>{t(`lines.${l.id}.title`)}</Text>
               <Text style={{ color: 'rgba(255,255,255,0.9)', fontSize: 13 * z }}>{t(`lines.${l.id}.sub`)}</Text>
             </View>
-            <Ionicons name="chevron-forward" size={20} color="#fff" />
+            {tight ? null : <Ionicons name="chevron-forward" size={20} color="#fff" />}
           </View>
         </Pressable>
       ))}

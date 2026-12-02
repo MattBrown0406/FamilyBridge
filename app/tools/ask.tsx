@@ -7,7 +7,7 @@ import { parseAmount } from '@/components/amount';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { useTogether } from '@/components/together/useTogether';
 import { useEasyView } from '@/components/EasyView';
-import { Avatar, Body, Button, Card, Empty, Field, H2, Intro, type IconName, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
+import { Avatar, Body, Button, Card, Empty, Field, H2, Intro, type IconName, Label, Pill, Row, Screen, Section, Small, TextCol } from '@/components/ui';
 import { money, relTime } from '@/lib/dates';
 import { carryText } from '@/lib/talk';
 import { friendlyError } from '@/lib/errors';
@@ -186,9 +186,9 @@ export default function BeforeYouSayYes() {
           <Small>{t('ask.none')}</Small>
         ) : (
           recent.map((a) => (
-            <Card key={a.id} style={{ flexDirection: 'row', gap: space(3), alignItems: 'center' }}>
+            <Card key={a.id} style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 6, gap: space(3), alignItems: 'center' }}>
               <Avatar member={member(a.memberId)} size={30} />
-              <View style={{ flex: 1, gap: 2 }}>
+              <TextCol style={{ gap: 2 }}>
                 <H2 style={{ fontSize: 14 }}>
                   {t(`ask.kinds.${a.kind}`)}
                   {a.amount ? ` · ${money(a.amount)}` : ''}
@@ -200,7 +200,7 @@ export default function BeforeYouSayYes() {
                 {a.memberId === me.id ? (
                   <ConfirmButton title={t('ask.removeMine')} message={t('ask.removeMineConfirm')} confirmTitle={t('common:actions.remove')} icon="trash" onConfirm={() => removeMine(a.id)} />
                 ) : null}
-              </View>
+              </TextCol>
               <Pill text={t(`ask.responseShort.${a.response}`)} color={RESPONSE_COLOR[a.response]} />
             </Card>
           ))

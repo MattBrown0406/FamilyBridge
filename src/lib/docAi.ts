@@ -184,6 +184,8 @@ function demoResult(mode: keyof Results, text: string): Results[keyof Results] {
     strengths: list(w.strengths),
     concerns: blame ? [{ quote: blame[0], issue: w.concernIssue ?? '', suggestion: w.concernSuggestion ?? '' }] : [],
     missing: ASK.test(text) ? [] : ['requestBoundary'],
-    readMinutes: Math.max(0.5, Math.round((text.split(/\s+/).length / 130) * 2) / 2),
+    // The same count the letter screen shows under the letter (whole minutes at 130 words a minute, never under one):
+    // the sample said "~0.5 min aloud" beside "about 1 min to read aloud".
+    readMinutes: Math.max(1, Math.round(text.trim().split(/\s+/).filter(Boolean).length / 130)),
   } satisfies LetterFeedback;
 }

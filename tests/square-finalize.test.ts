@@ -13,13 +13,15 @@ type Row = Record<string, any>;
 // forgetKeys: Square no longer honours an idempotency key on a later call (it publishes no retention period).
 // noCustomer: the payment has no Square customer, so the first attempt creates one (laterNoCustomer: the same for checkout B).
 // laterCustomer: B's payment carries this customer instead (Square reusing a returning buyer's profile); set its id later.
-function harness(o: { billing?: Row; planUntil?: number; forgetKeys?: boolean; noCustomer?: boolean; laterNoCustomer?: boolean; laterCustomer?: { id?: string } } = {}) {
+// oldServer: a database from before 20261202000700 (a checkout doesn't record its plan step, and the two functions
+// that write the plan in one statement aren't there).
+function harness(o: { billing?: Row; planUntil?: number; forgetKeys?: boolean; noCustomer?: boolean; laterNoCustomer?: boolean; laterCustomer?: { id?: string }; oldServer?: boolean } = {}) {
   // Square's customer search can lag behind a new customer (set true to find none yet).
   let customerSearchLag = false;
   // A hook can answer (or delay) one Square call before the fake does.
   let hook: ((path: string, body: Row) => Promise<Response | void>) | undefined;
   const tables: Record<string, Row[]> = {
-    practice_checkouts: [{ id: CK, org_id: O, plan: 'solo', period: 'monthly', amount_cents: 14900, square_order_id: 'ORD', status: 'pending', completed_at: null }],
+    practice_checkouts: [{ id: CK, org_id: O, plan: 'solo', period: 'monthly', amount_cents: 14900, square_order_id: 'ORD', status: 'pending', completed_at: null, ...(o.oldServer ? {} : { plan_applied_at: null, renewal_start: null }) }],
     organizations: [{ id: O, name: 'Practice', plan: 'solo', plan_until: new Date(o.planUntil ?? Date.now() + 10 * DAY).toISOString(), billing_period: 'monthly' }],
     practice_billing: o.billing ? [{ org_id: O, note: null, ...o.billing }] : [], // the column is always there (null when empty)
     square_plan_variations: [{ plan: 'solo', period: 'monthly', amount_cents: 14900, variation_id: 'VAR' }, { plan: 'practice', period: 'monthly', amount_cents: 39900, variation_id: 'VARP' }],
@@ -70,7 +72,38 @@ function harness(o: { billing?: Row; planUntil?: number; forgetKeys?: boolean; n
     };
     return q;
   };
-  const db = { from };
+  // apply_checkout_plan and extend_practice_plan (20261202000700), as the database runs them: each one statement. The
+  // plan write inside them counts (and can be failed) as an organizations update, as when it was one.
+  // A test can hold a checkout's plan write back (it lands when the returned promise settles).
+  let beforePlanWrite: (() => Promise<void> | void) | undefined;
+  const rpc = async (name: string, a: Row) => {
+    const missing = { data: null, error: { code: 'PGRST202', message: `Could not find the function public.${name} in the schema cache` } };
+    if (o.oldServer) return missing;
+    if (name === 'apply_checkout_plan') {
+      const c = tables.practice_checkouts.find((r) => r.id === a.p_checkout);
+      if (!c || c.status !== 'paid' || c.completed_at !== a.p_claimed_at) return { data: { outcome: 'lost' }, error: null };
+      await beforePlanWrite?.();
+      if (c.plan_applied_at) return { data: { outcome: 'already', renewal_start: c.renewal_start ?? null }, error: null };
+      const n = (calls['organizations.update'] = (calls['organizations.update'] ?? 0) + 1);
+      if (fail?.('organizations', 'update', n)) return { data: null, error: { message: 'organizations.update failed', code: '08006' } };
+      const org = tables.organizations.find((r) => r.id === c.org_id);
+      const same = (x: unknown, y: unknown) => (x ?? null) === (y ?? null);
+      if (!org || !same(org.plan, a.p_expect_plan) || !same(org.plan_until, a.p_expect_until)) return { data: { outcome: 'changed' }, error: null };
+      Object.assign(org, { plan: a.p_plan ?? org.plan, plan_until: a.p_plan_until, ...(a.p_plan ? { billing_period: a.p_billing_period } : {}) });
+      Object.assign(c, { plan_applied_at: new Date().toISOString(), renewal_start: a.p_renewal_start });
+      return { data: { outcome: 'applied', renewal_start: a.p_renewal_start }, error: null };
+    }
+    if (name === 'extend_practice_plan') {
+      const n = (calls['organizations.update'] = (calls['organizations.update'] ?? 0) + 1);
+      if (fail?.('organizations', 'update', n)) return { data: null, error: { message: 'organizations.update failed', code: '08006' } };
+      const org = tables.organizations.find((r) => r.id === a.p_org);
+      if (!org) return { data: null, error: null };
+      if (!org.plan_until || new Date(a.p_until).getTime() > new Date(org.plan_until).getTime()) org.plan_until = a.p_until;
+      return { data: { plan: org.plan, plan_until: org.plan_until }, error: null };
+    }
+    return missing;
+  };
+  const db = { from, rpc };
 
   const square: string[] = [];
   const subs: Record<string, Row> = {
@@ -155,11 +188,19 @@ function harness(o: { billing?: Row; planUntil?: number; forgetKeys?: boolean; n
     /** A customer an earlier no-customer checkout of this practice made long ago. */
     addOldCustomer: () => { customers.push({ id: 'CUSTOLD', reference_id: O, old: true, created_at: new Date(Date.now() - 60 * DAY).toISOString() }); },
     checkout: () => tables.practice_checkouts[0],
+    /** As a call that claimed the checkout and turned its plan on leaves it (the plan itself is the test's to set). */
+    markPaid: () => { Object.assign(tables.practice_checkouts[0], { status: 'paid' }, o.oldServer ? {} : { plan_applied_at: new Date().toISOString() }); },
     bill: () => tables.practice_billing[0],
     planUntil: () => new Date(tables.organizations[0].plan_until).getTime(),
     setFail: (fn?: (t: string, op: string, n: number) => boolean) => { fail = fn; },
+    setBeforePlanWrite: (fn?: () => Promise<void> | void) => { beforePlanWrite = fn; },
     /** As if the claim was made `ms` ago (the call that made it has long since stopped). */
-    ageClaim: (ms: number) => { tables.practice_checkouts[0].completed_at = new Date(Date.now() - ms).toISOString(); },
+    ageClaim: (ms: number) => {
+      const c = tables.practice_checkouts[0];
+      c.completed_at = new Date(Date.now() - ms).toISOString();
+      // Its plan step, when done, was done back then too.
+      if (c.plan_applied_at) c.plan_applied_at = c.completed_at;
+    },
   };
 }
 
@@ -301,7 +342,7 @@ test('finalizeCheckout: a failed checkout read throws (no "not found"), and a fa
 
 test('finalizeCheckout: an old paid checkout is reported as it stands, never redone', async () => {
   const h = harness({ billing: { source: 'apple', status: 'active', last_payment_at: new Date(Date.now() - 10 * DAY).toISOString() } });
-  h.tables.practice_checkouts[0].status = 'paid';
+  h.markPaid();
   h.ageClaim(5 * DAY);
   const r = await h.finalize();
   assert.deepEqual([r.ok, r.renews], [true, false]);
@@ -335,7 +376,7 @@ test('unfinishedCheckout: a new checkout waits while a paid one has no renewal r
 
   // A checkout superseded by a later paid one (e.g. from before this guard) is reported as it stands.
   const h2 = harness();
-  h2.tables.practice_checkouts[0].status = 'paid';
+  h2.markPaid();
   h2.ageClaim(30 * 60e3);
   h2.tables.practice_checkouts.push({ id: 'B', org_id: O, plan: 'practice', period: 'monthly', status: 'paid', completed_at: new Date(Date.now() - 5 * 60e3).toISOString() });
   h2.tables.practice_billing.push({ org_id: O, source: 'square', plan: 'practice', period: 'monthly', square_subscription_id: 'SUBB', last_payment_at: new Date(Date.now() - 4 * 60e3).toISOString() });
@@ -581,7 +622,7 @@ test("finalizeCheckout: a superseded checkout never cancels the later checkout's
   const own = Object.keys(h.subs).find((k) => k !== 'OLD' && k !== stray)!;
   h.setFail();
   const back = (v: string) => new Date(new Date(v).getTime() - 30 * 60e3).toISOString();
-  for (const c of h.tables.practice_checkouts) c.completed_at = back(c.completed_at);
+  for (const c of h.tables.practice_checkouts) { c.completed_at = back(c.completed_at); if (c.plan_applied_at) c.plan_applied_at = c.completed_at; }
   for (const x of Object.values(h.subs)) if (x.id !== 'OLD') x.created_at = back(x.created_at);
   for (const x of h.customers) x.created_at = back(x.created_at);
   // B resumes for an admin (no customer known); CK, superseded, stops only its own S.
@@ -622,7 +663,7 @@ test('settlePaidCheckouts: a later unfinished checkout is still finished when an
   await quiet(() => h.finalize({ checkoutId: 'B' }).catch(() => null)); // B claimed, record not saved
   h.setFail();
   // Both claims past the finishing window, and Square's retries for B haven't come back.
-  for (const c of h.tables.practice_checkouts) c.completed_at = new Date(new Date(c.completed_at).getTime() - 30 * 60e3).toISOString();
+  for (const c of h.tables.practice_checkouts) { c.completed_at = new Date(new Date(c.completed_at).getTime() - 30 * 60e3).toISOString(); if (c.plan_applied_at) c.plan_applied_at = c.completed_at; }
   // Newest first: B is finished, then CK (which waited on B) settles, in one call.
   assert.equal(await quiet(() => h.shared.settlePaidCheckouts(h.db, O)), true, 'deletion can go ahead');
   assert.equal(h.bill()?.plan, 'practice', "B's renewal saved");
@@ -803,22 +844,14 @@ test("finalizeCheckout: an earlier checkout's plan change that lands after a lat
   const h = harness();
   h.tables.practice_checkouts.push({ id: 'B', org_id: O, plan: 'practice', period: 'monthly', amount_cents: 39900, square_order_id: 'ORDB', status: 'pending', completed_at: null });
   // B claims first and works out its plan change; its write stalls until CK (paid after it) is done.
-  const orig = h.db.from;
   let release!: () => void, reached!: () => void, armed = true;
   const gate = new Promise<void>((r) => { release = r; }), at = new Promise<void>((r) => { reached = r; });
-  (h.db as any).from = (t: string) => {
-    const q = orig(t);
-    if (t !== 'organizations' || !armed) return q;
-    const upd = q.update;
-    q.update = (v: Row) => {
-      const r = upd(v);
-      armed = false;
-      const then = r.then;
-      r.then = (res: any, rej: any) => { reached(); gate.then(() => then(res, rej)); };
-      return r;
-    };
-    return q;
-  };
+  h.setBeforePlanWrite(() => {
+    if (!armed) return;
+    armed = false;
+    reached();
+    return gate;
+  });
   const b = h.finalize({ checkoutId: 'B' });
   await at;
   await new Promise((r) => setTimeout(r, 5));
@@ -856,7 +889,7 @@ test('a failed plan-variation read on a repeat checkout changes nothing and is r
 test('a failed plan-variation read while resuming an interrupted renewal changes nothing and is retried', async () => {
   const h = harness({ billing: { ...ON_OLD } });
   // An earlier call claimed the checkout and turned the plan on, then stopped before saving the renewal.
-  Object.assign(h.checkout(), { status: 'paid' });
+  h.markPaid();
   h.ageClaim(10 * 60e3);
   const before = structuredClone(h.bill());
   h.setFail((t, op) => t === 'square_plan_variations' && op === 'select');
@@ -1287,4 +1320,215 @@ test('renewal paid: a plan that was never removed is untouched by a stopped subs
   assert.deepEqual([h.tables.organizations[0].plan, h.tables.organizations[0].billing_period], ['solo', 'monthly']);
   assert.ok(h.planUntil() > Date.now() + 29 * DAY, 'paid through, as before');
   assert.equal(h.bill().status, 'canceling');
+});
+
+// December 2 (round 3): a paid checkout could end with no plan. The claim (status 'paid') and the plan write were two
+// statements with a Square call between them; a call cut off after the claim left a paid checkout whose plan was never
+// written, and the retry took 'paid' to mean "the plan is on": it set up the renewal and answered ok. The plan step now
+// records itself on the checkout in the same statement (apply_checkout_plan), and a retry redoes it when it is missing.
+const untilPaid = (h: ReturnType<typeof harness>) => (async () => { for (let i = 0; i < 200 && h.checkout().status !== 'paid'; i++) await new Promise((r) => setTimeout(r, 1)); })();
+/** The practice's first purchase of Solo: the plan's catalog variation has to be made (the Square call after the claim). */
+const firstPurchase = (o: Parameters<typeof harness>[0] = {}) => {
+  const h = harness(o);
+  h.tables.square_plan_variations.splice(0, h.tables.square_plan_variations.length, ...h.tables.square_plan_variations.filter((v) => v.plan !== 'solo'));
+  Object.assign(h.tables.organizations[0], { plan: 'none', plan_until: null, billing_period: null });
+  return h;
+};
+const catalog = async (path: string, body: Row) => (path === '/v2/catalog/object' ? Response.json({ object: { id: body.object.type === 'SUBSCRIPTION_PLAN' ? 'PLAN1' : 'VARIATION1' } }) : undefined);
+
+test('a call cut off after the claim: the retry turns the plan on (the practice paid for it), and only once', async () => {
+  const h = firstPurchase();
+  // The first call claims the checkout and never comes back from Square (it was cut off there).
+  h.setHook(async (path) => { if (path === '/v2/catalog/object') return new Promise<Response>(() => {}); });
+  void h.finalize().catch(() => null);
+  await untilPaid(h);
+  assert.deepEqual([h.checkout().status, h.checkout().plan_applied_at, h.tables.organizations[0].plan], ['paid', null, 'none'], 'claimed, and nothing else');
+  h.setHook(catalog);
+  // Right away the claiming call may still be working: nothing is redone yet.
+  assert.equal((await h.finalize()).pending, true);
+  assert.equal(h.tables.organizations[0].plan, 'none');
+  // Later (Square sends the payment again): the plan it paid for is on, with its renewal.
+  h.ageClaim(10 * 60e3);
+  assert.equal(await h.webhook(paidEvent), 200, JSON.stringify(h.errors));
+  const org = h.tables.organizations[0];
+  assert.deepEqual([org.plan, org.billing_period], ['solo', 'monthly']);
+  assert.ok(new Date(org.plan_until).getTime() > Date.now() + 29 * DAY, 'paid through the period');
+  assert.ok(h.checkout().plan_applied_at && h.checkout().renewal_start, 'the checkout records its plan step');
+  assert.deepEqual([h.bill().source, h.bill().status, h.bill().plan], ['square', 'active', 'solo']);
+  assert.equal(h.subs[h.bill().square_subscription_id].start_date, String(h.checkout().renewal_start).slice(0, 10), 'the renewal starts where the paid period ends');
+  assert.equal(h.square.filter((x) => x === 'POST /v2/subscriptions').length, 1);
+  // Asked again: reported, the plan not extended a second time.
+  const until = org.plan_until;
+  const r = await h.finalize();
+  assert.deepEqual([r.ok, r.renews], [true, true]);
+  assert.equal(h.tables.organizations[0].plan_until, until);
+});
+
+test('a call cut off after the claim on a repeat purchase: the retry adds the period that was paid for', async () => {
+  // On Solo with 10 days left; the first call fails to read the practice, and its release fails too (the database
+  // was out for both), so the claim stays with no plan step.
+  const h = harness({ billing: { ...ON_OLD } });
+  const before = h.planUntil();
+  h.setFail((t, op, n) => (t === 'organizations' && op === 'select') || (t === 'practice_checkouts' && op === 'update' && n === 2));
+  assert.equal(await quiet(() => h.webhook(paidEvent)), 500);
+  h.setFail();
+  assert.deepEqual([h.checkout().status, h.checkout().plan_applied_at], ['paid', null]);
+  assert.equal(h.planUntil(), before, 'nothing added yet');
+  h.ageClaim(10 * 60e3);
+  assert.equal(await h.webhook(paidEvent), 200, JSON.stringify(h.errors));
+  assert.ok(h.planUntil() > before + 27 * DAY, 'the month it paid for is added to what was left');
+  assert.ok(h.checkout().plan_applied_at);
+  assert.equal(h.bill().status, 'active');
+  assert.notEqual(h.bill().square_subscription_id, 'OLD');
+  const after = h.planUntil();
+  assert.equal((await h.finalize()).ok, true);
+  assert.equal(h.planUntil(), after, 'and not a second time');
+});
+
+test('a claim older than the resume window with no plan step is still turned on (nothing was made in Square for it)', async () => {
+  const h = firstPurchase();
+  h.setHook(catalog);
+  Object.assign(h.checkout(), { status: 'paid' });
+  h.ageClaim(5 * DAY);
+  const r = await h.finalize();
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(h.tables.organizations[0].plan, 'solo');
+  assert.ok(new Date(h.tables.organizations[0].plan_until).getTime() > Date.now() + 29 * DAY);
+});
+
+test('the plan step whose answer was lost is not done twice: the next attempt sets up the renewal from where it left the period', async () => {
+  const h = harness({ billing: { ...ON_OLD } });
+  const before = h.planUntil();
+  // The database applies the plan step, but its answer never reaches the function, which gives its claim back.
+  const real = h.db.rpc;
+  let lost = 0;
+  (h.db as any).rpc = async (name: string, a: Row) => {
+    const out = await real(name, a);
+    if (name === 'apply_checkout_plan' && !lost++) return { data: null, error: { message: 'TypeError: error sending request', code: '' } };
+    return out;
+  };
+  assert.equal(await quiet(() => h.webhook(paidEvent)), 500);
+  assert.deepEqual([h.checkout().status, !!h.checkout().plan_applied_at], ['pending', true], 'the plan is on, the claim released');
+  const once = h.planUntil();
+  assert.ok(once > before + 27 * DAY);
+  assert.equal(await h.webhook(paidEvent), 200, JSON.stringify(h.errors));
+  assert.equal(h.planUntil(), once, 'one period for one payment');
+  assert.equal(h.bill().status, 'active');
+  assert.equal(h.subs[h.bill().square_subscription_id].start_date, String(h.checkout().renewal_start).slice(0, 10));
+  assert.equal(h.square.filter((x) => x === 'POST /v2/subscriptions').length, 1);
+});
+
+test('two retries of a cut-off claim at once: one turns the plan on and sets up the renewal, the other waits', async () => {
+  const h = firstPurchase();
+  h.setHook(catalog);
+  Object.assign(h.checkout(), { status: 'paid' });
+  h.ageClaim(10 * 60e3);
+  const [a, b] = await Promise.all([h.finalize(), h.finalize()]);
+  assert.deepEqual([a.ok, b.ok].sort(), [false, true], JSON.stringify([a, b]));
+  assert.equal((a.ok ? b : a).pending, true);
+  assert.equal(h.tables.organizations[0].plan, 'solo');
+  const until = new Date(h.tables.organizations[0].plan_until).getTime();
+  assert.ok(until > Date.now() + 29 * DAY && until < Date.now() + 35 * DAY, 'one period');
+  assert.equal(h.square.filter((x) => x === 'POST /v2/subscriptions').length, 1);
+});
+
+test('a server from before the plan step is recorded: a checkout is finished as before, and a paid one is never redone', async () => {
+  const h = harness({ oldServer: true });
+  const before = h.planUntil();
+  assert.equal(await h.webhook(paidEvent), 200, JSON.stringify(h.errors));
+  assert.ok(h.planUntil() > before + 27 * DAY, 'the plan is written the earlier way');
+  assert.equal(h.bill().status, 'active');
+  assert.equal('plan_applied_at' in h.checkout(), false);
+  // A paid checkout with no renewal record resumes without touching the plan (it can't tell, so it never adds twice).
+  const h2 = harness({ oldServer: true });
+  h2.markPaid();
+  h2.ageClaim(10 * 60e3);
+  const was = h2.planUntil();
+  assert.equal(await h2.webhook(paidEvent), 200, JSON.stringify(h2.errors));
+  assert.equal(h2.planUntil(), was);
+  // And its renewal still extends by reading, then writing.
+  const h3 = harness({ oldServer: true, billing: { ...ON_OLD } });
+  h3.subs.OLD.charged_through_date = new Date(Date.now() + 60 * DAY).toISOString().slice(0, 10);
+  assert.equal(await h3.webhook(renewalPaid), 200, JSON.stringify(h3.errors));
+  assert.ok(h3.planUntil() > Date.now() + 59 * DAY);
+});
+
+// Round 3: a paid renewal moved plan_until from a date read a moment before, so a period a checkout added in between
+// was written over. It is one statement now (extend_practice_plan: greatest).
+test('renewal paid: the extension is one statement, so time added at the same moment is kept', async () => {
+  const h = harness({ billing: { ...ON_OLD } });
+  h.subs.OLD.charged_through_date = new Date(Date.now() + 30 * DAY).toISOString().slice(0, 10);
+  // A checkout adds a year while the renewal's event is being handled (after Square answered, before the write).
+  const far = new Date(Date.now() + 400 * DAY).toISOString();
+  const real = h.db.rpc;
+  (h.db as any).rpc = async (name: string, a: Row) => {
+    if (name === 'extend_practice_plan') h.tables.organizations[0].plan_until = far;
+    return real(name, a);
+  };
+  assert.equal(await h.webhook(renewalPaid), 200, JSON.stringify(h.errors));
+  assert.equal(h.tables.organizations[0].plan_until, far, 'not written over with the renewal\'s shorter date');
+  assert.equal(h.calls['organizations.select'], undefined, 'no read-then-write of the plan\'s date');
+  // And a renewal still extends a plan that ends sooner.
+  const h2 = harness({ billing: { ...ON_OLD } });
+  h2.subs.OLD.charged_through_date = new Date(Date.now() + 30 * DAY).toISOString().slice(0, 10);
+  assert.equal(await h2.webhook(renewalPaid), 200, JSON.stringify(h2.errors));
+  assert.ok(h2.planUntil() > Date.now() + 30 * DAY);
+});
+
+// Round 3: a plan change whose card couldn't be saved said the previous subscription "is still running and still
+// charges the old plan" (and kept it on file as what renews) even when the owner had already stopped it.
+test('saveRenewal: a previous subscription that is already stopping is not called "still running", nor kept as what renews', async () => {
+  const h = harness({ billing: { ...OLD_ON_FILE.billing, status: 'canceling' } });
+  h.subs.OLD.canceled_date = '2026-12-31';
+  h.tables.app_admins = [];
+  h.setHook(cardRefused);
+  assert.equal(await quiet(() => h.webhook(paidEvent)), 200);
+  assert.equal(h.bill().status, 'manual');
+  assert.equal(h.bill().square_subscription_id, null, 'nothing on file renews');
+  assert.doesNotMatch(h.bill().note, /still running/);
+  assert.match(h.bill().note, /renewal couldn't be set up/);
+  assert.ok(!h.square.some((x) => x.endsWith('/cancel')), 'nothing to cancel');
+  assert.equal((await h.finalize()).renews, false);
+  // An ended one, and one Square no longer has: the same.
+  for (const gone of ['CANCELED', null]) {
+    const g = harness(OLD_ON_FILE);
+    if (gone) g.subs.OLD.status = gone; else delete g.subs.OLD;
+    g.tables.app_admins = [];
+    g.setHook(async (path) => (path === '/v2/subscriptions/OLD' && !gone ? Response.json({ errors: [{ code: 'NOT_FOUND', detail: 'gone' }] }, { status: 404 }) : cardRefused(path)));
+    assert.equal(await quiet(() => g.webhook(paidEvent)), 200);
+    assert.deepEqual([g.bill().status, g.bill().square_subscription_id], ['manual', null], String(gone));
+    assert.doesNotMatch(g.bill().note, /still running/);
+  }
+});
+
+test('saveRenewal: when Square can\'t say whether the previous subscription still charges, it is kept on file unless the record says it was stopped', async () => {
+  const down = async (path: string) => (path === '/v2/subscriptions/OLD' ? Response.json({ errors: [{ detail: 'unavailable' }] }, { status: 503 }) : cardRefused(path));
+  const live = harness(OLD_ON_FILE);
+  live.tables.app_admins = [];
+  live.setHook(down);
+  assert.equal(await quiet(() => live.webhook(paidEvent)), 200);
+  assert.equal(live.bill().square_subscription_id, 'OLD', 'never lost track of');
+  assert.match(live.bill().note, /\(OLD\) is still running/);
+  const stopped = harness({ billing: { ...OLD_ON_FILE.billing, status: 'canceling' } });
+  stopped.tables.app_admins = [];
+  stopped.setHook(down);
+  assert.equal(await quiet(() => stopped.webhook(paidEvent)), 200);
+  assert.equal(stopped.bill().square_subscription_id, null);
+  assert.doesNotMatch(stopped.bill().note, /still running/);
+});
+
+// Round 3: under a plan whose own renewal couldn't be set up ('manual'), the previous plan's subscription keeps
+// charging. The owner can stop it (practice-billing cancel), and its "still running" note goes with it.
+test('the owner\'s Cancel stops the previous subscription left running under a manual plan, and clears its "still running" note', async () => {
+  const h = harness(OLD_ON_FILE);
+  h.tables.app_admins = [];
+  h.setHook(cardRefused);
+  assert.equal(await quiet(() => h.webhook(paidEvent)), 200);
+  assert.deepEqual([h.bill().status, h.bill().square_subscription_id], ['manual', 'OLD']);
+  h.setHook();
+  assert.equal(await h.shared.cancelSquareSubscription(h.db, O, { followNewer: false }), true);
+  assert.ok(h.subs.OLD.canceled_date, 'Square is told to stop it');
+  assert.equal(h.bill().status, 'canceling');
+  assert.doesNotMatch(h.bill().note ?? '', /still running/);
+  assert.match(h.bill().note, /renewal couldn't be set up/, 'the new plan still needs its renewal set up');
 });
