@@ -11,7 +11,7 @@ import { UsageReportAdmin } from '@/components/admin/UsageReportAdmin';
 import { useAdminApi, useAdminQuery } from '@/components/admin/useAdmin';
 import { AdminLoading as Loading } from '@/components/admin/AdminLoading';
 import { Segmented } from '@/components/care/Segmented';
-import { Body, Button, Card, Empty, Field, H2, Intro, Pill, Row, Screen, Small } from '@/components/ui';
+import { Body, Button, Card, Empty, Field, H2, Intro, Pill, Row, Screen, Small, Unsplit } from '@/components/ui';
 import { fmtDay, dayKey, relTime } from '@/lib/dates';
 import type { AdminAccount } from '@/lib/adminApi';
 import { ADMIN_LIST_MAX, adminListCapped } from '@/lib/adminLinks';
@@ -190,7 +190,7 @@ function AccountRow({ a, onChanged }: { a: AdminAccount; onChanged: () => void }
       <Pressable accessibilityRole="button" aria-expanded={open} onPress={() => setOpen(!open)}>
         <Row style={{ justifyContent: 'space-between' }}>
           <View style={{ flex: 1, gap: 2 }}>
-            <Body style={{ fontWeight: '800' }}>{a.email}</Body>
+            <Body style={{ fontWeight: '800' }}><Unsplit text={a.email} /></Body>
             <Small>{a.lastSignIn ? t('lastSeen', { when: relTime(a.lastSignIn) }) : t('neverSignedIn')}</Small>
           </View>
           <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={colors.muted} />

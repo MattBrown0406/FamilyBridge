@@ -38,7 +38,7 @@ const COPY: Record<Lang, { title: (n: number) => string; reasons: Record<Reason,
       release: (n) => `${n} con autorizaciones sin responder`,
     },
     open: 'Abre FamilyBridge para ver cuáles: aparecen arriba en Casos.',
-    why: 'Recibes esto porque eres responsable de estas familias en tu práctica.',
+    why: 'Recibes esto porque eres responsable de estas familias en tu consulta.',
     off: 'Puedes desactivar el resumen de la mañana en la pestaña Consulta de la app.',
   },
 };

@@ -89,8 +89,8 @@ export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, d
         const mine = mineIs === 'pro' ? !!m.senderStaffId : !!m.senderMemberId;
         return (
           <View key={m.id} style={{ alignItems: mine ? 'flex-end' : 'flex-start', gap: 2 }}>
-            <Row style={{ gap: 6 }}>
-              <Small style={{ fontWeight: '700', fontSize: 12 }}>{isFormerStaff(m.senderStaffId) ? t('common:formerStaff') : nameOf(m)}</Small>
+            <Row wrap style={{ gap: 6, justifyContent: mine ? 'flex-end' : 'flex-start' }}>
+              <Small style={{ fontWeight: '700', fontSize: 12, flexShrink: 1 }}>{isFormerStaff(m.senderStaffId) ? t('common:formerStaff') : nameOf(m)}</Small>
               {m.urgent ? <Pill text={t('urgent')} color={colors.coral} icon="alert-circle" /> : null}
             </Row>
             <View style={[styles.bubble, mine ? [styles.mine, { backgroundColor: colors.bridgeDeep }] : styles.theirs]}>

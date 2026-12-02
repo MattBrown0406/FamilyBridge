@@ -145,9 +145,10 @@ export default function Boundaries() {
           const held = b.log.filter((l) => l.held).length;
           return (
             <Card key={b.id} style={{ gap: space(3) }}>
-              <Row style={{ justifyContent: 'space-between' }}>
+              {/* Wraps: with Easy view's bigger text or a long name, "Proposed by…" goes under the tag. */}
+              <Row wrap style={{ justifyContent: 'space-between' }}>
                 <Pill text={t(`categories.${b.category}`)} icon={CAT_ICON[b.category]} color={colors.plum} />
-                <Small>{t('proposedBy', { name: owner?.name })}</Small>
+                <Small style={{ flexShrink: 1 }}>{t('proposedBy', { name: owner?.name })}</Small>
               </Row>
               <Body style={{ fontSize: 16, lineHeight: 23 }}>
                 <Body style={{ fontWeight: '800', color: colors.plumDeep }}>{t('ifWord')}</Body>

@@ -275,9 +275,9 @@ export default function Letters() {
         {f ? (
           <Section title={t('fb.title')}>
             <Card style={{ gap: space(2) }}>
-              <Row style={{ justifyContent: 'space-between' }}>
+              <Row wrap style={{ justifyContent: 'space-between' }}>
                 <Pill text={t(`fb.tone.${f.tone}`)} color={TONE_COLOR[f.tone]} />
-                <Small>{t('fb.readTime', { minutes: f.readMinutes })}</Small>
+                <Small style={{ flexShrink: 1 }}>{t('fb.readTime', { minutes: f.readMinutes })}</Small>
               </Row>
               <Body>{f.overall}</Body>
             </Card>

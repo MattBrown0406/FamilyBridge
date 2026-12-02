@@ -281,7 +281,7 @@ async function handle(req: Request): Promise<Response> {
     senderUserId = st?.user_id ?? null;
     const name = st?.name ?? 'The professional';
     if (row.status === 'accepted') {
-      set([`${name} can help`, 'Open FamilyBridge to connect with their practice.'], [`${name} puede ayudarte`, 'Abre FamilyBridge para conectarte con su práctica.']);
+      set([`${name} can help`, 'Open FamilyBridge to connect with their practice.'], [`${name} puede ayudarte`, 'Abre FamilyBridge para conectarte con su consulta.']);
     } else {
       set([`${name} can't take this on`, 'Open FamilyBridge to see their note and look for someone else.'], [`${name} no puede tomarlo`, 'Abre FamilyBridge para ver su nota y buscar a otra persona.']);
     }
@@ -320,7 +320,7 @@ async function handle(req: Request): Promise<Response> {
     recipients = asRecipients(to);
     senderUserId = null;
     set(['Your practice is full', 'You are at your plan\'s family limit, so new directory referrals are paused. Upgrade your plan to accept more families, or referrals start again when a spot opens.'],
-        ['Tu práctica está completa', 'Llegaste al límite de familias de tu plan, así que las nuevas referencias del directorio están en pausa. Mejora tu plan para aceptar más familias, o las referencias vuelven cuando se libere un lugar.']);
+        ['Tu consulta está completa', 'Llegaste al límite de familias de tu plan, así que las nuevas referencias del directorio están en pausa. Mejora tu plan para aceptar más familias, o las referencias vuelven cuando se libere un lugar.']);
     queueEmail(await emailsOf(to.map((st) => st.user_id)), {
       en: 'Plans are under Practice, Plan and billing, in FamilyBridge.',
       es: 'Los planes están en Consulta, Plan y facturación, en FamilyBridge.',

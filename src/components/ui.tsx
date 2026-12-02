@@ -22,6 +22,7 @@ import type { Member } from '@/types';
 import { ChoicePressable } from '@/components/ChoicePressable';
 import { useEasyView } from '@/components/EasyView';
 import { easyText, TEXT_COLUMN_LEAD, textColumnBasis } from '@/lib/easyView';
+import { unsplitParts } from '@/lib/unsplit';
 
 /**
  * Easy view makes text bigger everywhere these pieces are used, from one value (useEasyView().scale), on top of the
@@ -199,6 +200,24 @@ export function Pill({ text, color = colors.bridge, bg, icon }: { text: string; 
   );
 }
 
+/**
+ * A link, an email address or a code that is too long for its line: on the web it breaks only after a "/", "@" or
+ * "." (each part stays whole), never in the middle of a code or a name ("…/connect/HARB" then "OR24"). Goes inside a
+ * Text; copied or selected, it is still the one unbroken string. A phone's own line breaking is left as it is.
+ */
+const NO_BREAK = Platform.OS === 'web' ? ({ whiteSpace: 'nowrap' } as object) : null;
+export function Unsplit({ text }: { text: string }) {
+  return (
+    <>
+      {unsplitParts(text).map((part, i) => (
+        <Text key={i} style={NO_BREAK}>
+          {part}
+        </Text>
+      ))}
+    </>
+  );
+}
+
 export function Chips<T extends string>({ options, value, onChange, labels, disabled }: { options: readonly T[]; value: T | null; onChange: (v: T) => void; labels?: Partial<Record<T, string>>; disabled?: boolean }) {
   const grow = useGrow();
   const { on: easy } = useEasyView();
@@ -322,7 +341,8 @@ export function Stat({ label, value, sub, color = colors.bridge, icon }: { label
     <Card style={{ flex: 1, minWidth: 140, gap: space(1) }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         {icon ? <Ionicons name={icon} size={15} color={color} /> : null}
-        <Label>{label}</Label>
+        {/* Beside the icon the label gives way and wraps (a phone's text doesn't shrink unless told to). */}
+        <Label style={{ flexShrink: 1 }}>{label}</Label>
       </View>
       <Text style={{ fontSize: 26, fontWeight: '800', color: textColor(color) }}>{value}</Text>
       {sub ? <Small>{sub}</Small> : null}
@@ -370,8 +390,10 @@ const s = StyleSheet.create({
   btnSmall: { paddingVertical: 7, paddingHorizontal: 12 },
   btnText: { fontSize: 15, fontWeight: '700', flexShrink: 1, textAlign: 'center' },
   iconBtn: { padding: 4 },
-  // A tag wider than its line wraps its own words (flexShrink, here and on the text) instead of running off the screen.
-  pill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 9, paddingVertical: 3, borderRadius: radius.pill, alignSelf: 'flex-start', flexShrink: 1, maxWidth: '100%' },
+  // A tag is never wider than its line: there it wraps its own words (maxWidth here, flexShrink on the text). It does
+  // not shrink for what sits beside it: a tag that gave way was squeezed narrower than its own word, and the word ran
+  // out of the tag and over the text next to it (December 2). What is beside a tag wraps instead: <Row wrap>.
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 9, paddingVertical: 3, borderRadius: radius.pill, alignSelf: 'flex-start', maxWidth: '100%' },
   pillText: { fontSize: 12, fontWeight: '700', flexShrink: 1 },
   rowWrap: { flexWrap: 'wrap', rowGap: space(1.5) },
   textColRow: { flexDirection: 'row', alignItems: 'center', gap: space(3) },

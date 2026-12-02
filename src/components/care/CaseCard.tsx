@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { STATUS_COLOR } from '@/components/care/StatusPill';
-import { Avatar, Pill, Row, Small } from '@/components/ui';
+import { Avatar, Pill, Row, Small, TextCol } from '@/components/ui';
 import { fmtWhen } from '@/lib/dates';
 import { serverNowMs } from '@/lib/serverClock';
 import { usePro } from '@/store/ProStore';
@@ -22,14 +22,15 @@ export function CaseCard({ row }: { row: CaseRow }) {
     <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/pro/family/[id]', params: { id: row.c.link.familyId } })} style={({ pressed }) => [styles.card, { opacity: pressed ? 0.85 : 1 }]}>
       <View style={[styles.stripe, { backgroundColor: STATUS_COLOR[row.status] }]} />
       <View style={{ flex: 1, padding: space(4), gap: space(2) }}>
-        <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-          <View style={{ flex: 1 }}>
+        {/* Wraps: on a narrow phone the tags go under the family's name instead of squeezing it to a letter a line. */}
+        <Row wrap style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <TextCol>
             <Text style={styles.name}>{row.c.family.familyName}</Text>
             <Small>
               {!row.lovedOne ? t('noLovedOne') : row.daysSober === null ? row.lovedOne.name : t('lovedOneDays', { name: row.lovedOne.name, count: row.daysSober })}
             </Small>
-          </View>
-          <View style={{ alignItems: 'flex-end', gap: 4 }}>
+          </TextCol>
+          <View style={{ alignItems: 'flex-end', gap: 4, maxWidth: '100%' }}>
             {row.c.link.kind === 'crisis' && row.c.link.expiresAt ? (
               <Pill text={t('crisisPill', { count: Math.max(1, Math.ceil((new Date(row.c.link.expiresAt).getTime() - serverNowMs()) / 3600e3)) })} color={colors.coral} icon="time" />
             ) : null}
@@ -62,9 +63,9 @@ export function CaseCard({ row }: { row: CaseRow }) {
           </Row>
         )}
         <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
-          <Row style={{ gap: 6 }}>
+          <Row style={{ gap: 6, flexShrink: 1 }}>
             {lead ? <Avatar member={{ id: 'lead', name: lead, role: 'professional', relation: '', color: colors.bridgeDeep }} size={20} /> : null}
-            <Small>{row.nextSession ? t('nextSessionShort', { when: fmtWhen(row.nextSession.at) }) : t('noSession')}</Small>
+            <Small style={{ flexShrink: 1 }}>{row.nextSession ? t('nextSessionShort', { when: fmtWhen(row.nextSession.at) }) : t('noSession')}</Small>
           </Row>
           {row.overdue ? <Pill text={t('overdueTasks', { count: row.overdue })} color={colors.coral} icon="time" /> : null}
         </Row>

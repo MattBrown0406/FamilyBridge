@@ -257,7 +257,9 @@ export default function PactScreen() {
                 return (
                   <Row wrap key={p.id}>
                     <Avatar member={p} size={28} />
-                    <TextCol><Body>{p.name}</Body></TextCol>
+                    {/* A first name needs little room: "Signed" shares its line where both fit (iPhone SE, Easy view),
+                        and a longer tag ("Signed an earlier version") still goes to the next line. */}
+                    <TextCol min={64}><Body>{p.name}</Body></TextCol>
                     <Pill text={ok ? t('pact.signed') : sig ? t('pact.oldVersion') : t('pact.notSigned')} color={ok ? colors.sage : colors.sunrise} icon={ok ? 'checkmark' : 'time'} />
                   </Row>
                 );
@@ -286,9 +288,9 @@ export default function PactScreen() {
           {state.scripts.length === 0 ? <Small>{t('words.empty')}</Small> : null}
           {state.scripts.map((w) => (
             <Card key={w.id} style={{ gap: space(2) }}>
-              <Row style={{ justifyContent: 'space-between' }}>
+              <Row wrap style={{ justifyContent: 'space-between' }}>
                 <Pill text={t(`words.kinds.${w.kind}`)} color={colors.plum} />
-                {w.createdBy ? <Small>{member(w.createdBy)?.name}</Small> : null}
+                {w.createdBy ? <Small style={{ flexShrink: 1 }}>{member(w.createdBy)?.name}</Small> : null}
               </Row>
               <Small style={{ fontWeight: '700', color: colors.ink }}>{w.situation}</Small>
               <Body style={{ fontStyle: 'italic' }}>“{w.words}”</Body>

@@ -310,10 +310,12 @@ export default function Insights() {
           const p = member(c.memberId);
           return (
             <Card key={c.id} style={{ gap: space(1) }}>
-              <Row style={{ justifyContent: 'space-between' }}>
-                <Small>
-                  {p?.name} · {t(`channels.${c.channel}`)} · {fmtDay(c.day)}
-                </Small>
+              <Row wrap style={{ justifyContent: 'space-between' }}>
+                <TextCol>
+                  <Small>
+                    {p?.name} · {t(`channels.${c.channel}`)} · {fmtDay(c.day)}
+                  </Small>
+                </TextCol>
                 <Pill text={t(`moods.${c.theirMood}`)} color={['receptive', 'remorseful', 'calm'].includes(c.theirMood) ? colors.sage : colors.sunrise} />
               </Row>
               <Small style={{ color: colors.ink }}>{c.summary}</Small>

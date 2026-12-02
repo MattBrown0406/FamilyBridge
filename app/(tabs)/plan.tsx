@@ -54,19 +54,24 @@ export default function Plan() {
 
       {/* Who's in the circle (the Tools tab's Family Members): invite, approve, roles, settings. */}
       <Pressable accessibilityRole="button" onPress={() => router.push('/tools/family')}>
-        <Card style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 6, alignItems: 'center', gap: space(3), paddingVertical: space(3) }}>
-          <View style={{ flexDirection: 'row' }}>
-            {people.slice(0, 5).map((m, i) => (
-              <View key={m.id} style={{ marginLeft: i ? -6 : 0 }}>
-                <Avatar member={m} size={26} />
-              </View>
-            ))}
+        <Card style={{ flexDirection: 'row', alignItems: 'center', gap: space(3), paddingVertical: space(3) }}>
+          {/* What wraps is this group (the faces, the words, a "waiting" tag). The arrow stays beside it: in the
+              wrapping row itself it dropped to a line of its own under the faces (iPhone SE, Easy view). */}
+          <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', flexWrap: 'wrap', rowGap: 6, alignItems: 'center', gap: space(3) }}>
+            <View style={{ flexDirection: 'row' }}>
+              {people.slice(0, 5).map((m, i) => (
+                <View key={m.id} style={{ marginLeft: i ? -6 : 0 }}>
+                  <Avatar member={m} size={26} />
+                </View>
+              ))}
+            </View>
+            <TextCol min={96}>
+              <Body style={{ fontWeight: '700' }}>{th('plan.members')}</Body>
+              <Small>{th('plan.membersSub', { count: people.length })}</Small>
+            </TextCol>
+            {pending ? <Pill text={th('plan.membersWaiting', { count: pending })} color={colors.sunrise} /> : null}
           </View>
-          <TextCol>
-            <Body style={{ fontWeight: '700' }}>{th('plan.members')}</Body>
-            <Small>{th('plan.membersSub', { count: people.length })}</Small>
-          </TextCol>
-          {pending ? <Pill text={th('plan.membersWaiting', { count: pending })} color={colors.sunrise} /> : <Ionicons name="chevron-forward" size={18} color={colors.muted} />}
+          {pending ? null : <Ionicons name="chevron-forward" size={18} color={colors.muted} />}
         </Card>
       </Pressable>
 

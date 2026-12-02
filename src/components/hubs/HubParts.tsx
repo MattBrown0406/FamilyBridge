@@ -14,15 +14,19 @@ export function HubCard({ href, icon, color, title, sub, tint, badge, badgeColor
   const { t } = useTranslation('hubs');
   return (
     <Pressable accessibilityRole="button" accessibilityHint={t('open')} onPress={() => router.push(href)} style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}>
-      <Card tint={tint} style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 6, alignItems: 'center', gap: space(3) }}>
-        <View style={[styles.icon, { backgroundColor: `${color}1C` }]}>
-          <Ionicons name={icon} size={20} color={color} />
+      <Card tint={tint} style={{ flexDirection: 'row', alignItems: 'center', gap: space(3) }}>
+        {/* What wraps is this group (the picture, the words, a tag). "Open" stays beside it: in the wrapping row
+            itself it dropped to a line of its own under the picture (Easy view, Spanish). */}
+        <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', flexWrap: 'wrap', rowGap: 6, alignItems: 'center', gap: space(3) }}>
+          <View style={[styles.icon, { backgroundColor: `${color}1C` }]}>
+            <Ionicons name={icon} size={20} color={color} />
+          </View>
+          <TextCol style={{ gap: 2 }}>
+            <Body style={{ fontWeight: '800' }}>{title}</Body>
+            {sub ? <Small>{sub}</Small> : null}
+          </TextCol>
+          {badge ? <Pill text={badge} color={badgeColor ?? colors.sunrise} /> : null}
         </View>
-        <TextCol style={{ gap: 2 }}>
-          <Body style={{ fontWeight: '800' }}>{title}</Body>
-          {sub ? <Small>{sub}</Small> : null}
-        </TextCol>
-        {badge ? <Pill text={badge} color={badgeColor ?? colors.sunrise} /> : null}
         <Text style={[styles.open, { color: textColor(colors.bridge) }]}>{t('open')}</Text>
       </Card>
     </Pressable>

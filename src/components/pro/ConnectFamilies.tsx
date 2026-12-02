@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Linking, Platform, Share, Text, View } from 'react-native';
 import { QrCode } from '@/components/QrCode';
-import { Button, Card, Field, Label, Row, Sheet, Small } from '@/components/ui';
+import { Button, Card, Field, Label, Row, Sheet, Small, Unsplit } from '@/components/ui';
 import { mailtoFor, parseInviteList, type InviteRow } from '@/lib/bulkInvite';
 import { connectLink } from '@/lib/links';
 import { colors, space } from '@/theme';
@@ -46,8 +46,9 @@ export function ConnectFamilies({ code, practice, paid = false }: { code: string
         <QrCode value={link} size={150} label={t('connectFamilies.title')} />
         <View style={{ flex: 1, minWidth: 160, gap: space(1.5) }}>
           <Small style={{ color: colors.ink }}>{t('connectFamilies.body')}</Small>
+          {/* Too long for a phone's line: it breaks after a "/", never inside the code. */}
           <Text selectable style={{ color: colors.bridgeDeep, fontWeight: '700' }}>
-            {link}
+            <Unsplit text={link} />
           </Text>
         </View>
       </Row>
