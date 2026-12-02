@@ -66,8 +66,9 @@ export async function deleteAccount(admin: SupabaseClient, uid: string): Promise
     }
     const others = teams.get(s.id) ?? [];
     if (!others.length) {
-      await removeFolder(admin, 'branding', s.org_id);
+      // The practice's row first, its logo after (as the admin's "delete practice"): a delete that fails keeps the logo.
       await admin.from('organizations').delete().eq('id', s.org_id).throwOnError();
+      await removeFolderLogged(admin, 'branding', s.org_id);
       removed.practices++;
       continue;
     }
@@ -80,33 +81,25 @@ export async function deleteAccount(admin: SupabaseClient, uid: string): Promise
 
   const { data: memberRows } = await admin.from('family_members').select('id, family_id, status').eq('user_id', uid).throwOnError();
   for (const m of (memberRows ?? []) as Row[]) {
-    // Receipts first while the family still exists, so a failure here can simply be retried. Only active account
-    // holders keep a family going: someone still waiting to be approved doesn't. A pending request of this
-    // person's own is only withdrawn by the same call below (it never removes the family), so its receipts stay.
-    // (status is 'active' or 'pending', not null: this is delete_account_membership's mine = 'active'.)
-    let continues = true;
-    if (m.status !== 'pending') {
-      const { data: others } = await admin.from('family_members').select('id').eq('family_id', m.family_id).neq('id', m.id).not('user_id', 'is', null).eq('status', 'active').throwOnError();
-      continues = !!others?.length;
-      if (!continues) {
-        await removeFolder(admin, 'receipts', m.family_id);
-        await removeFolder(admin, 'documents', m.family_id);
-      }
-    }
-    // The family goes on: their own requests go with their member row, so remove those requests' receipt photos too
-    // (the others could still open them). Best effort, like other file cleanup: a failure is logged, not blocking.
-    if (continues) await removeOwnReceipts(admin, m.id, m.family_id);
-    // The same for the documents they added, whose rows go with their member row: the paths are read now and the
-    // files removed only once the row is gone, so a failure below leaves a member with their documents.
-    const documents = continues ? await ownDocumentPaths(admin, m.id, m.family_id) : [];
-    // Leaves the family, or deletes it if they're its last account — decided under a lock, so two people deleting
-    // at the same moment can't both leave and strand the family's records.
+    // Nothing is removed from storage until the database has answered: a member row that could not be deleted (the
+    // call below throws) keeps every photo and document, so a failed deletion leaves the person as they were. What is
+    // theirs alone is read now, while their rows still say which files those are: their own requests' receipt and bill
+    // photos and the documents they added go with their member row when the family goes on (the others could still
+    // open them). Only paths in the family's own folder; a failed read is logged and removes nothing.
+    const receipts = await ownReceiptPaths(admin, m.id, m.family_id);
+    const documents = await ownDocumentPaths(admin, m.id, m.family_id);
+    // Leaves the family, or deletes it if they're its last active account (someone still waiting to be approved
+    // doesn't keep a family going, and a pending request of this person's own is only withdrawn): decided under a
+    // lock, so two people deleting at the same moment can't both leave and strand the family's records.
     const { data: outcome } = await admin.rpc('delete_account_membership', { p_member: m.id }).throwOnError();
     if (outcome === 'family') {
-      await removeFolder(admin, 'receipts', m.family_id); // someone else left in the meantime
-      await removeFolder(admin, 'documents', m.family_id);
+      // The family is gone, and nobody can open its files any more: both folders go. Best effort, as the admin's
+      // "delete family" (a second run would no longer find this family to try again): a failure is logged.
+      await removeFolderLogged(admin, 'receipts', m.family_id);
+      await removeFolderLogged(admin, 'documents', m.family_id);
       removed.families++;
     } else if (outcome === 'member') {
+      await removeReceiptPaths(admin, receipts);
       await removeDocumentPaths(admin, documents);
       removed.members++;
     }
@@ -196,6 +189,21 @@ export async function removeReceiptPaths(admin: SupabaseClient, paths: string[])
 export async function handOnOwnership(admin: SupabaseClient, orgId: string, nextStaffId: string, note: string = OWNER_LEFT_NOTE) {
   await editNote(admin, orgId, addNote(note), { updated_at: new Date().toISOString() });
   await admin.rpc('admin_set_staff', { p_staff: nextStaffId, p_status: null, p_role: 'owner' }).throwOnError();
+}
+
+/**
+ * removeFolder for a family or practice that has just been deleted: tried twice, never throws (its rows are already
+ * gone, so there is nothing to put back and no later run that would find it), a failure is logged with the folder.
+ */
+async function removeFolderLogged(admin: SupabaseClient, bucket: string, folder: string) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      await removeFolder(admin, bucket, folder);
+      return;
+    } catch (e) {
+      if (attempt) console.error(`delete account: could not remove ${bucket}/${folder}; remove it by hand`, e);
+    }
+  }
 }
 
 /** Removes every file in a family's (receipts, documents) or practice's (branding) storage folder. Throws on failure. */

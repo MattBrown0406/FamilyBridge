@@ -46,6 +46,15 @@ const HUDDLE_SIGNS = 3;
 // and money-request ones say who and that something needs them; what happened (a situation, a place, an appointment, an
 // amount) stays in the app.
 
+/** The most of a person's name a push about their request to join carries. */
+const PUSH_NAME_MAX = 60;
+/**
+ * The database has no such function: PostgREST's PGRST202 (not in its schema cache) or Postgres's own 42883. Any other
+ * failure of the call is a real one.
+ */
+export const missingFunction = (e: { code?: string | null; message?: string | null } | null | undefined): boolean =>
+  !!e && (e.code === 'PGRST202' || e.code === '42883' || /could not find the function/i.test(e.message ?? ''));
+
 /** A practice is emailed about one family's urgent messages at most this often (each one is still pushed). */
 const URGENT_EMAIL_GAP_MS = 10 * 60e3;
 /** How many of a day's urgent messages the run check reads. */
@@ -396,8 +405,13 @@ async function handle(req: Request): Promise<Response> {
     const me = caller.find((c) => c.id === id && c.status === 'pending');
     if (!me) return json({ error: 'not found' }, 404);
     familyId = me.family_id;
+    // Once per request to join (its member row): the name in it is the asker's own words, so calling again must not
+    // put it on the parents' phones again. Asking again after a decline or a cancel is a new row, and a new push.
+    onceKey = me.id;
     recipients = approversOf((await membersOf(familyId)).filter(isCurrent));
-    set(['Someone wants to join', `${me.name} asked to join your family. Open FamilyBridge to approve.`], ['Alguien quiere unirse', `${me.name} pidió unirse a tu familia. Abre FamilyBridge para aprobar.`]);
+    // Only as much of the name as a name needs (the database keeps names to 80 characters; rows from before may be longer).
+    const asker = cut(String(me.name ?? '').replace(/\s+/g, ' ').trim(), PUSH_NAME_MAX) || 'Someone';
+    set(['Someone wants to join', `${asker} asked to join your family. Open FamilyBridge to approve.`], ['Alguien quiere unirse', `${asker} pidió unirse a tu familia. Abre FamilyBridge para aprobar.`]);
   } else if (event === 'ask' || event === 'pact_updated' || event === 'trust_earned') {
     // Together: one voice (asks), the loved one asking for help, pact changes and trust earned back.
     const row = await load(event === 'ask' ? 'asks' : event === 'pact_updated' ? 'family_pacts' : 'trust_steps');
@@ -598,12 +612,18 @@ async function handle(req: Request): Promise<Response> {
   if (onceKey) {
     const key = onceKey;
     const { data: first, error: claimErr } = await admin.rpc('claim_push', { p_event: event, p_key: key });
-    if (claimErr) throw claimErr; // not "already sent": answered as a 5xx, so the app can try again
-    if (first !== true) return json({ sent: 0 });
-    unclaim = async () => {
-      const { error } = await admin.rpc('release_push_claim', { p_event: event, p_key: key });
-      if (error) console.error('notify: could not put back the push claim', event, key, error.message);
-    };
+    if (claimErr && missingFunction(claimErr)) {
+      // This function went out before the database has claim_push (migration 20261128000100): the push is sent without
+      // the claim, as before there were claims, rather than every family push failing until the migration is applied.
+      console.error('notify: claim_push is missing (apply migration 20261128000100); sending without the once-only claim', event);
+    } else {
+      if (claimErr) throw claimErr; // not "already sent": answered as a 5xx, so the app can try again
+      if (first !== true) return json({ sent: 0 });
+      unclaim = async () => {
+        const { error } = await admin.rpc('release_push_claim', { p_event: event, p_key: key });
+        if (error) console.error('notify: could not put back the push claim', event, key, error.message);
+      };
+    }
   }
 
   if (emailTo.length) {
