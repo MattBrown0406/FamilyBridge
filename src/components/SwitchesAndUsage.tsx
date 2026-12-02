@@ -2,6 +2,7 @@ import { useSegments } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 import { loadFeatureSwitches } from '@/lib/featureSwitches';
+import { markFirstUse } from '@/lib/ratingPrompt';
 import { eventsFromChange, flushUsage, setUsageActive, startUsage, track } from '@/lib/usage';
 import { useFamily, type Mode } from '@/store/FamilyStore';
 import type { FamilyState } from '@/types';
@@ -47,6 +48,11 @@ export function SwitchesAndUsage() {
   useEffect(() => {
     if (seg[0] === 'onboarding' && mode === 'noFamily') track('onboarding_started');
   }, [seg, mode]);
+
+  // The App Store rating's five days count from the first time a signed-in family loads on this phone (kept once).
+  useEffect(() => {
+    if (mode === 'synced') void markFirstUse();
+  }, [mode]);
 
   // This person's first check-in, Coach question and plan item, as they happen on this phone.
   const prev = useRef<FamilyState | null>(null);

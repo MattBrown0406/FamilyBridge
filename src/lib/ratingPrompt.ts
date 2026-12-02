@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as StoreReview from 'expo-store-review';
 import { Platform } from 'react-native';
+import { crisisShown } from '@/lib/crisisOpen';
 
 /**
  * Asking for an App Store rating (Nov 30: 0 ratings, and people skip apps with none in search). Only after good moments
@@ -48,14 +49,21 @@ export async function noteGoodMoment(live: boolean, now = Date.now()): Promise<b
   if (!ask) return false;
   try {
     if (!(await StoreReview.isAvailableAsync())) return false;
-    setTimeout(() => void StoreReview.requestReview().catch(() => {}), 1500);
+    // Checked again when it's time: someone who opened crisis help (Help, SOS) meanwhile never gets Apple's rating sheet
+    // over it.
+    setTimeout(() => {
+      if (!crisisShown()) void StoreReview.requestReview().catch(() => {});
+    }, 1500);
     return true;
   } catch {
     return false;
   }
 }
 
-/** Started counting on first use, so the five days run from the first time the app was used. */
+/**
+ * Started counting on first use, so the five days run from the first time the app was used (called when a signed-in
+ * family first loads: src/components/SwitchesAndUsage.tsx). Once: a later call keeps the first day.
+ */
 export async function markFirstUse(now = Date.now()): Promise<void> {
   if (await readRating()) return;
   await AsyncStorage.setItem(KEY, JSON.stringify({ first: now, moments: 0 })).catch(() => {});
