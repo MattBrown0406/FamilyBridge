@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { HubCard } from '@/components/hubs/HubParts';
 import { isFamilyHelper } from '@/data/tools';
+import { useFeature } from '@/lib/featureSwitches';
 import { familyShifts, type Trajectory } from '@/lib/shifts';
 import { useFamily } from '@/store/FamilyStore';
 import { colors } from '@/theme';
@@ -19,8 +20,11 @@ export function WhatsGoingOnCard() {
   const { t } = useTranslation('hubs');
   const { t: ts } = useTranslation('shifts');
   const { state, me } = useFamily();
+  // Switch whats_going_on off: no card on Today or Life (the screen stays reachable from links and notifications).
+  const on = useFeature('whats_going_on');
   const helper = isFamilyHelper(me.role);
   const trend = helper ? familyShifts(state).trajectory : undefined;
+  if (!on) return null;
   return (
     <HubCard
       href={WHATS_GOING_ON_ROUTE}
