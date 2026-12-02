@@ -150,6 +150,10 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     if (!(name in deps) && name === '@/components/outcomes/PracticeOutcomes') return { ProofLines: () => null, proofLines: () => [] };
     if (!(name in deps) && name === '@/components/outcomes/useStageChanges') return { useStageChanges: () => ({ changes: null, loading: false }) };
     if (!(name in deps) && name === '@/components/outcomes/FamilyOutcomes') return { FamilyOutcomes: () => null };
+    // The respect filter's client side is plain functions with no imports: the real one (moderation.test.ts tests it).
+    if (!(name in deps) && name === '@/lib/moderation') return loadModule('src/lib/moderation.ts', {});
+    // Who counts as a family helper (not the person in recovery, not a professional member) is one plain rule: the real one.
+    if (!(name in deps) && name === '@/data/tools') return loadModule('src/data/tools.ts', { '@/theme': { colors: new Proxy({}, { get: () => '#000' }) } });
     assert.ok(name in deps, `Missing dependency: ${name}`);
     return deps[name];
   }, exports, ...Object.values(globals));

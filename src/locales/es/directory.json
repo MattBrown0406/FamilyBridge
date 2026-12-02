@@ -119,7 +119,8 @@
     "count": "{{count}} de {{max}}",
     "consent": "Al enviarlo, compartimos tu nombre de pila, el nombre de tu familia, tus respuestas a estas preguntas y este mensaje con {{name}} y su práctica, {{practice}}. No se comparte nada más a menos que decidas conectarte más adelante.",
     "send": "Enviar solicitud",
-    "sent": "Enviada. {{name}} te responderá aquí, en Tus solicitudes."
+    "sent": "Enviada. {{name}} te responderá aquí, en Tus solicitudes.",
+    "flagged": "Todavía no se envió: nuestro filtro de respeto marcó algunas palabras de tu mensaje ({{reasons}}). Cuenta lo que pasa de otra manera y envíalo de nuevo."
   },
   "requests": {
     "title": "Tus solicitudes",

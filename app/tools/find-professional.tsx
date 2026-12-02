@@ -29,6 +29,8 @@ import {
   type UsState,
 } from '@/lib/directory';
 import { friendlyError } from '@/lib/errors';
+import { isFamilyHelper } from '@/data/tools';
+import { moderate, type ModerationReason } from '@/lib/moderation';
 import { orgName } from '@/lib/orgName';
 import { isLinkLive } from '@/store/careMap';
 import { useFamily } from '@/store/FamilyStore';
@@ -45,6 +47,15 @@ export const MESSAGE_MAX = 1000;
 /** Insurance is a question only for therapy and counseling (coaching and interventions aren't billed to it). */
 export const insuranceApplies = (help: readonly HelpKind[]) => help.includes('therapy') || help.includes('counseling');
 export const prefOptions = (help: readonly HelpKind[]): Pref[] => PREFS.filter((p) => p !== 'insurance' || insuranceApplies(help));
+
+/**
+ * What the respect filter would refuse in a message to a professional (the server checks the same words in
+ * send_directory_request): said here, under the message, before anything is sent. [] when it would go through.
+ */
+export const flaggedInMessage = (message: string): ModerationReason[] => {
+  const r = moderate(message);
+  return r.level === 'block' ? r.reasons : [];
+};
 
 /**
  * The answers to search with, or null while one is missing. The kinds of help are always the ones offered for the
@@ -169,6 +180,9 @@ export default function FindProfessional() {
     send.guard(async () => {
       if (!askFor || !searched || !familyId) return;
       setSendErr(null);
+      // The respect filter reads the message on the server too: say which words here, with the message still in the box.
+      const flagged = flaggedInMessage(message);
+      if (flagged.length) return setSendErr(t('ask.flagged', { reasons: flagged.map((r) => t(`moderation:reasons.${r}`)).join(' · ') }));
       try {
         await sendRequest(familyId, askFor.staffId, searched, message.trim().slice(0, MESSAGE_MAX));
         setSentNote(t('ask.sent', { name: askFor.name }));
@@ -218,12 +232,14 @@ export default function FindProfessional() {
   const familyOnly = stage === 'in_treatment' || stage === 'early_recovery';
   const ready = buildAnswers({ stage, help, usState, prefs });
 
-  // The questionnaire is about a loved one: the person in recovery is pointed to their own care instead.
-  if (me?.role === 'recovery') {
+  // The questionnaire is about a loved one: the person in recovery is pointed to their own care instead. A professional
+  // the family added as a member isn't one of its helpers either (the server refuses their request and hides the
+  // family's): they're told so here, not after filling everything in.
+  if (me && !isFamilyHelper(me.role)) {
     return (
       <Screen>
         <Stack.Screen options={{ title: t('title') }} />
-        <Intro icon="people">{t('recoveryRole')}</Intro>
+        <Intro icon="people">{t(me.role === 'recovery' ? 'recoveryRole' : 'errors.helpersOnly')}</Intro>
         <Button kind="secondary" icon="medkit" title={t('trust.crisis')} onPress={() => router.push('/tools/crisis')} />
       </Screen>
     );

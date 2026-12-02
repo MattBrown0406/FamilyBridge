@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
 import { ScopeToggles } from '@/components/care/ScopeToggles';
-import { NOTHING_SHARED } from '@/lib/chatRelease';
+import { handoffStartScopes, NOTHING_SHARED } from '@/lib/chatRelease';
 import { Body, Button, Card, H2, Label, Row, Small } from '@/components/ui';
 import { isLinkLive } from '@/store/careMap';
 import { useCare } from '@/store/useCare';
@@ -28,17 +28,17 @@ export function HandoffReview({ h, compact, quietRead }: { h: CareHandoff; compa
     };
   }, [h.id, handoffOrgPaid]);
   const invite = h.kind === 'invite';
-  const from = care.links.find((l) => l.orgId === h.fromOrgId);
   // The sending practice was deleted (only its stored name is left): none of its history or notes goes along, and
   // there is no care with it to end, whatever the referral asked for.
   const fromGone = !h.fromOrgId;
   // The family already works with the receiving practice: accepting writes the toggles over that link's scopes, so
   // they start from what it can see now, not from the sender's.
   const existing = care.links.find((l) => l.orgId === h.toOrgId && l.kind !== 'crisis' && isLinkLive(l));
-  // An SOS session shares nothing, so an invitation starts from the usual defaults. Until a toggle is touched the
-  // default follows the family's links as they load.
+  // An SOS session shares nothing, so an invitation starts from the usual defaults; so does a referral from a practice
+  // that pays for the family (its switches are saved off). Until a toggle is touched the default follows the family's
+  // links as they load.
   const [picked, setScopes] = useState<Scopes | null>(null);
-  const scopes = picked ?? existing?.scopes ?? (!invite && from?.scopes ? from.scopes : defaultScopes);
+  const scopes = picked ?? handoffStartScopes(h, care, defaultScopes);
   // Busy until the read after the decision has finished (decideHandoff waits for it), so the card goes away without
   // offering the buttons again; if it is still pending after that read, the buttons work again.
   const [busy, setBusy] = useState(false);
