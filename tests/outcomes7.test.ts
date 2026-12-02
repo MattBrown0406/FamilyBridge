@@ -94,7 +94,26 @@ test('stage on a day: the last change up to that day, else the fallback', () => 
   const changes = [change({ from: null, to: 'active', at: '2026-09-01T12:00:00Z', atStart: true }), change({ from: 'active', to: 'treatment', at: '2026-10-11T12:00:00Z' })];
   assert.equal(o.stageOn(changes, '2026-10-10', 'recovery'), 'active');
   assert.equal(o.stageOn(changes, '2026-10-31', 'recovery'), 'treatment');
-  assert.equal(o.stageOn([change({ to: 'treatment', beforeRecords: true })], '2026-10-31', 'active'), 'active');
+  // With only the row written when the history began: the stage then, not the stage now.
+  assert.equal(o.stageOn([change({ to: 'treatment', beforeRecords: true })], '2026-10-31', 'active'), 'treatment');
+  assert.equal(o.stageOn([], '2026-10-31', 'recovery'), 'recovery');
+});
+
+test('stage on a day: before the first dated change, the stage it moved from (not the stage now)', () => {
+  // A family from before the history (still using then) that went into treatment on Feb 10.
+  const ch = [
+    change({ from: null, to: 'active', at: '2026-12-02T00:00:00Z', beforeRecords: true }),
+    change({ from: 'active', to: 'treatment', at: '2027-02-10T18:00:00Z' }),
+  ];
+  assert.equal(o.stageOn(ch, '2027-01-31', 'treatment'), 'active');
+  assert.equal(o.stageOn(ch, '2027-02-28', 'active'), 'treatment');
+  const fam = { familyId: 'f', stage: 'treatment', alignment: [], alignmentMap: [], members: [], boundaries: [] };
+  assert.deepEqual(o.practiceProof([fam], '2027-01', ch, '2027-01-31').treatment, { started: 0, inCare: 0, families: 1 });
+  assert.deepEqual(o.practiceProof([fam], '2027-02', ch, '2027-02-28').treatment, { started: 1, inCare: 1, families: 1 });
+  // A practice sees only the changes since it connected: the first one it sees says where the family was before.
+  assert.equal(o.stageOn([change({ from: 'recovery', to: 'active', at: '2027-03-01T12:00:00Z' })], '2027-02-15', 'active'), 'recovery');
+  // The row written when the family was made: where it started, also for days before it existed (not counted then).
+  assert.equal(o.stageOn([change({ from: null, to: 'active', at: '2027-01-20T18:00:00Z', atStart: true }), change({ from: 'active', to: 'treatment', at: '2027-03-05T18:00:00Z' })], '2026-12-31', 'treatment'), 'active');
 });
 
 test('stage change rows: read as the app uses them; a row it can\'t read is skipped', () => {
