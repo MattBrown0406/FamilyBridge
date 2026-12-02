@@ -120,7 +120,7 @@ test('crisis check: a screen hook runs it in the background and only ever adds t
 });
 
 // The server function.
-function server(opts: { user?: Row | null; usage?: { data: unknown; error: unknown }; ai?: Row | Error; env?: Record<string, string> } = {}) {
+function server(opts: { user?: Row | null; usage?: { data: unknown; error: unknown }; ai?: Row | Error; env?: Record<string, string>; switchOn?: { data: unknown; error: unknown }; family?: string | null } = {}) {
   const calls: { p: Row; o: Row }[] = [];
   const logged: string[] = [];
   const rpcs: string[] = [];
@@ -137,8 +137,20 @@ function server(opts: { user?: Row | null; usage?: { data: unknown; error: unkno
   }
   const sb = {
     auth: { getUser: async () => ({ data: { user: opts.user === undefined ? { id: 'u1', user_metadata: { ai_consent_at: 'x' } } : opts.user } }) },
-    rpc: async (name: string) => (rpcs.push(name), opts.usage ?? { data: true, error: null }),
+    rpc: async (name: string, args?: Row) => {
+      rpcs.push(name);
+      if (name === 'feature_on') {
+        switchArgs.push(args ?? {});
+        return opts.switchOn ?? { data: true, error: null };
+      }
+      return opts.usage ?? { data: true, error: null };
+    },
+    from: (_t: string) => {
+      const q: any = { select: () => q, eq: () => q, limit: async () => ({ data: opts.family ? [{ family_id: opts.family }] : [], error: null }) };
+      return q;
+    },
   };
+  const switchArgs: Row[] = [];
   let handler: any;
   const env = opts.env ?? { SUPABASE_URL: 'https://x', SUPABASE_ANON_KEY: 'a', ANTHROPIC_API_KEY: 'k' };
   loadModule('supabase/functions/crisis-check/index.ts', {
@@ -150,7 +162,7 @@ function server(opts: { user?: Row | null; usage?: { data: unknown; error: unkno
     const r = await handler(new Request('https://x', { method: 'POST', headers: { Authorization: 'Bearer t' }, body: JSON.stringify(body) }));
     return { status: r.status, body: await r.json().catch(() => null) };
   };
-  return { call, calls, logged, rpcs };
+  return { call, calls, logged, rpcs, switchArgs };
 }
 
 test('crisis-check function: signed in, AI agreement, a text, and the per-person limit, before any model call', async () => {
@@ -166,6 +178,24 @@ test('crisis-check function: signed in, AI agreement, a text, and the per-person
   assert.equal((await limited.call({ text: 'he took pills' })).status, 429);
   assert.equal(limited.calls.length, 0);
   assert.deepEqual(limited.rpcs, ['bump_crisis_check']);
+});
+
+test('crisis-check function: the ai_crisis_check switch off answers busy before counting or calling the model; unreadable is on', async () => {
+  const env = { SUPABASE_URL: 'https://x', SUPABASE_ANON_KEY: 'a', ANTHROPIC_API_KEY: 'k', SUPABASE_SERVICE_ROLE_KEY: 's' };
+  const off = server({ env, family: 'fam-1', switchOn: { data: false, error: null } });
+  const r = await off.call({ text: 'he took pills' });
+  assert.equal(r.status, 503);
+  assert.deepEqual(r.body, { error: 'busy' });
+  assert.equal(off.calls.length, 0, 'no model call');
+  assert.deepEqual(off.rpcs, ['feature_on'], 'not counted against the limit');
+  assert.deepEqual(off.switchArgs[0], { p_key: 'ai_crisis_check', p_family: 'fam-1', p_default: true });
+  // On (the family's row, the stage's, everyone's, or the default).
+  const on = server({ env, family: null });
+  assert.equal((await on.call({ text: 'he took pills' })).status, 200);
+  assert.equal(on.switchArgs[0].p_family, null, 'an account with no family reads everyone\'s setting');
+  // Before migration 20261201000000 (no feature_on) or a failed read: on.
+  const missing = server({ env, switchOn: { data: null, error: { code: 'PGRST202', message: 'Could not find the function public.feature_on' } } });
+  assert.equal((await missing.call({ text: 'he took pills' })).status, 200);
 });
 
 test('crisis-check function: a fast small model with a short timeout, the text fenced as data, a clean verdict back', async () => {
