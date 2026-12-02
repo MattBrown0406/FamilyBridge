@@ -9,6 +9,8 @@
     "body": "Esta página es para los administradores de FamilyBridge. Tu cuenta no tiene acceso de administrador.",
     "back": "Volver a la app"
   },
+  "familyTitle": "Familia",
+  "practiceTitle": "Consulta",
   "sections": {
     "overview": "Resumen",
     "families": "Familias",
@@ -172,7 +174,7 @@
     "quarterly": "Extender un trimestre",
     "annual": "Extender un año"
   },
-  "planNote": "Elegir un plan aquí otorga un periodo de cobro, y Extender agrega otro; úsalos para las prácticas que cobras tú. Las prácticas que pagan en la App Store o en línea con Square se actualizan solas. Los planes de pago incluyen Family Plus para las familias de la práctica. La marca blanca está incluida para todas las prácticas.",
+  "planNote": "Elegir un plan aquí otorga un periodo de cobro, y Extender agrega otro; úsalos para las consultas que cobras tú. Las consultas que pagan en la App Store o en línea con Square se actualizan solas. Los planes de pago incluyen Family Plus para las familias de la consulta. La marca blanca está incluida para todas las consultas.",
   "plans": {
     "none": "Prueba",
     "solo": "Solo",
@@ -204,10 +206,10 @@
   },
   "confirm": {
     "removeMember": "¿Quitar a {{name}} de esta familia? Su cuenta pierde el acceso de inmediato.",
-    "removeStaff": "¿Quitar a {{name}} de esta práctica? Pierde el acceso a todas las familias de inmediato.",
-    "regenerate": "¿Crear códigos nuevos? Todos los códigos de familia y de personal que compartió esta práctica dejarán de funcionar.",
+    "removeStaff": "¿Quitar a {{name}} de esta consulta? Pierde el acceso a todas las familias de inmediato.",
+    "regenerate": "¿Crear códigos nuevos? Todos los códigos de familia y de personal que compartió esta consulta dejarán de funcionar.",
     "disable": "¿Desactivar {{email}}? No podrá iniciar sesión hasta que vuelvas a activar la cuenta.",
-    "removePlan": "¿Quitar ahora el plan de pago de esta práctica? Sus familias pierden Family Plus incluido. Si paga con Square, también se detiene su renovación, para que no se cobre de nuevo la tarjeta. Una suscripción de la App Store no se detiene: quien la paga la cancela con Apple.",
+    "removePlan": "¿Quitar ahora el plan de pago de esta consulta? Sus familias pierden Family Plus incluido. Si paga con Square, también se detiene su renovación, para que no se cobre de nuevo la tarjeta. Una suscripción de la App Store no se detiene: quien la paga la cancela con Apple.",
     "removePlanYes": "Quitar plan",
     "turnOn": "Activar",
     "turnOff": "Desactivar",
@@ -221,15 +223,15 @@
   "plusPill": "Plus",
   "errors": {
     "familyNotFound": "No se encontró la familia.",
-    "practiceNotFound": "No se encontró la práctica.",
+    "practiceNotFound": "No se encontró la consulta.",
     "typeFamily": "Escribe el nombre de la familia exactamente para confirmar.",
-    "typePractice": "Escribe el nombre de la práctica exactamente para confirmar.",
+    "typePractice": "Escribe el nombre de la consulta exactamente para confirmar.",
     "typeEmail": "Escribe el correo exactamente para confirmar.",
     "selfDisable": "No puedes desactivar tu propia cuenta.",
     "selfDelete": "No puedes eliminar tu propia cuenta desde aquí.",
-    "squareCancel": "No se pudo cancelar la renovación de Square de esta práctica, así que no se eliminó. Cancélala primero en Square y vuelve a intentarlo.",
-    "squareCancelPlan": "No se pudo detener la renovación de Square de esta práctica, así que no se quitó el plan. Cancélala primero en Square y vuelve a intentarlo.",
-    "checkoutFinishing": "Un pago de esta práctica todavía se está procesando, así que no se eliminó. Vuelve a intentarlo en unos minutos.",
+    "squareCancel": "No se pudo cancelar la renovación de Square de esta consulta, así que no se eliminó. Cancélala primero en Square y vuelve a intentarlo.",
+    "squareCancelPlan": "No se pudo detener la renovación de Square de esta consulta, así que no se quitó el plan. Cancélala primero en Square y vuelve a intentarlo.",
+    "checkoutFinishing": "Un pago de esta consulta todavía se está procesando, así que no se eliminó. Vuelve a intentarlo en unos minutos.",
     "noEmail": "Esta cuenta no tiene correo.",
     "adminsOnly": "Solo los administradores de FamilyBridge pueden hacer esto.",
     "busy": "Las herramientas de administración están ocupadas. Vuelve a intentarlo en un minuto.",

@@ -27,7 +27,7 @@
   "pro": {
     "title": "Progress reports",
     "intro": "Make a progress report for a court, probation, an employer, an insurer or a referring program in one tap. You can only make one under an authorization the person in recovery signs on their own phone, naming who receives it, what's in it and until when.",
-    "demo": "In the demo you can see how reports work. With a real family you ask for an authorization here, the person in recovery signs or declines it in their app, and each report you make is logged and shows in the family's access log.",
+    "demo": "Reports aren't made in the demo. With a real family you ask for an authorization here, the person in recovery signs or declines it in their app, and each report you make is logged and shows in the family's access log.",
     "authorizations": "Authorizations",
     "loading": "Loading authorizations…",
     "noAuthorizations": "No authorizations yet. Ask the person in recovery for one before you make a report.",

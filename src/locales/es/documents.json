@@ -118,9 +118,9 @@
   },
   "pro": {
     "title": "Documentos y autorizaciones compartidos contigo",
-    "none": "Aún no hay nada compartido. Un familiar puede compartir un documento contigo, o firmar una autorización que nombre a tu consultorio, desde Documentos.",
+    "none": "Aún no hay nada compartido. Un familiar puede compartir un documento contigo, o firmar una autorización que nombre a tu consulta, desde Documentos.",
     "release": "Autorización firmada por {{name}}",
-    "note": "Solo ves lo que la familia decidió compartir con tu consultorio. Una autorización muestra lo que permite quien la firmó; sigue tus propios requisitos de consentimiento antes de compartir cualquier cosa.",
+    "note": "Solo ves lo que la familia decidió compartir con tu consulta. Una autorización muestra lo que permite quien la firmó; sigue tus propios requisitos de consentimiento antes de compartir cualquier cosa.",
     "noteLicensed": "Tu plan cubre a esta familia: ves todos los documentos compartidos en la familia, y los privados de cada persona con su propia autorización. Sigue tus propios requisitos de consentimiento antes de compartir algo."
   }
 }

@@ -72,6 +72,10 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     if (!(name in deps) && name === '@/components/admin/AdminEntry') return { AdminEntry: 'AdminEntry' };
     // How a typed code is read (December 2): a plain function, the real one.
     if (!(name in deps) && name === '@/lib/codes') return loadModule('src/lib/codes.ts', {});
+    // Where a row of tabs scrolls to show the chosen one (December 2): a plain function, the real one.
+    if (!(name in deps) && name === '@/lib/revealTab') return loadModule('src/lib/revealTab.ts', {});
+    // Reading again when a screen or the app comes back (December 2): screens' tests of other things never come back.
+    if (!(name in deps) && name === '@/lib/useOnReturn') return { useOnReturn: () => {} };
     if (!(name in deps) && name === '@/lib/orgName') return loadModule('src/lib/orgName.ts', {});
     if (!(name in deps) && name === '@/lib/demoAge') return loadModule('src/lib/demoAge.ts', {});
     if (!(name in deps) && name === '@/lib/meetingNext') return loadModule('src/lib/meetingNext.ts', {});

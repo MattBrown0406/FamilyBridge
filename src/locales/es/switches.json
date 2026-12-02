@@ -3,7 +3,7 @@
     "title": "Interruptores de funciones",
     "body": "Activa o desactiva una función sin una versión nueva. El ajuste propio de una familia gana sobre el de su etapa, y este sobre el de todas. La ayuda en crisis no se puede desactivar.",
     "everyone": "Todas",
-    "practiceSide": "Este solo lo leen las prácticas, así que tiene un único ajuste para todas.",
+    "practiceSide": "Este solo lo leen las consultas, así que tiene un único ajuste para todas.",
     "stage": "Familias: {{stage}}",
     "family": "Esta familia",
     "default": "Predeterminado ({{value}})",

@@ -9,6 +9,8 @@
     "body": "This page is for FamilyBridge admins. Your account doesn't have admin access.",
     "back": "Back to the app"
   },
+  "familyTitle": "Family",
+  "practiceTitle": "Practice",
   "sections": {
     "overview": "Overview",
     "families": "Families",

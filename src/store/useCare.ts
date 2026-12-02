@@ -32,6 +32,12 @@ const bought = new Map<string, number>(); // family → until when
 /** The message to a practice being sent, for a retry of the same words. */
 const sendingMessage = { text: '', id: '' };
 const CREDIT_WAIT = 30 * 60e3;
+/**
+ * A purchase the store has been asked for and hasn't answered yet. Marked before the store's sheet opens, so an app
+ * closed (or killed while a bank's own app approves the payment) with the purchase still settling doesn't come back
+ * offering to buy again. Short: if nothing was paid after all, buying is on offer again in ten minutes, not thirty.
+ */
+const PURCHASE_WAIT = 10 * 60e3;
 /** A payment the store is holding (Ask to Buy) can take a while, but not so long that a declined one blocks SOS for days. */
 const HELD_WAIT = 2 * 3600e3;
 /** On the device too: paying $399, then closing the app before the credit arrives, must not offer the purchase again. */
@@ -364,9 +370,10 @@ export function useCare() {
 
   /**
    * Buy one extra 24-hour session, then wait for the server to record the credit
-   * (RevenueCat → webhook). Returns 'ok' | 'cancelled' | 'pending' | 'unavailable' | 'error'.
+   * (RevenueCat → webhook). Returns 'ok' | 'cancelled' | 'pending' | 'unavailable' | 'error' | 'held', or 'covered'
+   * when the family has a session to use already and nothing was bought.
    */
-  const buyExtraSession = useCallback(async (): Promise<'ok' | 'cancelled' | 'pending' | 'unavailable' | 'error' | 'held'> => {
+  const buyExtraSession = useCallback(async (): Promise<'ok' | 'cancelled' | 'pending' | 'unavailable' | 'error' | 'held' | 'covered'> => {
     if (!synced) {
       update((s) => {
         const c = s.care ?? EMPTY;
@@ -377,25 +384,47 @@ export function useCare() {
     }
     const pkg = await getCrisisPackage();
     if (!pkg) return 'unavailable';
-    const before = (await crisisStatus().catch(() => null))?.credits ?? 0;
+    const family = state.familyId ?? 'demo';
+    // What the family has now, not what the screen last showed: that can be from before the subscription renewed (a new
+    // included session) or before a free session was given. With a session to use there is nothing to buy, and when
+    // the server can't say, $399 isn't charged on a guess.
+    let now: CrisisLineStatus;
+    try {
+      now = await crisisStatus();
+    } catch {
+      return 'error';
+    }
+    if (now.includedRemaining >= 1 || now.credits >= 1) return 'covered';
+    // A purchase from this phone is still settling: another one now would charge twice.
+    await readBought();
+    if (creditPending()) return 'pending';
+    const before = now.credits;
     let paid: boolean;
+    // Marked before the store is asked (see PURCHASE_WAIT), and taken back when the store says nothing was bought.
+    markBought(family, PURCHASE_WAIT);
     try {
       // Tagged with the family on screen, so the credit lands where it's polled for below (not the buyer's oldest family).
       paid = await buyCrisisSession(pkg, state.familyId ?? undefined);
     } catch (e) {
-      if (!isPaymentPending(e)) return 'error';
+      if (!isPaymentPending(e)) {
+        clearBought(family);
+        return 'error';
+      }
       // Waiting for approval: another purchase now would charge twice once it's approved.
-      markBought(state.familyId ?? 'demo', HELD_WAIT);
+      markBought(family, HELD_WAIT);
       return 'held';
     }
-    if (!paid) return 'cancelled';
-    markBought(state.familyId ?? 'demo', CREDIT_WAIT);
+    if (!paid) {
+      clearBought(family);
+      return 'cancelled';
+    }
+    markBought(family, CREDIT_WAIT);
     for (let i = 0; i < 15; i++) {
       await new Promise((r) => setTimeout(r, 2000));
       if (((await crisisStatus().catch(() => null))?.credits ?? 0) > before) return 'ok';
     }
     return 'pending';
-  }, [synced, update, crisisStatus, state.familyId]);
+  }, [synced, update, crisisStatus, creditPending, state.familyId]);
 
   /**
    * An urgent message to the family's professional. Resolves true once the server has it (and the practice was alerted).

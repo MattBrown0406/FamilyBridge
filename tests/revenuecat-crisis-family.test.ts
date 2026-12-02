@@ -116,7 +116,7 @@ test('the app tags an extra SOS purchase with the family on screen before buying
     '@/lib/errors': { friendlyError: (m: string) => m },
     '@/lib/id': { uid: () => 'id' },
     '@/lib/scores': { canManageFamily: () => true },
-    '@/lib/supabase': { supabase: { rpc: async () => ({ data: { credits: 1 }, error: null }) } },
+    '@/lib/supabase': { supabase: { rpc: async () => ({ data: { configured: true, credits: 0, included_remaining: 0 }, error: null }) } },
     '@/store/careMap': { DEFAULT_SCOPES: {}, isLinkLive: () => true, messageTo: () => null, serverNowMs: () => Date.now() },
     '@/lib/purchases': { buyCrisisSession: async (...a: unknown[]) => (passed.push(a), false), getCrisisPackage: async () => ({ identifier: 'sos' }) },
     '@/store/FamilyStore': { useFamily: () => ({ state: { familyId: 'famB', members: [] }, me: { id: 'm1' }, mode: 'synced', update: () => {}, refresh: async () => {}, poll: async () => {} }) },

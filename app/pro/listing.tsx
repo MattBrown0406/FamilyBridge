@@ -12,7 +12,7 @@ import { orgPaid } from '@/lib/chatRelease';
 import { relTime } from '@/lib/dates';
 import { LISTING_ROLES, US_STATES, myListing, myReviews, replyToReview, saveMyListing, setListingPaused, type DirectoryReview, type ListingInput, type ProListing } from '@/lib/directory';
 import { limitTyped } from '@/lib/limits';
-import { LISTING_MAX, cleanStates, listingDraft, listingProblems, needsLicense } from '@/lib/listingRules';
+import { LISTING_MAX, cleanStates, listingDraft, listingProblems, needsLicense, orgCanList } from '@/lib/listingRules';
 import { serverNowMs } from '@/lib/serverClock';
 import { useFamily } from '@/store/FamilyStore';
 import { usePro } from '@/store/ProStore';
@@ -122,7 +122,10 @@ export default function ListingScreen() {
   const mine = read && read.staffId === meId ? read : null;
   const listing = mine?.listing ?? null;
   const reviews = mine?.reviews ?? [];
-  const showForm = paid && !!mine && (editing || !listing);
+  // A treatment program, an outpatient program or a sober living home isn't listed (the server refuses the save): say
+  // so instead of the form.
+  const listable = orgCanList(pro.org.kind);
+  const showForm = paid && listable && !!mine && (editing || !listing);
   const approvedOnce = listing?.status === 'approved' || listing?.status === 'paused';
   const problems = showProblems ? listingProblems({ ...draft, servesStates: draft.inPerson ? draft.servesStates : [] }) : [];
   const regulated = needsLicense(draft.roles);
@@ -146,6 +149,12 @@ export default function ListingScreen() {
         </Card>
       ) : null}
 
+      {paid && !listable ? (
+        <Card tint={colors.sunriseSoft}>
+          <Small style={{ color: colors.ink }}>{t('errors.treatmentProgram')}</Small>
+        </Card>
+      ) : null}
+
       {readErr ? (
         <Card tint={colors.coralSoft} style={{ gap: space(2) }}>
           <Small style={{ color: colors.ink }}>{readErr}</Small>
@@ -161,7 +170,7 @@ export default function ListingScreen() {
           busy={busy}
           onPause={pause}
           onEdit={
-            paid && !editing
+            paid && listable && !editing
               ? () => {
                   setDraft(listingDraft(listing));
                   setShowProblems(false);

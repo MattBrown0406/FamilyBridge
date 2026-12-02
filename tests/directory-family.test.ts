@@ -74,7 +74,7 @@ test('a request shares the answers searched with and the message, nothing else, 
   assert.match(screenSrc, /await sendRequest\(familyId, askFor\.staffId, searched, message\.trim\(\)\.slice\(0, MESSAGE_MAX\)\);/);
   assert.match(screenSrc, /t\('ask\.consent', \{ name: askFor\.name, practice: askFor\.orgName \}\)/);
   assert.match(en.ask.consent, /your first name, your family's name, your answers to these questions and this message with \{\{name\}\} and their practice, \{\{practice\}\}/);
-  assert.match(es.ask.consent, /tu nombre de pila, el nombre de tu familia, tus respuestas a estas preguntas y este mensaje con \{\{name\}\} y su práctica, \{\{practice\}\}/);
+  assert.match(es.ask.consent, /tu nombre de pila, el nombre de tu familia, tus respuestas a estas preguntas y este mensaje con \{\{name\}\} y su consulta, \{\{practice\}\}/);
   // The server's refusal (three waiting, already asked) is shown as it came back.
   assert.match(screenSrc, /setSendErr\(e instanceof Error \? e\.message : friendlyError\(null\)\)/);
 });
