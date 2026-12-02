@@ -17,7 +17,7 @@ const order = (f: Facts) => NS.rankSteps(f).map((s: any) => s.kind);
 /* ---------- Priority ---------- */
 
 test('crisis always wins: emergency words beat every to-do, then an overdose-risk window without naloxone, then a huddle', () => {
-  const everything = NS.STEP_ORDER.filter((k: string) => !k.startsWith('rest') && !['crisisWords', 'unreadChat', 'meetingSoon', 'firstStep', 'planGap'].includes(k)).map((k: string) => todo(k));
+  const everything = NS.STEP_ORDER.filter((k: string) => !k.startsWith('rest') && !['crisisWords', 'insightSafety', 'overdoseWatch', 'unreadChat', 'meetingSoon', 'firstStep', 'planGap'].includes(k)).map((k: string) => todo(k));
   const all = base({ todos: everything, unreadChat: 3, meetingSoon: true, firstStep: { key: 'naloxone', href: '/tools/naloxone' }, plan: { pact: false, boundaries: 0, relapsePlan: false, trustSteps: 0, moneyRulesSet: false } });
   assert.equal(pick({ ...all, crisisWords: true }).kind, 'crisisWords');
   assert.equal(pick({ ...all, crisisWords: true }).href, '/tools/crisis');
@@ -26,18 +26,37 @@ test('crisis always wins: emergency words beat every to-do, then an overdose-ris
   assert.ok(NS.isCrisisStep({ kind: 'huddle' }) && NS.isCrisisStep({ kind: 'crisisWords' }) && !NS.isCrisisStep({ kind: 'moneyVote' }));
 });
 
-test('an overdose-risk window with usable naloxone is still listed, beside today\'s things, not the one step for a month', () => {
-  const f = base({ todos: [todo('checkIn', 'checkin'), todo('overdoseRisk', 'tolerance'), todo('pactToSign', 'pact')], naloxoneReady: true });
-  assert.deepEqual(order(f), ['checkIn', 'overdoseRisk', 'pactToSign']);
-  assert.equal(pick({ ...f, naloxoneReady: false }).kind, 'overdoseRisk');
+test('an overdose-risk window with usable naloxone is a reminder after the plan (not "Safety first", and it can be put aside)', () => {
+  const plan = [todo('pactToSign', 'pact'), todo('boundaryToAgree', 'b1'), todo('alignmentCheck', 'alignment'), todo('lesson', 'lesson')];
+  const f = base({ todos: [todo('checkIn', 'checkin'), todo('overdoseRisk', 'tolerance'), ...plan], naloxoneReady: true });
+  assert.deepEqual(order(f), ['checkIn', 'pactToSign', 'boundaryToAgree', 'alignmentCheck', 'lesson', 'overdoseWatch']);
+  assert.equal(NS.isCrisisStep({ kind: 'overdoseWatch' }), false);
+  // Once today's check-in is done, the plan comes next every day, not the naloxone reminder for a month.
+  assert.equal(pick({ ...f, todos: f.todos.filter((x: any) => x.kind !== 'checkIn') }).kind, 'pactToSign');
+  assert.equal(pick(base({ todos: [todo('overdoseRisk', 'tolerance')], naloxoneReady: true, skip: ['tolerance'] })).kind, 'restPractice', 'put aside');
+  // No usable kit: a crisis, first, and it can't be put aside.
+  const none = { ...f, naloxoneReady: false };
+  assert.equal(pick(none).kind, 'overdoseRisk');
+  assert.equal(pick({ ...none, skip: ['tolerance'] }).kind, 'overdoseRisk');
+  assert.equal(pick(none).todoKey, 'tolerance', 'the to-do\'s own words (and href) either way');
+});
+
+test('a safety warning in a recent Family Insights read is a safety step (helpers only), right after emergency words', () => {
+  const f = base({ todos: [todo('overdoseRisk', 'tolerance'), todo('moneyVote', 'r1')], insightSafety: true });
+  assert.deepEqual(order(f).slice(0, 2), ['insightSafety', 'overdoseRisk']);
+  assert.equal(pick(f).href, '/tools/insights');
+  assert.ok(NS.isCrisisStep({ kind: 'insightSafety' }));
+  assert.equal(pick({ ...f, crisisWords: true }).kind, 'crisisWords');
+  assert.equal(pick({ ...f, skip: ['insightSafety'] }).kind, 'insightSafety', 'never put aside');
+  assert.equal(pick({ ...f, helper: false, role: 'recovery' }).kind, 'overdoseRisk', 'not the person in recovery\'s');
 });
 
 test('the full order: safety, the loved one asking for help, people waiting, the first step, today, the plan, the rest', () => {
   const kinds = ['invite', 'handoffInfo', 'receiptWaiting', 'refill', 'locationAnswered', 'shift', 'lesson', 'alignmentCheck', 'carrying', 'boundaryToAgree', 'pactToSign', 'careTask', 'kit', 'checkIn', 'doses', 'outreachDay', 'apptToday',
     'careMessage', 'apptCheckIn', 'receiptOwed', 'receiptToLook', 'moneyVote', 'handoff', 'joinRequest', 'someoneStruggling', 'locationAsked', 'helpWindow', 'huddle', 'overdoseRisk'];
-  const f = base({ todos: kinds.map((k) => todo(k)), crisisWords: true, unreadChat: 2, meetingSoon: true, firstStep: { key: 'askStart', href: '/(tabs)/coach' }, plan: { pact: false, boundaries: 0, relapsePlan: false, trustSteps: 0, moneyRulesSet: true } });
+  const f = base({ todos: kinds.map((k) => todo(k)), crisisWords: true, insightSafety: true, unreadChat: 2, meetingSoon: true, firstStep: { key: 'askStart', href: '/(tabs)/coach' }, plan: { pact: false, boundaries: 0, relapsePlan: false, trustSteps: 0, moneyRulesSet: true } });
   assert.deepEqual(order(f), [
-    'crisisWords', 'overdoseRisk', 'huddle',
+    'crisisWords', 'insightSafety', 'overdoseRisk', 'huddle',
     'helpWindow',
     'locationAsked', 'someoneStruggling', 'joinRequest', 'handoff', 'moneyVote', 'receiptToLook', 'receiptOwed', 'apptCheckIn', 'unreadChat', 'careMessage',
     'firstStep',
@@ -461,4 +480,23 @@ test('the person in recovery never gets the find-a-professional button (its ques
 test('Our progress offers the Alignment Check only to a family helper (not a professional member, not the person in recovery)', () => {
   assert.match(readFileSync('src/components/outcomes/FamilyOutcomes.tsx', 'utf8'), /const helper = isFamilyHelper\(me\.role\);/);
   assert.match(readFileSync('src/data/tools.ts', 'utf8'), /export const isFamilyHelper = \(role: string\) => role !== 'recovery' && role !== 'professional';/);
+});
+
+test('Today\'s focus: a recent Insights read with a safety warning (Family Insights on) shows it as the safety step, with its words', () => {
+  const recent = new Date(Date.now() - 2 * 864e5).toISOString();
+  const read = (createdAt: string, safety: string | null) => [{ createdAt, data: { safety, headline: 'h' } }];
+  const on = focus({ state: { insightsEnabled: true, insights: read(recent, 'If he is talking about not wanting to live, call or text 988.') } });
+  const c = on.card([td('r1', 'moneyVote')]);
+  assert.equal(c.step.kind, 'insightSafety');
+  assert.equal(c.view.sub, 'If he is talking about not wanting to live, call or text 988.');
+  c.onStart();
+  assert.deepEqual(on.pushed, ['/tools/insights']);
+  const old = focus({ state: { insightsEnabled: true, insights: read(new Date(Date.now() - 8 * 864e5).toISOString(), 'x') } });
+  assert.equal(old.card([td('r1', 'moneyVote')]).step.kind, 'moneyVote', 'older than a week');
+  assert.equal(focus({ state: { insightsEnabled: false, insights: read(recent, 'x') } }).card([td('r1', 'moneyVote')]).step.kind, 'moneyVote', 'Insights off');
+  assert.equal(focus({ state: { insightsEnabled: true, insights: read(recent, null) } }).card([td('r1', 'moneyVote')]).step.kind, 'moneyVote', 'no warning');
+  // The Insights screen shows the warning first, before anything else.
+  const ins = readFileSync('app/tools/insights.tsx', 'utf8');
+  const body = ins.slice(ins.indexOf('<Screen>\n      <Stack.Screen'));
+  assert.ok(body.indexOf('{d?.safety ? (') < body.indexOf('<Intro') && body.indexOf('{d?.safety ? (') < body.indexOf('<ShiftsCard />'));
 });

@@ -73,12 +73,17 @@ test('Talk is a flow: before → during → after, plus checking a message; help
     assert.deepEqual(v.more, ['letters']);
   }
   assert.ok(talkFlow('parent', undefined).steps[0].items.includes('letters'));
-  // The person in recovery: plan, Live Coaching, debrief and the reply check (no rehearse, letters or outreach).
+  // The person in recovery: Live Coaching in person or on the phone, as 6.3.2's Coach screen gave them (plan a talk,
+  // "How did it go?", Check my reply, rehearse, letters and outreach are the family helpers').
   for (const stage of STAGES) {
     const me = talkFlow('recovery', stage);
-    assert.deepEqual(me.steps.flatMap((s) => s.items), ['talkPlan', 'liveCoach', 'debrief', 'replyCheck']);
+    assert.deepEqual(me.steps.flatMap((s) => s.items), ['liveCoach']);
     assert.deepEqual(me.more, []);
   }
+  const { liveWays } = await import('../src/lib/hubs');
+  assert.deepEqual(liveWays('recovery').map((w: any) => w.key), ['inPerson', 'phone']);
+  assert.deepEqual(liveWays('parent').map((w: any) => w.key), ['inPerson', 'phone', 'text']);
+  assert.match(readFileSync('app/(tabs)/talk.tsx', 'utf8'), /\{liveWays\(me\.role\)\.map\(\(w\) => \(/);
   for (const href of Object.values(TALK_ROUTES)) assert.ok(existsSync(`app${href}.tsx`), href);
   // The AI Coach lost its tab (it is Today's front door): Talk keeps a way to it.
   assert.match(readFileSync('app/(tabs)/talk.tsx', 'utf8'), /<HubTile href="\/coach"/);
