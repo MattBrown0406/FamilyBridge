@@ -146,7 +146,7 @@ function server(opts: { user?: Row | null; usage?: { data: unknown; error: unkno
       return opts.usage ?? { data: true, error: null };
     },
     from: (_t: string) => {
-      const q: any = { select: () => q, eq: () => q, limit: async () => ({ data: opts.family ? [{ family_id: opts.family }] : [], error: null }) };
+      const q: any = { select: () => q, eq: () => q, order: () => q, limit: async () => ({ data: opts.family ? [{ family_id: opts.family }] : [], error: null }) };
       return q;
     },
   };

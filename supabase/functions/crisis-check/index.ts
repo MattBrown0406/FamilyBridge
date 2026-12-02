@@ -78,7 +78,7 @@ async function aiCheckOn(userId: string): Promise<boolean> {
   if (!key) return true;
   try {
     const admin = createClient(Deno.env.get('SUPABASE_URL')!, key);
-    const { data: rows } = await admin.from('family_members').select('family_id').eq('user_id', userId).eq('status', 'active').limit(1);
+    const { data: rows } = await admin.from('family_members').select('family_id').eq('user_id', userId).eq('status', 'active').order('created_at').limit(1);
     const family = Array.isArray(rows) && rows[0]?.family_id ? rows[0].family_id : null;
     const { data, error } = await admin.rpc('feature_on', { p_key: 'ai_crisis_check', p_family: family, p_default: true });
     if (error) return true;
