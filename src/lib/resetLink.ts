@@ -73,24 +73,51 @@ export interface ResetAttempt {
   session: Promise<Session | null>;
   at: number;
   done?: boolean;
+  /** The account the link signed in, once that is known: what is kept goes when that account leaves this device. */
+  userId?: string;
 }
-/** A link read longer ago than this is forgotten: opening the page with no link then is invalid again. */
+/**
+ * A link read longer ago than this is forgotten for a page opened with no link: that is invalid again. The limit is on
+ * opening the page, not on the form: a form already open keeps its link however long she takes over the new password
+ * (heldResetAttempt), as it did before the link was kept here.
+ */
 export const RESET_ATTEMPT_MS = 30 * 60e3;
 let attempt: ResetAttempt | null = null;
 
-/** The link this page last read, if it was read recently. */
+/** The link this page last read, if it was read recently: for a page opening with no link in its address. */
 export function resetAttempt(now = Date.now()): ResetAttempt | null {
   if (attempt && now - attempt.at > RESET_ATTEMPT_MS) attempt = null;
+  return attempt;
+}
+/**
+ * The link kept now, however long ago it was read: for the form already on screen (its Save, and the address it reads
+ * again while open). Null once the reset is over (endResetAttempt) or its account has left this device
+ * (forgetResetOf), so a form left open after a sign-out saves nothing.
+ */
+export function heldResetAttempt(): ResetAttempt | null {
   return attempt;
 }
 /** A link's sign-in, started once per link (`session` is tried only when this link hasn't been read yet). */
 export function startResetAttempt(key: string, session: () => Promise<Session | null>, now = Date.now()): ResetAttempt {
   const last = resetAttempt(now);
   if (last?.key === key) return last;
-  attempt = { key, session: session(), at: now };
+  const made: ResetAttempt = { key, session: session(), at: now };
+  // Whose link it was, as soon as it has signed in. Until then nobody's: an account that leaves meanwhile (the one that
+  // was signed in here before the link opened) is not this link's.
+  void made.session.then((s) => { if (s) made.userId = s.user.id; }, () => {});
+  attempt = made;
   return attempt;
 }
 /** The reset is over (saved and left, or given up): the page with no link is invalid again. */
 export function endResetAttempt(): void {
   attempt = null;
+}
+/**
+ * This account is leaving this device (Sign out, a session that ended, another account signing in): if the kept link
+ * is the one that signed it in, it goes too, with the sign-in it holds. The next person pressing Back to this page
+ * finds no form and nobody's email. A link still signing in, or another account's, is left alone (the account that
+ * was here before a link opened is told to leave by that very link).
+ */
+export function forgetResetOf(userId: string | null | undefined): void {
+  if (userId && attempt?.userId === userId) attempt = null;
 }

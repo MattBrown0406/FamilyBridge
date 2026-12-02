@@ -15,7 +15,7 @@ import { demoIsStale } from '@/lib/demoAge';
 import { notifyFamily } from '@/lib/notify';
 import { clearFreshFamily, clearPendingCodes, clearPendingInvite, markFreshFamily } from '@/lib/pendingConnect';
 import { friendlyAuthError, CONFIRM_EMAIL } from '@/lib/authErrors';
-import { CONFIRM_REDIRECT } from '@/lib/confirmLink';
+import { CONFIRM_REDIRECT, forgetConfirmation } from '@/lib/confirmLink';
 import { friendlyError } from '@/lib/errors';
 import { configurePurchases, logOutPurchases } from '@/lib/purchases';
 import { AppState } from 'react-native';
@@ -23,6 +23,7 @@ import { clearReminders, retryReminderCleanup } from '@/lib/reminders';
 import { setClockOffset } from '@/lib/serverClock';
 import { registerForPush, unregisterPush } from '@/lib/push';
 import { withEditedStart } from '@/lib/recoveryDays';
+import { forgetResetOf } from '@/lib/resetLink';
 import { supabase } from '@/lib/supabase';
 import { findMyStaff } from '@/store/proSync';
 import { findMyFamily, loadFamily, loadFeature, pushDiff, subscribeFamily, type FamilyChannels, type LocalPart } from '@/store/sync';
@@ -318,6 +319,15 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     // device aren't carried to the next person. Started before the welcome screen opens and reads them. A cold start
     // with no session keeps the code a join or connect link just saved.
     if (identity.current) void clearPendingCodes();
+    // Nor is a password-reset link's sign-in, or what the confirmation page read, kept for them: the reset page holds
+    // its link apart from the screen (resetLink.ts), and someone pressing Back to it after this account signed out
+    // would find its form and its email. Only this account's link (one that is signing in right now is what tells the
+    // account before it to leave), and only when an account is leaving: a start with nobody signed in, which a link
+    // page may be in the middle of, clears nothing.
+    if (identity.current) {
+      forgetResetOf(identity.current);
+      forgetConfirmation();
+    }
     identity.current = null;
     // The server clock offset was this account's reads: the next account's first read (or the demo, all device times)
     // starts from the device's clock, and a read still in flight can't set it afterwards.

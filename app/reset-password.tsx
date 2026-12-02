@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Platform } from 'react-native';
 import { Body, Button, Card, Field, H2, Intro, Screen, Small } from '@/components/ui';
 import { friendlyAuthError } from '@/lib/authErrors';
-import { endResetAttempt, pickResetLink, resetAttempt, resetLinkKey, sessionFromResetLink, startResetAttempt } from '@/lib/resetLink';
+import { endResetAttempt, heldResetAttempt, pickResetLink, resetAttempt, resetLinkKey, sessionFromResetLink, startResetAttempt, type ResetAttempt } from '@/lib/resetLink';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
@@ -26,6 +26,10 @@ export default function ResetPassword() {
   const [done, setDone] = useState(false);
   // The link's sign-in is tried once per link, and kept outside this screen (resetAttempt): this effect runs again when
   // another URL arrives, a code can't be exchanged twice, and the screen itself may be started over (see below).
+  // The link this screen is showing its form for. While the form is open it keeps that link however long she takes (the
+  // half hour is for opening the page with no link), unless the link is over: saved and left, or its account signed out.
+  const mine = useRef<ResetAttempt | null>(null);
+  const openLink = () => (mine.current && heldResetAttempt() === mine.current ? mine.current : null);
   useEffect(() => {
     if (!supabase) return setReady('invalid');
     let cancelled = false;
@@ -40,8 +44,9 @@ export default function ResetPassword() {
       // it on any window message after the sign-in is taken out of it, and it is all a screen started over finds
       // (signing the link in loads the account, and a practice's or a white label's colors redraw every screen). What
       // was read is kept, and a link that didn't work stays invalid.
-      const attempt = key ? startResetAttempt(key, () => sessionFromResetLink(supabase!.auth, parsed)) : resetAttempt();
+      const attempt = key ? startResetAttempt(key, () => sessionFromResetLink(supabase!.auth, parsed)) : openLink() ?? resetAttempt();
       if (!attempt) return !cancelled && setReady('invalid');
+      mine.current = attempt;
       // On the web the link's sign-in sits in the address: once read, take it out of the address bar and the browser's
       // history (the app keeps what it read), so a shared computer doesn't keep a working sign-in in its history.
       if (Platform.OS === 'web' && typeof window !== 'undefined' && (window.location.hash || window.location.search)) {
@@ -76,7 +81,9 @@ export default function ResetPassword() {
       if (changedTo.current !== pw) {
         // The new password goes to whoever is signed in on this browser: only ever the account the link signed in. If
         // that is no longer who is signed in (signed out since, another account in another tab), the link is over.
-        const link = await resetAttempt()?.session;
+        // The form's own link, however long it has been open: taking half an hour over a new password is not a reason
+        // to be told the link is invalid.
+        const link = await openLink()?.session;
         const { data: now } = await supabase.auth.getSession();
         if (!link || now.session?.user.id !== link.user.id) {
           endResetAttempt();
@@ -98,7 +105,7 @@ export default function ResetPassword() {
       }
       const e = await signIn(email, pw);
       if (e) return setErr(e);
-      const attempt = resetAttempt();
+      const attempt = openLink();
       if (Platform.OS === 'web') {
         if (attempt) attempt.done = true;
         return setDone(true);
