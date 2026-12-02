@@ -23,7 +23,9 @@
     "restProgress": "Ver mi progreso",
     "handoff": "Revisar",
     "careMessage": "Abrir",
-    "careTask": "Abrir"
+    "careTask": "Abrir",
+    "insightSafety": "Leerla",
+    "overdoseWatch": "Revisar la naloxona"
   },
   "why": {
     "crisisWords": "Lo que escribiste suena a que podría ser una emergencia. Primero la ayuda; todo lo demás puede esperar.",
@@ -63,7 +65,9 @@
     "handoff": "Tu equipo de atención recomienda un siguiente paso. Tú eliges qué se comparte.",
     "careMessage": "Tu equipo de atención te escribió.",
     "careTask": "De tu equipo de atención.",
-    "handoffInfo": "Esto lo decide uno de tus padres o tu pareja."
+    "handoffInfo": "Esto lo decide uno de tus padres o tu pareja.",
+    "insightSafety": "Family Insights notó algo sobre la seguridad en lo que registró tu familia. Léelo ahora.",
+    "overdoseWatch": "Tienen naloxona a la mano. Estas primeras semanas todavía tienen más riesgo de sobredosis: tenla donde todos la encuentren."
   },
   "steps": {
     "crisisWords": {
@@ -123,6 +127,9 @@
     "careTask": {
       "title_one": "{{count}} tarea de tu equipo de atención",
       "title_other": "{{count}} tareas de tu equipo de atención"
+    },
+    "insightSafety": {
+      "title": "Una nota de seguridad de Family Insights"
     }
   },
   "tell": {

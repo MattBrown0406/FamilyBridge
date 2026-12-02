@@ -469,9 +469,11 @@ test('every code is named for what it is, in English and Spanish', () => {
     assert.match(at(care, 'connect.placeholder'), practice, lang);
     assert.match(at(pro, 'connectCodeLabel'), practice, lang);
     assert.match(at(pro, 'staffCodeLabel'), staff, lang);
-    // Professionals are told the code is for a family starting out, under Start our family.
+    // Professionals are told the code is for a family starting out, under the setup screen's practice-code choice (7.0:
+    // they pick what's happening, then "Have a code from a professional?").
+    const choice = at(auth, 'onboarding.haveCode');
     for (const k of ['connectCodeBody', 'connectCodeBodyPaid', 'connectShare', 'connectSharePaid', 'connectFamilies.message', 'connectFamilies.messagePaid']) {
-      assert.match(at(pro, k), lang === 'en' ? /Start our family/ : /Crear nuestra familia/, `${lang} ${k}`);
+      assert.ok(at(pro, k).includes(choice), `${lang} ${k}`);
     }
   }
 });

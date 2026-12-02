@@ -23,7 +23,9 @@
     "restProgress": "See my progress",
     "handoff": "Review",
     "careMessage": "Open",
-    "careTask": "Open"
+    "careTask": "Open",
+    "insightSafety": "Read it",
+    "overdoseWatch": "Check naloxone"
   },
   "why": {
     "crisisWords": "What you wrote sounds like it could be an emergency. Help comes first; everything else can wait.",
@@ -63,7 +65,9 @@
     "handoff": "Your care team recommends a next step. You choose what's shared.",
     "careMessage": "Your care team wrote to you.",
     "careTask": "From your care team.",
-    "handoffInfo": "A parent or partner decides this one."
+    "handoffInfo": "A parent or partner decides this one.",
+    "insightSafety": "Family Insights noticed something about safety in what your family logged. Read it now.",
+    "overdoseWatch": "Naloxone is at hand. These first weeks still carry a higher overdose risk: keep it where everyone can find it."
   },
   "steps": {
     "crisisWords": {
@@ -123,6 +127,9 @@
     "careTask": {
       "title_one": "{{count}} task from your care team",
       "title_other": "{{count}} tasks from your care team"
+    },
+    "insightSafety": {
+      "title": "A safety note from Family Insights"
     }
   },
   "tell": {

@@ -224,7 +224,7 @@ function easyHome(opts: { me?: any; careTeam?: any[]; status?: any[]; chat?: any
     '@/components/callNumber': { callNumber: (n: string) => called.push(n) },
     '@/components/EasyView': { useEasyView: () => ({ on: true, scale: 1.25, set: async (v: boolean) => { sets.push(v); return null; } }) },
     '@/components/ui': ui, '@/lib/chatSeen': chatSeen(opts.seen ?? null), '@/lib/earCue': { bestVoice: () => opts.voice ?? Promise.resolve('voice') },
-    '@/components/FirstStepCard': { FirstStepCard: 'FirstStepCard' }, '@/components/InviteNextCard': { InviteNextCard: 'InviteNextCard' },
+    '@/components/FirstStepCard': { FirstStepCard: 'FirstStepCard' }, '@/components/InviteNextCard': { InviteNextCard: 'InviteNextCard' }, '@/components/today/FirstRunCard': { FirstRunCard: 'FirstRunCard' },
     '@/components/intake/IntakeParts': { IntakePrompt: 'IntakePrompt' }, '@/components/reports/ReportParts': { AuthorizationPrompt: 'AuthorizationPrompt' },
     '@/components/StartDetailsCard': { StartDetailsCard: 'StartDetailsCard', useStartDetails: (helper: boolean) => ({ pending: !!opts.startPending && helper, finish() {} }) },
     '@/lib/easyStatus': { easyStatus: () => opts.status ?? [{ key: 'neutral' }] }, '@/lib/easyView': easyLib,
@@ -474,6 +474,8 @@ test('audit 2 and 7: Easy Home shows a practice\'s waiting request, and a new fa
   for (const type of ['IntakePrompt', 'AuthorizationPrompt', 'InviteNextCard', 'StartDetailsCard', 'FirstStepCard']) assert.ok(at(type) >= 0, type);
   const firstButton = tree.findIndex((n) => n.type === 'P' && texts(n).includes('buttons.message'));
   assert.ok(at('FirstStepCard') < firstButton && at('InviteNextCard') < firstButton, 'above the four buttons');
+  // 7.0: the words and plan from setup ("What's happening?") come first, as on Today; their own words reach the Coach from it.
+  assert.ok(at('FirstRunCard') >= 0 && at('FirstRunCard') < at('InviteNextCard'), 'the first-run plan, before the invite');
   assert.deepEqual(tree.find((n) => n.type === 'FirstStepCard').props, { helper: true, hold: true }, 'the first step waits for the questions, as on Today');
   // Not pending: no questions card, and the first step isn't held.
   const later = all(easyHome().render());

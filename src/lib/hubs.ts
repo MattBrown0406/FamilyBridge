@@ -92,6 +92,15 @@ export const LIVE_WAYS = [
   { key: 'text', href: '/tools/reply-check' },
 ] as const;
 
+/**
+ * The family helpers' talk tools: plan a talk, "How did it go?" and Check my reply (Live Coaching's "text" way). As in
+ * 6.3.2's Coach screen (and coachRoutes' HELPER_ONLY), the person in recovery doesn't get them.
+ */
+const HELPERS_TALK: ReadonlySet<TalkItem> = new Set<TalkItem>(['talkPlan', 'debrief', 'replyCheck']);
+
+/** Live Coaching's ways in for this person: the "text" way is Check my reply, a helper's tool. */
+export const liveWays = (role: string) => LIVE_WAYS.filter((w) => w.key !== 'text' || role !== 'recovery');
+
 const TALK_FLOW: Record<TalkStep, readonly TalkItem[]> = {
   before: ['talkPlan', 'rehearse', 'letters'],
   during: ['liveCoach'],
@@ -108,6 +117,7 @@ const TALK_TOOL: Partial<Record<TalkItem, ToolKey>> = { rehearse: 'rehearse', le
  */
 export function talkFlow(role: string, stage: FamilyStage | undefined): { steps: { step: TalkStep; items: TalkItem[] }[]; more: TalkItem[] } {
   const ok = (k: TalkItem) => {
+    if (role === 'recovery' && HELPERS_TALK.has(k)) return false;
     const tool = TALK_TOOL[k];
     return !tool || allowed(role, tool);
   };

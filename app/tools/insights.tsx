@@ -150,14 +150,7 @@ export default function Insights() {
   return (
     <Screen>
       <Stack.Screen options={{ title: t('title') }} />
-      <Intro icon="sparkles" color={colors.plum}>
-        {t('intro', { name: lovedName })}
-      </Intro>
-      {/* What changed lately: plain arithmetic on what the family logs, so it is here for every family, Plus or not. */}
-      <ShiftsCard />
-      <FamilyPatternsCard />
-      {live && !plus ? (free.usedUp ? <PlusUpsell feature="insights" usedUp={free.hadFree} /> : <FreeLeft kind="insights" left={free.left} />) : null}
-
+      {/* A safety warning from the latest read comes first, before anything else on the screen (Today links here). */}
       {d?.safety ? (
         <Card tint={colors.coralSoft} style={{ gap: space(2), borderColor: colors.coral }}>
           <Row>
@@ -171,6 +164,14 @@ export default function Insights() {
           </Row>
         </Card>
       ) : null}
+      <Intro icon="sparkles" color={colors.plum}>
+        {t('intro', { name: lovedName })}
+      </Intro>
+      {/* What changed lately: plain arithmetic on what the family logs, so it is here for every family, Plus or not. */}
+      <ShiftsCard />
+      <FamilyPatternsCard />
+      {live && !plus ? (free.usedUp ? <PlusUpsell feature="insights" usedUp={free.hadFree} /> : <FreeLeft kind="insights" left={free.left} />) : null}
+
 
       {!state.insightsEnabled ? (
         <Card style={{ gap: space(3) }}>

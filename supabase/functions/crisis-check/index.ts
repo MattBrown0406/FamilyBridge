@@ -5,6 +5,10 @@
 //   POST { text } → { level: 'none' | 'concern' | 'emergency', categories: ('overdose' | 'suicide' | 'violence' | 'medical' | 'other')[] }
 // Signed-in people who agreed to AI features only; rate-limited per person (bump_crisis_check, migration
 // 20261201000300); short timeout. Nothing is stored and the text is never logged.
+// Feature switch ai_crisis_check (feature_on, migration 20261201000000), checked here too so turning it off in the
+// admin portal also stops phones that couldn't read the switch and direct callers: off answers 'busy' (the app then keeps
+// its word check alone), before the limit is counted. Deploy order: this function may go out before that migration; a
+// missing feature_on (or no service key) reads as on, as the app's default does.
 // Deploy: supabase functions deploy crisis-check --no-verify-jwt (auth is checked below). Secret: ANTHROPIC_API_KEY.
 import Anthropic from 'npm:@anthropic-ai/sdk@0.137.0';
 import { createClient } from 'npm:@supabase/supabase-js@2';
@@ -38,6 +42,8 @@ Deno.serve(async (req) => {
   if (!raw) return json({ error: 'empty' }, 400);
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return json({ error: 'not_configured' }, 503);
 
+  if (!(await aiCheckOn(u.user.id))) return json({ error: 'busy' }, 503);
+
   // Counted before the model runs. A failed count (or the limit's table not there yet) is "busy", never unmetered:
   // the app keeps its word check alone.
   const { data: allowed, error: usageError } = await sb.rpc('bump_crisis_check');
@@ -61,6 +67,26 @@ Deno.serve(async (req) => {
     return json({ error: 'unavailable' }, 502);
   }
 });
+
+/**
+ * Whether ai_crisis_check is on for the caller's family (or, with no family, for everyone). feature_on is server only,
+ * so it is read with the service key. Anything that can't be read (no key, the 7.0 migration not applied yet, a failed
+ * read) is on: the switch's coded default, and the per-person limit still applies.
+ */
+async function aiCheckOn(userId: string): Promise<boolean> {
+  const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  if (!key) return true;
+  try {
+    const admin = createClient(Deno.env.get('SUPABASE_URL')!, key);
+    const { data: rows } = await admin.from('family_members').select('family_id').eq('user_id', userId).eq('status', 'active').limit(1);
+    const family = Array.isArray(rows) && rows[0]?.family_id ? rows[0].family_id : null;
+    const { data, error } = await admin.rpc('feature_on', { p_key: 'ai_crisis_check', p_family: family, p_default: true });
+    if (error) return true;
+    return data !== false;
+  } catch {
+    return true;
+  }
+}
 
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });

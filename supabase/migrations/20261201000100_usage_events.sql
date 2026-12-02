@@ -66,20 +66,23 @@ revoke all on public.usage_daily_counts from anon, authenticated;
  * Record events for one install. p_events: [{ "name": "...", "day": "YYYY-MM-DD" }, ...] (at most 20). A name that isn't
  * on the list is skipped (an app newer than the database); any day but today or yesterday (the server's dates: a batch
  * sent just after midnight) is read as today. A funnel step already counted for this install, or an event already
- * counted that day, is skipped. Every event that arrives counts toward the day's cap (usage_daily_counts); a call that
+ * counted that day, is skipped. Every listed event that arrives counts toward the day's cap (usage_daily_counts); a call that
  * would go over it adds nothing. Answers how many rows were added.
  */
 create or replace function public.track_usage(p_install uuid, p_version text, p_platform text, p_events jsonb)
 returns int language plpgsql security definer set search_path = public as $$
-declare e jsonb; nm text; d date; n int := 0; added int; arrived int;
+declare e jsonb; nm text; d date; n int := 0; added int; arrived int; listed int;
 begin
   if p_install is null or p_version is null or p_version !~ '^[0-9]{1,4}(\.[0-9]{1,4}){0,3}$'
      or p_platform is null or p_platform not in ('ios', 'android', 'web')
      or jsonb_typeof(p_events) is distinct from 'array' or jsonb_array_length(p_events) > 20 then
     raise exception 'bad usage request';
   end if;
-  if jsonb_array_length(p_events) = 0 then return 0; end if;
-  insert into usage_daily_counts (day, n) values (current_date, jsonb_array_length(p_events))
+  -- Only events whose name is on the list count toward the day's cap: junk can't use it up.
+  select count(*) into listed from jsonb_array_elements(p_events) x
+   where jsonb_typeof(x.value) = 'object' and exists (select 1 from usage_event_names u where u.name = x.value ->> 'name');
+  if listed = 0 then return 0; end if;
+  insert into usage_daily_counts (day, n) values (current_date, listed)
   on conflict (day) do update set n = usage_daily_counts.n + excluded.n
   returning usage_daily_counts.n into arrived;
   if arrived > usage_daily_cap() then return 0; end if;

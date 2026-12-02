@@ -101,7 +101,7 @@
     "title": "Patrones en tu familia",
     "why": "Contado a partir de lo que tu familia registra aquí. Sin IA, y nada de {{name}}.",
     "whyOther": "Contado a partir de lo que tu familia registra aquí. Sin IA.",
-    "none": "Todavía no se nota nada. Los patrones aparecen a medida que tu familia registra peticiones, señales de alerta y cómo fueron las conversaciones (\"¿Cómo te fue?\" en el AI Coach).",
+    "none": "Todavía no se nota nada. Los patrones aparecen a medida que tu familia registra peticiones, señales de alerta y cómo fueron las conversaciones (\"¿Cómo te fue?\" en Hablar).",
     "what": {
       "money": "dinero",
       "housing": "un lugar donde quedarse",

@@ -32,6 +32,9 @@ export interface TodayTodo {
   href: Href;
 }
 
+/** How long a Family Insights read's safety warning stays Today's safety step (reads come about once a week). */
+export const INSIGHT_SAFETY_MS = 7 * 864e5;
+
 /** How many of the other to-dos show before "Show more". */
 const ALSO_SHOWN = 4;
 
@@ -85,6 +88,10 @@ export function TodayFocus({ todos: own, helper, hold, children }: { todos: Toda
     state.coach.some((m) => m.from === 'me' && typedWithinADay(m.at, now) && looksLikeCrisis(m.text)) ||
     (!!run?.text && typedWithinADay(run.at, now) && looksLikeCrisis(run.text));
   const meeting = state.nextFamilyMeeting ? Date.parse(state.nextFamilyMeeting) : NaN;
+  // A safety warning in the latest Family Insights read (helpers, while Insights is on) is a safety step for a week.
+  const read = state.insightsEnabled ? state.insights?.[0] : undefined;
+  const readAt = read ? Date.parse(read.createdAt) : NaN;
+  const insightSafety = helper && !!read?.data?.safety && Number.isFinite(readAt) && now - readAt < INSIGHT_SAFETY_MS;
   const rp = state.relapsePlan;
   const facts: NextStepFacts = {
     role: me.role,
@@ -94,6 +101,7 @@ export function TodayFocus({ todos: own, helper, hold, children }: { todos: Toda
     // The pure ranking keeps a plain path; navigation uses the to-do's own href (start(), below), which may be an object.
     todos: todos.map((x) => ({ key: x.key, kind: x.kind, href: typeof x.href === 'string' ? x.href : x.href.pathname })),
     crisisWords,
+    insightSafety,
     naloxoneReady: state.naloxoneKits.some((k) => kitStatus(k) !== 'expired'),
     unreadChat: unreadCount(state.chat, me.id, seenAt),
     meetingSoon: Number.isFinite(meeting) && meeting >= now && meeting - now <= 864e5,
@@ -120,6 +128,8 @@ export function TodayFocus({ todos: own, helper, hold, children }: { todos: Toda
     switch (s.kind) {
       case 'crisisWords':
         return { icon: 'warning', color: colors.coral, title: t('steps.crisisWords.title'), sub: t('steps.crisisWords.sub') };
+      case 'insightSafety':
+        return { icon: 'warning', color: colors.coral, title: t('steps.insightSafety.title'), sub: read?.data?.safety ?? undefined };
       case 'unreadChat':
         return { icon: 'chatbubbles', color: colors.bridge, title: t('steps.unreadChat.title', { count: s.count ?? 0 }), sub: t('steps.unreadChat.sub') };
       case 'meetingSoon':
