@@ -1,6 +1,7 @@
 import { router, usePathname } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
+import { viewAs } from '@/lib/demoPersona';
 import { useFamily } from '@/store/FamilyStore';
 
 /**
@@ -64,7 +65,8 @@ export function DemoSiteBridge() {
         if (path) router.push(path as never);
       } else if (ask.action === 'as' && modeNow.current === 'demo') {
         const who = members.current.find((m) => !m.left && (ask.who === 'recovery' ? m.role === 'recovery' : m.role !== 'recovery' && m.role !== 'professional'));
-        if (who) update((s) => ({ ...s, currentMemberId: who.id }));
+        // Each person's Coach conversation is their own: the tour's switch starts the other person's empty.
+        if (who) update((s) => viewAs(s, who.id));
       }
     };
     window.addEventListener('message', onMessage);

@@ -35,6 +35,12 @@
   "showTranscript": "Show what it's hearing",
   "hideTranscript": "Hide transcript",
   "nothingYet": "Nothing heard yet.",
+  "helpNothingHeard": "Nothing heard yet. Keep the phone close and keep talking: a line to say comes as soon as there are words to go on.",
+  "stopped": {
+    "title": "Listening stopped",
+    "hint": "What was heard so far is still here, and nothing was saved. Keep listening, or get your summary now.",
+    "keep": "Keep listening"
+  },
   "debriefTitle": "Your coaching summary",
   "debriefLoading": "Writing your coaching summary…",
   "noDebrief": "No summary — nothing was heard.",
@@ -44,6 +50,7 @@
     "permission": "FamilyBridge needs microphone and speech-recognition access. Turn them on in Settings → FamilyBridge.",
     "micBusy": "The microphone is busy — usually because a phone call is active on this iPhone. Take the call on another phone on speaker and try again.",
     "unavailable": "Speech recognition isn't available on this device right now.",
+    "interrupted": "Something interrupted the microphone, usually a call, an alarm or leaving FamilyBridge for a moment.",
     "generic": "Live Coaching couldn’t respond just now. It will try again as the conversation goes on.",
     "consent": "Turn on AI features to use Live Coaching.",
     "limit": "You’ve reached today’s Live Coaching limit. It resets tomorrow.",

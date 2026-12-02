@@ -47,5 +47,29 @@
     "cameraDenied": "FamilyBridge can't use the camera. Allow camera access for FamilyBridge in Settings, then try again.",
     "failed": "Couldn't open that file."
   },
-  "medsOwnerOnly": "Medications can only be added by {{name}} (in Medications), so these weren’t included: {{list}}."
+  "medsOwnerOnly": "Medications can only be added by {{name}} (in Medications), so these weren’t included: {{list}}.",
+  "demoSample": {
+    "summary": "Sample plan: step down to outpatient therapy weekly, a psychiatry follow-up, 4 meetings a week, and continued naltrexone. The family is invited to a monthly family group.",
+    "psychiatry": "Psychiatry follow-up",
+    "therapy": "Outpatient therapy",
+    "therapyRepeats": "weekly on Tuesdays",
+    "familyGroup": "Family group",
+    "familyRepeats": "first Saturday monthly",
+    "medName": "Naltrexone",
+    "medPurpose": "Reduces cravings",
+    "goalTitle": "Find a sponsor within 30 days",
+    "goalWhy": "Ongoing accountability after IOP.",
+    "goalSteps": [
+      "Ask at the Tuesday home group",
+      "Exchange numbers",
+      "Call once a week"
+    ],
+    "warningSigns": [
+      "Skipping therapy",
+      "Staying out late with old friends",
+      "Poor sleep"
+    ],
+    "contactRole": "Case manager (sample)",
+    "caution": "Tolerance is lower after treatment — keep naloxone at home."
+  }
 }

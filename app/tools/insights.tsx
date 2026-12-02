@@ -15,6 +15,7 @@ import { LIMITS, limitTyped } from '@/lib/limits';
 import { friendlyError } from '@/lib/errors';
 import { InsightsFreeLimit, refreshInsights } from '@/lib/insights';
 import { insightMoments, insightNextStep } from '@/lib/insightView';
+import { carryText } from '@/lib/talk';
 import { useCrisisCheck } from '@/lib/crisisCheck';
 import { supabase } from '@/lib/supabase';
 import { useAiConsent } from '@/components/AiConsent';
@@ -211,7 +212,7 @@ export default function Insights() {
             <Section title={t('nextStep.title')}>
               <Card tint={colors.bridgeSoft} style={{ gap: space(1.5) }}>
                 <Body>{step}</Body>
-                <Button small kind="secondary" icon="chatbubbles" title={t('nextStep.practice')} onPress={() => router.push({ pathname: '/tools/rehearse', params: { topic: step } })} />
+                <Button small kind="secondary" icon="chatbubbles" title={t('nextStep.practice')} onPress={() => router.push({ pathname: '/tools/rehearse', params: { topic: carryText(step) } })} />
               </Card>
             </Section>
           ) : null}
