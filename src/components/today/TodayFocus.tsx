@@ -9,11 +9,11 @@ import { useCareTodos } from '@/components/today/useCareTodos';
 import { type IconName, Section, Small } from '@/components/ui';
 import { readChatSeen, unreadCount } from '@/lib/chatSeen';
 import { looksLikeCrisis } from '@/lib/coach';
-import { addDays, dayKey } from '@/lib/dayKeys';
+import { dayKey } from '@/lib/dayKeys';
 import { useFeature } from '@/lib/featureSwitches';
 import { DEFAULT_FINANCE_RULES } from '@/lib/financeRules';
 import { readFirstRun, typedWithinADay, type FirstRun } from '@/lib/firstRun';
-import { crisisInOwnCheckIn, isCrisisStep, nextStep, rankSteps, type NextStep, type NextStepFacts, type PlanSection, type StepKind } from '@/lib/nextStep';
+import { checkInCrisisKey, isCrisisStep, nextStep, rankSteps, type NextStep, type NextStepFacts, type PlanSection, type StepKind } from '@/lib/nextStep';
 import { kitStatus } from '@/lib/safety';
 import { canManageFamily } from '@/lib/scores';
 import { putAside as keepAside, readAside } from '@/lib/stepAside';
@@ -61,6 +61,8 @@ export function TodayFocus({ todos: own, helper, hold, children }: { todos: Toda
   const first = useFirstStep(helper, hold);
   // Steps put aside, kept with the family they were put aside in: another family open starts with none.
   const [aside, setAside] = useState<{ familyId: string | undefined; keys: string[] }>({ familyId: state.familyId, keys: [] });
+  // The family and day whose kept "Not now" and "I'm okay" answers have been read from the phone (null: not yet).
+  const [asideRead, setAsideRead] = useState<string | null>(null);
   const [seenAt, setSeenAt] = useState<string | null>(null);
   const [run, setRun] = useState<FirstRun | null>(null);
   const [all, setAll] = useState(false);
@@ -74,7 +76,9 @@ export function TodayFocus({ todos: own, helper, hold, children }: { todos: Toda
       void readFirstRun(familyId, me.userId).then((r) => live && setRun(r));
       // "Not now" lasts the rest of the day on this phone.
       void readAside(familyId, today).then((k) => {
-        if (live) setAside((a) => ({ familyId, keys: [...new Set([...(a.familyId === familyId ? a.keys : []), ...k])] }));
+        if (!live) return;
+        setAside((a) => ({ familyId, keys: [...new Set([...(a.familyId === familyId ? a.keys : []), ...k])] }));
+        setAsideRead(`${familyId ?? ''}|${today}`);
       });
       return () => {
         live = false;
@@ -83,13 +87,18 @@ export function TodayFocus({ todos: own, helper, hold, children }: { todos: Toda
   );
 
   const now = Date.now();
-  // Words that look like an emergency, typed by this person today: to the Coach, at sign-up, or in their own check-in
-  // note (the crisis card there is gone once the screen is left; the next morning Today still leads with safety).
+  // Words that look like an emergency, typed by this person today: to the Coach or at sign-up. Never put aside.
   const crisisWords =
     // The word check, or the AI check's mark on the question (it said emergency).
     state.coach.some((m) => m.from === 'me' && typedWithinADay(m.at, now) && (m.crisis || looksLikeCrisis(m.text))) ||
-    (!!run?.text && typedWithinADay(run.at, now) && looksLikeCrisis(run.text)) ||
-    crisisInOwnCheckIn(state.checkIns ?? [], me.id, today, dayKey(addDays(new Date(now), -1)), looksLikeCrisis);
+    (!!run?.text && typedWithinADay(run.at, now) && looksLikeCrisis(run.text));
+  // Or in their own check-in note today (the crisis card on that screen is gone once it is left). A check-in note is a
+  // journal, and the word check is wide on purpose ("a year ago he overdosed, and I'm grateful" reads as an emergency),
+  // so this one has an "I'm okay": remembered for this note as it reads now, with the steps put aside (`skip`). A note
+  // edited to say something else is read again. Yesterday's note doesn't count: it can no longer be edited.
+  // Not before the phone's kept answers are read: a note already answered must not flash "Get help now" each time
+  // Today opens (the help on the check-in screen itself came up at once, when the note was saved).
+  const checkInCrisis = asideRead === `${familyId ?? ''}|${today}` ? checkInCrisisKey(state.checkIns ?? [], me.id, today, looksLikeCrisis, skip) : null;
   const meeting = state.nextFamilyMeeting ? Date.parse(state.nextFamilyMeeting) : NaN;
   // A safety warning in the latest Family Insights read (helpers, while Insights is on) is a safety step for a week.
   const read = state.insightsEnabled ? state.insights?.[0] : undefined;
@@ -104,6 +113,7 @@ export function TodayFocus({ todos: own, helper, hold, children }: { todos: Toda
     // The pure ranking keeps a plain path; navigation uses the to-do's own href (start(), below), which may be an object.
     todos: todos.map((x) => ({ key: x.key, kind: x.kind, href: typeof x.href === 'string' ? x.href : x.href.pathname })),
     crisisWords,
+    checkInCrisis,
     insightSafety,
     naloxoneReady: state.naloxoneKits.some((k) => kitStatus(k) !== 'expired'),
     unreadChat: unreadCount(state.chat, me.id, seenAt),
@@ -161,13 +171,21 @@ export function TodayFocus({ todos: own, helper, hold, children }: { todos: Toda
     setAside((a) => ({ familyId, keys: [...(a.familyId === familyId ? a.keys : []), s.key] }));
     void keepAside(familyId, today, s.key);
   };
+  // "I'm okay", for the safety step that comes from today's check-in note alone (the only one with an okKey): remembered
+  // on this phone for the rest of today, which is as long as that note counts. It leaves the list below too.
+  const imOkay = (s: NextStep) => {
+    const key = s.okKey;
+    if (!key) return;
+    setAside((a) => ({ familyId, keys: [...(a.familyId === familyId ? a.keys : []), key] }));
+    void keepAside(familyId, today, key);
+  };
 
   // Without the one next step: every step waiting is in the list (the first one too), as Today listed them before.
   const listed = one ? others : rankSteps({ ...facts, skip: [] });
   const shown = all ? listed : listed.slice(0, ALSO_SHOWN);
   return (
     <>
-      {one ? <NextStepCard step={step} view={view(step)} onStart={() => start(step)} onSkip={() => putAside(step)} /> : null}
+      {one ? <NextStepCard step={step} view={view(step)} onStart={() => start(step)} onSkip={() => putAside(step)} onOk={() => imOkay(step)} /> : null}
       {children}
       <Section title={one ? t('also.title') : t('today:forYou', { n: listed.length })}>
         {helper ? (
@@ -180,7 +198,7 @@ export function TodayFocus({ todos: own, helper, hold, children }: { todos: Toda
         {listed.length === 0 ? <Small>{t('also.none')}</Small> : null}
         {shown.map((s) => {
           const v = view(s);
-          return (
+          const row = (
             <Pressable key={s.key} accessibilityRole="button" accessibilityHint={v.sub} onPress={() => start(s)} style={({ pressed }) => [styles.row, { opacity: pressed ? 0.75 : 1 }]}>
               <View style={[styles.icon, { backgroundColor: `${v.color}1F` }]}>
                 <Ionicons name={v.icon} size={16} color={v.color} />
@@ -189,6 +207,15 @@ export function TodayFocus({ todos: own, helper, hold, children }: { todos: Toda
               <Ionicons name="chevron-forward" size={16} color={colors.muted} />
             </Pressable>
           );
+          // With the one next step switched off there is no card: the check-in note's "I'm okay" sits under its row.
+          return s.okKey ? (
+            <View key={s.key} style={{ gap: space(1) }}>
+              {row}
+              <Pressable accessibilityRole="button" onPress={() => imOkay(s)} style={{ alignSelf: 'flex-start', paddingVertical: space(1.5) }}>
+                <Text style={{ color: colors.bridgeDeep, fontWeight: '700' }}>{t('imOkay')}</Text>
+              </Pressable>
+            </View>
+          ) : row;
         })}
         {listed.length > ALSO_SHOWN ? (
           <Pressable accessibilityRole="button" aria-expanded={all} onPress={() => setAll((x) => !x)} style={{ alignSelf: 'flex-start', paddingVertical: space(1.5) }}>

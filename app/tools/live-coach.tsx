@@ -243,7 +243,9 @@ export default function LiveCoach() {
     }
     // Words were heard (a call rang, an alarm, the app left for a moment): they stay, on this screen only, so the
     // summary can still be asked for, and listening can go on from where it stopped.
-    resumeOnActive.current = next.resume ? Date.now() : null;
+    // Only with this screen in front: stopped underneath another screen, nothing starts by itself later, whenever she
+    // comes back to this one ("Keep listening" is still there).
+    resumeOnActive.current = next.resume && focused.current ? Date.now() : null;
     setStopNote(msg);
     setSaved(false);
     setLogged(false);
@@ -321,9 +323,11 @@ export default function LiveCoach() {
     return () => sub.remove();
   }, []);
   // Another screen in front of this one (a notification opened, Crisis & Safety): nothing starts by itself underneath
-  // it, nor when she comes back to this screen later.
+  // it, nor when she comes back to this screen later. Cleared on the way back too: the microphone stays on underneath,
+  // so an interruption can arrive after this screen was covered.
   useFocusEffect(useCallback(() => {
     focused.current = true;
+    resumeOnActive.current = null;
     return () => {
       focused.current = false;
       resumeOnActive.current = null;

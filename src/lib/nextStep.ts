@@ -6,7 +6,8 @@ import type { FamilyStage, Role } from '@/types';
  *
  * The order, first wins:
  * 1. Safety. Words that look like an emergency, a safety warning in the latest Family Insights read, an overdose-risk
- *    window with no usable naloxone, warning signs adding up. Crisis always wins and can't be put aside.
+ *    window with no usable naloxone, warning signs adding up. Crisis always wins and can't be put aside. (One way out:
+ *    when the only reason is today's own check-in note, the person can answer "I'm okay".)
  * 2. The loved one asking for help (the window may be open).
  * 3. Someone waiting on this person: asked where they are, a relative struggling, someone asking to join, a practice's
  *    recommended next step to decide, a money request to decide, a receipt to look at or to send, an appointment to
@@ -80,8 +81,18 @@ export interface NextStepFacts {
   canManage: boolean;
   /** Today's to-dos for this person, each tagged by kind. */
   todos: readonly StepTodo[];
-  /** Words that look like an emergency, typed by this person in the last day (the regex check, as the Coach uses). */
+  /**
+   * Words that look like an emergency, typed by this person in the last day to the Coach or at sign-up (the regex check,
+   * or the AI check's mark). This safety step is never put aside.
+   */
   crisisWords?: boolean;
+  /**
+   * Words that look like an emergency in this person's own check-in note today, not yet answered "I'm okay": the key
+   * that answer is remembered under (checkInCrisisKey; leave out once answered). A check-in note is a journal ("a year
+   * ago he overdosed, and today I'm grateful"), so the step it raises alone has an "I'm okay" way out. With
+   * `crisisWords` as well, the step is the Coach's and stays.
+   */
+  checkInCrisis?: string | null;
   /**
    * The latest Family Insights read (recent) carries a safety warning (helpers only, while Family Insights is on): its
    * 911/988 note is on the Insights screen, first.
@@ -112,6 +123,11 @@ export interface NextStep {
   section?: PlanSection;
   /** How many (unread messages). */
   count?: number;
+  /**
+   * Only on the safety step raised by a check-in note alone: the key its "I'm okay" is remembered under. Every other
+   * safety step has none, and can't be answered away.
+   */
+  okKey?: string;
 }
 
 const PLAN_HREF: Record<PlanSection, string> = {
@@ -153,6 +169,8 @@ const rank = (step: NextStep) => STEP_ORDER.indexOf(step.kind);
 export function rankSteps(f: NextStepFacts): NextStep[] {
   const out: NextStep[] = [];
   if (f.crisisWords) out.push({ kind: 'crisisWords', key: 'crisisWords', href: '/tools/crisis' });
+  // From today's own check-in note alone: the same safety step, first as always, with its "I'm okay" (okKey).
+  else if (f.checkInCrisis) out.push({ kind: 'crisisWords', key: 'crisisWords', href: '/tools/crisis', okKey: f.checkInCrisis });
   if (f.insightSafety && f.helper) out.push({ kind: 'insightSafety', key: 'insightSafety', href: '/tools/insights' });
   // An overdose-risk window is a crisis while the family has no usable naloxone. With a kit at hand it is a reminder
   // after the plan (it lasts up to a month after coming home): not "Safety first", and it can be put aside.
@@ -177,20 +195,45 @@ export function nextStep(f: NextStepFacts): NextStep {
   return rankSteps(f)[0] ?? restStep(f);
 }
 
+/** A short fingerprint of a note (FNV-1a, 32 bits): tells one wording from another without keeping the words. */
+function noteMark(text: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
 /**
- * Whether this person's own check-in note from today or yesterday has words that look like an emergency (the word check
- * the Coach uses, passed in). A check-in keeps its day, not its hour, so "the last day" is today's and yesterday's: a
- * note written late at night is still Today's safety step the next morning. Only their own note is read, never anyone
- * else's (a helper's note may be about the person in recovery, who can't read it).
+ * The key "I'm okay" is remembered under for one check-in note: the check-in, and what its note says. The same note
+ * stays answered; a note edited to say something else is a new one, and is read again.
  */
-export function crisisInOwnCheckIn(
-  checkIns: readonly { memberId: string; day: string; note?: string }[],
+export const checkInOkKey = (checkInId: string, note: string): string => `okCheckIn:${checkInId}:${noteMark(note.trim())}`;
+
+/**
+ * This person's own check-in note from TODAY, when it has words that look like an emergency (the word check the Coach
+ * uses, passed in) and they haven't answered "I'm okay" to it: the key that answer is remembered under (`answered`
+ * holds the keys answered so far today). Null otherwise.
+ *
+ * Today's note only: a check-in keeps its day, and only today's can still be edited, so yesterday's would hold Today on
+ * "Get help now" for a whole day with nothing the person could do about it. The crisis help that comes up on the
+ * check-in screen at the moment of saving is separate, and unchanged. Only their own note is read, never anyone else's
+ * (a helper's note may be about the person in recovery, who can't read it).
+ */
+export function checkInCrisisKey(
+  checkIns: readonly { id: string; memberId: string; day: string; note?: string }[],
   memberId: string,
   today: string,
-  yesterday: string,
   looksLikeCrisis: (text: string) => boolean,
-): boolean {
-  return checkIns.some((c) => c.memberId === memberId && (c.day === today || c.day === yesterday) && !!c.note && looksLikeCrisis(c.note));
+  answered: readonly string[] = [],
+): string | null {
+  for (const c of checkIns) {
+    if (c.memberId !== memberId || c.day !== today || !c.note || !looksLikeCrisis(c.note)) continue;
+    const key = checkInOkKey(c.id, c.note);
+    if (!answered.includes(key)) return key;
+  }
+  return null;
 }
 
 /** Whether a step is a safety step (the card says "Safety first"). */

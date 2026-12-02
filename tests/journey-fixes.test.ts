@@ -254,22 +254,23 @@ test('the decision push opens Money, and the app only asks for it after the serv
 
 /* ---------- 4. Crisis words in a check-in are still Today's safety step the next morning ---------- */
 
-test('a person\'s own check-in note from today or yesterday with crisis words is a safety step; never anyone else\'s note', () => {
-  const { crisisInOwnCheckIn, nextStep, isCrisisStep } = loadModule('src/lib/nextStep.ts', {});
+test('a person\'s own check-in note from today with crisis words is a safety step; never anyone else\'s note', () => {
+  // Round 3 (December 2): today's note only, and the step it raises alone has an "I'm okay" (r3-app-fixes.test.ts).
+  const { checkInCrisisKey, nextStep, isCrisisStep } = loadModule('src/lib/nextStep.ts', {});
   const looks = (s: string) => /kill myself|overdos/i.test(s);
-  const mine = (day: string, note?: string) => ({ memberId: 'mom', day, note });
-  assert.equal(crisisInOwnCheckIn([mine('2026-12-01', 'I think he overdosed last night')], 'mom', '2026-12-02', '2026-12-01', looks), true, 'written last night, read this morning');
-  assert.equal(crisisInOwnCheckIn([mine('2026-12-02', 'I want to kill myself')], 'mom', '2026-12-02', '2026-12-01', looks), true, 'today');
-  assert.equal(crisisInOwnCheckIn([mine('2026-11-30', 'I think he overdosed')], 'mom', '2026-12-02', '2026-12-01', looks), false, 'two days ago: over');
-  assert.equal(crisisInOwnCheckIn([mine('2026-12-02', 'a hard day'), mine('2026-12-01')], 'mom', '2026-12-02', '2026-12-01', looks), false, 'no such words, or no note');
-  assert.equal(crisisInOwnCheckIn([{ memberId: 'dad', day: '2026-12-02', note: 'I think he overdosed' }], 'mom', '2026-12-02', '2026-12-01', looks), false, 'someone else\'s note is never read');
-  // And it leads Today: the safety step, which can't be put aside.
-  const step = nextStep({ role: 'parent', stage: 'active', helper: true, canManage: true, todos: [{ key: 'checkin', kind: 'checkIn', href: '/tools/check-in' }], crisisWords: true, skip: ['crisisWords'] });
+  const mine = (day: string, note?: string) => ({ id: `c-${day}`, memberId: 'mom', day, note });
+  const key = checkInCrisisKey([mine('2026-12-02', 'I want to kill myself')], 'mom', '2026-12-02', looks);
+  assert.ok(key, 'today');
+  assert.equal(checkInCrisisKey([mine('2026-12-01', 'I think he overdosed last night')], 'mom', '2026-12-02', looks), null, 'yesterday\'s can no longer be edited: over');
+  assert.equal(checkInCrisisKey([mine('2026-12-02', 'a hard day'), mine('2026-12-02')], 'mom', '2026-12-02', looks), null, 'no such words, or no note');
+  assert.equal(checkInCrisisKey([{ id: 'c', memberId: 'dad', day: '2026-12-02', note: 'I think he overdosed' }], 'mom', '2026-12-02', looks), null, 'someone else\'s note is never read');
+  // And it leads Today: the safety step, which "Not now" can't put aside.
+  const step = nextStep({ role: 'parent', stage: 'active', helper: true, canManage: true, todos: [{ key: 'checkin', kind: 'checkIn', href: '/tools/check-in' }], checkInCrisis: key, skip: ['crisisWords'] });
   assert.equal(step.kind, 'crisisWords');
   assert.equal(step.href, '/tools/crisis');
   assert.ok(isCrisisStep(step));
   const focus = readFileSync('src/components/today/TodayFocus.tsx', 'utf8');
-  assert.match(focus, /crisisInOwnCheckIn\(state\.checkIns \?\? \[\], me\.id, today, dayKey\(addDays\(new Date\(now\), -1\)\), looksLikeCrisis\)/);
+  assert.match(focus, /checkInCrisisKey\(state\.checkIns \?\? \[\], me\.id, today, looksLikeCrisis, skip\)/);
 });
 
 /* ---------- 6. Plan a talk, How did it go? and Check my reply are the helpers' ---------- */
