@@ -182,6 +182,28 @@ export function recentSigns(observations: readonly { memberId: string; createdAt
   return observations.filter((o) => (all || o.memberId === meId) && now - Date.parse(o.createdAt) < 14 * 86_400_000).length;
 }
 
+/* ---------- With a hub switched off ---------- */
+
+/**
+ * What the AI Coach screen offers about talks itself (its mode cards and buttons; 6.3.2's rules): Live Coaching for
+ * everyone, and practice, plan a talk, "How did it go?" and Check my reply for everyone but the person in recovery.
+ */
+export const coachScreenTalk = (role: string): TalkItem[] => (role === 'recovery' ? ['liveCoach'] : ['liveCoach', 'rehearse', 'talkPlan', 'debrief', 'replyCheck']);
+
+/**
+ * With a hub's feature switch off, what Life shows so nothing it held is lost:
+ * - whats_going_on off (no card leads to What's going on): its parts as tiles (what changed lately and family patterns
+ *   are on the Insights screen, so Insights covers them), with the family at a glance;
+ * - talk_tab off (the AI Coach has its tab back): every Talk item the Coach screen doesn't offer (letters, outreach).
+ */
+export function switchedOffOnLife(role: string, stage: FamilyStage | undefined, on: { whatsGoingOn: boolean; talkTab: boolean }, progressReady: boolean): { wgo: WgoItem[]; talk: TalkItem[] } {
+  const wgo = on.whatsGoingOn ? [] : whatsGoingOn(role, progressReady).filter((k) => k !== 'shifts' && k !== 'patterns');
+  const flow = talkFlow(role, stage);
+  const coach = coachScreenTalk(role);
+  const talk = on.talkTab ? [] : [...flow.steps.flatMap((s) => s.items), ...flow.more].filter((k) => !coach.includes(k));
+  return { wgo, talk };
+}
+
 /* ---------- Help now ---------- */
 
 /** The Help tab's quick links beside Crisis & Safety (Right now is the family helpers' 60-second plan). */
