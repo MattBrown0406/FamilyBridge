@@ -39,6 +39,6 @@ test('after the address is cleaned, the pages keep what they first read', () => 
   assert.match(conf, /confirmationFor\(Linking\.getLinkingURL\(\)\)/, 'the confirmation page reads its address once, through the kept answer');
   assert.doesNotMatch(conf, /useLinkingURL/);
   const reset = fs.readFileSync('app/reset-password.tsx', 'utf8') as string;
-  const keep = reset.indexOf('const attempt = key ? startResetAttempt(key, () => sessionFromResetLink(supabase!.auth, parsed)) : resetAttempt();');
+  const keep = reset.indexOf('const attempt = key ? startResetAttempt(key, () => sessionFromResetLink(supabase!.auth, parsed)) : openLink() ?? resetAttempt();');
   assert.ok(keep > 0 && keep < reset.indexOf("if (!attempt) return !cancelled && setReady('invalid');"), 'a cleaned address never turns a read link invalid');
 });

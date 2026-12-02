@@ -27,3 +27,10 @@ export function leaveFamilyErrorKey(message?: string | null): string {
   if (/^last_account$/.test(message ?? '')) return 'leave.lastAccount';
   return 'leave.failed';
 }
+
+/**
+ * remove_member's answer for someone who has left already: their row no longer holds an account ("no such member").
+ * For the person leaving it is what a second try gets after a first one went through with its answer lost, so it is
+ * checked (LeaveFamily asks whether they are still in the family) rather than shown as a failure.
+ */
+export const alreadyLeft = (message?: string | null): boolean => /^no such member$/i.test(message ?? '');

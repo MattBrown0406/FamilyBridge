@@ -23,12 +23,18 @@ const MOM = { id: 'm-mom', userId: 'u-mom', name: 'Mom', role: 'parent' };
 const KID = { id: 'm-kid', name: 'Sam', role: 'recovery' }; // added without a phone: no account
 const GONE = { id: 'm-gone', userId: undefined, left: true, name: 'Lee', role: 'spouse' };
 
-function mount(o: { members: any[]; mode?: string; me?: any; rpc?: (name: string, args: any) => Promise<{ error: { message: string } | null }>; supabase?: boolean }) {
+function mount(o: { members: any[]; mode?: string; me?: any; rpc?: (name: string, args: any) => Promise<{ error: { message: string } | null }>; supabase?: boolean; stillIn?: () => Promise<{ data: any; error: any }> }) {
   const h = hooks();
   const calls: [string, any][] = [];
   let reads = 0;
+  // "Is this account still on its member row?" (asked only when remove_member's answer doesn't say): the filters asked
+  // with, and the answer. By default the row is still theirs.
+  const asked: Record<string, string>[] = [];
+  const from = (table: string) => ({ select: () => { const q: Record<string, string> = { table }; const b: any = { eq: (c: string, v: string) => { q[c] = v; return b; }, limit: async () => { asked.push(q); return o.stillIn ? o.stillIn() : { data: [{ id: q.id }], error: null }; } }; return b; } });
   // Once the server has taken the member out, the next read finds no family (FamilyStore's loadSynced → 'noFamily').
   const store = { state: { familyId: 'fam-1', familyName: 'The Rivers', members: o.members }, me: o.me ?? ME, mode: o.mode ?? 'synced', refresh: async () => { reads++; if (calls.length) store.mode = 'noFamily'; } };
+  // The real "was it the connection?" test (the rest of that file is the store's cache and queue, not needed here).
+  const familyData = loadModule('src/data/familyData.ts', { '@/data/familyCache': {}, '@/data/features': {}, '@/data/online': {}, '@/data/writeQueue': {}, '@/lib/featureSwitches': { featureOn: () => true } });
   const rpc = async (name: string, args: any) => { calls.push([name, args]); return o.rpc ? o.rpc(name, args) : { error: null }; };
   const { LeaveFamily, onlyAccount } = loadModule('src/components/LeaveFamily.tsx', {
     react: h.react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' },
@@ -36,11 +42,12 @@ function mount(o: { members: any[]; mode?: string; me?: any; rpc?: (name: string
     // The real confirm button would need two taps; here its props are what the test presses.
     '@/components/ConfirmButton': { ConfirmButton: 'ConfirmButton' }, '@/components/ui': { Small: 'Small' },
     '@/lib/removeErrors': loadModule('src/lib/removeErrors.ts', {}),
-    '@/lib/supabase': { supabase: o.supabase === false ? null : { rpc } },
+    '@/data/familyData': { isNetworkFailure: familyData.isNetworkFailure },
+    '@/lib/supabase': { supabase: o.supabase === false ? null : { rpc, from } },
     '@/store/FamilyStore': { useFamily: () => store }, '@/theme': { colors: {}, space: () => 0 },
   });
   const render = () => h.run(LeaveFamily);
-  return { render, calls, reads: () => reads, store, onlyAccount };
+  return { render, calls, asked, reads: () => reads, store, onlyAccount };
 }
 const button = (tree: any) => find(tree, (p) => p.title === 'leave.button');
 
@@ -80,12 +87,54 @@ test('a failure says so and leaves them in the family; a second try clears the n
   await button(h.render()).onConfirm();
   assert.deepEqual(texts(h.render()), ['leave.failed']);
   assert.equal(h.store.mode, 'synced');
+  // No answer came, so it asked whether the account is still on its row (it is): still in the family, nothing read again.
+  assert.deepEqual(h.asked, [{ table: 'family_members', id: 'm-me', user_id: 'u-me' }]);
+  assert.equal(h.reads(), 0);
   const refused = mount({ members: [ME, MOM], rpc: async () => ({ error: { message: 'no such member' } }) });
   await button(refused.render()).onConfirm();
   assert.deepEqual(texts(refused.render()), ['leave.failed']);
+  // A plain refusal is not asked about.
+  const plain = mount({ members: [ME, MOM], rpc: async () => ({ error: { message: 'permission denied' } }) });
+  await button(plain.render()).onConfirm();
+  assert.deepEqual(texts(plain.render()), ['leave.failed']);
+  assert.deepEqual(plain.asked, []);
   down = false;
   await button(h.render()).onConfirm(); await tick();
   assert.equal(h.store.mode, 'noFamily');
+});
+
+test('the request went through but its answer was lost: they have left, and the app goes on (no "Couldn\'t leave" for good)', async () => {
+  const gone = async () => ({ data: [], error: null }); // the row no longer holds this account
+  // The connection dropped on the way back, as supabase reports it (an error, not a throw) and as a throw.
+  for (const rpc of [async () => ({ error: { message: 'TypeError: Network request failed' } }), async () => { throw new TypeError('Failed to fetch'); }]) {
+    const h = mount({ members: [ME, MOM], rpc: rpc as any, stillIn: gone });
+    await button(h.render()).onConfirm();
+    assert.deepEqual(h.asked, [{ table: 'family_members', id: 'm-me', user_id: 'u-me' }]);
+    assert.equal(h.reads(), 1, 'the account is read again');
+    assert.equal(h.store.mode, 'noFamily');
+    assert.equal(h.render(), null, 'on to onboarding, with no error');
+  }
+  // The second try after such a first one: the server says "no such member" (the row has no account any more).
+  const again = mount({ members: [ME, MOM], rpc: async () => ({ error: { message: 'no such member' } }), stillIn: gone });
+  await button(again.render()).onConfirm();
+  assert.equal(again.reads(), 1);
+  assert.equal(again.store.mode, 'noFamily');
+  // Offline (the question can't be asked either): the note says to check the connection, and nothing else happens
+  // (no read that would put the offline screen up for a tap).
+  const offline = mount({ members: [ME, MOM], rpc: async () => ({ error: { message: 'Network request failed' } }), stillIn: async () => ({ data: null, error: { message: 'Network request failed' } }) });
+  await button(offline.render()).onConfirm();
+  assert.deepEqual(texts(offline.render()), ['leave.failed']);
+  assert.equal(offline.reads(), 0);
+  assert.equal(offline.store.mode, 'synced');
+  const thrown = mount({ members: [ME, MOM], rpc: async () => { throw new TypeError('Network request failed'); }, stillIn: async () => { throw new TypeError('Network request failed'); } });
+  await button(thrown.render()).onConfirm();
+  assert.deepEqual(texts(thrown.render()), ['leave.failed']);
+  assert.equal(thrown.reads(), 0);
+  // The words that mean "left already".
+  const { alreadyLeft } = loadModule('src/lib/removeErrors.ts', {});
+  assert.equal(alreadyLeft('no such member'), true);
+  assert.equal(alreadyLeft('last_account'), false);
+  assert.equal(alreadyLeft(null), false);
 });
 
 test('only for a real, signed-in family member: not the demo, not a viewed member with no account', () => {

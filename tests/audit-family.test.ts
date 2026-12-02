@@ -87,6 +87,9 @@ function storeHarness(opts: { getSession?: () => Promise<any> } = {}) {
   let membership = async (): Promise<any> => ({ familyId: 'family-a', status: 'active' });
   const followupWrites: any[] = [];
   let followupError: any = null;
+  // What the reset page keeps of its link, and how often the confirmation page's answer was dropped (sign-out clears both).
+  const resetLink = (() => { try { return loadModule('src/lib/resetLink.ts', {}); } catch { return {}; } })();
+  let confirmForgets = 0;
   const react = {
     createContext: () => ({ Provider: 'Provider' }), useContext: () => null,
     useState: (initial: any) => {
@@ -120,7 +123,8 @@ function storeHarness(opts: { getSession?: () => Promise<any> } = {}) {
     '@/lib/dates': { dayKey: () => '2026-09-29' }, '@/lib/serverClock': serverClock, '@/lib/notify': { notifyFamily() {} },
     '@/lib/pendingConnect': { clearPendingCodes: async () => {}, clearPendingInvite: async () => {}, markFreshFamily: async () => {}, clearFreshFamily: async () => {} },
     '@/lib/authErrors': { friendlyAuthError: (s: string) => s },
-    '@/lib/confirmLink': { CONFIRM_REDIRECT: 'https://app.familybridgeapp.com/email-confirmed' },
+    '@/lib/confirmLink': { CONFIRM_REDIRECT: 'https://app.familybridgeapp.com/email-confirmed', forgetConfirmation: () => { confirmForgets++; } },
+    '@/lib/resetLink': resetLink,
     '@/lib/errors': { friendlyError: (s: string | null, fallback?: string) => s ?? fallback, alreadySetUp: (s: string) => /already a member|already on a practice/.test(s ?? '') },
     '@/lib/purchases': { configurePurchases: async () => {}, logOutPurchases: async () => {} },
     '@/lib/reminders': { clearReminders: () => { cleanupCalls++; return cleanup(); }, retryReminderCleanup: () => retryCleanup() },
@@ -140,6 +144,7 @@ function storeHarness(opts: { getSession?: () => Promise<any> } = {}) {
     setGetSession: (fn: typeof getSession) => { getSession = fn; }, removedKeys, setSignOut: (fn: typeof signOutResult) => { signOutResult = fn; }, mySession: async () => ({ data: { session }, error: null }),
     setStorageRead: (fn: typeof storageRead) => { storageRead = fn; }, setMembership: (fn: typeof membership) => { membership = fn; }, setLoad: (fn: typeof load) => { load = fn; }, setPush: (fn: typeof push) => { push = fn; },
     emit: (event: string, next: any) => { session = next; authChange(event, next); },
+    resetLink, confirmForgets: () => confirmForgets,
     foreground: () => foreground('active'), persisted,
     setCleanup: (fn: typeof cleanup) => { cleanup = fn; }, setRetryCleanup: (fn: typeof retryCleanup) => { retryCleanup = fn; },
     cleanupCalls: () => cleanupCalls, signOutCalls: () => signOutCalls, signOutScopes,
@@ -828,4 +833,36 @@ test('Sign out ends this device\'s session only (the web app\'s Sign out no long
   await d.render().signIn('a@example.invalid', 'test-only');
   await d.render().signOut({ forget: true });
   assert.deepEqual(d.signOutScopes, ['local']);
+});
+
+test('round 2 (Dec 2): signing out forgets the reset link that signed this account in, and the confirmation page\'s answer', async () => {
+  const h = storeHarness();
+  await h.render().signIn('a@example.invalid', 'test-only');
+  assert.equal(h.render().mode, 'synced');
+  // The reset page read a link for this account a few minutes ago and keeps its sign-in (src/lib/resetLink.ts).
+  const mine = h.resetLink.startResetAttempt('hash:mine', async () => ({ user: { id: 'user-a', email: 'a@example.invalid' } }));
+  await tick();
+  assert.equal(h.resetLink.heldResetAttempt(), mine);
+  const before = h.confirmForgets();
+  await h.render().signOut();
+  assert.equal(h.render().mode, 'signedOut');
+  assert.equal(h.resetLink.heldResetAttempt(), null, 'nothing of the session is kept after Sign out');
+  assert.equal(h.resetLink.resetAttempt(), null);
+  assert.ok(h.confirmForgets() > before);
+
+  // A reset link opened in a browser where another account is signed in: that account is told to leave by the link's
+  // own sign-in, and the link, which is not that account's, is kept (its form must still save).
+  const other = storeHarness();
+  await other.render().signIn('a@example.invalid', 'test-only');
+  const theirs = other.resetLink.startResetAttempt('hash:b', async () => ({ user: { id: 'user-b', email: 'b@example.invalid' } }));
+  await tick();
+  other.emit('SIGNED_IN', { user: { id: 'user-b' } });
+  await tick();
+  assert.equal(other.resetLink.heldResetAttempt(), theirs);
+  // And a start with nobody signed in (the page a link opens) clears nothing.
+  const cold = storeHarness();
+  const fresh = cold.resetLink.startResetAttempt('hash:c', async () => ({ user: { id: 'user-c' } }));
+  await tick(); await tick();
+  assert.equal(cold.render().mode, 'signedOut');
+  assert.equal(cold.resetLink.heldResetAttempt(), fresh);
 });
