@@ -6,7 +6,7 @@
 -- connection reads the changes made since it connected (the stage itself is already part of every practice's view,
 -- pro_family, so this adds only when it changed while they worked together).
 --
--- A stage set within an hour of the family being made is where the family STARTED (stage-first sign-up saves the stage
+-- A stage set within an hour of the family being made (its creation row below, not families.created_at) is where the family STARTED (stage-first sign-up saves the stage
 -- right after create_family), not a move into treatment: at_start = true. A sign-up whose stage couldn't be saved then
 -- (offline) saves it later with families.stage_is_start = true: that also counts as the start, as long as the family is
 -- still at its default stage and has made no real change yet (the marker is cleared as it is read, never stored).
@@ -69,7 +69,11 @@ begin
   if new.stage is distinct from old.stage then
     insert into family_stage_changes (family_id, from_stage, to_stage, at_start)
     values (new.id, old.stage, new.stage,
-            now() - coalesce(new.created_at, now()) < interval '1 hour'
+            -- Within an hour of the family's own creation row (written by the insert trigger; never families.created_at,
+            -- which an app write could change). Families from before this history have no such row: older.
+            exists (select 1 from family_stage_changes c
+                     where c.family_id = new.id and c.from_stage is null and c.at_start and not c.before_records
+                       and c.changed_at > now() - interval '1 hour')
             or (marked and old.stage = 'active'
                 and not exists (select 1 from family_stage_changes c
                                  where c.family_id = new.id and not c.at_start and not c.before_records)));
@@ -90,3 +94,44 @@ insert into public.family_stage_changes (family_id, from_stage, to_stage, change
 select f.id, null, f.stage, now(), false, true
   from public.families f
  where not exists (select 1 from public.family_stage_changes c where c.family_id = f.id);
+
+-- families.created_at was writable by any member through the app (guard_family_update didn't cover it); the stage
+-- history no longer reads it, and app writes may not change it. Same as 20261102000000_year_end_audit (20), plus the
+-- created_at check. No app build writes created_at (src/store/sync.ts famPatch, src/data/familyStart.ts).
+create or replace function public.guard_family_update()
+returns trigger language plpgsql as $$
+begin
+  -- Only direct app writes are checked (security-definer RPCs and the service role run as other roles).
+  if current_user in ('authenticated', 'anon') then
+    if new.insights_enabled is distinct from old.insights_enabled or new.insights_enabled_by is distinct from old.insights_enabled_by then
+      raise exception 'use set_insights_enabled to change Family Insights';
+    end if;
+    if not is_family_approver(old.id)
+       and (new.finance_rules is distinct from old.finance_rules or new.name is distinct from old.name or new.invite_code is distinct from old.invite_code
+            or new.radar_shared is distinct from old.radar_shared) then
+      raise exception 'only a parent or partner can change family settings';
+    end if;
+    if not is_family_helper(old.id)
+       and not is_family_approver(old.id)
+       and (new.stage is distinct from old.stage or new.program_started_at is distinct from old.program_started_at
+            or new.outreach_rotation is distinct from old.outreach_rotation or new.risk_dates is distinct from old.risk_dates
+            or new.came_home is distinct from old.came_home
+            or new.focus is distinct from old.focus or new.first_step_done_at is distinct from old.first_step_done_at) then
+      raise exception 'family helpers set the family''s stage, program and safety plan';
+    end if;
+    if not is_family_helper(old.id) and not is_family_approver(old.id) and new.recovery_start_day is distinct from old.recovery_start_day then
+      raise exception 'family helpers set the family''s stage, program and safety plan';
+    end if;
+    if new.radar_alert_at is distinct from old.radar_alert_at then
+      raise exception 'radar alerts are set by the server';
+    end if;
+    if new.insights_tried_at is distinct from old.insights_tried_at then
+      raise exception 'insights runs are set by the server';
+    end if;
+    -- 7.0: when the family was made is the server's (the stage history's sign-up window used to read it).
+    if new.created_at is distinct from old.created_at then
+      raise exception 'when a family was made is set by the server';
+    end if;
+  end if;
+  return new;
+end $$;
