@@ -128,10 +128,10 @@ test('connecting: an answer lost after the family was connected goes on; one tha
   assert.equal(refused.reads.length, 0, 'a real answer isn\'t second-guessed');
 });
 
-test('checkPracticeCode: a full practice is reported when the server says so, and nothing changes when it doesn\'t', async () => {
+test('checkPracticeCode: a full practice is reported when preview_org\'s at_capacity says so, and nothing changes when it doesn\'t', async () => {
   const check = (row: any) => loadModule('src/lib/practiceCode.ts', { '@/lib/supabase': { supabase: { rpc: async (_f: string, a: any) => ({ data: row ? [{ ...row, code: a.p_code }] : [], error: null }) } } }).checkPracticeCode;
   assert.deepEqual(await check({ id: 'o1', name: ' Hope ', at_capacity: true })('f269-ef75'), { found: true, name: 'Hope', full: true });
-  assert.deepEqual(await check({ id: 'o1', name: 'Hope', full: true })('F269EF75'), { found: true, name: 'Hope', full: true });
+  assert.deepEqual(await check({ id: 'o1', name: 'Hope', full: true })('F269EF75'), { found: true, name: 'Hope' }, 'only preview_org\'s at_capacity counts');
   assert.deepEqual(await check({ id: 'o1', name: 'Hope', at_capacity: false })('F269EF75'), { found: true, name: 'Hope' });
   assert.deepEqual(await check({ id: 'o1', name: 'Hope', paid: false })('F269EF75'), { found: true, name: 'Hope' }, 'a server without the field');
   assert.deepEqual(await check(null)('F269EF75'), { found: false });
@@ -279,4 +279,24 @@ test('Our Professionals: editing the code clears the lookup\'s message', async (
   assert.ok(shown('connect.notFound'));
   find(render(), (p) => p.placeholder === 'connect.placeholder').onChangeText('F269EF75');
   assert.equal(shown('connect.notFound'), false, 'gone once the code changes');
+});
+
+test('the code-limit, role and practice-name refusals (server, December 2) read as plain words in both languages', () => {
+  const { friendlyError } = loadModule('src/lib/errors.ts', { '@/i18n': { __esModule: true, default: { t: (k: string) => k } } });
+  const cases: [string, string][] = [
+    ['too many tries, wait a bit', 'auth:errors.codeTries'],
+    ['unknown role', 'auth:errors.unknownRole'],
+    ['practice name required', 'pro:onboarding.practiceNameRequired'],
+  ];
+  for (const [server, key] of cases) {
+    assert.equal(friendlyError(server), key, server);
+    const [ns, ...path] = key.split(/[:.]/);
+    for (const lang of ['en', 'es']) {
+      const v = path.reduce((o: any, k) => o?.[k], JSON.parse(readFileSync(`src/locales/${lang}/${ns}.json`, 'utf8')));
+      assert.ok(typeof v === 'string' && v.length > 10 && !v.includes('{{'), `${lang} ${key}`);
+    }
+  }
+  // Not the sign-in "wait a minute" (the code limit lasts up to the end of the hour), and not a dropped connection.
+  assert.notEqual(friendlyError('too many tries, wait a bit'), 'auth:errors.tooMany');
+  assert.notEqual(friendlyError('too many tries, wait a bit'), 'auth:errors.network');
 });

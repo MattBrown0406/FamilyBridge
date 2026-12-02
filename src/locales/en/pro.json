@@ -311,7 +311,8 @@
     "titlePlaceholder": "e.g. Family therapist, CIP, Case manager",
     "createPractice": "Create my practice",
     "joinPractice": "Ask to join",
-    "invalidStaffCode": "That staff code didn't match a practice. Check it with your practice owner: it's on their Practice screen, under Staff code. A practice code for families won't work here."
+    "invalidStaffCode": "That staff code didn't match a practice. Check it with your practice owner: it's on their Practice screen, under Staff code. A practice code for families won't work here.",
+    "practiceNameRequired": "Enter your practice's name, then try again."
   },
   "sessionInPast": "Pick a time in the future.",
   "scheduleAt": "Schedule · {{when}}",

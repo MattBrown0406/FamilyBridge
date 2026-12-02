@@ -13,10 +13,10 @@ export async function practiceNameForCode(code: string): Promise<string | null> 
 
 /**
  * Whether a practice found by preview_org is at its family limit (a free practice that is full), so a family isn't
- * surprised by it after setup. Read from the server's at_capacity (or full) column when it sends one; a server without
- * it says nothing, and the connect step reports a full practice as before.
+ * surprised by it after setup. Read from preview_org's at_capacity (December 2); a server without it says nothing, and
+ * the connect step reports a full practice as before.
  */
-const atCapacity = (row: Record<string, unknown>) => row.at_capacity === true || row.full === true;
+const atCapacity = (row: Record<string, unknown>) => row.at_capacity === true;
 
 /**
  * What a code is, telling "no practice has it" apart from "couldn't ask" (offline, no backend, a server error), so

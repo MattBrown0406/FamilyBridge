@@ -311,7 +311,8 @@
     "titlePlaceholder": "p. ej., Terapeuta familiar, CIP, Gestor/a de casos",
     "createPractice": "Crear mi consulta",
     "joinPractice": "Pedir unirme",
-    "invalidStaffCode": "Ese código de equipo no coincide con ninguna consulta. Verifícalo con la persona titular de tu consulta: está en su pantalla de la consulta, en Código de equipo. Un código de la consulta para familias no sirve aquí."
+    "invalidStaffCode": "Ese código de equipo no coincide con ninguna consulta. Verifícalo con la persona titular de tu consulta: está en su pantalla de la consulta, en Código de equipo. Un código de la consulta para familias no sirve aquí.",
+    "practiceNameRequired": "Escribe el nombre de tu consulta y vuelve a intentarlo."
   },
   "sessionInPast": "Elige una fecha y hora futuras.",
   "scheduleAt": "Agendar · {{when}}",
