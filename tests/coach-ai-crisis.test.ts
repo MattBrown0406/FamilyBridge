@@ -17,7 +17,8 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-function mount(opts: { usedUp: boolean; regex?: (s: string) => boolean; ask?: () => Promise<string> }) {
+function mount(opts: { usedUp: boolean; regex?: (s: string) => boolean; ask?: () => Promise<string>; crisisOpen?: { shown: boolean } }) {
+  const crisisOpen = opts.crisisOpen ?? { shown: false };
   const slots: any[] = []; let at = 0;
   const react = {
     useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = init; return [slots[k], (v: any) => (slots[k] = typeof v === 'function' ? v(slots[k]) : v)]; },
@@ -38,6 +39,7 @@ function mount(opts: { usedUp: boolean; regex?: (s: string) => boolean; ask?: ()
     '@/lib/freeAi': { useFreeAi: () => ({ checkUsedUp: async () => opts.usedUp, usedUp: opts.usedUp, left: opts.usedUp ? 0 : 5, refresh: async () => 0, markUsedUp() {} }) },
     '@/lib/crisisCheck': { useCrisisCheck: () => (text: string, onCrisis: () => void) => { const verdict = deferred<boolean>(); checks.push({ text, onCrisis, verdict }); return verdict.promise; } },
     '@/store/careMap': { isLinkLive: () => false },
+    '@/lib/crisisOpen': { crisisShown: () => crisisOpen.shown, setCrisisShown: (v: boolean) => { crisisOpen.shown = v; } },
     'expo-router': { router: { setParams: () => {}, push: (h: any) => pushed.push(h) }, useLocalSearchParams: () => ({}), useFocusEffect: (fn: any) => { focus = fn; } },
     react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' },
     'expo-router/react-navigation': { useHeaderHeight: () => 0 },
@@ -147,4 +149,42 @@ test('flagCrisis marks the latest matching question only (a screenshot note in f
   assert.deepEqual(out.map((x: Row) => !!x.crisis), [false, false, true]);
   assert.equal(coach[2].hasOwnProperty('crisis'), false, 'a new array, the old one untouched');
   assert.deepEqual(flagCrisis(coach, 'nothing like it').map((x: Row) => !!x.crisis), [false, false, false]);
+});
+
+// Round 4: the delayed upgrade push only while the Coach is still in front, and a late verdict never stacks crisis screens.
+test('left the Coach while the AI check was running, no emergency: no upgrade screen pushed over wherever she went', async () => {
+  const m = mount({ usedUp: true });
+  m.enter();
+  m.type('He has not answered since yesterday and his car is gone');
+  const sending = m.send();
+  await tick();
+  m.leave(); // e.g. she opened Help → Crisis & Safety while the Coach was thinking
+  m.checks[0].verdict.resolve(false);
+  await sending;
+  assert.deepEqual(m.pushed, [], 'no upgrade over another screen (the Coach shows its own upgrade card when she returns)');
+});
+
+test('crisis help already in front: a late emergency verdict does not open a second crisis screen', async () => {
+  const crisisOpen = { shown: false };
+  const m = mount({ usedUp: false, ask: () => new Promise<string>(() => {}), crisisOpen });
+  m.enter();
+  m.type('She keeps saying everyone would be better off');
+  void m.send();
+  await tick(); await tick();
+  m.leave();
+  crisisOpen.shown = true; // she opened Crisis & Safety herself
+  m.checks[0].onCrisis();
+  assert.deepEqual(m.pushed, [], 'no second crisis screen');
+});
+
+test('two late emergency verdicts after leaving the Coach open crisis help once', async () => {
+  const m = mount({ usedUp: false, ask: () => new Promise<string>(() => {}) });
+  m.enter();
+  m.type('first worrying message');
+  void m.send();
+  await tick(); await tick();
+  m.leave();
+  m.checks[0].onCrisis();
+  m.checks[0].onCrisis();
+  assert.deepEqual(m.pushed, ['/tools/crisis']);
 });
