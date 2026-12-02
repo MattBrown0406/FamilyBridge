@@ -112,7 +112,14 @@ Deno.serve(async (req) => {
           // charging (e.g. an admin's "remove plan" from before that stopped the renewal) gets back the plan this
           // subscription pays for, as its billing record has it. Only while it still has none (an admin's or a
           // checkout's plan saved meanwhile stays).
-          if (org?.plan === 'none' && isPlan(b.plan)) {
+          // Not for a subscription that was stopped on purpose: an admin's "remove plan" now stops the renewal first
+          // (the row says 'canceling'), as an owner's Cancel does, and Square sends this event late or again (after a
+          // failed delivery), which would hand the removed plan back for the rest of the paid period. Stopped is what
+          // the row said as it was read, or what Square says of the subscription now (the row's status isn't saved when
+          // its write fails after Square took the cancel). A subscription that renews is given its plan back as before.
+          const stopped = readStatus === 'canceling' || readStatus === 'canceled'
+            || subscription.status === 'CANCELED' || subscription.status === 'DEACTIVATED' || !!subscription.canceled_date;
+          if (org?.plan === 'none' && isPlan(b.plan) && !stopped) {
             await db.from('organizations').update({ plan: b.plan, billing_period: isPeriod(b.period) ? b.period : null }).eq('id', b.org_id).eq('plan', 'none').throwOnError();
           }
         }

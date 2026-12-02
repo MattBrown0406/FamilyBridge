@@ -5,11 +5,11 @@
 --      ask. Now disconnecting (or the practice completing care, or a handoff away) takes back that practice's signed and
 --      waiting authorizations for the family, log_report refuses one signed before the current connection, and those
 --      already left standing by an earlier disconnect are taken back here.
---   2. A parent or partner who is the family's only approver, on her own request (the other approver left after it was
---      approved), could never clear a receipt that needs a parent's look: nobody else may accept it or unlock her, she
---      can't delete the request and can't turn "Receipt required" off while it is owed. She may now unlock herself (kept
---      with who, when and the note, like any unlock). Never "accept", never the person in recovery, and never while
---      anyone else in the family can decide.
+--   2. The family's only approver (a parent or partner, or a stand-in approver who is not the person in recovery), on
+--      her own request (the other approver left after it was approved), could never clear a receipt that needs a
+--      parent's look: nobody else may accept it or unlock her, she can't delete the request and can't turn "Receipt
+--      required" off while it is owed. She may now unlock herself (kept with who, when and the note, like any unlock).
+--      Never "accept", never the person in recovery, and never while anyone else in the family can decide.
 --   3. money_file_sender: who uploaded a bill or receipt, for the money-proof function. A parent with AI features off
 --      who sent a loved one's file left it at "the AI check isn't back yet"; the function now saves "not checked by AI"
 --      when the caller is the one who sent it.

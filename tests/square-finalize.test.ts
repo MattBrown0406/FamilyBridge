@@ -1247,3 +1247,44 @@ test('renewal paid: a billing record with no plan on it (from before plans were 
   assert.equal(await h.webhook(renewalPaid), 200, JSON.stringify(h.errors));
   assert.equal(h.tables.organizations[0].plan, 'none');
 });
+
+// December 2 (round 3): the plan is only given back to a subscription that still renews. An admin's "remove plan" now
+// stops the renewal first (the row says 'canceling'), and Square sends a renewal's event late or again after a failed
+// delivery: it used to hand the removed plan back for the rest of the paid period.
+test('renewal paid, late or sent again: a plan removed with its renewal stopped stays removed', async () => {
+  const through = new Date(Date.now() + 90 * DAY).toISOString().slice(0, 10);
+  const cases: { what: string; status: string; sub: Row; ends: string }[] = [
+    // The admin's (or the owner's) stop as the row has it, and as Square has it.
+    { what: 'set to cancel', status: 'canceling', sub: { canceled_date: through }, ends: 'canceling' },
+    { what: 'cancelled', status: 'canceled', sub: { status: 'CANCELED', canceled_date: through }, ends: 'canceled' },
+    { what: 'deactivated', status: 'canceled', sub: { status: 'DEACTIVATED' }, ends: 'canceled' },
+    // Square took the cancel but the row's status wasn't saved (cancelSquareSubscription only logs that): Square's word counts.
+    { what: 'set to cancel in Square, row not saved', status: 'active', sub: { canceled_date: through }, ends: 'canceling' },
+    // The row says stopped and Square (read a moment later) no longer does: the stop as it was read still stands for
+    // this event; the status follows Square, so the next renewal is a live subscription's.
+    { what: 'row canceling, Square renewing again', status: 'canceling', sub: {}, ends: 'active' },
+  ];
+  for (const c of cases) {
+    const h = harness({ billing: { source: 'square', status: c.status, square_subscription_id: 'OLD', plan: 'solo', period: 'quarterly', last_payment_at: null } });
+    Object.assign(h.tables.organizations[0], { plan: 'none', plan_until: null, billing_period: null });
+    Object.assign(h.subs.OLD, { charged_through_date: through }, c.sub);
+    assert.equal(await h.webhook(renewalPaid), 200, `${c.what}: ${JSON.stringify(h.errors)}`);
+    const org = h.tables.organizations[0];
+    assert.deepEqual([org.plan, org.billing_period], ['none', null], `${c.what}: the removed plan is not handed back`);
+    assert.equal(h.bill().status, c.ends, `${c.what}: the status follows Square, as before`);
+    assert.ok(h.bill().last_payment_at, `${c.what}: the payment is still on record`);
+    // Sent once more: still nothing (except the last case, whose row now says it renews: that is a live subscription).
+    assert.equal(await h.webhook(renewalPaid), 200);
+    assert.equal(h.tables.organizations[0].plan, c.ends === 'active' ? 'solo' : 'none', `${c.what}: sent again`);
+  }
+});
+
+test('renewal paid: a plan that was never removed is untouched by a stopped subscription\'s late event (only its date moves)', async () => {
+  const h = harness({ billing: { source: 'square', status: 'canceling', square_subscription_id: 'OLD', plan: 'solo', period: 'monthly', last_payment_at: null } });
+  // The owner cancelled: the plan runs to the end of what is paid.
+  Object.assign(h.subs.OLD, { canceled_date: '2026-12-31', charged_through_date: new Date(Date.now() + 30 * DAY).toISOString().slice(0, 10) });
+  assert.equal(await h.webhook(renewalPaid), 200, JSON.stringify(h.errors));
+  assert.deepEqual([h.tables.organizations[0].plan, h.tables.organizations[0].billing_period], ['solo', 'monthly']);
+  assert.ok(h.planUntil() > Date.now() + 29 * DAY, 'paid through, as before');
+  assert.equal(h.bill().status, 'canceling');
+});
