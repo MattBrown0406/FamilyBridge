@@ -6,6 +6,7 @@ import type { PurchasesStoreProduct } from 'react-native-purchases';
 import { Body, Button, Card, Chips, H2, Intro, Label, Row, Screen, Small } from '@/components/ui';
 import { dayKey, fmtDay } from '@/lib/dates';
 import { PRIVACY_URL, TERMS_URL } from '@/lib/legal';
+import { billingPhase, graceLine, renewsOnSquare } from '@/lib/billingPhase';
 import { billingStatus, cancelRenewal, settleAppStorePlan, startCheckout, type PracticeBillingStatus } from '@/lib/practiceBilling';
 import { buyStoreProduct, getPracticeProducts, PRACTICE_PRODUCTS, purchasesAvailable, restorePracticePlan, isPaymentPending } from '@/lib/purchases';
 import { useFamily } from '@/store/FamilyStore';
@@ -80,7 +81,7 @@ export default function PracticeBilling() {
   useEffect(() => {
     if (seeded.current || !status) return;
     seeded.current = true;
-    const held = PAID.includes(status.plan as PaidPlan) ? (status.plan as PaidPlan) : status.lastPlan;
+    const held = PAID.includes(status.plan as PaidPlan) ? (status.plan as PaidPlan) : status.gracePlan ?? status.lastPlan;
     if (held && PAID.includes(held)) setPlan(held);
     const heldPeriod = status.billingPeriod ?? status.lastPeriod;
     if (heldPeriod && !BILLING_PERIODS.includes(params.period as BillingPeriod)) setPeriod(heldPeriod);
@@ -97,9 +98,14 @@ export default function PracticeBilling() {
     );
   }
 
-  const active = !!status && status.plan !== 'none' && !!status.planUntil;
+  const phase = status ? billingPhase(status) : 'trial';
+  const active = phase === 'paid';
+  // Its paid time ended, but the 3 days to renew haven't: the plan still counts (families keep Plus) until graceUntil.
+  const inGrace = phase === 'grace';
+  // The plan that ended (in its 3 days to renew, or over): what the card names.
+  const endedPlan = status?.gracePlan && PAID.includes(status.gracePlan) ? status.gracePlan : status?.lastPlan && PAID.includes(status.lastPlan) ? status.lastPlan : undefined;
   // The plan they have or last had, so someone whose plan lapsed isn't walked down to the cheapest one.
-  const heldPlan = active ? (status!.plan as PaidPlan) : status?.lastPlan && PAID.includes(status.lastPlan) ? status.lastPlan : undefined;
+  const heldPlan = active ? (status!.plan as PaidPlan) : endedPlan;
   const limitNow = heldPlan ? PLAN_LIMITS[heldPlan] : undefined;
   const limitChosen = PLAN_LIMITS[plan];
   // null is unlimited.
@@ -108,7 +114,10 @@ export default function PracticeBilling() {
   // A canceled App Store subscription can be followed by a card checkout on the web.
   const onApple = active && (status?.appleActive ?? (status?.source === 'apple' && status?.status !== 'canceled'));
   const onSquare = active && status?.source === 'square';
-  const renewingOnSquare = onSquare && (status?.status === 'active' || status?.status === 'past_due');
+  // A Square subscription that still charges, paid-up or not: after a failed renewal the plan's paid time runs out
+  // while Square keeps the subscription (and a payment that goes through later turns the plan back on), so it can be
+  // stopped then too.
+  const renewingOnSquare = renewsOnSquare(status);
   /** The App Store has the change and the webhook brings it to the plan: read until it shows (the buttons stay busy). */
   const settle = async (shows: (s: PracticeBillingStatus) => boolean) => {
     const shown = await settleAppStorePlan(load, shows, { cancelled: () => left.current });
@@ -179,7 +188,8 @@ export default function PracticeBilling() {
     try {
       await cancelRenewal(orgId);
       setConfirmCancel(false);
-      setMsg(t('billing.cancelled'));
+      // "Stays active until the end of what you've paid for" is only true of a plan that is still paid for.
+      setMsg(t(active ? 'billing.cancelled' : 'billing.cancelledLapsed'));
       // Stopped. If the plan can't be read again just now, show the one read before as not renewing, so the card
       // doesn't still say it renews (with Stop renewal under "Renewal stopped").
       if (!(await load())) setStatus((s) => s && { ...s, status: 'canceling' });
@@ -228,8 +238,18 @@ export default function PracticeBilling() {
             </Small>
             {status.source ? <Small>{t(`billing.source.${status.source}`)}</Small> : null}
           </>
+        ) : inGrace && endedPlan ? (
+          <>
+            <H2>{t(`plan.names.${endedPlan}`)}</H2>
+            <Small style={{ color: colors.ink }}>{t(`billing.grace.${graceLine(status)}`, { date: fmtDay(dayKey(new Date(status.graceUntil!))) })}</Small>
+            {status.source ? <Small>{t(`billing.source.${status.source}`)}</Small> : null}
+          </>
         ) : (
-          <Body>{status?.lastPlan ? t('billing.lapsed', { plan: t(`plan.names.${status.lastPlan}`) }) : t('billing.trial')}</Body>
+          <>
+            <Body>{endedPlan ? t('billing.lapsed', { plan: t(`plan.names.${endedPlan}`) }) : t('billing.trial')}</Body>
+            {/* The plan is over but its Square subscription isn't: say so, since a payment would turn it back on. */}
+            {renewingOnSquare ? <Small style={{ color: colors.ink }}>{t(web ? 'billing.stillRenewing' : 'billing.stillRenewingApp')}</Small> : null}
+          </>
         )}
       </Card>
 
@@ -302,8 +322,8 @@ export default function PracticeBilling() {
                 {PLAN_LIMITS[plan] === null ? t('plan.unlimited') : t('billing.families', { count: PLAN_LIMITS[plan]! })}
               </Small>
             </View>
-            {active && status?.status === 'past_due' ? <Small style={{ color: colors.ink }}>{t('billing.pastDueCard')}</Small> : null}
-            {fewerFamilies ? <Small style={{ color: colors.coralDeep }}>{t(active ? 'billing.fewerFamilies' : 'billing.fewerFamiliesLast', { limit: limitChosen })}</Small> : null}
+            {(active || inGrace) && status?.status === 'past_due' ? <Small style={{ color: colors.ink }}>{t('billing.pastDueCard')}</Small> : null}
+            {fewerFamilies ? <Small style={{ color: colors.coralDeep }}>{t(active || inGrace ? 'billing.fewerFamilies' : 'billing.fewerFamiliesLast', { limit: limitChosen })}</Small> : null}
             <Button icon="lock-closed" title={busy === 'checkout' ? t('common:actions.oneMoment') : t('billing.checkout')} disabled={!!busy} onPress={checkout} />
             <Small>{t('billing.squareNote')}</Small>
           </Card>
@@ -315,7 +335,13 @@ export default function PracticeBilling() {
       {web && renewingOnSquare ? (
         confirmCancel ? (
           <Card tint={colors.coralSoft} style={{ gap: space(2) }}>
-            <Body>{t('billing.cancelConfirm', { date: fmtDay(dayKey(new Date(status!.planUntil!))) })}</Body>
+            <Body>
+              {active
+                ? t('billing.cancelConfirm', { date: fmtDay(dayKey(new Date(status!.planUntil!))) })
+                : inGrace
+                  ? t('billing.cancelConfirmGrace', { date: fmtDay(dayKey(new Date(status!.graceUntil!))) })
+                  : t('billing.cancelConfirmEnded')}
+            </Body>
             <Row style={{ gap: 8 }}>
               <Button small kind="danger" title={busy === 'cancel' ? t('common:actions.oneMoment') : t('billing.cancelYes')} disabled={!!busy} onPress={stopRenewing} />
               <Button small kind="secondary" title={t('billing.cancelNo')} onPress={() => setConfirmCancel(false)} />

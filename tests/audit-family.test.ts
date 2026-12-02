@@ -24,6 +24,8 @@ function loadModule(path: string, deps: Record<string, any>, globals: Record<str
     if (name === '@/lib/demoAge' && !(name in deps)) return { demoIsStale: () => false };
     // 7.0 anonymous usage counts: nothing is sent from these tests (usage.test.ts tests them).
     if (name === '@/lib/usage' && !(name in deps)) return { track() {} };
+    // The admin check's bounded retry (December 2): a plain function, the real one.
+    if (name === '@/lib/adminCheck' && !(name in deps)) return loadModule('src/lib/adminCheck.ts', {});
     // How a typed code is read (December 2): a plain function, the real one.
     if (name === '@/lib/codes' && !(name in deps)) return loadModule('src/lib/codes.ts', {});
     // 7.0 data layer: the store's cache and offline queue are off here (data-layer7.test.ts tests them).

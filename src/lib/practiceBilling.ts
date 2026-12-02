@@ -14,8 +14,15 @@ export interface PracticeBillingStatus {
   status: 'active' | 'canceling' | 'past_due' | 'canceled' | 'manual' | null;
   /** Whether an App Store subscription is still in force (the server's answer; absent from an older function). */
   appleActive?: boolean;
+  /**
+   * The plan ended but its 3 days to renew haven't (the server still counts it as paid until graceUntil): which plan,
+   * and when the 3 days run out. Null otherwise; absent from an older function.
+   */
+  gracePlan?: Exclude<PracticePlan, 'none'> | null;
+  graceUntil?: string | null;
   squareReady: boolean;
 }
+
 export type FinalizeResult = { ok: true; plan: Exclude<PracticePlan, 'none'>; period: BillingPeriod; until: string; renews: boolean } | { ok: false; pending?: boolean; error: string };
 
 /** Calls the practice-billing function; throws with the server's message (e.g. 'apple_active'). */

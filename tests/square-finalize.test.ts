@@ -1215,3 +1215,35 @@ test('finalizeCheckout: the first period\'s plan_until runs past the renewal\'s 
   want.setUTCMonth(want.getUTCMonth() + 1);
   assert.ok(Math.abs(Date.parse(`${start}T00:00:00Z`) - want.getTime()) <= 4 * DAY, start);
 });
+
+// December 2 (round 2): a renewal that is paid while the practice has no plan (an admin's "remove plan" from before it
+// stopped the Square renewal) used to move plan_until only: the card was charged and the practice stayed on the trial.
+const renewalPaid = { type: 'invoice.payment_made', data: { object: { invoice: { subscription_id: 'OLD' } } } };
+test('renewal paid: a practice whose plan was taken off gets back the plan the subscription pays for', async () => {
+  const h = harness({ billing: { source: 'square', status: 'active', square_subscription_id: 'OLD', plan: 'solo', period: 'quarterly', last_payment_at: null } });
+  Object.assign(h.tables.organizations[0], { plan: 'none', plan_until: null, billing_period: null });
+  h.subs.OLD.charged_through_date = new Date(Date.now() + 90 * DAY).toISOString().slice(0, 10);
+  assert.equal(await h.webhook(renewalPaid), 200, JSON.stringify(h.errors));
+  const org = h.tables.organizations[0];
+  assert.deepEqual([org.plan, org.billing_period], ['solo', 'quarterly'], 'the payment buys the plan on its billing record');
+  assert.ok(new Date(org.plan_until).getTime() > Date.now() + 89 * DAY, 'paid through the new period');
+  assert.equal(h.bill().status, 'active');
+});
+
+test('renewal paid: a plan the practice already has is left as it is (only its paid-through date moves)', async () => {
+  const h = harness({ billing: { source: 'square', status: 'active', square_subscription_id: 'OLD', plan: 'solo', period: 'monthly', last_payment_at: null } });
+  // An admin moved the practice up a tier; Square still charges the Solo subscription.
+  Object.assign(h.tables.organizations[0], { plan: 'practice', billing_period: 'annual' });
+  h.subs.OLD.charged_through_date = new Date(Date.now() + 30 * DAY).toISOString().slice(0, 10);
+  assert.equal(await h.webhook(renewalPaid), 200, JSON.stringify(h.errors));
+  assert.deepEqual([h.tables.organizations[0].plan, h.tables.organizations[0].billing_period], ['practice', 'annual']);
+  assert.ok(h.planUntil() > Date.now() + 29 * DAY);
+});
+
+test('renewal paid: a billing record with no plan on it (from before plans were recorded) restores nothing it can\'t name', async () => {
+  const h = harness({ billing: { source: 'square', status: 'active', square_subscription_id: 'OLD', plan: null, period: null, last_payment_at: null } });
+  Object.assign(h.tables.organizations[0], { plan: 'none', plan_until: null, billing_period: null });
+  h.subs.OLD.charged_through_date = new Date(Date.now() + 30 * DAY).toISOString().slice(0, 10);
+  assert.equal(await h.webhook(renewalPaid), 200, JSON.stringify(h.errors));
+  assert.equal(h.tables.organizations[0].plan, 'none');
+});

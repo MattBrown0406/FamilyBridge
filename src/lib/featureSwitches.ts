@@ -45,6 +45,13 @@ export const SWITCH_KEYS = Object.keys(SWITCH_DEFAULTS) as SwitchKey[];
 /** Crisis and help features: on whatever the server, an old copy or a missing network says. */
 export const PROTECTED: ReadonlySet<SwitchKey> = new Set<SwitchKey>(['crisis_help', 'help_tab']);
 
+/**
+ * Switches only a practice's screens read (the practice report). A practice account has no family, so the server
+ * answers it with the row for everyone (my_feature_switches): a row for a stage or for one family is never read. The
+ * admin's screen offers only "Everyone" for these.
+ */
+export const PRACTICE_SIDE: ReadonlySet<SwitchKey> = new Set<SwitchKey>(['practice_outcomes']);
+
 /** The set the app uses: the server's answer for known keys (true/false only), the coded default for the rest. */
 export function resolveSwitches(remote: unknown): Switches {
   const r = remote && typeof remote === 'object' && !Array.isArray(remote) ? (remote as Record<string, unknown>) : {};

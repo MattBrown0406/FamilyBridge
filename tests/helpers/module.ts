@@ -62,6 +62,11 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     if (!(name in deps) && name === '@/lib/tabDrafts') return loadModule('src/lib/tabDrafts.ts', { react: deps.react });
     if (!(name in deps) && name === '@/lib/webLink') return loadModule('src/lib/webLink.ts', {});
     if (!(name in deps) && name === '@/lib/links') return { APP_STORE_URL: 'https://apps.apple.com/app/id1' };
+    // The admin check's retry and the billing screen's plan phases (December 2): plain functions, the real ones. The
+    // admin portal's entry card is a name to screens that only place it.
+    if (!(name in deps) && name === '@/lib/adminCheck') return loadModule('src/lib/adminCheck.ts', {});
+    if (!(name in deps) && name === '@/lib/billingPhase') return loadModule('src/lib/billingPhase.ts', {});
+    if (!(name in deps) && name === '@/components/admin/AdminEntry') return { AdminEntry: 'AdminEntry' };
     // How a typed code is read (December 2): a plain function, the real one.
     if (!(name in deps) && name === '@/lib/codes') return loadModule('src/lib/codes.ts', {});
     if (!(name in deps) && name === '@/lib/orgName') return loadModule('src/lib/orgName.ts', {});
