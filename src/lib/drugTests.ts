@@ -1,5 +1,5 @@
 import { colors } from '@/theme';
-import type { DrugTest, Member, TestResult } from '@/types';
+import type { DrugTest, LabKit, Member, TestResult } from '@/types';
 
 export const SUBSTANCES = ['alcohol', 'amphetamines', 'methamphetamine', 'benzodiazepines', 'buprenorphine', 'cocaine', 'fentanyl', 'marijuana', 'methadone', 'opiates', 'oxycodone', 'kratom', 'other'] as const;
 export const RESULT_COLOR: Record<TestResult, string> = { negative: colors.sage, positive: colors.coral, dilute: colors.sunrise, missed: colors.coral, refused: colors.coral, pending: colors.muted };
@@ -59,3 +59,18 @@ export function negativeStreak(tests: DrugTest[]): number {
   return n;
 }
 
+
+/**
+ * Whether this person may remove a lab kit (the database's kits_delete): only one the lab hasn't started on
+ * ('registered'), by whoever registered it, or by a family approver when that person is gone (they left with no account,
+ * or their member row was deleted). A code typed wrong, or a kit never mailed, would otherwise wait forever and count
+ * toward the family's five open kits.
+ */
+export function kitRemovable(k: Pick<LabKit, 'status' | 'registeredBy'>, meId: string, members: Member[], approver: boolean): boolean {
+  if (k.status !== 'registered') return false;
+  if (k.registeredBy === meId) return true;
+  if (!approver) return false;
+  if (!k.registeredBy) return true;
+  const m = members.find((y) => y.id === k.registeredBy);
+  return !m || (!!m.left && !m.userId);
+}

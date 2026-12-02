@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, View } from 'react-native';
 import { parseAmount } from '@/components/amount';
+import { ConfirmButton } from '@/components/ConfirmButton';
 import { useTogether } from '@/components/together/useTogether';
 import { useEasyView } from '@/components/EasyView';
 import { Avatar, Body, Button, Card, Empty, Field, H2, Intro, type IconName, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
@@ -40,6 +41,7 @@ export default function BeforeYouSayYes() {
   const [saved, setSaved] = useState<{ kind: AskKind; response: AskResponse } | null>(null);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
+  const [removeFailed, setRemoveFailed] = useState<string | null>(null);
   // Holds off a second tap made before the re-render that disables the button.
   const inFlight = useRef(false);
   const pact = currentPact(state);
@@ -84,6 +86,14 @@ export default function BeforeYouSayYes() {
       setAmountErr(false);
       setResponse(null);
     });
+  };
+  // A mistaken entry can be taken back by whoever logged it.
+  const removeMine = async (id: string) => {
+    setRemoveFailed(null);
+    const refused = await saveEdit((s) => ({ ...s, asks: s.asks.filter((x) => !(x.id === id && x.memberId === me.id)) }));
+    if (refused) return setRemoveFailed(friendlyError(refused));
+    if (askRow.current === id) askRow.current = null;
+    setSaved(null);
   };
   const practice = (line: string) => router.push({ pathname: '/tools/rehearse', params: { topic: carryText(clip(line, 600)) } });
 
@@ -187,11 +197,15 @@ export default function BeforeYouSayYes() {
                 <Small>
                   {t('ask.asked', { name: member(a.memberId)?.name ?? '' })} · {relTime(a.createdAt)}
                 </Small>
+                {a.memberId === me.id ? (
+                  <ConfirmButton title={t('ask.removeMine')} message={t('ask.removeMineConfirm')} confirmTitle={t('common:actions.remove')} icon="trash" onConfirm={() => removeMine(a.id)} />
+                ) : null}
               </View>
               <Pill text={t(`ask.responseShort.${a.response}`)} color={RESPONSE_COLOR[a.response]} />
             </Card>
           ))
         )}
+        {removeFailed ? <Small style={{ color: colors.coralDeep }}>{removeFailed}</Small> : null}
       </Section>
     </Screen>
   );

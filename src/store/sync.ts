@@ -4,13 +4,14 @@ import { accessFrom, handoffFrom, serverNowMs, syncServerClock, linkFrom, messag
 import { chat } from '@/data/features/chat';
 import { appointments, checkIns, doseLogs, goals, medications, meetings, wins } from '@/data/features/daily';
 import { finance } from '@/data/features/money';
+import { mergeRelapsePlan } from '@/data/features/relapse';
 import { num, opt, ts, type Feature, type Row, type Spec } from '@/data/features/spec';
 import { isMissingColumn } from '@/data/familyStart';
 import type {
   FamilyCare, FamilyFocus,
   AgendaItem, AlignmentResponse, AlignmentRound, Ask, CareContact, ChatRelease, ConversationLog, DrugTest, FamilyInsight,
   FamilyMeetingRecord, FamilyScript, FamilyState, Boundary, InterventionLetter, Member, Pact, PactSignature,
-  ProgramProgress, TreatmentPlan, TrustStep,
+  ProgramProgress, RelapsePlan, TreatmentPlan, TrustStep,
   FamilyMoment, NaloxoneKit, OutreachMessage, SafetyTraining, WarningObservation,
   FamilyDocument, InfoRelease, LocationCheckin, LocationRequest, LocationSharing,
 } from '@/types';
@@ -446,6 +447,21 @@ async function proCollections(sb: SupabaseClient, familyId: string, shared: ProR
 
 type ReadsTogether = ReturnType<typeof readTogether>;
 
+/**
+ * A table's rows in the order they were made (created_at, then id), when every row says when. The family's tables are
+ * read with no order, so the database hands rows back as they lie on disk, and a row that was just updated (a boundary
+ * someone agreed to, a naloxone kit whose date changed, a signed line of the pact's words) moves to the end: its card
+ * jumped down the list right after the tap. Lists the screens show as read now stay put. A table with no created_at
+ * (goals, the agenda, care contacts) keeps the server's order, as before.
+ */
+export function inSavedOrder(rows: Row[]): Row[] {
+  if (rows.length < 2 || !rows.every((r) => typeof r?.created_at === 'string' && !Number.isNaN(Date.parse(r.created_at)))) return rows;
+  return rows
+    .map((r, i) => ({ r, i, at: Date.parse(r.created_at) }))
+    .sort((a, b) => a.at - b.at || String(a.r.created_at).localeCompare(String(b.r.created_at)) || String(a.r.id ?? '').localeCompare(String(b.r.id ?? '')) || a.i - b.i)
+    .map((x) => x.r);
+}
+
 async function readFamily(sb: SupabaseClient, familyId: string, userId: string, local: LocalPart, opts: LoadOptions, reads: ReadsTogether): Promise<FamilyState> {
   const sig = <Q,>(q: Q) => withSignal(q, reads.signal);
   // A failed read counts unless the server just doesn't have that table or function (read as none: rowsOrMissing).
@@ -505,7 +521,7 @@ async function readFamily(sb: SupabaseClient, familyId: string, userId: string, 
   KEYS.forEach((k, i) => {
     const res = rest[i];
     if (res.error) throw res.error;
-    collections[k] = ((res.data ?? []) as Row[]).map((r) => (COLLECTIONS[k] as Spec<unknown>).fromRow(r));
+    collections[k] = inSavedOrder((res.data ?? []) as Row[]).map((r) => (COLLECTIONS[k] as Spec<unknown>).fromRow(r));
   });
   return {
     version: 1,
@@ -689,6 +705,32 @@ function landedBefore(sb: SupabaseClient, table: string, id: string, op: Promise
 }
 
 /**
+ * Saves the relapse plan (families.relapse_plan, a whole document) only onto the copy it was edited from: the update
+ * matches that copy's updatedAt (every edit sets a new one; a plan never edited has none). A save from an older copy,
+ * because someone else added a line a moment ago, changes no row: the plan there now is read, this edit is made again on
+ * top of it (mergeRelapsePlan: both people's lines stay) and saved the same guarded way, twice at most. A plan found
+ * already as this edit leaves it (a kept edit sent again) counts as saved.
+ */
+function saveRelapsePlan(sb: SupabaseClient, fid: string, base: RelapsePlan, mine: RelapsePlan): PromiseLike<OpResult> {
+  const guarded = (from: RelapsePlan | undefined, plan: RelapsePlan): PromiseLike<OpResult> => {
+    const q = sb.from('families').update({ relapse_plan: plan }).eq('id', fid);
+    return changedRow('families', from?.updatedAt ? q.eq('relapse_plan->>updatedAt', from.updatedAt) : q.is('relapse_plan->>updatedAt', null));
+  };
+  return (async () => {
+    let r = await guarded(base, mine);
+    for (let i = 0; i < 2 && r.error && /^not saved: no families row was changed$/.test(r.error.message); i++) {
+      const { data, error } = await sb.from('families').select('relapse_plan').eq('id', fid).maybeSingle();
+      // Not readable (removed from the family, offline): not saved, as before.
+      if (error || !data) return r;
+      const theirs = ((data as Row).relapse_plan ?? NO_RELAPSE_PLAN) as RelapsePlan;
+      if (sameData(theirs, mine)) return { error: null, already: true };
+      r = await guarded(theirs, mergeRelapsePlan(base, mine, theirs));
+    }
+    return r;
+  })();
+}
+
+/**
  * The new row's own key is already there (its primary key: the id this phone made for it), so it was saved before —
  * not another row colliding with a unique rule (another phone's check-in for the same day), which stays an error.
  */
@@ -717,7 +759,8 @@ export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: Fami
     if ((prev.recoveryStartSaved ?? null) !== (next.recoveryStartSaved ?? null)) famPatch.recovery_start_day = next.recoveryStartSaved ?? null;
   } else if (prev.recoveryStartDay !== next.recoveryStartDay) famPatch.recovery_start_day = next.recoveryStartDay;
   if (!same(prev.financeRules, next.financeRules)) famPatch.finance_rules = next.financeRules;
-  if (!same(prev.relapsePlan, next.relapsePlan)) famPatch.relapse_plan = next.relapsePlan;
+  // The relapse plan is saved by itself, guarded and merged (saveRelapsePlan), after the rest of the family's row.
+  const planChanged = !same(prev.relapsePlan, next.relapsePlan);
   if (prev.nextFamilyMeeting !== next.nextFamilyMeeting) famPatch.next_family_meeting = next.nextFamilyMeeting ?? null;
   if (prev.stage !== next.stage) famPatch.stage = next.stage;
   if (prev.focus !== next.focus) famPatch.focus = next.focus ?? null;
@@ -741,6 +784,7 @@ export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: Fami
     const send = (patch: Row) => changedRow('families', sb.from('families').update(patch).eq('id', fid));
     ops.push(startMark ? Promise.resolve(send({ ...famPatch, stage_is_start: true })).then((r) => (r.error && isMissingColumn(r.error) ? send(famPatch) : r)) : send(famPatch));
   }
+  if (planChanged) ops.push(saveRelapsePlan(sb, fid, prev.relapsePlan, next.relapsePlan));
 
   const prevMembers = new Map(prev.members.map((m) => [m.id, m]));
   for (const m of next.members) {

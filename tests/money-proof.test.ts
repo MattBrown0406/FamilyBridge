@@ -240,7 +240,11 @@ function moneyProofFn(o: { left?: boolean; source?: string | null; throwOnHash?:
   };
   const sb = {
     auth: { getUser: async () => ({ data: { user: { id: 'u-jo', user_metadata: o.consent === false ? {} : { ai_consent_at: 'x' } } } }), admin: { getUserById: async () => ({ data: { user: { user_metadata: o.requesterConsent === false ? {} : { ai_consent_at: 'x' } } } }) } },
-    from: (t: string) => q(tables[t] ?? []),
+    from: (t: string) => {
+      // Something unexpected fails once the request is known (the function's catch-all then answers).
+      if (o.throwOnHash && t === 'money_proof_files') throw new Error('boom');
+      return q(tables[t] ?? []);
+    },
     rpc: async (name: string, args: Row) => {
       rpcs.push(name);
       if (name === 'is_family_approver') return { data: !!o.approver, error: null };
@@ -345,7 +349,7 @@ function receiptCard(request: Row, meId: string, opts: { os?: string; mode?: str
     'react-native': { Platform: { OS: opts.os ?? 'ios' }, View: 'View' }, '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
     '@/components/MoneyCheckNote': { MoneyCheckNote: 'MoneyCheckNote', moneyCheckLines: realCheckNote().moneyCheckLines }, '@/components/MoneyFile': { MoneyFile: 'MoneyFile' },
     '@/lib/dates': { dayKey: () => '2026-11-22' }, '@/lib/errors': { friendlyError: (m: string) => m }, '@/lib/familyGuard': { forFamily: (_f: any, fn: any) => fn },
-    '@/lib/receipts': { pickMoneyFile: async (source: string) => ({ uri: 'file://r.jpg', ext: 'jpg', contentType: 'image/jpeg', source }), requestMoneyCheck: async () => true, checkOnce: async () => true, markSaving: () => {}, uploadReceipt: async () => 'fam/r1-1.jpg' },
+    '@/lib/receipts': { pickMoneyFile: async (source: string) => ({ uri: 'file://r.jpg', ext: 'jpg', contentType: 'image/jpeg', source }), requestMoneyCheck: async () => true, checkOnce: async () => true, checkWithRetry: async () => true, markSaving: () => {}, uploadReceipt: async () => 'fam/r1-1.jpg' },
     '@/lib/scores': { moneyApprovers: (ms: Row[]) => ms.filter((m) => m.role === 'parent') },
     '@/lib/supabase': { supabase: { rpc: async (name: string, args: Row) => (rpc.push({ name, ...args }), { error: null }) } },
     '@/store/FamilyStore': { useFamily: () => ({ state, me: members.find((m) => m.id === meId), member: (id: string) => members.find((m) => m.id === id), mode: opts.mode ?? 'synced', update: (fn: any) => { state = fn(state); }, save: async (fn: any) => { state = fn(state); return null; }, poll: async () => {} }) },
@@ -460,7 +464,7 @@ function moneyScreen(state: Row, meId: string, mode = 'synced') {
     '@/lib/errors': { friendlyError: (m: string) => m }, '@/lib/id': { uid: () => 'new-id' }, '@/lib/limits': loadModule('src/lib/limits.ts', {}), '@/lib/newRow': loadModule('src/lib/newRow.ts', {}),
     '@/lib/financeRules': loadModule('src/lib/financeRules.ts', {}), '@/lib/dates': { money: (n: number) => `$${n}`, relTime: () => 'now' },
     '@/lib/scores': { canManageFamily: () => true, moneyApprovers: (ms: Row[]) => ms.filter((m) => m.role === 'parent'), moneyThisMonth: () => 0, recoveryMember: (s: Row) => s.members.find((m: Row) => m.role === 'recovery') },
-    '@/lib/receipts': { pickMoneyFile: async () => ({ uri: 'file://bill.pdf', ext: 'pdf', contentType: 'application/pdf', source: 'file' }), requestMoneyCheck: async () => true, checkOnce: async (id: string, kind: string, path: string) => (checks.push([id, kind, path]), true), markSaving: () => {}, uploadReceipt: async () => 'fam/new-id-proof-1.pdf' },
+    '@/lib/receipts': { pickMoneyFile: async () => ({ uri: 'file://bill.pdf', ext: 'pdf', contentType: 'application/pdf', source: 'file' }), requestMoneyCheck: async () => true, checkOnce: async (id: string, kind: string, path: string) => (checks.push([id, kind, path]), true), checkWithRetry: async (id: string, kind: string, path: string) => (checks.push([id, kind, path]), true), markSaving: () => {}, uploadReceipt: async () => 'fam/new-id-proof-1.pdf' },
     '@/theme': { colors: {}, space: Number }, '@/store/FamilyStore': { useFamily: () => ({ me: state.members.find((m: Row) => m.id === meId), state, member: (id: string) => state.members.find((m: Row) => m.id === id), mode, update: () => {}, save: async (fn: any) => { saves.push(fn(state)); return null; }, poll: async () => {} }) },
   }).default;
   const view = () => nodes(render(screen));
@@ -689,6 +693,17 @@ test('a PDF picked in a browser (a blob: address) shows as a PDF, by the type ke
   assert.match(readFileSync('src/components/ReceiptAttach.tsx', 'utf8'), /type=\{request\.receiptFileType\}/);
 });
 
+// December 2 (deep-B c): when the function failed unexpectedly it saved "not checked by AI" but told nobody, so the
+// receipt waited for a parent who was never told it was there.
+test('money-proof: an unexpected failure still saves "not checked by AI" and tells the parents about the receipt', async () => {
+  const f = moneyProofFn({ throwOnHash: true });
+  const r = await f.call();
+  assert.equal(r.status, 503);
+  assert.deepEqual(f.recorded.map((x) => [x.p_check.verdict, x.p_only_if_none]), [['not_checked', true]]);
+  assert.deepEqual(f.pushes.map((p) => [p.url, p.body.event, p.body.id]), [['x/functions/v1/notify', 'finance_receipt', '11111111-1111-1111-1111-111111111111']]);
+  assert.equal(f.ai(), 0);
+});
+
 test('Today: a receipt waiting for a parent, and the asker\'s own receipt, as to-dos (no purpose)', () => {
   const rules = {};
   const p = 'f/r1-1.jpg';
@@ -724,8 +739,12 @@ test('checkOnce: a failed call can be made again; a save in flight is never aske
 
 test('the re-check runs only on the sender\'s phone with AI on (another phone\'s AI choice never lands on the receipt)', () => {
   const src = readFileSync('app/tools/finances.tsx', 'utf8');
-  assert.match(src, /const unchecked = mode !== 'synced' \|\| !ai\.granted \? \[\]/);
   assert.match(src, /const mine = r\.requesterId === me\.id \|\| \(noAccount\(r\.requesterId\) && r\.loggedBy === me\.id\);/);
+  // December 2: with AI off, only a file on this person's own request is asked about. The answer is then "not checked
+  // by AI" by their own choice (the server reads the requester's), saved, and the parents are told, instead of the file
+  // waiting on a check that never comes. A file they sent for someone else still waits for a phone with AI on.
+  assert.match(src, /if \(!mine \|\| \(!ai\.granted && r\.requesterId !== me\.id\)\) return \[\];/);
+  assert.doesNotMatch(src, /const unchecked = mode !== 'synced' \|\| !ai\.granted/);
 });
 
 test('a parent\'s decision names the receipt they saw; a new photo that arrived meanwhile says so', async () => {

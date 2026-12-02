@@ -2,7 +2,7 @@ import { currentRecovery, recoveryPeople, recoveryWatchIds } from './recoveryRow
 import { addDays, dayKey, daysBetween, parseDay } from '@/lib/dates';
 import { savedStartDay } from '@/lib/recoveryDays';
 import type {
-  BoundaryCategory, ConversationLog, FamilyStage, FamilyState, Member, NaloxoneKit, OutreachMessage, ScriptKind, Situation,
+  BoundaryCategory, ConversationLog, FamilyStage, FamilyState, Member, NaloxoneKit, OutreachMessage, RiskDate, ScriptKind, Situation,
 } from '@/types';
 
 /** The family-safety parts of a family with nothing in them yet. */
@@ -204,6 +204,21 @@ export function radar(s: FamilyState, now = new Date()): Radar {
   return { level: score >= HUDDLE_SIGNS ? 'huddle' : score >= 1 ? 'watch' : 'calm', signs, reasons };
 }
 
+/**
+ * This person's own notes of one sign that the radar is counting now (the same week and the same grouping as `radar`):
+ * what "Remove mine" takes back after a mistaken tap.
+ */
+export function ownObservationIds(s: Pick<FamilyState, 'observations'>, memberId: string, sign: string, now = new Date()): string[] {
+  const from = since(now, RADAR_DAYS);
+  const key = sign.trim().toLowerCase();
+  return s.observations
+    .filter((o) => {
+      const at = new Date(o.createdAt).getTime();
+      return o.memberId === memberId && at > from && at <= now.getTime() + 60e3 && o.sign.trim().toLowerCase() === key;
+    })
+    .map((o) => o.id);
+}
+
 /* ---------- High-risk times ---------- */
 
 export type HolidayKey = 'newYearsEve' | 'stPatricks' | 'july4' | 'thanksgiving' | 'christmas';
@@ -262,19 +277,84 @@ export function riskWindows(s: FamilyState, now = new Date(), horizon = 14): Ris
       if (away >= 0 && away <= horizon) upcoming.push({ kind: 'holiday', key: h.key, day: h.day, daysAway: away, active: false });
     }
   }
-  for (const r of s.riskDates) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(r.day)) continue;
-    let day = r.day;
-    if (r.yearly) {
-      const md = r.day.slice(5);
-      day = `${today.getFullYear()}-${md}`;
-      if (daysBetween(today, parseDay(day)) < 0) day = `${today.getFullYear() + 1}-${md}`;
-    }
-    const away = daysBetween(today, parseDay(day));
-    if (away >= 0 && away <= horizon) upcoming.push({ kind: 'custom', id: r.id, label: r.label, day, daysAway: away, active: false });
+  for (const r of savedRiskDates(s, now)) {
+    if (r.daysAway <= horizon) upcoming.push({ kind: 'custom', id: r.id, label: r.label, day: r.day, daysAway: r.daysAway, active: false });
   }
   return [...out, ...upcoming.sort((a, b) => (a as { daysAway: number }).daysAway - (b as { daysAway: number }).daysAway)];
 }
+
+/* ---------- Hard dates the family saved ---------- */
+
+/** The most hard dates a family keeps (the database's families_risk_dates_array check). */
+export const MAX_RISK_DATES = 30;
+const isDay = (d: unknown): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d);
+
+/** A saved hard date and the day it next falls on: a yearly one this year or next, a one-off on its own day. */
+export interface SavedRiskDate {
+  id: string;
+  label: string;
+  yearly: boolean;
+  day: string;
+  daysAway: number;
+}
+
+/** When a saved date next falls (today counts), or null: not a date, or a one-off already behind us. */
+function nextRiskDay(r: RiskDate, today: Date): { day: string; daysAway: number } | null {
+  if (!isDay(r.day)) return null;
+  let day = r.day;
+  if (r.yearly) {
+    const md = r.day.slice(5);
+    day = `${today.getFullYear()}-${md}`;
+    if (daysBetween(today, parseDay(day)) < 0) day = `${today.getFullYear() + 1}-${md}`;
+  }
+  const daysAway = daysBetween(today, parseDay(day));
+  return daysAway >= 0 ? { day, daysAway } : null;
+}
+
+/**
+ * Every saved hard date still to come, soonest first, however far away: the radar's cards only show the next two weeks,
+ * and a date saved for March must still be there to see (and to remove) in December.
+ */
+export function savedRiskDates(s: Pick<FamilyState, 'riskDates'>, now = new Date()): SavedRiskDate[] {
+  const today = parseDay(dayKey(now));
+  return (s.riskDates ?? [])
+    .flatMap((r) => {
+      const next = nextRiskDay(r, today);
+      return next ? [{ id: r.id, label: r.label, yearly: !!r.yearly, ...next }] : [];
+    })
+    .sort((a, b) => a.daysAway - b.daysAway || a.label.localeCompare(b.label));
+}
+
+/** The dates worth keeping: a one-off date already behind us (or one that isn't a date) never shows again, so it only takes up room. */
+export function liveRiskDates(dates: readonly RiskDate[] | undefined, now = new Date()): RiskDate[] {
+  const today = parseDay(dayKey(now));
+  return (dates ?? []).filter((r) => nextRiskDay(r, today) !== null);
+}
+
+/** The same date saved twice: the same words (whatever the capitals), on the same day (month and day for a yearly one). */
+export function sameRiskDate(a: Pick<RiskDate, 'day' | 'label' | 'yearly'>, b: Pick<RiskDate, 'day' | 'label' | 'yearly'>): boolean {
+  const words = (x: string) => x.trim().replace(/\s+/g, ' ').toLowerCase();
+  if (!!a.yearly !== !!b.yearly || words(a.label) !== words(b.label)) return false;
+  return a.yearly ? a.day.slice(5) === b.day.slice(5) : a.day === b.day;
+}
+
+/**
+ * The list to save when a hard date is added. Past one-off dates are dropped first, so they stop counting toward
+ * MAX_RISK_DATES; a date already saved adds nothing ('duplicate'); a full list stays as it is ('full'); a one-off day
+ * that has already passed is not saved ('past').
+ */
+export function addRiskDate(dates: readonly RiskDate[] | undefined, add: RiskDate, now = new Date()): { dates: RiskDate[]; result: 'added' | 'duplicate' | 'full' | 'past' } {
+  const live = liveRiskDates(dates, now);
+  // A one-off day already behind us would never show: said so, instead of saving a date nobody sees again.
+  if (nextRiskDay(add, parseDay(dayKey(now))) === null) return { dates: live, result: 'past' };
+  if (live.some((r) => sameRiskDate(r, add))) return { dates: live, result: 'duplicate' };
+  if (live.length >= MAX_RISK_DATES) return { dates: live, result: 'full' };
+  return { dates: [...live, add], result: 'added' };
+}
+
+/** The list to save when one is removed (past one-off dates go with it). */
+export const removeRiskDate = (dates: readonly RiskDate[] | undefined, id: string, now = new Date()): RiskDate[] =>
+  liveRiskDates(dates, now).filter((r) => r.id !== id);
 
 /* ---------- 4) Overdose readiness ---------- */
 

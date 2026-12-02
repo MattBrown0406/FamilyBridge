@@ -294,6 +294,8 @@
     "moneyVote": "¿Quieres que la familia lo vote? Crea una solicitud de dinero.",
     "recent": "Peticiones recientes",
     "none": "Todavía no hay nada registrado.",
+    "removeMine": "Quitar",
+    "removeMineConfirm": "¿Quitar esto? Saldrá de la lista de la familia.",
     "responseShort": {
       "holding": "Mantuvo el acuerdo",
       "family": "Lo llevó a la familia",
@@ -451,6 +453,9 @@
     "messengerHint": "La persona a la que {{name}} más escucha en este momento.",
     "save": "Guardar el plan",
     "saved": "Guardado",
+    "changedUnder": "Alguien más de tu familia guardó un cambio en este plan mientras editabas. No se pierde nada de lo tuyo. Mira su versión (tus cambios sin guardar aquí se van) o conserva la tuya: al guardarla, reemplazará la suya.",
+    "seeTheirs": "Ver su versión",
+    "keepMine": "Conservar la mía",
     "helpersOnly": "Solo los familiares que apoyan pueden ver este plan."
   },
   "trust": {

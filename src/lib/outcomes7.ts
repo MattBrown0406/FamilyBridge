@@ -35,6 +35,25 @@ export function stageChangeFrom(r: Record<string, unknown>): StageChange | null 
   return { familyId: r.family_id, from: asStage(r.from_stage), to, at: r.changed_at, atStart: r.at_start === true, beforeRecords: r.before_records === true };
 }
 
+/** The stage the history last recorded (the newest row's), or null when there is none to go by. */
+export function lastRecordedStage(changes: StageChange[] | null): FamilyStage | null {
+  if (!changes?.length) return null;
+  return changes.reduce((last, c) => (c.at.localeCompare(last.at) >= 0 ? c : last)).to;
+}
+
+/**
+ * Whether this read of the history is older than the family's stage on screen. The history row is written with the
+ * save of the stage itself, and the screen changes before that save is sent: a read made right then gets the history
+ * from before the change, and would show "since before FamilyBridge kept these dates" for a treatment that started a
+ * moment ago. Such a read is made again (STAGE_REREAD_MS) rather than shown.
+ */
+export const stageHistoryBehind = (stage: FamilyStage, changes: StageChange[] | null): boolean => {
+  const last = lastRecordedStage(changes);
+  return last !== null && last !== stage;
+};
+/** How long to wait before each new read of a history that is behind (then it is shown as it is). */
+export const STAGE_REREAD_MS: readonly number[] = [1500, 3000, 6000];
+
 /** A timestamp's day on this phone (YYYY-MM-DD). */
 const localDay = (iso: string) => {
   const d = new Date(iso);

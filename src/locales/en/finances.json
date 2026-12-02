@@ -110,6 +110,7 @@
     "otherWaiting": "{{name}} can ask again once a parent accepts the receipt for the {{amount}} {{type}} from {{date}}.",
     "voteWarning": "{{name}} still owes the receipt for the {{amount}} {{type}}. Accept it or unlock first.",
     "rejoinOwed": "{{name}} still owes a receipt for the {{amount}} {{type}} from {{date}}. Joining again doesn’t clear it: accept it or unlock it in Money.",
+    "mineEarlier": "The receipt for the {{amount}} {{type}} from {{date}}, from before you joined again, is still owed. Ask a parent to accept it or to unlock new requests.",
     "locale": "en-US"
   },
   "proofOnRequest": "The bill",

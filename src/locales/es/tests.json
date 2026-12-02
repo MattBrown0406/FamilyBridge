@@ -102,6 +102,9 @@
     "notAccepted": "No se puede registrar ese código. Compáralo con el código impreso en el kit.",
     "limit": "No puedes registrar otro kit por ahora. Una familia puede tener 5 kits esperando resultados y cada persona puede registrar 5 al día.",
     "failed": "No se pudo registrar el kit. Inténtalo de nuevo.",
+    "remove": "Quitar kit",
+    "removeConfirm": "¿Quitar este kit? Úsalo si el código se escribió mal o si no vas a enviar el kit. Un resultado para este código ya no aparecería aquí.",
+    "removeFailed": "No se pudo quitar el kit. Puede que el laboratorio ya haya empezado con él.",
     "status": {
       "registered": "Registrado",
       "collected": "Muestra tomada",

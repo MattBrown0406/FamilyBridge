@@ -15,8 +15,9 @@ import { money, relTime } from '@/lib/dates';
 import { DEFAULT_FINANCE_RULES, approvalsNeeded, MAX_APPROVALS, neededWith, parseApprovals } from '@/lib/financeRules';
 import { uid } from '@/lib/id';
 import { centsAmount } from '@/lib/limits';
-import { MONEY_TYPES, PROOF_SOURCES, approvalBlockedBy, myMoneyLock, owingRequest, sendsForThem, proofRequired, receiptScreenshotOk, receiptsOn, requesterMustAct } from '@/lib/moneyTypes';
-import { checkOnce, markSaving, pickMoneyFile, uploadReceipt, type PickedFile } from '@/lib/receipts';
+import { loadMoneyLocks } from '@/lib/moneyLocks';
+import { MONEY_TYPES, PROOF_SOURCES, approvalBlockedBy, earlierRowLock, myMoneyLock, owingRequest, sendsForThem, proofRequired, receiptScreenshotOk, receiptState, receiptsOn, requesterMustAct, type MoneyLock } from '@/lib/moneyTypes';
+import { checkWithRetry, markSaving, pickMoneyFile, uploadReceipt, type PickedFile } from '@/lib/receipts';
 import { canManageFamily, moneyApprovers, moneyThisMonth, recoveryMember } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
@@ -70,7 +71,28 @@ export default function Finances() {
   // Whenever the sender isn't a parent or partner (their own request too): what they logged for someone with no
   // account counts, as on the server.
   const loggerOwing = !iApproveMoney ? myMoneyLock(state.financeRequests, me.id, state.members, approverIds, rules) : undefined;
-  const owing = owingRequest(state.financeRequests, requester, rules) ?? loggerOwing;
+  // The lock follows the person: a receipt owed from before someone was removed and joined again is on their earlier
+  // row, which only the server can tie to them (money_locks). Asked for when the receipts on this phone change; with no
+  // answer (an older server, no signal) the phone's own rules stand alone, and the server still refuses at Send.
+  const [serverLocks, setServerLocks] = useState<MoneyLock[] | null>(null);
+  const locksKey = mode !== 'synced' || !receiptsOn(rules) ? '' : [state.familyId, state.members.filter((m) => !m.left).map((m) => m.id).join(','), state.financeRequests.filter((r) => r.status === 'approved' && r.receiptOwed).map((r) => `${r.id}:${receiptState(r)}`).join(',')].join('|');
+  useEffect(() => {
+    if (!locksKey) return setServerLocks(null);
+    let live = true;
+    void loadMoneyLocks(state.familyId).then((locks) => { if (live) setServerLocks(locks); });
+    return () => { live = false; };
+  }, [locksKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const earlier = (memberId: string) => (receiptsOn(rules) ? earlierRowLock(state.financeRequests, memberId, serverLocks) : undefined);
+  // The receipt that stops this request, whose it reads as (`mine`), and, for one from an earlier row, whose lock it is.
+  const owingInfo = ((): { r: FinanceRequest; mine: boolean; who?: string } | undefined => {
+    const own = owingRequest(state.financeRequests, requester, rules) ?? loggerOwing;
+    if (own) return { r: own, mine: own === loggerOwing || requester === me.id };
+    const theirs = earlier(requester);
+    if (theirs) return { r: theirs, mine: requester === me.id, who: requester };
+    const mine = !iApproveMoney ? earlier(me.id) : undefined;
+    return mine ? { r: mine, mine: true, who: me.id } : undefined;
+  })();
+  const owing = owingInfo?.r;
   const needsProof = proofRequired(cat, rules);
   type RulesDraft = { cap: string; approvals: string; noCash: boolean; receipt: boolean; proof: boolean };
   const [draft, setDraft] = useState<RulesDraft | null>(null);
@@ -157,7 +179,7 @@ export default function Finances() {
       if (refused) return setSendFailed(friendlyError(refused));
       requestId.current = null;
       // The AI reads the bill on the server; its note shows with the next read ("not checked by AI" if it can't).
-      if (proofPath && mode === 'synced') void checkOnce(id, 'proof', proofPath).then((asked) => { if (asked) void poll({ afterWrite: true }); });
+      if (proofPath && mode === 'synced') void checkWithRetry(id, 'proof', proofPath).then((asked) => { if (asked) void poll({ afterWrite: true }); });
       setOpen(false);
       setAmount('');
       setPurpose('');
@@ -181,17 +203,23 @@ export default function Finances() {
   /** "Nov 20": the day a request was approved, in the lock's message. */
   const onDay = (iso: string) => new Date(iso).toLocaleDateString(i18n?.language === 'es' ? 'es-US' : 'en-US', { month: 'short', day: 'numeric' });
   const lockValues = (r: FinanceRequest) => ({ amount: money(r.amount), type: (CAT_LABEL[r.category] ?? r.category).toLowerCase(), date: onDay(r.decidedAt ?? r.createdAt), name: member(r.requesterId)?.name ?? '' });
-  const lockText = (r: FinanceRequest, mine: boolean) => {
+  /** `who`: only for a lock from an earlier row (earlierRowLock): the member, on their current row, it holds. */
+  const lockText = (r: FinanceRequest, mine: boolean, who?: string) => {
     const o = lockValues(r);
+    // From before they joined again (the request is on their earlier row): only a parent can clear it, so it says that
+    // instead of "send the receipt" (which the server would refuse from their new row).
+    if (who) return mine ? t('lock.mineEarlier', o) : t('lock.rejoinOwed', { ...o, name: member(who)?.name ?? o.name });
     return mine ? t(requesterMustAct(r) ? 'lock.mine' : 'lock.mineWaiting', o) : t(requesterMustAct(r) ? 'lock.other' : 'lock.otherWaiting', o);
   };
   // A bill or receipt whose AI check never came back (the app closed, no signal, the function failed before saving
   // "not checked"): asked for again, once per file per session, a few at a time. Only by the person who sent it (the one
   // who asked, or whoever logs for someone with no account) and only with AI turned on: another phone's AI choice
-  // must never show up on their receipt.
-  const unchecked = mode !== 'synced' || !ai.granted ? [] : state.financeRequests.flatMap((r) => {
+  // must never show up on their receipt. The one exception is a file on this person's own request: with their AI off
+  // the answer is "not checked by AI" whoever asks (the server looks at the requester's own choice), so asking for it
+  // saves that and tells the parents, instead of the file waiting on a check that never comes.
+  const unchecked = mode !== 'synced' ? [] : state.financeRequests.flatMap((r) => {
     const mine = r.requesterId === me.id || (noAccount(r.requesterId) && r.loggedBy === me.id);
-    if (!mine) return [];
+    if (!mine || (!ai.granted && r.requesterId !== me.id)) return [];
     const out: { id: string; kind: 'proof' | 'receipt'; path: string }[] = [];
     if (r.proofPath && (!r.proofCheck || (r.proofCheck.path && r.proofCheck.path !== r.proofPath))) out.push({ id: r.id, kind: 'proof', path: r.proofPath });
     if (r.status === 'approved' && r.receiptOwed && r.receiptPath && (!r.receiptCheck || (r.receiptCheck.path && r.receiptCheck.path !== r.receiptPath))) out.push({ id: r.id, kind: 'receipt', path: r.receiptPath });
@@ -200,15 +228,19 @@ export default function Finances() {
   const uncheckedKey = unchecked.map((u) => `${u.id}:${u.kind}:${u.path}`).join('|');
   useEffect(() => {
     if (!unchecked.length) return;
-    void Promise.all(unchecked.map((u) => checkOnce(u.id, u.kind, u.path))).then((asked) => { if (asked.some(Boolean)) void poll({ afterWrite: true }); });
+    void Promise.all(unchecked.map((u) => checkWithRetry(u.id, u.kind, u.path))).then((asked) => { if (asked.some(Boolean)) void poll({ afterWrite: true }); });
   }, [uncheckedKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Who can't ask again yet: me, and (for a parent) anyone else in the family.
   const iApprove = approvers.some((a) => a.id === me.id);
   const locked = state.members
     .filter((m) => !m.left && (m.id === me.id || iApprove))
-    .map((m) => ({ m, r: myMoneyLock(state.financeRequests, m.id, state.members, approverIds, rules) }))
-    .filter((x): x is { m: typeof x.m; r: FinanceRequest } => !!x.r);
+    .map((m) => {
+      const r = myMoneyLock(state.financeRequests, m.id, state.members, approverIds, rules);
+      // `early`: owed from before they joined again (only the server ties that request to them).
+      return r ? { m, r, early: false } : { m, r: earlier(m.id), early: true };
+    })
+    .filter((x): x is { m: typeof x.m; r: FinanceRequest; early: boolean } => !!x.r);
 
   // Back on the list after a lost answer: it saved, so the form starts fresh and the next request gets its own id.
   const openSheet = () => {
@@ -280,9 +312,9 @@ export default function Finances() {
       ) : null}
 
       {/* A receipt still owed: nobody asks again until it's sent and accepted, or a parent unlocks new requests. */}
-      {locked.map(({ m, r }) => (
+      {locked.map(({ m, r, early }) => (
         <Card key={m.id} tint={colors.sunriseSoft} style={{ gap: space(2) }}>
-          <Small style={{ color: colors.ink }}>{lockText(r, m.id === me.id)}</Small>
+          <Small style={{ color: colors.ink }}>{lockText(r, m.id === me.id, early ? m.id : undefined)}</Small>
         </Card>
       ))}
 
@@ -373,7 +405,7 @@ export default function Finances() {
       <Sheet visible={open} onClose={() => { if (!sending) setOpen(false); }} title={t('sheet.title')}>
         <Label>{t('sheet.whoAsking')}</Label>
         <MemberPicker value={requester} onChange={setRequester} only={askers} />
-        {owing ? <Small style={{ color: colors.coralDeep }}>{lockText(owing, owing === loggerOwing || requester === me.id)}</Small> : null}
+        {owingInfo ? <Small style={{ color: colors.coralDeep }}>{lockText(owingInfo.r, owingInfo.mine, owingInfo.who)}</Small> : null}
         <Label>{t('sheet.category')}</Label>
         <Chips options={CATS} value={cat} onChange={(c) => { setCat(c); setCatErr(false); setProofErr(null); }} labels={CAT_LABEL} />
         {catErr ? <Small style={{ color: colors.coralDeep }}>{t('sheet.pickCategory')}</Small> : null}

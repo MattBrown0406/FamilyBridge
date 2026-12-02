@@ -5,19 +5,22 @@ import { useState, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { DateTimeField } from '@/components/DateTimeField';
+import { ConfirmButton } from '@/components/ConfirmButton';
 import { useTogether } from '@/components/together/useTogether';
 import { Avatar, Body, Button, Card, Chips, Field, H2, IconButton, Intro, Label, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { friendlyError } from '@/lib/errors';
 import { carryText } from '@/lib/talk';
-import { dayKey, fmtDay, relTime } from '@/lib/dates';
+import { dayKey, fmtDay, fmtDayYear, relTime } from '@/lib/dates';
 import { uid } from '@/lib/id';
 import { clip } from '@/lib/limits';
-import { radar, type RadarLevel, type RadarReason, riskWindows, type RiskWindow } from '@/lib/safety';
+import { addRiskDate, liveRiskDates, MAX_RISK_DATES, ownObservationIds, radar, type RadarLevel, type RadarReason, removeRiskDate, riskWindows, type RiskWindow, savedRiskDates } from '@/lib/safety';
 import { canManageFamily } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space, textColor } from '@/theme';
 import { CAME_HOME_FROM, type CameHomeFrom } from '@/types';
 
+/** How far ahead the high-risk cards look, in days. */
+const HORIZON = 14;
 const LEVEL_COLOR: Record<RadarLevel, string> = { calm: colors.sage, watch: colors.sunrise, huddle: colors.coral };
 const LEVEL_ICON: Record<RadarLevel, React.ComponentProps<typeof Ionicons>['name']> = { calm: 'checkmark-circle', watch: 'eye', huddle: 'people' };
 const list = (v: unknown): string[] => (Array.isArray(v) ? (v as string[]) : []);
@@ -54,6 +57,8 @@ export default function RadarScreen() {
   const [dateLabel, setDateLabel] = useState('');
   const [dateDay, setDateDay] = useState(new Date());
   const [yearly, setYearly] = useState(true);
+  const [dateNote, setDateNote] = useState<'duplicate' | 'full' | 'past' | null>(null);
+  const [removeFailed, setRemoveFailed] = useState<string | null>(null);
 
   const self = me.role === 'recovery';
   const fullView = helper || (self && state.radarShared);
@@ -62,7 +67,11 @@ export default function RadarScreen() {
   const r = radar(self && !state.radarShared ? { ...state, observations: state.observations.filter((o) => o.memberId === me.id) } : state);
   // Hard dates, a homecoming and a possible return to use are the helpers' notes about this person: they see them only
   // when the family shares the radar. The holidays and early recovery stay, in their own words.
-  const windows = riskWindows(state).filter((w) => !self || state.radarShared || (w.kind !== 'custom' && w.kind !== 'cameHome' && w.kind !== 'relapse'));
+  const windows = riskWindows(state, new Date(), HORIZON).filter((w) => !self || state.radarShared || (w.kind !== 'custom' && w.kind !== 'cameHome' && w.kind !== 'relapse'));
+  // Every saved hard date still to come that has no card above yet (those show the next two weeks): without this a date
+  // saved for months ahead looked like it hadn't saved, and could never be removed.
+  const later = !self || state.radarShared ? savedRiskDates(state).filter((d) => d.daysAway > HORIZON) : [];
+  const datesFull = liveRiskDates(state.riskDates).length >= MAX_RISK_DATES;
   const plan = state.relapsePlan;
   // The plan's signs first; the common ones stay, so adding one to the plan doesn't take the others away.
   const common = list(t('radar.commonSigns', { returnObjects: true }));
@@ -86,6 +95,15 @@ export default function RadarScreen() {
     setPicked(null);
     setOther('');
     setNote('');
+  };
+  // A mistaken tap can be taken back: my own notes of this sign this week (the server lets anyone delete their own).
+  const removeMine = async (sign: string) => {
+    setRemoveFailed(null);
+    const ids = ownObservationIds(state, me.id, sign);
+    if (!ids.length) return;
+    const refused = await save((s) => ({ ...s, observations: s.observations.filter((o) => !(o.memberId === me.id && ids.includes(o.id))) }));
+    if (refused) setRemoveFailed(friendlyError(refused));
+    else setSavedSign(null);
   };
   const addToPlan = (sign: string) => update((s) => ({ ...s, relapsePlan: { ...s.relapsePlan, warningSigns: [...s.relapsePlan.warningSigns, sign], updatedAt: new Date().toISOString() } }));
   const toAgenda = () => {
@@ -191,9 +209,13 @@ export default function RadarScreen() {
                       <Small>· {relTime(g.last)}</Small>
                       {g.selfReported ? <Pill text={t(words('selfReported'), { name: lovedName })} color={colors.sage} /> : null}
                     </Row>
+                    {g.observers.includes(me.id) ? (
+                      <ConfirmButton title={t('radar.removeMine')} message={t('radar.removeMineConfirm')} confirmTitle={t('common:actions.remove')} icon="trash" onConfirm={() => removeMine(g.sign)} />
+                    ) : null}
                   </View>
                 </Row>
               ))}
+              {removeFailed ? <Small style={{ color: colors.coralDeep }}>{removeFailed}</Small> : null}
             </Card>
           ) : (
             <Card><Small>{t('radar.nothingThisWeek')}</Small></Card>
@@ -210,17 +232,32 @@ export default function RadarScreen() {
                 <Row>
                   <Ionicons name={w.active ? 'alert-circle' : 'calendar'} size={18} color={w.active ? colors.coral : colors.plum} />
                   <Body style={{ flex: 1, fontWeight: '700' }}>{x.title}</Body>
-                  {w.kind === 'custom' && helper ? <IconButton icon="close" color={colors.muted} label={t('common:actions.remove')} onPress={() => update((s) => ({ ...s, riskDates: s.riskDates.filter((d) => d.id !== w.id) }))} /> : null}
+                  {w.kind === 'custom' && helper ? <IconButton icon="close" color={colors.muted} label={t('common:actions.remove')} onPress={() => update((s) => ({ ...s, riskDates: removeRiskDate(s.riskDates, w.id) }))} /> : null}
                 </Row>
                 <Small style={{ color: colors.ink }}>{x.tip}</Small>
                 {w.kind === 'cameHome' || w.kind === 'relapse' ? <Button small kind="secondary" icon="medkit" title={t('radar.checkNaloxone')} onPress={() => router.push('/tools/naloxone')} /> : null}
               </Card>
             );
           }) : <Card><Small>{t('radar.noRisk')}</Small></Card>}
+          {later.length ? (
+            <Card style={{ gap: space(2) }}>
+              <Label>{t('radar.savedDates')}</Label>
+              {later.map((d) => (
+                <Row key={d.id}>
+                  <Ionicons name="calendar-outline" size={18} color={colors.plum} />
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Body style={{ fontWeight: '700' }}>{d.label}</Body>
+                    <Small>{d.yearly ? t('radar.savedDateYearly', { day: fmtDay(d.day) }) : fmtDayYear(d.day)}</Small>
+                  </View>
+                  {helper ? <IconButton icon="close" color={colors.muted} label={t('common:actions.remove')} onPress={() => update((s) => ({ ...s, riskDates: removeRiskDate(s.riskDates, d.id) }))} /> : null}
+                </Row>
+              ))}
+            </Card>
+          ) : null}
           {helper ? (
             <Row style={{ gap: space(2) }}>
               <Button small kind="secondary" icon="home" title={(() => { const s = t('radar.cameHome', { name: lovedName }); return s.charAt(0).toUpperCase() + s.slice(1); })()} onPress={() => { setHomeFrom(null); setHomeDay(new Date()); setHomeOpen(true); }} style={{ flex: 1 }} />
-              <Button small kind="secondary" icon="calendar" title={t('radar.addDate')} onPress={() => { setDateLabel(''); setDateDay(new Date()); setYearly(true); setDateOpen(true); }} style={{ flex: 1 }} />
+              <Button small kind="secondary" icon="calendar" title={t('radar.addDate')} onPress={() => { setDateLabel(''); setDateDay(new Date()); setYearly(true); setDateNote(null); setDateOpen(true); }} style={{ flex: 1 }} />
             </Row>
           ) : null}
         </View>
@@ -262,16 +299,26 @@ export default function RadarScreen() {
       </Sheet>
 
       <Sheet visible={dateOpen} onClose={() => setDateOpen(false)} title={t('radar.addDate')}>
-        <Field label={t('radar.dateLabel')} placeholder={t('radar.datePlaceholder', { name: lovedName })} value={dateLabel} onChangeText={setDateLabel} maxLength={80} />
-        <DateTimeField value={dateDay} onChange={setDateDay} label={t('radar.addDate')} />
+        <Field label={t('radar.dateLabel')} placeholder={t('radar.datePlaceholder', { name: lovedName })} value={dateLabel} onChangeText={(v) => { setDateLabel(v); setDateNote(null); }} maxLength={80} />
+        <DateTimeField value={dateDay} onChange={(d) => { setDateDay(d); setDateNote(null); }} label={t('radar.addDate')} />
         <Row>
           <Body style={{ flex: 1 }}>{t('radar.yearly')}</Body>
-          <Switch value={yearly} onValueChange={setYearly} accessibilityLabel={t('radar.yearly')} />
+          <Switch value={yearly} onValueChange={(v) => { setYearly(v); setDateNote(null); }} accessibilityLabel={t('radar.yearly')} />
         </Row>
-        <Button icon="calendar" title={t('radar.dateSave')} disabled={!dateLabel.trim() || state.riskDates.length >= 30} onPress={once(() => {
-          update((s) => ({ ...s, riskDates: [...s.riskDates, { id: uid(), day: dayKey(dateDay), label: clip(dateLabel.trim(), 80), yearly }] }));
+        {/* Past one-off dates don't count toward the most a family keeps: they are dropped with this save. */}
+        <Button icon="calendar" title={t('radar.dateSave')} disabled={!dateLabel.trim() || datesFull} onPress={once(() => {
+          const add = { id: uid(), day: dayKey(dateDay), label: clip(dateLabel.trim(), 80), yearly };
+          // Saved already (the same words on the same day): a second tap, or one added before that isn't due yet.
+          const { result } = addRiskDate(state.riskDates, add);
+          if (result !== 'added') return setDateNote(result);
+          update((s) => {
+            const next = addRiskDate(s.riskDates, add);
+            return next.result === 'added' ? { ...s, riskDates: next.dates } : s;
+          });
+          setDateNote(null);
           setDateOpen(false);
         })} />
+        {datesFull || dateNote === 'full' ? <Small style={{ color: colors.coralDeep }}>{t('radar.datesFull', { max: MAX_RISK_DATES })}</Small> : dateNote ? <Small style={{ color: colors.coralDeep }}>{t(dateNote === 'past' ? 'radar.datePast' : 'radar.dateDuplicate')}</Small> : null}
       </Sheet>
     </Screen>
   );

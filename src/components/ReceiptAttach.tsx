@@ -8,7 +8,7 @@ import { dayKey } from '@/lib/dates';
 import { friendlyError } from '@/lib/errors';
 import { forFamily } from '@/lib/familyGuard';
 import { locksNewRequests, receiptScreenshotOk, receiptSourcesOn, receiptState, requesterCanSend, sendsForThem } from '@/lib/moneyTypes';
-import { checkOnce, markSaving, pickMoneyFile, uploadReceipt } from '@/lib/receipts';
+import { checkWithRetry, markSaving, pickMoneyFile, uploadReceipt } from '@/lib/receipts';
 import { moneyApprovers } from '@/lib/scores';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
@@ -109,7 +109,7 @@ export function ReceiptAttach({ request }: { request: FinanceRequest }) {
       markSaving(request.id, false);
       if (refused) return setErr(friendlyError(refused));
       // The AI's check is saved on the request; it shows with the next read (a failure stays "not checked by AI").
-      if (request.receiptOwed) void checkOnce(request.id, 'receipt', path).then((asked) => { if (asked) void poll({ afterWrite: true }); });
+      if (request.receiptOwed) void checkWithRetry(request.id, 'receipt', path).then((asked) => { if (asked) void poll({ afterWrite: true }); });
     } catch (e) {
       setErr(e instanceof Error && e.message === 'too-large' ? t('tooLarge') : t('uploadFailed'));
     } finally {

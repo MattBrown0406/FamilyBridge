@@ -231,9 +231,14 @@ test('round 56: a plan save the update declines (another helper saved just befor
   await save();
   assert.equal(f.state.treatmentPlans[0], theirs, 'B kept');
   assert.ok(!h.nodes().some((n) => n.props?.text === 'treatment.saved'), 'no Saved for a save that never went out');
-  assert.ok(h.words().includes('common:errors.savedByAnother'));
-  // Round 57: the note says this is their version, so the screen shows theirs (on their base: an edit then saves).
-  assert.ok(fields(h).includes('Bo') && !fields(h).includes('Me, driving'), 'their plan shown');
+  // December 2 (deep-B 8): with changes typed here, neither side is replaced. What was typed stays, a card says the
+  // plan changed, and the helper picks: see theirs, or keep this one.
+  assert.ok(h.words().includes('treatment.changedUnder'));
+  assert.ok(!h.words().includes('common:errors.savedByAnother'));
+  assert.ok(fields(h).includes('Me, driving') && !fields(h).includes('Bo'), 'what was typed is still there');
+  press(h, 'treatment.seeTheirs');
+  assert.ok(fields(h).includes('Bo') && !fields(h).includes('Me, driving'), 'their plan shown, on request');
+  assert.ok(!h.words().includes('treatment.changedUnder'));
   h.find((n) => n.props?.value === 'Bo').props.onChangeText('Bo, then me');
   await press(h, 'treatment.save');
   assert.equal(f.state.treatmentPlans[0].data.driver, 'Bo, then me');
@@ -362,13 +367,13 @@ const SHEETS: Sheet[] = [
 ];
 // A step: edit text, save with the outcome of the save it sends, go offline or online, a teammate's save on the server,
 // or a read put on screen (the store's own reload).
-type Step = ['edit', string] | ['save', string?] | ['offline'] | ['online'] | ['teammate'] | ['read'];
+type Step = ['edit', string] | ['save', string?] | ['offline'] | ['online'] | ['teammate'] | ['read'] | ['press', string];
 // What a step leaves: requests sent, the server's text, the draft (pact: null when the sheet is closed), the note
 // (first: the refusal's reason; another: savedByAnother; none) and whether it shows as saved.
-type Want = { sent: number; server: string; draft?: string | null; note: 'net' | 'timeout' | 'another' | 'none'; done: boolean };
+type Want = { sent: number; server: string; draft?: string | null; note: 'net' | 'timeout' | 'another' | 'under' | 'none'; done: boolean };
 const noteOf = (h: any) => {
   const w = h.words();
-  return w.includes('common:errors.savedByAnother') ? 'another' : w.includes('friendly:timeout') ? 'timeout' : w.includes('friendly:network request failed') ? 'net' : 'none';
+  return w.includes('common:errors.savedByAnother') ? 'another' : w.includes('treatment.changedUnder') ? 'under' : w.includes('friendly:timeout') ? 'timeout' : w.includes('friendly:network request failed') ? 'net' : 'none';
 };
 async function run(sheet: Sheet, steps: [Step, Want?][], label: string) {
   const f = sheet.family();
@@ -381,6 +386,7 @@ async function run(sheet: Sheet, steps: [Step, Want?][], label: string) {
     else if (step[0] === 'online') f.offline = false;
     else if (step[0] === 'teammate') sheet.teammate(f);
     else if (step[0] === 'read') f.read!();
+    else if (step[0] === 'press') press(h, step[1]);
     if (!want) continue;
     const at = `${sheet.name} ${label} step ${i + 1}`;
     assert.equal(f.sent ?? 0, want.sent, `${at}: sent`);
@@ -432,6 +438,25 @@ for (const sheet of SHEETS) {
     ], '4');
   });
   test(`saving again (${sheet.name}): 5. another helper's save lands before the retry: theirs is shown, nothing sent`, async () => {
+    if (sheet.name === 'plan') {
+      // The plan screen keeps what was typed and asks (December 2): nothing is sent, and neither side is replaced.
+      await run(sheet, [
+        [['edit', 'X']], [['save', 'kept']], [['teammate']],
+        [['save'], { sent: 1, server: 'Teammate', draft: 'X', note: 'under', done: false }],
+        [['save'], { sent: 1, server: 'Teammate', draft: 'X', note: 'under', done: false }],
+        // See theirs: the draft is theirs now, and an edit of one's own on top of it saves.
+        [['press', 'treatment.seeTheirs'], { sent: 1, server: 'Teammate', draft: 'Teammate', note: 'none', done: false }],
+        [['edit', 'Teammate, X']], [['save'], { sent: 2, server: 'Teammate, X', draft: 'Teammate, X', note: 'none', done: true }],
+      ], '5 see theirs');
+      // Keep mine: the next Save replaces theirs with this draft, because the helper chose to.
+      await run(sheet, [
+        [['edit', 'X']], [['save', 'kept']], [['teammate']],
+        [['save'], { sent: 1, server: 'Teammate', draft: 'X', note: 'under', done: false }],
+        [['press', 'treatment.keepMine'], { sent: 1, server: 'Teammate', draft: 'X', note: 'none', done: false }],
+        [['save'], { sent: 2, server: 'X', draft: 'X', note: 'none', done: true }],
+      ], '5 keep mine');
+      return;
+    }
     await run(sheet, [
       [['edit', 'X']], [['save', 'kept']], [['teammate']],
       [['save'], { sent: 1, server: 'Teammate', draft: 'Teammate', note: 'another', done: false }],
@@ -514,4 +539,32 @@ test('round 58: a plan changed while its save was on its way shows no Saved', as
   const p2 = press(h, 'treatment.save');
   f.queue[1].resolve(null); await p2;
   assert.ok(h.nodes().some((n) => n.props?.text === 'treatment.saved'));
+});
+
+
+// December 2 (deep-B 8): the plan screen copied the plan once when it opened. Another helper's save reached this phone
+// but not this screen, which went on showing the old plan until Save, and then replaced what was typed with theirs.
+test('deep-B 8: with nothing typed, the plan on screen follows another helper\'s save', () => {
+  const f: any = { state: { members: [], asks: [], treatmentPlans: [plan('Ann', t0)] } };
+  const h = mount('app/tools/treatment-plan.tsx', f);
+  h.render();
+  f.state = { ...f.state, treatmentPlans: [plan('Bo', '2026-11-01T11:00:00.000Z')] };
+  // The draw that sees their save takes it over; the next one shows it. No note, and no card: nothing was lost.
+  h.render();
+  assert.ok(fields(h).includes('Bo') && !fields(h).includes('Ann'));
+  assert.equal(noteOf(h), 'none');
+  assert.equal(h.updates.length, 0);
+});
+
+test('deep-B 8: with changes typed, their save shows a card at once and the draft stays', () => {
+  const f: any = { state: { members: [], asks: [], treatmentPlans: [plan('Ann', t0)] } };
+  const h = mount('app/tools/treatment-plan.tsx', f);
+  h.render();
+  h.find((n) => n.props?.value === 'Ann').props.onChangeText('Me');
+  assert.equal(noteOf(h), 'none');
+  f.state = { ...f.state, treatmentPlans: [plan('Bo', '2026-11-01T11:00:00.000Z')] };
+  // Before any Save: the card is there, and what was typed still is.
+  assert.equal(noteOf(h), 'under');
+  assert.ok(fields(h).includes('Me') && !fields(h).includes('Bo'));
+  assert.equal(h.updates.length, 0);
 });

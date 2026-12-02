@@ -51,7 +51,7 @@ function mount(path: string, store: any, given: Record<string, any> = {}, mode =
     'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
     '@/theme': { colors: names(), radius: names(), memberPalette: ['#000'], space: (n: number) => n * 4, textColor: (c: string) => c },
     'react-native': new Proxy({ Platform: { OS: 'ios' }, StyleSheet: { create: (x: any) => x, absoluteFill: {} } } as any, { get: (o, k) => (k in o ? o[k] : String(k)) }),
-    'expo-router': { Stack: { Screen: 'SS' }, router: { replace() {}, push() {} }, useLocalSearchParams: () => ({}) },
+    'expo-router': { Stack: { Screen: 'SS' }, router: { replace() {}, push() {} }, useLocalSearchParams: () => ({}), useFocusEffect: () => {} },
     '@/components/ui': new Proxy({ isPickable: () => true }, { get: (o: any, k) => (k in o ? o[k] : String(k)) }),
     '@/lib/errors': { friendlyError: (m: string) => `friendly:${m}` },
     '@/lib/ratingPrompt': { noteGoodMoment: async () => false, markFirstUse: async () => {} },
@@ -233,7 +233,7 @@ test('alignment check: stays on the screen until the answer, and a refusal keeps
   const replaced: string[] = [];
   const store = familyStore(base());
   const s = mount('app/tools/alignment-check.tsx', store, {
-    'expo-router': { Stack: { Screen: 'SS' }, router: { replace: (p: string) => replaced.push(p) } },
+    'expo-router': { Stack: { Screen: 'SS' }, router: { replace: (p: string) => replaced.push(p) }, useFocusEffect: () => {} },
     '@/components/together/useTogether': { useTogether: () => ({ lovedName: 'Jordan', helper: true, round: 'r', demo: false }) },
     '@/lib/together': { alignmentQuestions: () => [], checkTakers: () => [], myResponse: () => null },
   });

@@ -110,6 +110,7 @@
     "otherWaiting": "{{name}} podrá pedir de nuevo cuando uno de los padres acepte el recibo de {{amount}} de {{type}} del {{date}}.",
     "voteWarning": "{{name}} todavía debe el recibo de {{amount}} de {{type}}. Acéptalo o desbloquea primero.",
     "rejoinOwed": "{{name}} todavía debe un recibo de {{amount}} de {{type}} del {{date}}. Volver a unirse no lo borra: acéptalo o desbloquéalo en Dinero.",
+    "mineEarlier": "Todavía se debe el recibo de {{amount}} de {{type}} del {{date}}, de antes de que volvieras a unirte. Pide a uno de tus padres que lo acepte o que desbloquee las solicitudes nuevas.",
     "locale": "es-US"
   },
   "proofOnRequest": "La factura",

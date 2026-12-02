@@ -70,13 +70,15 @@ export default function TreatmentPlanScreen() {
     setDraft((d) => ({ ...d, ...patch }));
     setSaved(false);
   };
+  const at = (p: (typeof state.treatmentPlans)[number] | undefined) => p?.updatedAt ?? null;
+  // The plan on screen is this draft's own: the one it was taken from, or this screen's refused save that reached the
+  // server after all. Anything else is another helper's.
+  const ownOf = (p: (typeof state.treatmentPlans)[number] | undefined) => (at(p) === base ? base : attempt !== undefined && at(p) === attempt ? attempt : undefined);
+  // Changes typed here that no save holds yet.
+  const dirty = () => flight.edits !== flight.clean;
   const save = async () => {
     if (flight.on) return;
     const data = tidy(draft);
-    const at = (p: (typeof state.treatmentPlans)[number] | undefined) => p?.updatedAt ?? null;
-    // The plan on screen is this draft's own: the one it was taken from, or this screen's refused save that reached the
-    // server after all. Anything else is another helper's.
-    const ownOf = (p: (typeof state.treatmentPlans)[number] | undefined) => (at(p) === base ? base : attempt !== undefined && at(p) === attempt ? attempt : undefined);
     const unread = refusedAt !== null && readGen() === refusedAt;
     const cur = state.treatmentPlans[0];
     if (!unread) {
@@ -84,7 +86,9 @@ export default function TreatmentPlanScreen() {
       // Right after a stale save the draft is the other helper's plan: saving it unchanged would show Saved though
       // nothing of this edit was saved. Keep the note until there is a change of one's own to save.
       if (stale && own !== undefined && samePactBody(data, tidy(cur?.data ?? blank))) return;
-      if (own === undefined) return showTheirs(cur);
+      // Another helper saved meanwhile. With nothing typed here, theirs is shown. With changes typed here, neither side
+      // is replaced: the card above Save asks (see their version, or keep this one).
+      if (own === undefined) return dirty() ? askWhich() : showTheirs(cur);
     }
     // Each save's time is its own (it tells this screen's saves apart): never the same millisecond as the last one.
     flight.last = Math.max(Date.now(), flight.last + 1);
@@ -131,7 +135,7 @@ export default function TreatmentPlanScreen() {
       setFailed(lastFailure ?? friendlyError(null));
       return;
     }
-    if (!wrote) return showTheirs(theirs);
+    if (!wrote) return dirty() ? askWhich() : showTheirs(theirs);
     if (refused) {
       // The draft stays. Its base is the plan this save was built on; a read-back put on screen with the refusal
       // already shows the server's copy, otherwise the next Save reads first.
@@ -153,16 +157,42 @@ export default function TreatmentPlanScreen() {
     }
   };
   // Another helper saved the plan since this draft was taken: saving would erase it. Show theirs to redo the edit on.
-  const showTheirs = (p: (typeof state.treatmentPlans)[number] | undefined) => {
+  // `note`: say that nothing was saved (a Save that found theirs); none when the helper chose to see theirs.
+  const showTheirs = (p: (typeof state.treatmentPlans)[number] | undefined, note = true) => {
     flight.clean = flight.edits;
     setDraft(p?.data ?? blank);
     setBase(p?.updatedAt ?? null);
     setAttempt(undefined);
     setRefusedAt(null);
-    setStale(true);
+    setStale(note);
     setSaved(false);
     setFailed(null);
   };
+  // Nothing saved and nothing replaced: the draft stays, and the card (theirsUnder) asks which version to go on with.
+  const askWhich = () => {
+    setStale(false);
+    setSaved(false);
+    setFailed(null);
+  };
+  // This draft goes on, on top of their save: the next Save replaces theirs with it (the helper chose to).
+  const keepMine = () => {
+    setBase(at(plan));
+    setAttempt(undefined);
+    setRefusedAt(null);
+    setStale(false);
+  };
+  // The saved plan changed underneath (another helper's save, or the family's real plan arriving after the first draw):
+  // seen as soon as it is on this phone, not only at the next Save. No save on its way, and not while the plan on screen
+  // may be this screen's own refused edit.
+  const theirsUnder = !flight.on && !(refusedAt !== null && readGen() === refusedAt) && ownOf(plan) === undefined;
+  // Nothing typed here: the draft simply follows the saved plan. (State set while drawing: React draws again at once.)
+  if (theirsUnder && !dirty()) {
+    setDraft(plan?.data ?? blank);
+    setBase(at(plan));
+    setAttempt(undefined);
+    setRefusedAt(null);
+    setSaved(false);
+  }
 
   const optionsFull = draft.options.length >= OPTIONS_MAX;
   const bagFull = draft.bag.length >= BAG_MAX;
@@ -265,6 +295,15 @@ export default function TreatmentPlanScreen() {
 
       {saved ? <Pill text={t('treatment.saved')} color={colors.sage} icon="checkmark" /> : null}
       {stale ? <Small style={{ color: colors.coralDeep }}>{t('common:errors.savedByAnother')}</Small> : null}
+      {theirsUnder && dirty() ? (
+        <Card tint={colors.sunriseSoft} style={{ gap: space(2) }}>
+          <Small style={{ color: colors.ink }}>{t('treatment.changedUnder')}</Small>
+          <Row style={{ flexWrap: 'wrap', gap: 8 }}>
+            <Button small kind="secondary" icon="eye" title={t('treatment.seeTheirs')} onPress={() => showTheirs(plan, false)} />
+            <Button small kind="ghost" icon="create-outline" title={t('treatment.keepMine')} onPress={keepMine} />
+          </Row>
+        </Card>
+      ) : null}
       {failed ? <Small style={{ color: colors.coralDeep }}>{failed}</Small> : null}
       <Button icon="save" title={busy ? t('common:actions.saving') : t('treatment.save')} disabled={busy} onPress={save} />
 
