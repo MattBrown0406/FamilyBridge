@@ -3,7 +3,7 @@ import { Stack } from 'expo-router';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Linking, Platform, View } from 'react-native';
-import { Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
+import { Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, Pill, Row, Screen, Section, Small, TextCol } from '@/components/ui';
 import { AA_MEETING_GUIDE, FELLOWSHIPS, type Fellowship, type FellowshipKey, type SearchKey } from '@/data/fellowships';
 import { dayKey, fmtTime, fmtWhen } from '@/lib/dates';
 import { friendlyError } from '@/lib/errors';
@@ -185,14 +185,14 @@ export default function MeetingFinder() {
     const hasPoint = m.lat !== undefined && m.lng !== undefined;
     return (
       <Card key={m.id} style={{ gap: space(2) }}>
-        <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-          <View style={{ flex: 1, gap: 2 }}>
+        <Row wrap style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <TextCol style={{ gap: 2 }}>
             <H2 style={{ fontSize: 16 }}>{m.name}</H2>
             <Small style={{ color: colors.ink }}>
               {when}
               {m.miles !== undefined ? ` · ${t('result.miles', { miles: m.miles < 10 ? m.miles.toFixed(1) : Math.round(m.miles) })}` : ''}
             </Small>
-          </View>
+          </TextCol>
           {m.online ? <Pill text={t(m.inPerson ? 'result.hybrid' : 'result.online')} icon="videocam" color={colors.plum} /> : null}
         </Row>
         {whereText ? <Small>{whereText}</Small> : null}

@@ -7,7 +7,7 @@ import { Pressable, View } from 'react-native';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { useTogether } from '@/components/together/useTogether';
 import { confirmLeave } from '@/components/unsavedChanges';
-import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
+import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Row, Screen, Section, Sheet, Small, TextCol } from '@/components/ui';
 import { fmtWhen, money } from '@/lib/dates';
 import { carryText } from '@/lib/talk';
 import { friendlyError } from '@/lib/errors';
@@ -255,9 +255,9 @@ export default function PactScreen() {
                 const sig = state.signatures.find((x) => x.memberId === p.id);
                 const ok = sig?.version === pact.version;
                 return (
-                  <Row key={p.id}>
+                  <Row wrap key={p.id}>
                     <Avatar member={p} size={28} />
-                    <Body style={{ flex: 1 }}>{p.name}</Body>
+                    <TextCol><Body>{p.name}</Body></TextCol>
                     <Pill text={ok ? t('pact.signed') : sig ? t('pact.oldVersion') : t('pact.notSigned')} color={ok ? colors.sage : colors.sunrise} icon={ok ? 'checkmark' : 'time'} />
                   </Row>
                 );

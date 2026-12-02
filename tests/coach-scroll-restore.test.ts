@@ -28,7 +28,7 @@ function mount(opts: { coach?: Row[]; ask?: () => Promise<string> } = {}) {
     '@/components/PlusUpsell': { FreeLeft: 'FreeLeft', PlusUpsell: 'PlusUpsell', usePlus: () => true },
     '@/lib/freeAi': { useFreeAi: () => ({ checkUsedUp: async () => false, usedUp: false, left: 5, refresh: async () => 5 }) },
     '@/store/careMap': { isLinkLive: () => false },
-    'expo-router': { router: { setParams: () => {}, push: () => {} }, useLocalSearchParams: () => ({}), useFocusEffect: () => {} },
+    'expo-router': { router: { setParams: () => {}, push: () => {} }, useNavigation: () => ({ setParams: () => {} }), useLocalSearchParams: () => ({}), useFocusEffect: () => {} },
     react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' },
     'expo-router/react-navigation': { useHeaderHeight: () => 0 },
     'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },

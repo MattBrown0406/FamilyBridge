@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, Switch, View } from 'react-native';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { confirmLeave, useUnsavedGuard } from '@/components/unsavedChanges';
-import { Avatar, Body, Button, Card, Empty, Field, H2, Intro, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
+import { Avatar, Body, Button, Card, Empty, Field, H2, Intro, Label, Pill, Row, Screen, Section, Small, TextCol } from '@/components/ui';
 import { relTime } from '@/lib/dates';
 import { forFamily } from '@/lib/familyGuard';
 import { LIMITS, limitTyped, overLimit } from '@/lib/limits';
@@ -348,14 +348,14 @@ export default function Letters() {
     return (
       <Pressable key={l.id} accessibilityRole={own ? 'button' : undefined} onPress={own ? () => { setEditing(l); setSaved(true); setGuide(false); } : undefined}>
         <Card style={{ gap: space(1.5) }}>
-          <Row style={{ justifyContent: 'space-between' }}>
-            <Row style={{ flex: 1 }}>
+          <Row wrap style={{ justifyContent: 'space-between' }}>
+            <TextCol row>
               <Avatar member={a} size={28} />
               <View style={{ flex: 1 }}>
                 <H2 style={{ fontSize: 15 }}>{t('toName', { name: l.recipient || t('share.lovedOne') })}</H2>
                 <Small>{own ? relTime(l.updatedAt) : t('from', { name: gone ? t('common:formerMember') : (a?.name ?? '') })}</Small>
               </View>
-            </Row>
+            </TextCol>
             <Pill text={t(`status.${l.status}`)} color={l.status === 'ready' ? colors.sage : colors.muted} />
           </Row>
           <Small numberOfLines={own ? 2 : undefined} style={{ color: colors.ink }}>

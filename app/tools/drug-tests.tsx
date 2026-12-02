@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { Linking, Switch, View } from 'react-native';
 import { DocSource } from '@/components/docs/DocSource';
 import { ConfirmButton } from '@/components/ConfirmButton';
-import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, isPickable, Label, MemberPicker, MultiChips, Pill, Row, Screen, Section, Sheet, Small, Stat } from '@/components/ui';
+import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, isPickable, Label, MemberPicker, MultiChips, Pill, Row, Screen, Section, Sheet, Small, Stat, TextCol } from '@/components/ui';
 import { labDay } from '@/lib/aftercare';
 import { addDays, dayKey, fmtDay, relTime } from '@/lib/dates';
 import { friendlyError } from '@/lib/errors';
@@ -195,8 +195,8 @@ export default function DrugTests() {
     const canDelete = mine || (familyLoggerGone(x, state.members, demo) && canManageFamily(me, state.members, demo));
     return (
       <Card key={x.id} style={{ gap: space(2) }}>
-        <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-          <Row style={{ flex: 1 }}>
+        <Row wrap style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <TextCol row>
             <Avatar member={p} />
             <View style={{ flex: 1 }}>
               <H2 style={{ fontSize: 15 }}>{t('card.title', { kind: t(`kinds.${x.kind}`), day: fmtDay(x.day) })}</H2>
@@ -204,7 +204,7 @@ export default function DrugTests() {
                 {p?.name} · {t(`sources.${x.source}`)} · {x.observed ? t('card.observed') : t('card.unobserved')}
               </Small>
             </View>
-          </Row>
+          </TextCol>
           <Pill text={t(`results.${x.result}`)} color={RESULT_COLOR[x.result]} icon={x.labId || x.externalRef ? 'shield-checkmark' : undefined} />
         </Row>
         {x.substances.length ? <Small style={{ color: colors.coralDeep }}>{t('card.positiveFor', { list: x.substances.map((s) => t(`substances.${s}`)).join(', ') })}</Small> : null}
@@ -233,13 +233,13 @@ export default function DrugTests() {
   };
   const kitCard = (k: LabKit) => (
     <Card key={k.id} style={{ gap: space(1.5) }}>
-      <Row style={{ justifyContent: 'space-between' }}>
-        <View style={{ flex: 1 }}>
+      <Row wrap style={{ justifyContent: 'space-between' }}>
+        <TextCol>
           <H2 style={{ fontSize: 15 }}>{t('kits.kit', { code: k.kitCode })}</H2>
           <Small>
             {member(k.memberId)?.name} · {labs.find((l) => l.id === k.labId)?.name ?? t('by.partnerLab')} · {relTime(k.statusAt)}
           </Small>
-        </View>
+        </TextCol>
         <Pill text={t(`kits.status.${k.status}`)} color={k.status === 'rejected' ? colors.coral : colors.bridge} />
       </Row>
       {kitRemovable(k, me.id, state.members, canManageFamily(me, state.members, demo)) ? (

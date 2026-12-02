@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { ConfirmButton } from '@/components/ConfirmButton';
-import { Avatar, Body, Button, Card, Field, H2, Intro, isPickable, Label, MemberPicker, Pill, Progress, Row, Screen, Sheet, Small } from '@/components/ui';
+import { Avatar, Body, Button, Card, Field, H2, Intro, isPickable, Label, MemberPicker, Pill, Progress, Row, Screen, Sheet, Small, TextCol } from '@/components/ui';
 import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { withNewRow } from '@/lib/newRow';
@@ -79,12 +79,12 @@ export default function Goals() {
         const who = g.ownerId === 'family' ? undefined : member(g.ownerId);
         return (
           <Card key={g.id} style={{ gap: space(3) }}>
-            <Row style={{ alignItems: 'flex-start' }}>
+            <Row wrap style={{ alignItems: 'flex-start' }}>
               {who ? <Avatar member={who} /> : <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: colors.sunriseSoft, alignItems: 'center', justifyContent: 'center' }}><Ionicons name="people" size={18} color={colors.sunrise} /></View>}
-              <View style={{ flex: 1, gap: 2 }}>
+              <TextCol style={{ gap: 2 }}>
                 <H2>{g.title}</H2>
                 <Small>{who ? t('ownerGoal', { name: who.name }) : t('familyGoal')}</Small>
-              </View>
+              </TextCol>
               <Pill text={`${done}/${g.steps.length}`} color={colors.sunrise} />
             </Row>
             {g.why ? <Body style={{ color: colors.muted, fontStyle: 'italic' }}>{t('why', { why: g.why })}</Body> : null}

@@ -52,6 +52,44 @@ export const CONFIRM_KEPT_MS = 10 * 60e3;
 let opened: { token: string | null; result: Promise<'ok' | 'expired'>; at: number } | null = null;
 
 /**
+ * The same answer for a reload of the page, in this browser tab only (sessionStorage; nothing on a phone). The link is
+ * out of the address by then, so a reloaded page finds a bare address: without this an expired link read "confirmed"
+ * after a reload. Only how it went and when are kept, never the link or its code. A check still on its way when the
+ * page was reloaded can't be finished (the code is gone): it reads as "didn't work", whose words say to try signing in.
+ */
+const TAB_KEY = 'fb.confirmLink';
+const tab = (): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null => {
+  try {
+    return typeof sessionStorage === 'undefined' ? null : sessionStorage;
+  } catch {
+    return null; // storage switched off in this browser
+  }
+};
+const keepInTab = (at: number, result: 'ok' | 'expired' | null) => {
+  try {
+    tab()?.setItem(TAB_KEY, JSON.stringify({ at, result }));
+  } catch {
+    /* full or refused: this page still has its answer in memory */
+  }
+};
+const keptInTab = (now: number): 'ok' | 'expired' | null => {
+  try {
+    const kept = JSON.parse(tab()?.getItem(TAB_KEY) ?? 'null') as { at?: unknown; result?: unknown } | null;
+    if (!kept || typeof kept.at !== 'number' || now - kept.at > CONFIRM_KEPT_MS || now < kept.at) return null;
+    return kept.result === 'ok' ? 'ok' : 'expired';
+  } catch {
+    return null;
+  }
+};
+/** Reads a link's answer into the page's memory and, for a reload, the tab's. */
+const open = (token: string | null, result: Promise<'ok' | 'expired'>, at: number) => {
+  opened = { token, result, at };
+  keepInTab(at, null);
+  void result.then((r) => { if (opened?.result === result) keepInTab(at, r); }, () => {});
+  return result;
+};
+
+/**
  * The answer for the address the page shows now: a link with a one-time code is confirmed once; a link error is
  * "expired"; a bare address is this page's own cleaned one if a link was read here lately (its answer), and otherwise
  * an older link the auth server confirmed before landing ("ok").
@@ -60,14 +98,14 @@ export function confirmationFor(url: string | null | undefined, confirm: (token:
   if (opened && now - opened.at > CONFIRM_KEPT_MS) opened = null;
   const token = confirmTokenHash(url);
   if (token) {
-    if (opened?.token !== token) opened = { token, result: confirm(token), at: now };
+    if (opened?.token !== token) return open(token, confirm(token), now);
     return opened.result;
   }
-  if (confirmResult(url) === 'expired') {
-    opened = { token: null, result: Promise.resolve('expired'), at: now };
-    return opened.result;
-  }
-  return opened ? opened.result : Promise.resolve('ok');
+  if (confirmResult(url) === 'expired') return open(null, Promise.resolve('expired'), now);
+  if (opened) return opened.result;
+  // A bare address with nothing read by this page: its own cleaned address after a reload (the tab kept the answer),
+  // or an older link the auth server confirmed on the way here.
+  return Promise.resolve(keptInTab(now) ?? 'ok');
 }
 
 /**
@@ -76,4 +114,9 @@ export function confirmationFor(url: string | null | undefined, confirm: (token:
  */
 export function forgetConfirmation(): void {
   opened = null;
+  try {
+    tab()?.removeItem(TAB_KEY);
+  } catch {
+    /* nothing kept */
+  }
 }

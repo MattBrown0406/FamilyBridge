@@ -1,10 +1,11 @@
 import * as Linking from 'expo-linking';
-import { router, Stack } from 'expo-router';
+import { router, Stack, useNavigation } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Platform } from 'react-native';
 import { Body, Button, Card, Field, H2, Intro, Screen, Small } from '@/components/ui';
 import { friendlyAuthError } from '@/lib/authErrors';
+import { clearLinkFromAddress, ownParams } from '@/lib/linkAddress';
 import { endResetAttempt, heldResetAttempt, pickResetLink, resetAttempt, resetLinkKey, sessionFromResetLink, startResetAttempt, type ResetAttempt } from '@/lib/resetLink';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
@@ -16,6 +17,9 @@ export default function ResetPassword() {
   // useLinkingURL starts from the URL the app was last opened with, so a link opened while the app was already running
   // (whose 'url' event expo-router consumed before this screen mounted) is still seen. useURL would miss it.
   const url = Linking.useLinkingURL();
+  // This screen's own route, to take the link out of it (clearLinkFromAddress).
+  const navigation = useNavigation();
+  const clearParams = ownParams(navigation);
   const [ready, setReady] = useState<'checking' | 'ok' | 'invalid'>('checking');
   const [email, setEmail] = useState<string | null>(null);
   const [pw, setPw] = useState('');
@@ -36,22 +40,21 @@ export default function ResetPassword() {
     (async () => {
       // getLinkingURL (not getInitialURL): on web the page's URL, on iOS/Android the latest link the app was opened with.
       const parsed = pickResetLink(url, Linking.getLinkingURL());
-      const key = resetLinkKey(parsed);
       // This page is reached only from an emailed reset link. A link error is invalid, and so is no link at all: never a
-      // new password for the account already signed in here.
-      if (parsed.error) return !cancelled && setReady('invalid');
+      // new password for the account already signed in here. A link that arrives with an error is read like any other,
+      // as one with no sign-in: kept as that (its address is cleaned too, and the cleaned address must stay "invalid"
+      // rather than offer an earlier link's form).
+      const key = parsed.error ? 'error' : resetLinkKey(parsed);
       // Once this page has read a link, an address without one is this page's own cleaned address: the browser reports
       // it on any window message after the sign-in is taken out of it, and it is all a screen started over finds
       // (signing the link in loads the account, and a practice's or a white label's colors redraw every screen). What
       // was read is kept, and a link that didn't work stays invalid.
-      const attempt = key ? startResetAttempt(key, () => sessionFromResetLink(supabase!.auth, parsed)) : openLink() ?? resetAttempt();
+      const attempt = key ? startResetAttempt(key, () => (parsed.error ? Promise.resolve(null) : sessionFromResetLink(supabase!.auth, parsed))) : openLink() ?? resetAttempt();
       if (!attempt) return !cancelled && setReady('invalid');
       mine.current = attempt;
       // On the web the link's sign-in sits in the address: once read, take it out of the address bar and the browser's
       // history (the app keeps what it read), so a shared computer doesn't keep a working sign-in in its history.
-      if (Platform.OS === 'web' && typeof window !== 'undefined' && (window.location.hash || window.location.search)) {
-        window.history.replaceState(window.history.state, '', window.location.pathname);
-      }
+      clearLinkFromAddress(clearParams);
       const session = await attempt.session;
       if (cancelled) return;
       setEmail(session?.user.email ?? null);

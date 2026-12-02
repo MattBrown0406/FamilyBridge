@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { useTogether } from '@/components/together/useTogether';
-import { Avatar, Body, Button, Card, Field, H2, Intro, Pill, Progress, Row, Screen, Section, Sheet, Small } from '@/components/ui';
+import { Avatar, Body, Button, Card, Field, H2, Intro, Pill, Progress, Row, Screen, Section, Sheet, Small, TextCol } from '@/components/ui';
 import { fmtWhen } from '@/lib/dates';
 import { friendlyError } from '@/lib/errors';
 import { clip } from '@/lib/limits';
@@ -88,12 +88,12 @@ export default function TrustLadder() {
           const color = x.status === 'earned' ? colors.sage : x.status === 'paused' ? colors.muted : colors.bridge;
           return (
             <Card key={x.id} tint={x.status === 'earned' ? colors.sageSoft : undefined} style={{ gap: space(2.5) }}>
-              <Row style={{ alignItems: 'flex-start' }}>
+              <Row wrap style={{ alignItems: 'flex-start' }}>
                 <Ionicons name={x.status === 'earned' ? 'trophy' : x.status === 'paused' ? 'pause-circle' : 'trail-sign'} size={22} color={color} />
-                <View style={{ flex: 1, gap: 2 }}>
+                <TextCol style={{ gap: 2 }}>
                   <H2 style={{ fontSize: 16 }}>{x.title}</H2>
                   {x.requirement ? <Small style={{ color: colors.ink }}>{x.requirement}</Small> : null}
-                </View>
+                </TextCol>
                 <Pill text={x.status === 'earned' ? t('trust.earned') : x.status === 'paused' ? t('trust.paused') : t('trust.working')} color={color} />
               </Row>
               {x.status === 'earned' && x.earnedAt ? <Small>{t('trust.earnedOn', { when: fmtWhen(x.earnedAt) })}</Small> : null}

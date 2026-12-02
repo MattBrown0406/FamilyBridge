@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Switch, Text, View } from 'react-native';
 import { ConfirmButton } from '@/components/ConfirmButton';
-import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, isPickable, Label, MemberPicker, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
+import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, isPickable, Label, MemberPicker, Pill, Row, Screen, Section, Sheet, Small, TextCol } from '@/components/ui';
 import { addDays, dayKey, daysBetween, fmtClock, fmtDay, parseDay } from '@/lib/dates';
 import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
@@ -134,8 +134,8 @@ export default function Medications() {
                 const refillDays = med.refillDate ? daysBetween(new Date(), parseDay(med.refillDate)) : null;
                 return (
                   <Card key={med.id} style={{ gap: space(3) }}>
-                    <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                      <Row style={{ flex: 1 }}>
+                    <Row wrap style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                      <TextCol row>
                         <Avatar member={owner} size={30} />
                         <View style={{ flex: 1 }}>
                           <H2 style={{ fontSize: 16 }}>
@@ -143,7 +143,7 @@ export default function Medications() {
                           </H2>
                           <Small>{med.purpose}</Small>
                         </View>
-                      </Row>
+                      </TextCol>
                       {refillDays !== null ? <Pill text={refillDays <= 0 ? t('refill.now') : t('refill.inDays', { count: refillDays })} color={refillDays <= 5 ? colors.coral : colors.muted} icon="refresh" /> : null}
                     </Row>
 

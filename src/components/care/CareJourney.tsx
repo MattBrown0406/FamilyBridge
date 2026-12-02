@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
-import { Pill, Row, Small } from '@/components/ui';
+import { Pill, Row, Small, TextCol } from '@/components/ui';
 import { dayKey, fmtDay } from '@/lib/dates';
 import { journeySteps } from '@/store/careMap';
 import { colors, space } from '@/theme';
@@ -27,8 +27,8 @@ export function CareJourney({ care }: { care: FamilyCare }) {
               {i < steps.length - 1 ? <View style={{ flex: 1, width: 2, backgroundColor: colors.line }} /> : null}
             </View>
             <View style={{ flex: 1, gap: 3, paddingBottom: space(4) }}>
-              <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                <Small style={{ flex: 1, fontWeight: '800', color: colors.ink, fontSize: 15 }}>{o?.brandName || o?.name || t('unknownPractice')}</Small>
+              <Row wrap style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                <TextCol><Small style={{ fontWeight: '800', color: colors.ink, fontSize: 15 }}>{o?.brandName || o?.name || t('unknownPractice')}</Small></TextCol>
                 <Pill text={t(`journey.${state}`)} color={color} />
               </Row>
               <Small>

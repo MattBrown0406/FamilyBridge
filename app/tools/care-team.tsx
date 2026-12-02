@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { callNumber } from '@/components/callNumber';
 import { ConfirmButton } from '@/components/ConfirmButton';
-import { Avatar, Body, Button, Card, Field, H2, IconButton, Intro, Row, Screen, Sheet, Small } from '@/components/ui';
+import { Avatar, Body, Button, Card, Field, H2, IconButton, Intro, Row, Screen, Sheet, Small, TextCol } from '@/components/ui';
 import { friendlyError } from '@/lib/errors';
 import { withNewRow } from '@/lib/newRow';
 import { uid } from '@/lib/id';
@@ -75,22 +75,25 @@ export default function CareTeam() {
       <Button title={t('addContact')} icon="add" onPress={startAdd} />
       {state.careTeam.map((c) => (
         <Card key={c.id} style={{ gap: space(2) }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(3) }}>
-            <Avatar member={{ id: c.id, name: c.name, role: 'professional', relation: c.role, color: colors.bridge }} />
-            <View style={{ flex: 1 }}>
-              <H2 style={{ fontSize: 15 }}>{c.name}</H2>
-              <Small>
-                {c.role}
-                {c.forMemberId ? ` · ${t('forMember', { name: member(c.forMemberId)?.name })}` : ''}
-              </Small>
-            </View>
+          {/* The name keeps its room: the number and its call button go to the next line when both don't fit. */}
+          <Row wrap>
+            <TextCol row>
+              <Avatar member={{ id: c.id, name: c.name, role: 'professional', relation: c.role, color: colors.bridge }} />
+              <View style={{ flex: 1 }}>
+                <H2 style={{ fontSize: 15 }}>{c.name}</H2>
+                <Small>
+                  {c.role}
+                  {c.forMemberId ? ` · ${t('forMember', { name: member(c.forMemberId)?.name })}` : ''}
+                </Small>
+              </View>
+            </TextCol>
             {c.phone ? (
-              <>
+              <Row style={{ gap: space(2) }}>
                 <Body style={{ color: colors.muted }}>{c.phone}</Body>
                 <IconButton icon="call" label={t('callName', { name: c.name })} onPress={() => callNumber(c.phone!)} />
-              </>
+              </Row>
             ) : null}
-          </View>
+          </Row>
           <Row style={{ gap: 8, flexWrap: 'wrap' }}>
             <Button small kind="ghost" icon="create-outline" title={t('common:actions.edit')} onPress={() => startEdit(c)} />
             <ConfirmButton icon="trash-outline" title={t('common:actions.remove')} message={t('removeConfirm', { name: c.name })} onConfirm={() => remove(c.id)} />

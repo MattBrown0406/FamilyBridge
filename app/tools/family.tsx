@@ -7,7 +7,7 @@ import { AdminEntry } from '@/components/admin/AdminEntry';
 import { EasyViewSwitch, useEasyView } from '@/components/EasyView';
 import { LanguagePicker } from '@/components/LanguagePicker';
 import { PendingApprovals } from '@/components/PendingApprovals';
-import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
+import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Row, Screen, Section, Sheet, Small, TextCol } from '@/components/ui';
 import { dayKey, parseDay, fmtDayYear } from '@/lib/dates';
 import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
@@ -201,12 +201,12 @@ export default function Family() {
           <View key={m.id} style={{ gap: 6 }}>
           {/* Switching who you see the app as is for the demo only: with real accounts a card is not a button. */}
           <Pressable accessibilityRole={synced ? undefined : 'button'} disabled={synced} onPress={synced ? undefined : () => switchTo(m.id)}>
-            <Card style={{ flexDirection: 'row', alignItems: 'center', gap: space(3), borderColor: m.id === me.id ? m.color : colors.line, borderWidth: m.id === me.id ? 2 : 1 }}>
+            <Card style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 6, alignItems: 'center', gap: space(3), borderColor: m.id === me.id ? m.color : colors.line, borderWidth: m.id === me.id ? 2 : 1 }}>
               <Avatar member={m} size={40} />
-              <View style={{ flex: 1 }}>
+              <TextCol>
                 <H2 style={{ fontSize: 16 }}>{m.name}</H2>
                 <Small>{memberRelation(m, t)}</Small>
-              </View>
+              </TextCol>
               {m.id === me.id ? <Pill text={synced ? t('common:you') : t('viewingAs')} color={m.color} /> : synced && !m.userId ? <Pill text={t('common:noAccount')} color={colors.muted} /> : <Pill text={roleLabel(m.role)} color={colors.muted} />}
             </Card>
           </Pressable>

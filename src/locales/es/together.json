@@ -553,6 +553,8 @@
   "support": {
     "title": "Apoyo para ti",
     "intro": "No puedes dar de lo que no tienes. Los familiares también sanan — y no tienes que hacer esto sola.",
+    "introMine": "Estos grupos son para los familiares. Para tu propia recuperación, Buscar una reunión muestra AA, NA y más cerca de ti. Las líneas de crisis de abajo son para cualquier persona.",
+    "findMeeting": "Buscar una reunión",
     "carrying": "Estás cargando mucho",
     "carryingBody": "Tus últimos chequeos muestran mucho estrés. Es normal en una etapa difícil — y es un buen momento para apoyarte en otros.",
     "groups": "Grupos para familias",

@@ -159,7 +159,7 @@ export default function MeetingRun() {
                 {left === null ? '2:00' : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`}
               </Text>
               <Small>{t('meeting.timer')}</Small>
-              <Row>
+              <Row wrap style={{ justifyContent: 'center' }}>
                 <Button small kind="secondary" icon="play" title={t('meeting.start')} onPress={startTurn} />
                 <Button small kind="ghost" icon="play-skip-forward" title={t('meeting.nextPerson')} onPress={nextSpeaker} />
               </Row>

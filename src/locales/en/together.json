@@ -553,6 +553,8 @@
   "support": {
     "title": "Support for you",
     "intro": "You can't pour from an empty cup. Family members heal too — and you don't have to do this alone.",
+    "introMine": "These groups are for family members. For your own recovery, Find a Meeting lists AA, NA and more near you. The crisis lines below are for anyone.",
+    "findMeeting": "Find a meeting",
     "carrying": "You're carrying a lot",
     "carryingBody": "Your last few check-ins show a lot of stress. That's normal in a hard season — and it's a good time to lean on support.",
     "groups": "Groups for families",

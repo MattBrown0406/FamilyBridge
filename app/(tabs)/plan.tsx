@@ -7,7 +7,7 @@ import { Fold, HubCard } from '@/components/hubs/HubParts';
 import { HelpButton } from '@/components/together/HelpButton';
 import { StagePicker } from '@/components/together/StagePicker';
 import { useTogether } from '@/components/together/useTogether';
-import { Avatar, Body, Button, Card, Intro, Label, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
+import { Avatar, Body, Button, Card, Intro, Label, Pill, Row, Screen, Section, Sheet, Small, TextCol } from '@/components/ui';
 import { chosenStage, TOOLS, type ToolKey } from '@/data/tools';
 import { fmtWhen, meetingIsPast } from '@/lib/dates';
 import { planSections, planTogether, type PlanSection, type TogetherItem } from '@/lib/hubs';
@@ -54,7 +54,7 @@ export default function Plan() {
 
       {/* Who's in the circle (the Tools tab's Family Members): invite, approve, roles, settings. */}
       <Pressable accessibilityRole="button" onPress={() => router.push('/tools/family')}>
-        <Card style={{ flexDirection: 'row', alignItems: 'center', gap: space(3), paddingVertical: space(3) }}>
+        <Card style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 6, alignItems: 'center', gap: space(3), paddingVertical: space(3) }}>
           <View style={{ flexDirection: 'row' }}>
             {people.slice(0, 5).map((m, i) => (
               <View key={m.id} style={{ marginLeft: i ? -6 : 0 }}>
@@ -62,10 +62,10 @@ export default function Plan() {
               </View>
             ))}
           </View>
-          <View style={{ flex: 1 }}>
+          <TextCol>
             <Body style={{ fontWeight: '700' }}>{th('plan.members')}</Body>
             <Small>{th('plan.membersSub', { count: people.length })}</Small>
-          </View>
+          </TextCol>
           {pending ? <Pill text={th('plan.membersWaiting', { count: pending })} color={colors.sunrise} /> : <Ionicons name="chevron-forward" size={18} color={colors.muted} />}
         </Card>
       </Pressable>
@@ -161,11 +161,11 @@ function TogetherCard({ k, lovedName }: { k: TogetherItem; lovedName: string }) 
       return (
         <Pressable accessibilityRole="button" onPress={() => router.push(current && current.respondents >= 3 ? '/tools/alignment' : '/tools/alignment-check')}>
           <Card style={{ gap: space(2.5) }}>
-            <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-              <View style={{ flex: 1, gap: 2 }}>
+            <Row wrap style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+              <TextCol style={{ gap: 2 }}>
                 <Label>{t('hub.alignment')}</Label>
                 <Small>{t('hub.alignmentSub')}</Small>
-              </View>
+              </TextCol>
               <View style={{ alignItems: 'flex-end' }}>
                 <Text style={{ fontSize: 30, fontWeight: '900', color: colors.plumDeep }}>{current?.score ?? '—'}</Text>
                 {change !== null ? <Small style={{ color: change >= 0 ? colors.sageDeep : colors.coralDeep, fontWeight: '700' }}>{t('hub.trend', { change: `${change >= 0 ? '+' : ''}${change}` })}</Small> : null}

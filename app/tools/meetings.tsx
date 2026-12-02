@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { FamilySquaresOffer } from '@/components/ServiceOffers';
-import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, isPickable, Label, MemberPicker, Pill, Progress, Row, Screen, Section, Sheet, Small } from '@/components/ui';
+import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, isPickable, Label, MemberPicker, Pill, Progress, Row, Screen, Section, Sheet, Small, TextCol } from '@/components/ui';
 import { addDays, dayKey, fmtDay } from '@/lib/dates';
 import { friendlyError } from '@/lib/errors';
 import { checkinFor, CHECKOUT_HOURS, isApproximate, stayMinutes } from '@/lib/locationRules';
@@ -186,11 +186,11 @@ export default function Meetings() {
           const canLeave = !!checkin && checkin.memberId === me.id && !checkin.outAt && serverNowMs() - new Date(checkin.at).getTime() < CHECKOUT_HOURS * 3600e3;
           return (
             <Card key={m.id} style={{ gap: 6 }}>
-              <Row style={{ justifyContent: 'space-between' }}>
-                <Row style={{ flex: 1 }}>
+              <Row wrap style={{ justifyContent: 'space-between' }}>
+                <TextCol row>
                   <Avatar member={p} size={28} />
                   <Body style={{ fontWeight: '700', flex: 1 }}>{title}</Body>
-                </Row>
+                </TextCol>
                 <Pill text={TYPE_LABEL[m.type] ?? m.type} color={p?.color} />
               </Row>
               <Row style={{ flexWrap: 'wrap', gap: 6 }}>

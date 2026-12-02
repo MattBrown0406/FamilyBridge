@@ -16,7 +16,7 @@ import { RateProfessionals } from '@/components/directory/RateProfessionals';
 import { licensedPractice } from '@/lib/chatRelease';
 import { TaskList } from '@/components/care/TaskList';
 import { Thread } from '@/components/care/Thread';
-import { Avatar, Body, Button, Card, H2, Intro, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
+import { Avatar, Body, Button, Card, H2, Intro, Label, Pill, Row, Screen, Section, Small, TextCol } from '@/components/ui';
 import { uid } from '@/lib/id';
 import { looksLikeCrisis } from '@/lib/coach';
 import { fmtWhen, relTime } from '@/lib/dates';
@@ -129,14 +129,14 @@ export default function ProfessionalDetail() {
         <HandoffReview key={h.id} h={h} />
       ))}
       <Card style={{ gap: space(2) }}>
-        <Row style={{ justifyContent: 'space-between' }}>
-          <View style={{ flex: 1 }}>
+        <Row wrap style={{ justifyContent: 'space-between' }}>
+          <TextCol>
             <H2>{shownName}</H2>
             <Small>
               {t(`kinds.${org.kind}`)}
               {link.leadStaffId ? ` · ${t('leadBy', { name: staffName(link.leadStaffId) })}` : ''}
             </Small>
-          </View>
+          </TextCol>
           {/* An SOS session that ran out stays on screen read-only: it isn't connected any more. */}
           {expired ? <Pill text={t('sessionEnded')} color={colors.muted} icon="time" /> : <Pill text={t('connected')} color={colors.sage} icon="link" />}
         </Row>

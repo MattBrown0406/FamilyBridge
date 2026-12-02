@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { Linking, View } from 'react-native';
 import { callNumber } from '@/components/callNumber';
@@ -20,18 +20,23 @@ export default function Support() {
   const { t } = useTranslation('together');
   const { state, me } = useFamily();
   const heavy = carryingALot(state, me.id);
+  // The person in recovery, here from an old link: these groups are for relatives. Their own meetings are in Find a
+  // Meeting, and the crisis lines below are for anyone.
+  const mine = me.role === 'recovery';
 
   return (
     <Screen>
       <Stack.Screen options={{ title: t('support.title') }} />
-      <Intro icon="heart" color={colors.coral}>{t('support.intro')}</Intro>
-      {heavy ? (
+      <Intro icon="heart" color={colors.coral}>{t(mine ? 'support.introMine' : 'support.intro')}</Intro>
+      {mine ? <Button kind="secondary" icon="search" title={t('support.findMeeting')} onPress={() => router.push('/tools/meeting-finder')} /> : null}
+      {heavy && !mine ? (
         <Card tint={colors.coralSoft} style={{ gap: 4 }}>
           <H2 style={{ fontSize: 16 }}>{t('support.carrying')}</H2>
           <Body>{t('support.carryingBody')}</Body>
         </Card>
       ) : null}
 
+      {mine ? null : (
       <Section title={t('support.groups')}>
         {GROUPS.map((g) => (
           <Card key={g.key} style={{ gap: space(2) }}>
@@ -45,6 +50,7 @@ export default function Support() {
           <Small style={{ color: colors.ink }}>{t('support.counselor.desc')}</Small>
         </Card>
       </Section>
+      )}
 
       <Section title={t('support.crisis')}>
         <Card tint={colors.coralSoft} style={{ gap: space(2) }}>

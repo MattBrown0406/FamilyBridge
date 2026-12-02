@@ -89,7 +89,7 @@ test('Crisis & Safety offline: no demo family kits, and nothing that leads off t
   const { default: Crisis } = loadModule('app/tools/crisis.tsx', {
     '@expo/vector-icons': { Ionicons: 'I' }, 'expo-router': { Stack: { Screen: 'S' }, router: { canGoBack: () => true, replace: () => {} }, useFocusEffect: () => {} }, react: { useCallback: (f: unknown) => f },
     'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' }, 'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
-    'react-native': { Platform: { OS: 'ios' }, Pressable: 'P', Text: 'Text', View: 'View' }, '@/components/callNumber': { callNumber: () => {} },
+    'react-native': { Platform: { OS: 'ios' }, Pressable: 'P', Text: 'Text', View: 'View', useWindowDimensions: () => ({ width: 390, height: 844 }) }, '@/components/callNumber': { callNumber: () => {} },
     '@/components/care/CrisisReach': { CrisisReach: 'CrisisReach' }, '@/components/ServiceOffers': { CoachingAfterSosOffer: 'CoachingAfterSosOffer' },
     '@/components/safety/SafetyBits': { NaloxoneWhere: 'NaloxoneWhere' }, '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
     '@/data/seed': { DEMO_FAMILY_ID }, '@/store/FamilyStore': { useFamily: () => ctx }, '@/theme': { colors: {}, radius: {}, space: () => 0 },
