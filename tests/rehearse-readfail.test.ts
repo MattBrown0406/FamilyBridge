@@ -86,3 +86,12 @@ test('rehearse start: a failed Plus check answers 502 (like the other failed rea
   assert.equal(await h.call(), 502);
   assert.equal(h.tables.rehearsal_sessions.length, 0);
 });
+
+test('conversation practice recognizes Spanish family relationships ending in an accent', () => {
+  const practice = loadModule('src/lib/rehearse.ts', { '@/i18n': {}, '@/lib/supabase': {}, '@/lib/responseLike': {} });
+  for (const [relation, gender] of [['Mi papá', 'male'], ['Mi mamá', 'female'], ['PAPA\u0301', 'male']]) {
+    assert.equal(practice.guessGender(relation), gender);
+    assert.equal(practice.guessAge(relation), 'older');
+  }
+  assert.equal(practice.guessGender('stepmotherhood'), null);
+});

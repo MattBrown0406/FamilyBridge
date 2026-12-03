@@ -55,7 +55,7 @@ export function doseSlots(med: Medication, logs: DoseLog[], now = new Date()): D
   const late = med.times.filter((time) => {
     if (time < EVENING) return false;
     const log = logs.find((l) => l.medId === med.id && l.day === yesterday && l.time === time);
-    return !log || (!!log.takenAt && dayKey(new Date(log.takenAt)) === today);
+    return log ? !!log.takenAt && dayKey(new Date(log.takenAt)) === today : !beforeMedStart(med, yesterday, time);
   });
   return [...late.map((time) => ({ day: yesterday, time, lastNight: true })), ...slots];
 }

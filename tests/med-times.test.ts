@@ -89,6 +89,8 @@ test('round 45: last night\'s dose is not listed once taken last night, after 04
   const at = (h: number, m = 0) => new Date(2026, 10, 2, h, m);
   const slots = (logs: any[], now: Date, m: any = med) => realScores.doseSlots(m, logs, now).map((s: any) => `${s.day} ${s.time}${s.lastNight ? ' last night' : ''}`);
   assert.deepEqual(slots([{ medId: 'm1', day: '2026-11-01', time: '22:00', takenAt: new Date(2026, 10, 1, 22, 5).toISOString() }], at(0, 20)), ['2026-11-02 08:00', '2026-11-02 22:00']);
+  const addedLate = { ...med, startDay: '2026-11-01', startedAt: new Date(2026, 10, 1, 23).toISOString() };
+  assert.deepEqual(slots([], at(1), addedLate), ['2026-11-02 08:00', '2026-11-02 22:00']);
   assert.deepEqual(slots([], at(4, 0)), ['2026-11-02 08:00', '2026-11-02 22:00']);
   assert.deepEqual(slots([], at(3, 59)), ['2026-11-01 22:00 last night', '2026-11-02 08:00', '2026-11-02 22:00']);
   assert.deepEqual(slots([], at(1), { ...med, times: ['08:00', '17:30'] }), ['2026-11-02 08:00', '2026-11-02 17:30']);

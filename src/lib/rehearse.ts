@@ -10,7 +10,10 @@ export type Age = 'teen' | 'youngAdult' | 'adult' | 'older';
 export const GENDERS: readonly Gender[] = ['male', 'female'];
 export const AGES: readonly Age[] = ['teen', 'youngAdult', 'adult', 'older'];
 
-const has = (rel: string, words: string[]) => words.some((w) => new RegExp(`\\b${w}\\b`, 'i').test(rel));
+const has = (relation: string, words: string[]) => {
+  const tokens = relation.toLowerCase().normalize('NFC').match(/\p{L}+/gu) ?? [];
+  return tokens.some((token) => words.includes(token));
+};
 /** A starting guess from the relationship ("Son", "Esposa"…); the person can change it. */
 export function guessGender(relation = ''): Gender | null {
   if (has(relation, ['son', 'brother', 'husband', 'father', 'dad', 'boyfriend', 'grandson', 'nephew', 'uncle', 'grandpa', 'grandfather', 'stepson', 'hijo', 'hermano', 'esposo', 'marido', 'padre', 'papá', 'papa', 'novio', 'nieto', 'sobrino', 'tío', 'tio', 'abuelo'])) return 'male';

@@ -68,7 +68,8 @@ export async function syncReminders(state: FamilyState, memberId: string, text: 
     const whose = (id: string) => (id === memberId ? undefined : (state.members.find((m) => m.id === id)?.name ?? ''));
     const meds = state.medications.filter((m) => remindsDoses(state, memberId, synced, m));
     const now = Date.now();
-    const appts = state.appointments.filter((a) => (a.memberId === memberId || (!!me && remindsApptCheckIn(state, me, synced, demo, a))) && a.status === 'upcoming' && new Date(a.at).getTime() - 3600e3 > now);
+    const appts = state.appointments.filter((a) => (a.memberId === memberId || (!!me && remindsApptCheckIn(state, me, synced, demo, a))) && a.status === 'upcoming' && new Date(a.at).getTime() - 3600e3 > now)
+      .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).slice(0, 40);
     const kits = (state.naloxoneKits ?? []).filter((k) => k.expiresOn && (me ? remindsKit(state, me, synced, demo, k) : k.holderId === memberId || (!k.holderId && k.createdBy === memberId)));
     // Naloxone: two weeks before it expires and on the day, at 10:00 (only dates still ahead).
     const kitAlerts = kits.flatMap((k) => {
@@ -76,7 +77,7 @@ export async function syncReminders(state: FamilyState, memberId: string, text: 
       return [{ at: new Date(exp.getFullYear(), exp.getMonth(), exp.getDate() - 14, 10), today: false }, { at: new Date(exp.getFullYear(), exp.getMonth(), exp.getDate(), 10), today: true }]
         .filter((x) => x.at.getTime() > now)
         .map((x) => ({ id: k.id, at: x.at, body: text.kitBody(k.location, dayKey(exp), x.today) }));
-    });
+    }).sort((a, b) => a.at.getTime() - b.at.getTime()).slice(0, 10);
     const outreachDays = !easy && state.outreachRotation && state.members.some((m) => m.role === 'recovery' && !m.left) ? myDays(state, memberId) : [];
     // Who is reminded is in it too (synced, demo, and each item with whose it is), so a change reschedules.
     const signature = JSON.stringify([state.familyId, memberId, synced, demo, easy,
@@ -103,14 +104,14 @@ export async function syncReminders(state: FamilyState, memberId: string, text: 
         });
       }
     }
-    for (const a of appts.slice(0, 40)) {
+    for (const a of appts) {
       if (started !== generation) return;
       await Notifications.scheduleNotificationAsync({
         content: { title: text.apptTitle(a.title, a.kind, whose(a.memberId)), body: whose(a.memberId) !== undefined ? text.forSomeoneBody() : text.apptBody(a.provider), data: { route: '/tools/appointments' } },
         trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(new Date(a.at).getTime() - 3600e3) },
       });
     }
-    for (const k of kitAlerts.slice(0, 10)) {
+    for (const k of kitAlerts) {
       if (started !== generation) return;
       await Notifications.scheduleNotificationAsync({
         content: { title: text.kitTitle(), body: k.body, data: { route: '/tools/naloxone' } },
