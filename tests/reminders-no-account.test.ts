@@ -61,7 +61,7 @@ test("a no-account member's doses and appointment remind the parent, with whose 
 
 test('a kit held by a no-account or departed member reminds its creator, else a parent or partner', async () => {
   const s = { ...base(), medications: [], appointments: [], naloxoneKits: [kit('granKit', 'gran', 'sib'), kit('goneKit', 'gone', 'gone'), kit('sibKit', 'sib', 'mom')] };
-  assert.deepEqual((await run(s, 'sib')).filter((x) => x.startsWith('/tools/naloxone')), ['/tools/naloxone:kit:granKit', '/tools/naloxone:kit:granKit', '/tools/naloxone:kit:sibKit', '/tools/naloxone:kit:sibKit']);
+  assert.deepEqual((await run(s, 'sib')).filter((x) => x.startsWith('/tools/naloxone')), ['/tools/naloxone:kit:granKit', '/tools/naloxone:kit:sibKit', '/tools/naloxone:kit:granKit', '/tools/naloxone:kit:sibKit']);
   assert.deepEqual((await run(s, 'mom')).filter((x) => x.startsWith('/tools/naloxone')), ['/tools/naloxone:kit:goneKit', '/tools/naloxone:kit:goneKit']);
 });
 
@@ -85,4 +85,19 @@ test('the app passes synced, and en and es have the titles for someone else\'s d
     assert.doesNotMatch(r.doseTitleFor, /\{\{med\}\}/); assert.match(r.doseTitleFor, /\{\{name\}\}/);
     assert.doesNotMatch(r.apptTitleFor, /\{\{title\}\}/); assert.match(r.apptTitleFor, /\{\{name\}\}/); assert.ok(r.forSomeoneBody);
   }
+});
+
+test('the nearest appointment and kit reminders survive the scheduling limits', async () => {
+  const s = base();
+  const future = (days: number) => new Date(Date.now() + days * 864e5);
+  s.appointments = Array.from({ length: 41 }, (_, i) => ({
+    ...s.appointments[0], id: String(i), title: String(i), at: future(42 - i).toISOString(),
+  }));
+  s.naloxoneKits = Array.from({ length: 11 }, (_, i) => ({
+    ...kit(String(i), 'mom', 'mom'), expiresOn: dayKeys.dayKey(future(40 - i)),
+  }));
+  const reminders = await run(s, 'mom');
+  assert.ok(reminders.includes('/tools/appointments:40 (Gran)'));
+  assert.ok(!reminders.includes('/tools/appointments:0 (Gran)'));
+  assert.ok(reminders.includes('/tools/naloxone:kit:10'));
 });

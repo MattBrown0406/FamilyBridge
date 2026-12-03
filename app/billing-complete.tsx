@@ -16,6 +16,7 @@ export default function BillingComplete() {
 
   useEffect(() => {
     if (!checkout) return setResult({ ok: false, error: t('billing.done.missing') });
+    setResult(null);
     let cancelled = false;
     (async () => {
       // Square can take a few seconds to mark the payment complete; an error is retried and ends as "still processing".

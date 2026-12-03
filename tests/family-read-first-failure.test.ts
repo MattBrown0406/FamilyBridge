@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createClient } from '@supabase/supabase-js';
 import * as careMap from '../src/store/careMap';
-import { loadModule, tick } from './helpers/module';
+import { loadModule } from './helpers/module';
 import { virtualClock } from './helpers/virtualClock';
 
 // Year-end audit: supabase-js answers a failed request with { error }, so a Promise.all over a family's 38 reads waited
@@ -53,10 +53,13 @@ test('year-end: the care part stops with the rest, but its own failure is not fa
 
 test('year-end: a server without a table or function does not stop the read; a refused family does, with its own error', async () => {
   const c = pendingClient((t) => (t === 'family_insights' ? { data: null, error: { code: '42P01', message: 'no table' } } : undefined));
-  const racing = sync.loadFamily(c.sb, 'f', 'u', local, { care: false, deadlineMs: 30 });
-  await tick();
+  const clock = virtualClock();
+  const timedSync = loadModule('src/store/sync.ts', { '@/lib/dates': { dayKey: () => '2026-10-31' }, '@/store/careMap': careMap }, { setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout });
+  const deadline = assert.rejects(timedSync.loadFamily(c.sb, 'f', 'u', local, { care: false, deadlineMs: 30 }), /Network request failed/);
+  await clock.sleep(29);
   assert.ok(c.signals.every((s) => !s.aborted), 'still reading');
-  await assert.rejects(racing);
+  await clock.sleep(1);
+  await deadline;
   const refused = pendingClient((t) => (t === 'rpc:pro_family' ? { data: null, error: null } : undefined));
   await assert.rejects(sync.loadFamily(refused.sb, 'f', 'u', local, { care: false, asPro: true }), (e: unknown) => sync.isFamilyUnavailable(e));
   assert.ok(refused.signals.every((s) => s.aborted));
