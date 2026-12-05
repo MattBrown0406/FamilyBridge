@@ -15,6 +15,71 @@ const cut = (s: string, n: number) => (s.length <= n ? s : Array.from(s.slice(0,
 const cutEnd = (s: string, n: number) => (s.length <= n ? s : Array.from(s.slice(-2 * n)).slice(-n).join(''));
 
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
+
+/**
+ * Earbud cues in the coach's own voice (ElevenLabs; Matt, December 5). Only words the coach wrote here are voiced (a
+ * cue's few earbud words, or the fixed test line), never text the app sends, so the voice can't be made to say anything
+ * else. "Help me say something" is not voiced: its line is what the family member asked to say (from their plan or the
+ * conversation), so in the coach's voice anyone could have it say a sentence of their choosing; the iPhone voice says it.
+ * With no voice set up (ELEVENLABS_API_KEY + ELEVENLABS_COACH_VOICE_ID, optionally ELEVENLABS_COACH_VOICE_ID_ES), or
+ * when the voice is slow or fails, the cue comes back without audio and the iPhone's own voice says it, as before.
+ */
+/** A cue is only worth hearing while it still fits the conversation: a slow voice gives way to the iPhone's. */
+const CUE_VOICE_TIMEOUT_MS = 3_000;
+const TEST_VOICE_TIMEOUT_MS = 5_000;
+export const TEST_LINE = {
+  en: 'This is your coach. If you can hear me, your earbuds are ready.',
+  es: 'Soy tu coach. Si me escuchas, tus audífonos están listos.',
+} as const;
+/**
+ * The test line's clip, made once per voice and worker (it never changes, so it isn't paid for on every test). The
+ * request itself is kept, so taps at the same moment share one; a failed one is dropped, so the next tap tries again.
+ */
+const testClips = new Map<string, Promise<string | null>>();
+
+/** What the earbuds say for a cue: the coach's earbud words, else the cue's first sentence; at most 8 words (as the app). */
+export function earText(cue: string, ear?: string): string {
+  const line = cue.split(/\n/)[0];
+  const pick = ear?.trim() || (line.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? line);
+  const words = pick.replace(/[“”"*_`]/g, '').trim().split(/\s+/).filter(Boolean);
+  return words.slice(0, 8).join(' ').replace(/[,;:\-–—]+$/, '');
+}
+
+/** The text spoken in the coach's voice, as base64 mp3; null when there's no voice set up or it didn't come in time. */
+function voiceId(lang: 'en' | 'es'): string | undefined {
+  return (lang === 'es' && Deno.env.get('ELEVENLABS_COACH_VOICE_ID_ES')) || Deno.env.get('ELEVENLABS_COACH_VOICE_ID') || undefined;
+}
+async function coachVoice(text: string, lang: 'en' | 'es', timeoutMs: number): Promise<string | null> {
+  const key = Deno.env.get('ELEVENLABS_API_KEY');
+  const id = voiceId(lang);
+  if (!key || !id || !text.trim()) return null;
+  try {
+    const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(id)}?output_format=mp3_44100_64`, {
+      method: 'POST',
+      signal: AbortSignal.timeout(timeoutMs),
+      headers: { 'xi-api-key': key, 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
+      body: JSON.stringify({
+        text,
+        // The fastest model: a cue is only worth hearing while it still fits the conversation.
+        model_id: 'eleven_flash_v2_5',
+        language_code: lang,
+        voice_settings: { stability: 0.6, similarity_boost: 0.8, style: 0, use_speaker_boost: true },
+      }),
+    });
+    if (!res.ok) {
+      console.error('live-coach voice', res.status, (await res.text().catch(() => '')).slice(0, 200));
+      return null;
+    }
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    if (!bytes.length) return null;
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return btoa(bin);
+  } catch (e) {
+    console.error('live-coach voice', e instanceof Error ? e.name : e);
+    return null;
+  }
+}
 // The platform ends a request at 150 s. The model call (with its retry, if any) gives up well before that, so a failure is
 // answered instead of the worker being stopped mid-call: 60 s, 1 retry.
 const AI_REQUEST = { timeout: 60_000, maxRetries: 1 };
@@ -75,7 +140,7 @@ Deno.serve(async (req) => {
 
   const got = await readJson(req, MAX_BODY);
   if (!got.ok && got.tooLarge) return tooLarge(CORS);
-  const body = ((got.ok ? got.value : null) ?? {}) as { kind?: string; transcript?: string; setting?: string; talkingTo?: string; language?: string; familyId?: string; plan?: string };
+  const body = ((got.ok ? got.value : null) ?? {}) as { kind?: string; transcript?: string; setting?: string; talkingTo?: string; language?: string; familyId?: string; plan?: string; voice?: boolean };
   const { data: plus, error: plusErr } = await sb.rpc('user_has_plus');
   // A failed check isn't "no Plus": busy (still nothing sent), never the upgrade screen for someone who has it.
   if (plusErr) {
@@ -83,6 +148,23 @@ Deno.serve(async (req) => {
     return json({ error: 'Live Coaching is busy. Try again in a minute.' }, 503);
   }
   if (plus !== true) return plusRequired(body.language, CORS);
+  const lang: 'en' | 'es' = body.language === 'es' ? 'es' : 'en';
+  // "Test my earbuds": the fixed test line in the coach's voice. Nothing is sent to the AI and no use is counted.
+  if (body.kind === 'voice_test') {
+    const id = voiceId(lang);
+    const slot = `${lang}:${id ?? ''}`;
+    let clip = testClips.get(slot);
+    if (!clip) {
+      clip = coachVoice(TEST_LINE[lang], lang, TEST_VOICE_TIMEOUT_MS);
+      testClips.set(slot, clip);
+    }
+    const audio = await clip;
+    if (!audio) {
+      if (testClips.get(slot) === clip) testClips.delete(slot);
+      return json({ error: 'voice_unavailable' }, 503);
+    }
+    return json({ audio, spoken: TEST_LINE[lang] });
+  }
   const kind = body.kind === 'help' || body.kind === 'debrief' ? body.kind : 'cue';
   // A cue reads the latest words only. The debrief reads the conversation: from its last few minutes alone, a talk that
   // was a fight for a quarter of an hour and calm at the end would be summed up as calm.
@@ -121,14 +203,14 @@ Deno.serve(async (req) => {
   const setting = body.setting === 'in_person' ? 'in person, in the same room' : 'a phone call on speaker';
   // The relation is free text another member wrote: quoted, so it can't pass as an instruction or end a fence.
   const who = body.talkingTo ? `They are talking with: ${quote(cut(String(body.talkingTo), 60))}.` : '';
-  const lang = body.language === 'es' ? 'Write the cue in Spanish (tú). Keep the "STATE:" line in English.' : '';
+  const langLine = lang === 'es' ? 'Write the cue in Spanish (tú). Keep the "STATE:" line in English.' : '';
   const prompt = [
     `Request: ${kind}`,
     `Setting: ${setting}. ${who}`,
     guidance ? `The family's professional's guidance (stay consistent with it):\n${fence('guidance', guidance)}` : '',
     // "Plan a talk": what this family member wanted from the conversation, in their own words.
     typeof body.plan === 'string' && body.plan.trim() ? `What this family member planned for this talk:\n${fence('plan', cut(body.plan.trim(), 600))}` : '',
-    lang,
+    langLine,
     `Most recent conversation (unlabeled speakers):\n${fence('transcript', transcript)}`,
   ].filter(Boolean).join('\n\n');
 
@@ -180,7 +262,15 @@ Deno.serve(async (req) => {
       console.error('live-coach empty answer', kind, 'nothing to show');
       return json({ error: 'Live Coaching is unavailable right now.' }, 502);
     }
-    return json({ state: (m?.[1] ?? 'tense').toLowerCase(), cue: shown, ...(ear ? { ear } : {}) });
+    const out = { state: (m?.[1] ?? 'tense').toLowerCase(), cue: shown, ...(ear ? { ear } : {}) };
+    // Earbuds on (the app asks only when its sound would reach the person's own earbuds): a cue's few earbud words in
+    // the coach's voice. Not "Help me say something" (above). No audio back means the iPhone's voice says it.
+    if (body.voice === true && kind === 'cue') {
+      const say = earText(shown, ear);
+      const audio = await coachVoice(say, lang, CUE_VOICE_TIMEOUT_MS);
+      if (audio) return json({ ...out, audio, spoken: say });
+    }
+    return json(out);
   } catch (error) {
     if (notReached(error)) await noAnswer();
     // The AI provider is busy, not the person's daily limit (429, above): 503, which the app shows as a passing failure.
