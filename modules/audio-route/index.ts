@@ -7,6 +7,7 @@ type AudioRouteNative = {
   playClip?(base64: string, standalone: boolean): boolean;
   stopClip?(): void;
   preparePlayback?(): void;
+  endPlayback?(): void;
   addListener(event: 'onPrivateRouteLost', listener: () => void): EventSubscription;
 };
 
@@ -62,6 +63,15 @@ export function stopClip(): void {
 export function preparePlayback(): void {
   try {
     native?.preparePlayback?.();
+  } catch {
+    /* older build */
+  }
+}
+
+/** After the earbud test spoke with the iPhone's voice: lets the playback session go, so paused music resumes. */
+export function endPlayback(): void {
+  try {
+    native?.endPlayback?.();
   } catch {
     /* older build */
   }

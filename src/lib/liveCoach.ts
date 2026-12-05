@@ -43,7 +43,13 @@ export async function askLive(kind: 'cue' | 'help' | 'debrief', transcript: stri
 export async function askTestVoice(): Promise<string | null> {
   if (!supabase) return null;
   try {
-    const { data, error } = await supabase.functions.invoke('live-coach', { body: { kind: 'voice_test', language: i18n.language === 'es' ? 'es' : 'en' } });
+    // A stalled network doesn't leave the button on "Testing…": after 8 s the iPhone's voice says the line instead.
+    const got = await Promise.race([
+      supabase.functions.invoke('live-coach', { body: { kind: 'voice_test', language: i18n.language === 'es' ? 'es' : 'en' } }),
+      new Promise<null>((done) => setTimeout(() => done(null), 8000)),
+    ]);
+    if (!got) return null;
+    const { data, error } = got;
     const audio = (data as { audio?: unknown } | null)?.audio;
     return !error && typeof audio === 'string' && audio ? audio : null;
   } catch {

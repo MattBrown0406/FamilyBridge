@@ -28,6 +28,7 @@ function ear(opts: { clips?: boolean; clipOk?: boolean } = {}) {
       playClip: (b: string, standalone = false) => { played.push([b, standalone]); return opts.clipOk ?? true; },
       stopClip: () => calls.push('clip.stop'),
       preparePlayback: () => calls.push('prepare'),
+      endPlayback: () => calls.push('end'),
     },
   });
   return { lib, spoken, played, calls };
@@ -70,6 +71,18 @@ test('stopping a cue stops the clip too; the earbud test plays the coach clip, e
   assert.equal(await e.lib.playTest('This is your coach.', 'en', null), 'iphone');
   assert.deepEqual(e.spoken, ['This is your coach.']);
   assert.ok(e.calls.includes('prepare'));
+});
+
+test('the earbud test plays nothing once it is no longer wanted (left, listening, earbuds out), before or after the voice lookup', async () => {
+  let e = ear();
+  assert.equal(await e.lib.playTest('Line', 'en', 'MP3', () => false), 'skipped');
+  assert.deepEqual([e.played, e.spoken], [[], []]);
+  e = ear();
+  let n = 0;
+  // Wanted at first, gone by the time the iPhone voice is found: nothing is said, and the playback session is let go.
+  assert.equal(await e.lib.playTest('Line', 'en', null, () => n++ === 0), 'skipped');
+  assert.deepEqual(e.spoken, []);
+  assert.ok(e.calls.includes('end'));
 });
 
 /* ---------- the server: only the coach's own words are voiced ---------- */

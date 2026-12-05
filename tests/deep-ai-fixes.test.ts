@@ -125,7 +125,8 @@ async function liveCoach() {
 
 test('live coaching: an interruption after words were heard offers the summary and "Keep listening"; nothing is lost', async () => {
   const h = await liveCoach();
-  assert.deepEqual(h.calls, ['start']);
+  // Start first silences anything still playing (an earbud test), then listens.
+  assert.deepEqual(h.calls, ['stopCue', 'start']);
   h.hear('I want to talk about Saturday');
   h.hear('and about the car', false); // not final yet when the call rings
   h.fail('interrupted');

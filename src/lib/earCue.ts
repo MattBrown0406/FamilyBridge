@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import * as Speech from 'expo-speech';
 import { Platform } from 'react-native';
-import { canPlayClips, currentOutputs, playClip, preparePlayback, stopClip, type Output } from '../../modules/audio-route';
+import { canPlayClips, endPlayback, currentOutputs, playClip, preparePlayback, stopClip, type Output } from '../../modules/audio-route';
 import type { LiveCue } from '@/lib/liveCoach';
 
 /**
@@ -139,14 +139,20 @@ export function stopCue() {
 
 /**
  * "Test my earbuds" (before listening; the caller has checked the sound reaches only the person's own earbuds): the coach's
- * clip when there is one, else the iPhone's voice saying the same line.
+ * clip when there is one, else the iPhone's voice saying the same line. `stillWanted` is asked again after the voice
+ * lookup (the screen left, listening started, the earbuds came out, or another test began): then nothing plays.
  */
-export async function playTest(line: string, language: 'en' | 'es', clip?: string | null): Promise<'coach' | 'iphone'> {
+export async function playTest(line: string, language: 'en' | 'es', clip?: string | null, stillWanted: () => boolean = () => true): Promise<'coach' | 'iphone' | 'skipped'> {
   stopCue();
+  if (!stillWanted()) return 'skipped';
   if (clip && canPlayClips() && playClip(clip, true)) return 'coach';
   preparePlayback();
   const voice = await bestVoice(language);
-  Speech.speak(line, { language: language === 'es' ? 'es-US' : 'en-US', voice, rate: 0.95 });
+  if (!stillWanted()) {
+    endPlayback();
+    return 'skipped';
+  }
+  Speech.speak(line, { language: language === 'es' ? 'es-US' : 'en-US', voice, rate: 0.95, onDone: () => endPlayback() });
   return 'iphone';
 }
 

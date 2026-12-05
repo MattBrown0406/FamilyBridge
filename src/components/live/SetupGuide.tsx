@@ -19,10 +19,13 @@ function Steps({ title, items, numbered = true }: { title: string; items: string
     <View style={{ gap: space(2) }}>
       <Label>{title}</Label>
       {items.map((item, i) => (
-        <Row key={i} style={{ alignItems: 'flex-start', gap: space(2) }}>
-          <Body style={{ width: 20, color: colors.plumDeep, fontWeight: '800' }}>{numbered ? `${i + 1}` : '•'}</Body>
-          <Body style={{ flex: 1 }}>{item}</Body>
-        </Row>
+        // One item for VoiceOver ("1. Put your earbuds in…"), not the number and the step apart; a bullet isn't read.
+        <View key={i} accessible accessibilityLabel={numbered ? `${i + 1}. ${item}` : item}>
+          <Row style={{ alignItems: 'flex-start', gap: space(2) }}>
+            <Body style={{ width: 20, color: colors.plumDeep, fontWeight: '800' }}>{numbered ? `${i + 1}` : '•'}</Body>
+            <Body style={{ flex: 1 }}>{item}</Body>
+          </Row>
+        </View>
       ))}
     </View>
   );

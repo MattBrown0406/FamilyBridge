@@ -129,7 +129,7 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
       const disk = new Map<string, string>();
       return loadModule('src/lib/firstRun.ts', { '@react-native-async-storage/async-storage': deps['@react-native-async-storage/async-storage'] ?? { __esModule: true, default: { getItem: async (k: string) => disk.get(k) ?? null, setItem: async (k: string, v: string) => { disk.set(k, v); }, removeItem: async (k: string) => { disk.delete(k); } } } });
     }
-    if (!(name in deps) && name === '../../modules/audio-route') return { onRouteLost: () => () => {}, currentOutputs: () => [], canPlayClips: () => false, playClip: () => false, stopClip: () => {}, preparePlayback: () => {} };
+    if (!(name in deps) && name === '../../modules/audio-route') return { onRouteLost: () => () => {}, currentOutputs: () => [], canPlayClips: () => false, playClip: () => false, stopClip: () => {}, preparePlayback: () => {}, endPlayback: () => {} };
     // Live Coaching's setup guide (December 5): nothing to render in a screen's harness unless a test gives its own.
     if (!(name in deps) && name === '@/components/live/SetupGuide') return { LiveSetupGuide: () => null };
     if (!(name in deps) && name === '@/components/insights/FamilyPatternsCard') return { FamilyPatternsCard: () => null, patternsForCoach: () => null, patternHelperIds: () => [] };
