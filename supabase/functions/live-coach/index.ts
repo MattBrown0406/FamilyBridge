@@ -17,18 +17,25 @@ const cutEnd = (s: string, n: number) => (s.length <= n ? s : Array.from(s.slice
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
 
 /**
- * Earbud cues in the coach's own voice (ElevenLabs; Matt, December 5). Only words the coach wrote here are voiced (the
- * cue just made, or the fixed test line), never text the app sends, so the voice can't be made to say anything else.
+ * Earbud cues in the coach's own voice (ElevenLabs; Matt, December 5). Only words the coach wrote here are voiced (a
+ * cue's few earbud words, or the fixed test line), never text the app sends, so the voice can't be made to say anything
+ * else. "Help me say something" is not voiced: its line is what the family member asked to say (from their plan or the
+ * conversation), so in the coach's voice anyone could have it say a sentence of their choosing; the iPhone voice says it.
  * With no voice set up (ELEVENLABS_API_KEY + ELEVENLABS_COACH_VOICE_ID, optionally ELEVENLABS_COACH_VOICE_ID_ES), or
  * when the voice is slow or fails, the cue comes back without audio and the iPhone's own voice says it, as before.
  */
-const VOICE_TIMEOUT_MS = 5_000;
+/** A cue is only worth hearing while it still fits the conversation: a slow voice gives way to the iPhone's. */
+const CUE_VOICE_TIMEOUT_MS = 3_000;
+const TEST_VOICE_TIMEOUT_MS = 5_000;
 export const TEST_LINE = {
   en: 'This is your coach. If you can hear me, your earbuds are ready.',
   es: 'Soy tu coach. Si me escuchas, tus audífonos están listos.',
 } as const;
-/** The test line's clip, made once per language and worker (it never changes, so it isn't paid for on every test). */
-const testClips: { en?: string; es?: string } = {};
+/**
+ * The test line's clip, made once per voice and worker (it never changes, so it isn't paid for on every test). The
+ * request itself is kept, so taps at the same moment share one; a failed one is dropped, so the next tap tries again.
+ */
+const testClips = new Map<string, Promise<string | null>>();
 
 /** What the earbuds say for a cue: the coach's earbud words, else the cue's first sentence; at most 8 words (as the app). */
 export function earText(cue: string, ear?: string): string {
@@ -39,17 +46,20 @@ export function earText(cue: string, ear?: string): string {
 }
 
 /** The text spoken in the coach's voice, as base64 mp3; null when there's no voice set up or it didn't come in time. */
-async function coachVoice(text: string, lang: 'en' | 'es'): Promise<string | null> {
+function voiceId(lang: 'en' | 'es'): string | undefined {
+  return (lang === 'es' && Deno.env.get('ELEVENLABS_COACH_VOICE_ID_ES')) || Deno.env.get('ELEVENLABS_COACH_VOICE_ID') || undefined;
+}
+async function coachVoice(text: string, lang: 'en' | 'es', timeoutMs: number): Promise<string | null> {
   const key = Deno.env.get('ELEVENLABS_API_KEY');
-  const id = (lang === 'es' && Deno.env.get('ELEVENLABS_COACH_VOICE_ID_ES')) || Deno.env.get('ELEVENLABS_COACH_VOICE_ID');
+  const id = voiceId(lang);
   if (!key || !id || !text.trim()) return null;
   try {
     const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(id)}?output_format=mp3_44100_64`, {
       method: 'POST',
-      signal: AbortSignal.timeout(VOICE_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
       headers: { 'xi-api-key': key, 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
       body: JSON.stringify({
-        text: cut(text, 400),
+        text,
         // The fastest model: a cue is only worth hearing while it still fits the conversation.
         model_id: 'eleven_flash_v2_5',
         language_code: lang,
@@ -141,9 +151,18 @@ Deno.serve(async (req) => {
   const lang: 'en' | 'es' = body.language === 'es' ? 'es' : 'en';
   // "Test my earbuds": the fixed test line in the coach's voice. Nothing is sent to the AI and no use is counted.
   if (body.kind === 'voice_test') {
-    const audio = testClips[lang] ?? (await coachVoice(TEST_LINE[lang], lang));
-    if (!audio) return json({ error: 'voice_unavailable' }, 503);
-    testClips[lang] = audio;
+    const id = voiceId(lang);
+    const slot = `${lang}:${id ?? ''}`;
+    let clip = testClips.get(slot);
+    if (!clip) {
+      clip = coachVoice(TEST_LINE[lang], lang, TEST_VOICE_TIMEOUT_MS);
+      testClips.set(slot, clip);
+    }
+    const audio = await clip;
+    if (!audio) {
+      if (testClips.get(slot) === clip) testClips.delete(slot);
+      return json({ error: 'voice_unavailable' }, 503);
+    }
     return json({ audio, spoken: TEST_LINE[lang] });
   }
   const kind = body.kind === 'help' || body.kind === 'debrief' ? body.kind : 'cue';
@@ -244,11 +263,11 @@ Deno.serve(async (req) => {
       return json({ error: 'Live Coaching is unavailable right now.' }, 502);
     }
     const out = { state: (m?.[1] ?? 'tense').toLowerCase(), cue: shown, ...(ear ? { ear } : {}) };
-    // Earbuds on (the app asks only when its sound would reach the person's own earbuds): the cue in the coach's voice,
-    // a few words for a cue, the whole line for "Help me say something". No audio back means the iPhone's voice says it.
-    if (body.voice === true && kind !== 'debrief') {
-      const say = kind === 'help' ? shown.replace(/[“”"*_`]/g, '').replace(/\s+/g, ' ').trim() : earText(shown, ear);
-      const audio = await coachVoice(say, lang);
+    // Earbuds on (the app asks only when its sound would reach the person's own earbuds): a cue's few earbud words in
+    // the coach's voice. Not "Help me say something" (above). No audio back means the iPhone's voice says it.
+    if (body.voice === true && kind === 'cue') {
+      const say = earText(shown, ear);
+      const audio = await coachVoice(say, lang, CUE_VOICE_TIMEOUT_MS);
       if (audio) return json({ ...out, audio, spoken: say });
     }
     return json(out);

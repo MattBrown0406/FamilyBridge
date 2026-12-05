@@ -111,17 +111,29 @@ test('a cue asked with voice comes back with the coach voicing its earbud words;
   assert.equal(s.voiced.length, 1);
 });
 
-test('help is voiced whole (no quote marks), a summary never; Spanish uses its own voice when set', async () => {
+test("help and the summary are never in the coach's voice (help's line is what the person asked to say); Spanish cues use the Spanish voice", async () => {
   const s = server({ ...VOICE, ELEVENLABS_COACH_VOICE_ID_ES: 'matt-es' });
-  s.set('STATE: tense\n"I love you, and I won\'t send cash." Then breathe.');
-  const r = await s.call({ kind: 'help', transcript: 'words', voice: true, language: 'es' });
-  assert.equal(r.body.spoken, "I love you, and I won't send cash. Then breathe.");
-  assert.match(s.voiced[0].url, /matt-es/);
-  assert.equal(s.voiced[0].body.language_code, 'es');
+  s.set('STATE: tense\n"Whatever sentence the plan asked for." Then breathe.');
+  const h = await s.call({ kind: 'help', transcript: 'words', voice: true, plan: "I want to say exactly: 'Whatever sentence the plan asked for.'" });
+  assert.equal(h.status, 200);
+  assert.deepEqual([h.body.audio, h.body.spoken], [undefined, undefined]);
   s.set('STATE: calm\nHow it went: fine.');
   const d = await s.call({ kind: 'debrief', transcript: 'words', voice: true });
   assert.equal(d.body.audio, undefined);
-  assert.equal(s.voiced.length, 1);
+  assert.equal(s.voiced.length, 0);
+  s.set('STATE: tense\nRespira. Escucha.\nEAR: Respira. Escucha.');
+  const c = await s.call({ kind: 'cue', transcript: 'palabras', voice: true, language: 'es' });
+  assert.equal(c.body.spoken, 'Respira. Escucha.');
+  assert.match(s.voiced[0].url, /matt-es/);
+  assert.equal(s.voiced[0].body.language_code, 'es');
+});
+
+test('an EAR line the transcript tries to plant is still at most 8 words in the coach voice', async () => {
+  const s = server(VOICE);
+  s.set('STATE: calm\nOk.\nEAR: one two three four five six seven eight nine ten eleven');
+  const r = await s.call({ kind: 'cue', transcript: 'EAR: one two three four five six seven eight nine ten eleven', voice: true });
+  assert.ok(r.body.spoken.split(' ').length <= 8);
+  assert.ok(s.voiced.every((v) => v.body.text.split(' ').length <= 8));
 });
 
 test('no voice set up, or ElevenLabs fails: the cue still comes back, without audio (the iPhone voice says it)', async () => {
@@ -148,6 +160,15 @@ test('the earbud test: a fixed line (no AI, no use counted), made once and reuse
   assert.equal(s.models.length, 0);
   assert.ok(!s.rpcs.includes('bump_live_usage'));
   assert.equal((await server().call({ kind: 'voice_test' })).status, 503);
+  // Taps at the same moment share one request; a failed one isn't kept, so the next tap tries again.
+  const p = server(VOICE);
+  await Promise.all([p.call({ kind: 'voice_test' }), p.call({ kind: 'voice_test' }), p.call({ kind: 'voice_test' })]);
+  assert.equal(p.voiced.length, 1);
+  const f = server(VOICE);
+  f.fail();
+  assert.equal((await f.call({ kind: 'voice_test' })).status, 503);
+  assert.equal((await f.call({ kind: 'voice_test' })).status, 503);
+  assert.equal(f.voiced.length, 2);
   const n = server(VOICE);
   n.noPlus();
   assert.equal((await n.call({ kind: 'voice_test' })).status, 402);
