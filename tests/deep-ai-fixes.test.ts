@@ -105,7 +105,7 @@ async function liveCoach() {
     },
     '@/lib/limits': { clip: (x: string) => x, LIMITS: {} },
     '@/lib/liveCoach': { askLive: async (kind: string) => { asked.push(kind); return { state: 'calm', cue: 'cue' }; }, demoScript: () => [], LiveError: class extends Error {} },
-    '@/lib/earCue': { canSpeakCues: false, deliverCue: async () => ({ how: 'shown' }), readEarbudAnswers: async () => ({}), saveEarbudAnswer: async () => ({}), stopCue: () => calls.push('stopCue'), withoutSpoken: (x: string) => x },
+    '@/lib/earCue': { canSpeakCues: false, routeNow: () => ({ state: 'not_private' }), playTest: async () => 'iphone', deliverCue: async () => ({ how: 'shown' }), readEarbudAnswers: async () => ({}), saveEarbudAnswer: async () => ({}), stopCue: () => calls.push('stopCue'), withoutSpoken: (x: string) => x },
     '@/lib/talk': { goalText: () => '', planForLive: () => '', readTalkPlan: async () => null },
     '@/lib/scores': { familyMembers: () => [] }, '@/lib/dates': { dayKey: () => '2026-12-02' }, '@/lib/familyGuard': { forFamily: (_f: any, fn: any) => fn },
     '@/lib/id': { uid: () => 'id' }, '@/lib/labels': { memberRelation: () => '' },

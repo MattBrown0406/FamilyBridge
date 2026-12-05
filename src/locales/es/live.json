@@ -45,7 +45,7 @@
   "debriefLoading": "Escribiendo tu resumen de coaching…",
   "noDebrief": "Sin resumen — no se escuchó nada.",
   "again": "Empezar otra",
-  "privacy": "FamilyBridge no graba ni guarda nada. El servicio de voz de tu dispositivo convierte la voz en texto (en un navegador web, puede ser el servicio en línea del navegador), y solo se envían las últimas palabras para el coaching, con tu plan para la conversación si hiciste uno (la conversación completa una vez, para un resumen que pides al final).",
+  "privacy": "FamilyBridge no graba ni guarda nada. El servicio de voz de tu dispositivo convierte la voz en texto (en un navegador web, puede ser el servicio en línea del navegador), y solo se envían las últimas palabras para el coaching, con tu plan para la conversación si hiciste uno (la conversación completa una vez, para un resumen que pides al final). Las sugerencias que se dicen en tus audífonos pueden tener la voz de ElevenLabs, solo con las palabras del coach: tu propia voz nunca se envía.",
   "errors": {
     "permission": "FamilyBridge necesita acceso al micrófono y al reconocimiento de voz. Actívalos en Ajustes → FamilyBridge.",
     "micBusy": "El micrófono está ocupado — normalmente porque hay una llamada activa en este iPhone. Contesta la llamada en otro teléfono en altavoz e inténtalo de nuevo.",
@@ -88,12 +88,21 @@
   "loggedDone": "Agregado a Family Insights",
   "ear": {
     "label": "Decir las sugerencias en mis audífonos",
-    "hint": "La voz de tu iPhone dice cada sugerencia en pocas palabras, solo por audífonos que confirmaste que son tuyos. Si no, tu iPhone vibra (un iPad no puede) y la sugerencia queda en la pantalla.",
-    "on": "Las sugerencias se dicen en tus audífonos.",
+    "hint": "Una voz te dice cada sugerencia al oído en pocas palabras, solo por audífonos que confirmaste que son tuyos. Si no, tu iPhone vibra (un iPad no puede) y la sugerencia queda en la pantalla.",
+    "on": "Las sugerencias se dicen en tus audífonos. Deja este teléfono cerca de la conversación: es el que escucha.",
     "noEarbuds": "No se dijo: no hay audífonos con cable ni audífonos confirmados. La sugerencia está en la pantalla y tu iPhone vibra.",
     "askBody": "Las sugerencias sonarían por “{{name}}”. ¿Son audífonos que solo tú escuchas? Un auto o una bocina Bluetooth las dirían en voz alta.",
     "yesMine": "Sí, son mis audífonos",
-    "notMine": "No"
+    "notMine": "No",
+    "statusReady": "Listo: “{{name}}”.",
+    "statusNone": "Todavía no hay audífonos conectados. Póntelos y conéctalos antes de empezar.",
+    "statusAsk": "“{{name}}” está conectado. Toca Probar mis audífonos para confirmar que son tuyos.",
+    "test": "Probar mis audífonos",
+    "testing": "Probando…",
+    "testLine": "Soy tu coach. Si me escuchas, tus audífonos están listos.",
+    "testPlayed": "Sonando en “{{name}}”. Si lo escuchaste, ya estás lista.",
+    "testNone": "No se encontraron audífonos. Póntelos, revisa que estén conectados en los ajustes de Bluetooth y vuelve a probar.",
+    "testNotMine": "Entonces las sugerencias quedan en la pantalla y tu iPhone vibra. Conecta audífonos que solo tú escuches y vuelve a probar."
   },
   "demoScripts": {
     "in_person": [
@@ -162,5 +171,48 @@
   "sampleHelps": {
     "in_person": "Di: “Te quiero, y por ahora la respuesta sobre el carro para una fiesta es no. Te puedo llevar a tu reunión”. Luego respira.",
     "phone": "Di: “No voy a mandarte dinero, y yo le pago directo a la compañía de teléfono”. Luego deja que haya silencio."
+  },
+  "guide": {
+    "title": "Cómo prepararlo",
+    "show": "Muéstrame cómo",
+    "hide": "Ocultar",
+    "in_person": {
+      "title": "Una conversación en persona",
+      "steps": [
+        "Busca un lugar tranquilo. Apaga la tele o la música si puedes.",
+        "Avísale a la otra persona que una app de coaching está escuchando. No graba nada.",
+        "Toca Empezar a escuchar y pon este teléfono boca arriba entre ustedes, a tu alcance. No en un bolsillo ni en una bolsa.",
+        "Habla con normalidad. Mira la pantalla cuando necesites ayuda o toca \"Ayúdame a responder\"."
+      ]
+    },
+    "phone": {
+      "title": "Una llamada",
+      "steps": [
+        "Necesitas dos teléfonos: uno para la llamada y este para escuchar. Un teléfono fijo también sirve para la llamada.",
+        "Haz o contesta la llamada en el otro teléfono, ponla en altavoz y sube el volumen.",
+        "Pon este teléfono junto al altavoz, boca arriba, en un lugar tranquilo, y toca Empezar a escuchar.",
+        "Avísale a la otra persona que una app de coaching está escuchando. No graba nada."
+      ]
+    },
+    "ear": {
+      "title": "Sugerencias en tus audífonos (opcional)",
+      "steps": [
+        "Ponte los audífonos y revisa que estén conectados antes de empezar. Los audífonos Bluetooth como los AirPods funcionan mejor.",
+        "Activa \"Decir las sugerencias en mis audífonos\" y toca \"Probar mis audífonos\". Deberías escuchar al coach.",
+        "Usa un solo audífono, para seguir escuchando lo que pasa a tu alrededor (o la llamada en altavoz).",
+        "Los audífonos solo hablan. Este teléfono sigue escuchando, así que déjalo cerca de la conversación, no en tu bolsillo."
+      ],
+      "wired": "Con audífonos de cable que tienen micrófono, el teléfono puede escuchar por el micrófono del cable. Para esto son mejores los audífonos Bluetooth."
+    },
+    "expect": {
+      "title": "Qué esperar",
+      "items": [
+        "Llega una sugerencia nueva más o menos cada 15 segundos mientras hablan. En los silencios no llega ninguna.",
+        "Toca \"Ayúdame a responder\" cuando quieras para una frase que puedes decir en ese momento.",
+        "El color muestra cómo va: tranquila, tensa o subiendo de tono. Si suena a una emergencia, te dice que llames al 911.",
+        "Cuando terminen, toca Terminar la conversación para recibir un resumen de coaching."
+      ],
+      "earItem": "En tus audífonos, una sugerencia son solo unas pocas palabras. La sugerencia completa está en la pantalla."
+    }
   }
 }

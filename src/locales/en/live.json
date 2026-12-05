@@ -45,7 +45,7 @@
   "debriefLoading": "Writing your coaching summary…",
   "noDebrief": "No summary — nothing was heard.",
   "again": "Start another",
-  "privacy": "FamilyBridge records and saves nothing. Your device's speech service turns speech into text (in a web browser, that can be the browser's online service), and only the latest words are sent for coaching, with your plan for the talk if you made one (the whole conversation once, for a summary you ask for at the end).",
+  "privacy": "FamilyBridge records and saves nothing. Your device's speech service turns speech into text (in a web browser, that can be the browser's online service), and only the latest words are sent for coaching, with your plan for the talk if you made one (the whole conversation once, for a summary you ask for at the end). Cues spoken in your earbuds may be voiced by ElevenLabs, from the coach's words only: your own voice is never sent.",
   "errors": {
     "permission": "FamilyBridge needs microphone and speech-recognition access. Turn them on in Settings → FamilyBridge.",
     "micBusy": "The microphone is busy — usually because a phone call is active on this iPhone. Take the call on another phone on speaker and try again.",
@@ -88,12 +88,21 @@
   "loggedDone": "Added to Family Insights",
   "ear": {
     "label": "Speak cues in my earbuds",
-    "hint": "Your iPhone's voice says each cue in a few words, only through headphones or earbuds you've confirmed are yours. Otherwise your iPhone taps (an iPad can't) and the cue stays on screen.",
-    "on": "Cues are spoken in your earbuds.",
+    "hint": "A voice says each cue in a few words in your ear, only through headphones or earbuds you've confirmed are yours. Otherwise your iPhone taps (an iPad can't) and the cue stays on screen.",
+    "on": "Cues are spoken in your earbuds. Keep this phone near the conversation: it's the one listening.",
     "noEarbuds": "Not spoken: no headphones or confirmed earbuds. The cue is on screen, and your iPhone taps.",
     "askBody": "Cues would play through “{{name}}”. Is that earbuds or headphones only you can hear? A car or a Bluetooth speaker would play them out loud.",
     "yesMine": "Yes, my earbuds",
-    "notMine": "No"
+    "notMine": "No",
+    "statusReady": "Ready: “{{name}}”.",
+    "statusNone": "No earbuds connected yet. Put them in and connect them before you start.",
+    "statusAsk": "“{{name}}” is connected. Tap Test my earbuds to check it's yours.",
+    "test": "Test my earbuds",
+    "testing": "Testing…",
+    "testLine": "This is your coach. If you can hear me, your earbuds are ready.",
+    "testPlayed": "Playing in “{{name}}”. If you heard it, you're ready.",
+    "testNone": "No earbuds found. Put them in, check they're connected in Bluetooth settings, then test again.",
+    "testNotMine": "Then cues stay on screen and your iPhone taps. Connect earbuds only you can hear, then test again."
   },
   "demoScripts": {
     "in_person": [
@@ -162,5 +171,48 @@
   "sampleHelps": {
     "in_person": "Say: “I love you, and the answer about the car to a party is no for now. I can drive you to your meeting.” Then breathe.",
     "phone": "Say: “I'm not sending money, and I will pay the phone company directly.” Then let the silence be."
+  },
+  "guide": {
+    "title": "How to set it up",
+    "show": "Show me how",
+    "hide": "Hide",
+    "in_person": {
+      "title": "A talk in person",
+      "steps": [
+        "Pick a quiet spot. Turn off the TV or music if you can.",
+        "Let the other person know a coaching app is listening. It records nothing.",
+        "Tap Start listening, then put this phone face-up between you, within arm's reach. Not in a pocket or a bag.",
+        "Talk normally. Glance down when you need help, or tap \"Help me say something\"."
+      ]
+    },
+    "phone": {
+      "title": "A phone call",
+      "steps": [
+        "You need two phones: one for the call, and this one to listen. A landline works for the call too.",
+        "Make or take the call on the other phone, put it on speaker and turn the volume up.",
+        "Set this phone right next to the speaker, face-up, in a quiet room, and tap Start listening.",
+        "Let the other person know a coaching app is listening. It records nothing."
+      ]
+    },
+    "ear": {
+      "title": "Cues in your earbuds (optional)",
+      "steps": [
+        "Put your earbuds in and make sure they're connected before you start. Bluetooth earbuds like AirPods work best.",
+        "Turn on \"Speak cues in my earbuds\" and tap \"Test my earbuds\". You should hear the coach.",
+        "Wear just one earbud, so you still hear the room (or the call on speaker).",
+        "The earbuds only speak. This phone still does the listening, so keep it near the conversation, not in your pocket."
+      ],
+      "wired": "Wired headphones with a microphone can make the phone listen through the cord instead. Bluetooth earbuds are better for this."
+    },
+    "expect": {
+      "title": "What to expect",
+      "items": [
+        "A new cue comes about every 15 seconds while people are talking. Quiet moments bring none.",
+        "Tap \"Help me say something\" any time for a line you can say right now.",
+        "The color shows how it's going: calm, tense or escalating. If it sounds like an emergency, it tells you to call 911.",
+        "When you're done, tap End conversation for a coaching summary."
+      ],
+      "earItem": "In your earbuds a cue is just a few words. The full cue is on the screen."
+    }
   }
 }

@@ -12,13 +12,14 @@ import { ActivityIndicator, AppState, Platform, Pressable, StyleSheet, Switch, T
 import { Body, Button, Card, Chips, H2, Intro, Label, Row, Screen, Small } from '@/components/ui';
 import { looksLikeCrisis } from '@/lib/coach';
 import { clip, LIMITS } from '@/lib/limits';
-import { askLive, demoScript, LiveError, type LiveCue, type LiveState } from '@/lib/liveCoach';
+import { askLive, askTestVoice, demoScript, LiveError, type LiveCue, type LiveState } from '@/lib/liveCoach';
+import { LiveSetupGuide } from '@/components/live/SetupGuide';
 import { afterRecognizerError, canAutoResume, quietError } from '@/lib/liveListening';
 import { familyMembers } from '@/lib/scores';
 import i18n from '@/i18n';
 import { dayKey } from '@/lib/dates';
-import { canSpeakCues, deliverCue, readEarbudAnswers, saveEarbudAnswer, stopCue, withoutSpoken, type Delivered, type EarbudAnswers } from '@/lib/earCue';
-import { onRouteLost } from '../../modules/audio-route';
+import { canSpeakCues, deliverCue, playTest, readEarbudAnswers, routeNow, saveEarbudAnswer, stopCue, withoutSpoken, type Delivered, type EarbudAnswers } from '@/lib/earCue';
+import { canPlayClips, currentOutputs, onRouteLost, type Output } from '../../modules/audio-route';
 import { goalText, planForLive, readTalkPlan, type TalkPlan } from '@/lib/talk';
 import { forFamily } from '@/lib/familyGuard';
 import { uid } from '@/lib/id';
@@ -71,6 +72,10 @@ export default function LiveCoach() {
   const [plan, setPlan] = useState<TalkPlan | null>(null);
   const [planOff, setPlanOff] = useState(false);
   const [delivery, setDelivery] = useState<Delivered | null>(null);
+  // Where sound would go now, checked every few seconds on the setup step while "Speak cues" is on (earbuds go in and
+  // out without telling the app), and "Test my earbuds": what it found.
+  const [outputs, setOutputs] = useState<Output[]>([]);
+  const [earTest, setEarTest] = useState<{ kind: 'none' | 'busy' | 'notMine' } | { kind: 'ask'; output: Output } | { kind: 'played'; name: string } | null>(null);
   // "Are these your earbuds?" answers for Bluetooth outputs on this device (a car or speaker looks the same to iOS).
   const answers = useRef<EarbudAnswers>({});
   // Cues spoken into the earbuds since the recognizer's last final result: the microphone hearing them isn't taken for
@@ -173,7 +178,9 @@ export default function LiveCoach() {
       setBusy(kind);
       setError(null);
       try {
-        const r = await askLive(kind, text, setting, talkingToName, state.familyId, planText);
+        // The coach's voice comes with the cue only when it would be spoken now: earbuds on and private.
+        const voice = kind !== 'debrief' && canSpeakCues && speakRef.current && canPlayClips() && routeNow(answers.current).state === 'private';
+        const r = await askLive(kind, text, setting, talkingToName, state.familyId, planText, voice);
         if (talkNo.current !== talk) return false;
         if (kind === 'debrief') setDebrief(r);
         else if (requestNo.current === mine) showCue(r, kind === 'help');
@@ -282,6 +289,7 @@ export default function LiveCoach() {
     setError(null);
     setLocalCrisis(false);
     setDelivery(null);
+    setEarTest(null);
     spokenSince.current = [];
     crisisFrom.current = 0;
     setElapsed(0);
@@ -498,6 +506,45 @@ export default function LiveCoach() {
     };
   }, []);
 
+  useEffect(() => {
+    if (phase !== 'setup' || !canSpeakCues || !speakCues) return;
+    // A new list only when it changed (no redraw every two seconds for nothing).
+    const look = () => {
+      const now = currentOutputs();
+      setOutputs((was) => (JSON.stringify(was) === JSON.stringify(now) ? was : now));
+    };
+    look();
+    const id = setInterval(look, 2000);
+    return () => clearInterval(id);
+  }, [phase, speakCues]);
+  const earRoute = routeNow(answers.current, outputs);
+  const earName = outputs.map((o) => o.name).filter(Boolean).join(', ');
+
+  // "Test my earbuds": a line spoken where cues would go, in the coach's voice when there is one, else the iPhone's.
+  // Never out loud: the same check as a cue (wired headphones, or Bluetooth confirmed as the person's own earbuds).
+  const testEarbuds = async () => {
+    const outs = currentOutputs();
+    setOutputs(outs);
+    const route = routeNow(answers.current, outs);
+    if (route.state === 'ask') return setEarTest({ kind: 'ask', output: route.output });
+    if (route.state !== 'private') return setEarTest({ kind: 'none' });
+    setEarTest({ kind: 'busy' });
+    const audio = live && plus && canPlayClips() ? await askTestVoice() : null;
+    // Left, or started listening, meanwhile: nothing plays over the conversation.
+    if (!mounted.current || listening.current) return setEarTest(null);
+    // The earbuds may have come out while the clip was on its way.
+    const now = currentOutputs();
+    if (routeNow(answers.current, now).state !== 'private') return setEarTest({ kind: 'none' });
+    await playTest(t('ear.testLine'), i18n.language === 'es' ? 'es' : 'en', audio);
+    setEarTest({ kind: 'played', name: now.map((o) => o.name).filter(Boolean).join(', ') });
+  };
+  const answerTest = (output: Output, mine: boolean) => {
+    answers.current = { ...answers.current, [output.uid]: mine };
+    void saveEarbudAnswer(answers.current, output.uid, mine);
+    if (mine) void testEarbuds();
+    else setEarTest({ kind: 'notMine' });
+  };
+
   const shown = cue;
   const mmss = `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`;
 
@@ -512,6 +559,7 @@ export default function LiveCoach() {
           <Intro icon="ear" color={colors.plum}>
             {t('intro')}
           </Intro>
+          <LiveSetupGuide setting={setting} earbuds={canSpeakCues} />
           <Card style={{ gap: space(3) }}>
             <Label>{t('whereLabel')}</Label>
             <Chips options={SETTINGS} value={setting} onChange={setSetting} labels={{ phone: t('setting.phone'), in_person: t('setting.in_person') }} />
@@ -541,10 +589,37 @@ export default function LiveCoach() {
                   value={speakCues}
                   onValueChange={(v) => {
                     setSpeakCues(v);
+                    setEarTest(null);
                     AsyncStorage.setItem(EAR_KEY, v ? 'yes' : 'no').catch(() => {});
                   }}
                 />
               </Row>
+            ) : null}
+            {canSpeakCues && speakCues ? (
+              <View style={{ gap: space(2) }}>
+                <Row style={{ alignItems: 'flex-start', gap: space(2) }}>
+                  <Ionicons name={earRoute.state === 'private' ? 'checkmark-circle' : earRoute.state === 'ask' ? 'help-circle' : 'alert-circle'} size={18} color={earRoute.state === 'private' ? colors.sage : colors.sunrise} />
+                  <Small style={{ flex: 1, color: colors.ink }}>
+                    {earRoute.state === 'private' ? t('ear.statusReady', { name: earName }) : earRoute.state === 'ask' ? t('ear.statusAsk', { name: earRoute.output.name }) : t('ear.statusNone')}
+                  </Small>
+                </Row>
+                <Button small kind="secondary" icon="headset" title={earTest?.kind === 'busy' ? t('ear.testing') : t('ear.test')} disabled={earTest?.kind === 'busy'} onPress={() => void testEarbuds()} />
+                {earTest?.kind === 'ask' ? (
+                  <View style={{ gap: space(2) }}>
+                    <Small style={{ color: colors.ink }}>{t('ear.askBody', { name: earTest.output.name })}</Small>
+                    <Row style={{ gap: space(2) }}>
+                      <Button small icon="headset" title={t('ear.yesMine')} onPress={() => answerTest(earTest.output, true)} />
+                      <Button small kind="ghost" title={t('ear.notMine')} onPress={() => answerTest(earTest.output, false)} />
+                    </Row>
+                  </View>
+                ) : earTest?.kind === 'played' ? (
+                  <Small style={{ color: colors.ink }}>{t('ear.testPlayed', { name: earTest.name })}</Small>
+                ) : earTest?.kind === 'none' ? (
+                  <Small style={{ color: colors.coralDeep }}>{t('ear.testNone')}</Small>
+                ) : earTest?.kind === 'notMine' ? (
+                  <Small style={{ color: colors.coralDeep }}>{t('ear.testNotMine')}</Small>
+                ) : null}
+              </View>
             ) : null}
           </Card>
 

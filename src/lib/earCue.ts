@@ -2,15 +2,16 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import * as Speech from 'expo-speech';
 import { Platform } from 'react-native';
-import { currentOutputs, type Output } from '../../modules/audio-route';
+import { canPlayClips, currentOutputs, playClip, preparePlayback, stopClip, type Output } from '../../modules/audio-route';
 import type { LiveCue } from '@/lib/liveCoach';
 
 /**
- * Live Coaching cues in the ear (Matt, November 20): the iPhone's own voice reads a 3–6-word cue, but only into wired
- * headphones or Bluetooth earbuds the person confirmed are earbuds. iOS reports a car's hands-free or a Bluetooth speaker
- * exactly like AirPods, so Bluetooth is never trusted until the person says "these are my earbuds" for that device.
- * Otherwise the phone taps and the cue stays on screen: a cue never plays out loud in the room or the car. Nothing is
- * sent anywhere to be spoken: the voice is the phone's.
+ * Live Coaching cues in the ear (Matt, November 20): a 3–6-word cue, but only into wired headphones or Bluetooth earbuds
+ * the person confirmed are earbuds. iOS reports a car's hands-free or a Bluetooth speaker exactly like AirPods, so
+ * Bluetooth is never trusted until the person says "these are my earbuds" for that device. Otherwise the phone taps and
+ * the cue stays on screen: a cue never plays out loud in the room or the car.
+ * The voice (Matt, December 5): the coach's own voice when the server sent it with the cue (ElevenLabs, from the coach's
+ * words only), played without touching the microphone's audio session; otherwise the iPhone's own voice, as before.
  */
 
 /** Whether this device can speak cues at all (an iPhone or iPad app; not the web, where outputs can't be checked). */
@@ -105,8 +106,18 @@ export async function deliverCue(
     void tapFor(cue.state);
     return route.state === 'ask' ? { how: 'ask', output: route.output } : { how: 'tapped' };
   }
-  const text = opts.whole ? cue.cue.replace(/[“”"*_`]/g, '').trim() : earWords(cue);
+  // The coach's clip says exactly what the server says it does (used to keep the mic from hearing it as conversation).
+  const clip = cue.audio && cue.spoken && canPlayClips() ? cue.audio : null;
+  const text = clip ? cue.spoken! : opts.whole ? cue.cue.replace(/[“”"*_`]/g, '').trim() : earWords(cue);
   if (!text) return { how: 'shown' };
+  if (clip) {
+    if (!opts.stillWanted()) return { how: 'shown' };
+    stopCue();
+    if (playClip(clip)) {
+      if (urgent) void tapFor(cue.state);
+      return { how: 'spoke', spoken: text };
+    }
+  }
   const voice = await bestVoice(opts.language);
   // Checked again after the voice lookup: Stop pressed, or earbuds taken out meanwhile, mean no speech.
   if (!opts.stillWanted()) return { how: 'shown' };
@@ -121,7 +132,22 @@ export async function deliverCue(
 }
 
 export function stopCue() {
-  if (canSpeakCues) Speech.stop();
+  if (!canSpeakCues) return;
+  Speech.stop();
+  stopClip();
+}
+
+/**
+ * "Test my earbuds" (before listening; the caller has checked the sound reaches only the person's own earbuds): the coach's
+ * clip when there is one, else the iPhone's voice saying the same line.
+ */
+export async function playTest(line: string, language: 'en' | 'es', clip?: string | null): Promise<'coach' | 'iphone'> {
+  stopCue();
+  if (clip && canPlayClips() && playClip(clip, true)) return 'coach';
+  preparePlayback();
+  const voice = await bestVoice(language);
+  Speech.speak(line, { language: language === 'es' ? 'es-US' : 'en-US', voice, rate: 0.95 });
+  return 'iphone';
 }
 
 const words = (s: string) =>

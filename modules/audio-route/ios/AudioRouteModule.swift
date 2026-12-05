@@ -8,6 +8,18 @@ public class AudioRouteModule: Module {
   static let wired: Set<AVAudioSession.Port> = [.headphones]
   static let bluetooth: Set<AVAudioSession.Port> = [.bluetoothA2DP, .bluetoothHFP, .bluetoothLE]
   private var observer: NSObjectProtocol?
+  /// The coach's voice for a cue (an mp3 from ElevenLabs). Played straight into the audio session as it is: while Live
+  /// Coaching listens, that's the recognizer's play-and-record session, and nothing here changes it or switches it off
+  /// (a general player would, and the microphone would stop mid-conversation).
+  private var clip: AVAudioPlayer?
+
+  /// Sets the session up to play, even with the ringer off, unless the microphone is using it (then it's left alone).
+  static func preparePlayback() {
+    let session = AVAudioSession.sharedInstance()
+    guard session.category != .playAndRecord else { return }
+    try? session.setCategory(.playback, mode: .spokenAudio)
+    try? session.setActive(true)
+  }
 
   public func definition() -> ModuleDefinition {
     Name("AudioRoute")
@@ -20,6 +32,32 @@ public class AudioRouteModule: Module {
         let kind = AudioRouteModule.wired.contains(port.portType) ? "wired" : AudioRouteModule.bluetooth.contains(port.portType) ? "bluetooth" : "other"
         return ["uid": port.uid, "name": port.portName, "kind": kind]
       }
+    }
+
+    /// Plays a base64 mp3; true when it started. `standalone` is for "Test my earbuds", before listening starts: the
+    /// session is set up to play (even with the ringer off) unless the microphone is already using it.
+    Function("playClip") { (base64: String, standalone: Bool) -> Bool in
+      guard let data = Data(base64Encoded: base64) else { return false }
+      if standalone { AudioRouteModule.preparePlayback() }
+      do {
+        let player = try AVAudioPlayer(data: data)
+        self.clip?.stop()
+        self.clip = player
+        player.prepareToPlay()
+        return player.play()
+      } catch {
+        return false
+      }
+    }
+
+    /// Before the earbud test speaks with the iPhone's voice: sound plays even with the ringer off (not while listening).
+    Function("preparePlayback") {
+      AudioRouteModule.preparePlayback()
+    }
+
+    Function("stopClip") {
+      self.clip?.stop()
+      self.clip = nil
     }
 
     // Earbuds taken out or disconnected while a cue is being spoken: iOS moves the sound to the speaker, so the app is
