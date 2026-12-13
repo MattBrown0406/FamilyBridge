@@ -223,5 +223,23 @@
     "v1": {
       "p6": "Retirarla: puedo retirar esta autorización en cualquier momento en FamilyBridge (Herramientas, Nuestros profesionales, {{practice}}). Desde ese momento, nada nuevo que escriba se comparte, y mis medicamentos y documentos privados dejan de compartirse. Lo que escribí mientras estuvo vigente sigue visible para {{practice}} mientras mi familia esté conectada."
     }
+  },
+  "preview": {
+    "retry": "No se pudo verificar el acceso. Reintentar",
+    "show": "Ver qué puede ver {{name}}",
+    "hide": "Cerrar vista previa",
+    "help": "Toca una categoría para revisar los registros del dispositivo con la configuración propuesta. La clínica también podría ver registros que no puedes abrir o aún sin sincronizar.",
+    "shared": "Se comparte con la clínica",
+    "private": "Se mantiene privado",
+    "none": "Sin registros en el dispositivo",
+    "docs": "Documentos compartidos",
+    "location": "Registros de ubicación",
+    "mood": "Ánimo {{mood}} · estrés {{stress}}",
+    "insight": "Información familiar · {{date}}",
+    "paid": "Los medicamentos privados siguen siendo privados. Los permisos individuales controlan escritos, ubicaciones, documentos privados y medicamentos compartidos. Se incluyen los medicamentos compartidos de personas sin cuenta.",
+    "excluded": "Los medicamentos privados, documentos privados y ubicaciones se mantienen privados. Si una persona rechaza el permiso se excluyen sus escritos y medicamentos. Los documentos marcados para profesionales se comparten por separado.",
+    "save": "Guardar permisos",
+    "pending": "Cambios pendientes. Revisa la vista previa antes de guardar.",
+    "changed": "Los permisos cambiaron en otro dispositivo. Revisa los ajustes e inténtalo de nuevo."
   }
 }

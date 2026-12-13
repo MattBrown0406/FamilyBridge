@@ -32,5 +32,23 @@
     "body": "¿Algo que quieras que la familia sepa? (Opcional — comparte solo lo que te haga sentir cómoda.)",
     "placeholder": "p. ej., Buena sesión. La próxima vez hablaremos del sueño.",
     "confirm": "Confirmar asistencia"
+  },
+  "repeat": {
+    "title": "Repetir",
+    "once": "Una vez",
+    "weekly": "Cada semana",
+    "biweekly": "Cada dos semanas",
+    "monthly": "Cada mes",
+    "count": "Visitas contando la primera",
+    "last": "Última visita · {{date}}"
+  },
+  "move": {
+    "busy": "Esta persona ya tiene una cita a esa hora.",
+    "button": "Reprogramar",
+    "new": "Nueva fecha y hora",
+    "help": "Elige otra fecha u hora futura. Solo se mueve esta visita y su recordatorio.",
+    "save": "Mover visita",
+    "to": "Nueva fecha · {{date}}",
+    "from": "Fecha anterior · {{date}}"
   }
 }

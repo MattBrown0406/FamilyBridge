@@ -112,5 +112,51 @@
     "callFailed": "This device can't place the call. Dial {{number}} from a phone.",
     "tooLong": "That’s too long to send. Keep it to {{max}} characters.",
     "amountRange": "Enter an amount from 0.01 to 99,999,999.99."
+  },
+  "device": {
+    "title": "Sync & notifications",
+    "review": "Review offline changes",
+    "clear": "No changes waiting",
+    "changes_one": "1 change",
+    "changes_other": "{{count}} changes",
+    "auto": "Pending changes send in order when you reconnect. Review a refused change before trying again.",
+    "retry": "Try again",
+    "retryFailed": "Refresh and review the latest copy before retrying.",
+    "refused": "Needs review",
+    "retrying": "Retrying automatically",
+    "waiting": "Waiting to send",
+    "sending": "Sending",
+    "mine": "On this device",
+    "remove": "Remove",
+    "current": "Current copy",
+    "absent": "No entry",
+    "entry": "Entry",
+    "blocked": "This entry changed or was removed. Keep the current copy and make a new edit if needed.",
+    "compare": "Compare both copies. Retrying applies your edited fields to the current copy.",
+    "useMine": "Retry my changes",
+    "confirm": "Apply your changes over the current values?",
+    "keep": "Keep current copy",
+    "mood": "Mood {{mood}} · stress {{stress}}",
+    "lists": {
+      "appointments": "Appointments",
+      "meetings": "Meetings",
+      "goals": "Goals",
+      "wins": "Wins",
+      "checkIns": "Check-ins",
+      "medications": "Medications",
+      "doseLogs": "Doses"
+    },
+    "status": {
+      "missed": "Missed",
+      "attended": "Attended",
+      "upcoming": "Upcoming",
+      "rescheduled": "Rescheduled"
+    },
+    "notifications": "Notifications",
+    "private": "Private previews",
+    "privateBody": "Open FamilyBridge to see an update.",
+    "description": "Hide names, doses, providers and other details in notifications on this device. Open the app to see them.",
+    "demo": "This preview is local. Set this on each phone that receives notifications.",
+    "failed": "Privacy settings could not be fully applied. Details may still appear. Reconnect and try again."
   }
 }

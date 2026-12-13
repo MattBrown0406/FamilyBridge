@@ -81,8 +81,8 @@ async function tell(admin: SupabaseClient, staffId: string, userId: string, fami
 
   const counts = new Map<Reason, number>();
   for (const reasons of families.values()) for (const r of reasons) counts.set(r, (counts.get(r) ?? 0) + 1);
-  const { data: tokens } = await admin.from('push_tokens').select('token, locale, updated_at').eq('user_id', userId).order('updated_at', { ascending: false });
-  const toks = (tokens ?? []) as { token: string; locale: string | null }[];
+  const { data: tokens } = await admin.from('push_tokens').select('token, private_previews, locale, updated_at').eq('user_id', userId).order('updated_at', { ascending: false });
+  const toks = (tokens ?? []) as { token: string; private_previews?: boolean; locale: string | null }[];
   const lang: Lang = toks[0]?.locale === 'es' ? 'es' : 'en';
   const c = COPY[lang];
   const lines = REASONS.filter((r) => counts.get(r)).map((r) => c.reasons[r](counts.get(r)!));
@@ -93,7 +93,7 @@ async function tell(admin: SupabaseClient, staffId: string, userId: string, fami
     const result = await sendPush(admin, toks.map((t) => {
       const tc = COPY[t.locale === 'es' ? 'es' : 'en'];
       const tl = REASONS.filter((r) => counts.get(r)).map((r) => tc.reasons[r](counts.get(r)!));
-      return { to: t.token, title: tc.title(families.size), body: tl.join(' · '), sound: 'default', data: { event: 'pro_digest' } };
+      return { to: t.token, ...(t.private_previews ? { privateLocale: t.locale === 'es' ? 'es' : 'en' } : {}), title: tc.title(families.size), body: tl.join(' · '), sound: 'default', data: { event: 'pro_digest' } };
     }));
     sent += result.sent;
   }

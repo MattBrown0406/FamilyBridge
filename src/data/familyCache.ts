@@ -156,7 +156,8 @@ export function openAccount(uid: string): Promise<number> {
         // Only this account's edits not done yet (waiting for the phone to be online, or for their family's read), and
         // only edits that may wait (never money or chat). One that was on its way when the app closed is sent again:
         // its rows carry their own ids, so an insert that had landed counts as saved (pushDiff retry).
-        shouldDehydrateMutation: (m) => m.state.status === 'pending' && m.options.mutationKey?.[0] === EDIT_KEY && m.options.mutationKey?.[1] === uid && mayKeep(m.state.variables),
+        // A resolved refusal is a review item, never an automatic retry (sendWaiting only takes pending).
+        shouldDehydrateMutation: (m) => (m.state.status === 'pending' || (m.state.status === 'success' && !!m.state.data)) && m.options.mutationKey?.[0] === EDIT_KEY && m.options.mutationKey?.[1] === uid && mayKeep(m.state.variables),
       },
     }));
     return a + b;
@@ -223,6 +224,7 @@ export function remember(uid: string, state: FamilyState): void {
   const fid = state.familyId;
   if (!fid || open?.uid !== uid) return;
   const client = appQueryClient();
+  forgetRefusals(uid, fid);
   client.removeQueries({ predicate: (q) => isFamilyKey(q.queryKey, uid) && q.queryKey[2] !== fid });
   for (const k of LIST_KEYS) {
     const key = familyKeys.feature(uid, fid, k);
@@ -234,8 +236,17 @@ export function remember(uid: string, state: FamilyState): void {
   if (!sameFields(client.getQueryData<Record<string, unknown>>(key), core)) client.setQueryData(key, core);
 }
 
+// Refused edits carry a copy of the author's change. Drop them with the family's cache.
+function forgetRefusals(uid: string, keep?: string) {
+  const cache = appQueryClient().getMutationCache();
+  for (const m of cache.findAll({ mutationKey: [EDIT_KEY, uid], status: 'success' })) {
+    if (m.state.data && (m.state.variables as { familyId?: string })?.familyId !== keep) cache.remove(m);
+  }
+}
+
 /** The account is on no family now (no family, waiting for approval, a practice): nothing of a family is kept. */
 export function forgetFamilies(uid: string): void {
+  forgetRefusals(uid);
   appQueryClient().removeQueries({ predicate: (q) => isFamilyKey(q.queryKey, uid) });
 }
 

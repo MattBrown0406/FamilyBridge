@@ -164,5 +164,42 @@
     "rulesWhileOwed": "You still owe a receipt, so “Receipt required” can’t be turned off right now.",
     "deleteOwed": "A receipt is still owed on this request. Use “Unlock new requests” instead of deleting it."
   },
-  "loggedBy": "Logged by {{name}}"
+  "loggedBy": "Logged by {{name}}",
+  "timeline": {
+    "show": "Request timeline",
+    "hide": "Hide timeline",
+    "member": "Family member",
+    "next": "Next step",
+    "events": {
+      "asked": "Request submitted",
+      "logged": "Recorded by",
+      "bill": "Bill attached",
+      "bill_looks_ok": "Bill check passed",
+      "bill_needs_review": "Bill flagged for review",
+      "bill_not_checked": "Bill check unavailable",
+      "yes": "Voted yes",
+      "no": "Voted no",
+      "approved": "Approved",
+      "declined": "Declined",
+      "sent": "Receipt submitted",
+      "receipt_looks_ok": "Receipt check passed",
+      "receipt_needs_review": "Receipt flagged for review",
+      "receipt_not_checked": "Receipt check unavailable",
+      "retake": "New photo requested",
+      "accepted": "Payment confirmed",
+      "confirmed": "Payment confirmed",
+      "unlocked": "Receipt requirement waived"
+    },
+    "steps": {
+      "blocker": "Resolve the earlier {{amount}} receipt in History first.",
+      "invite": "An eligible family member needs to join before voting.",
+      "vote": "Review the request and vote below.",
+      "decision": "Waiting for a decision.",
+      "done": "No further action required.",
+      "replace": "Send a new receipt photo below.",
+      "upload": "After payment, send the receipt below.",
+      "checking": "Waiting for the receipt check.",
+      "review": "Review the receipt below."
+    }
+  }
 }

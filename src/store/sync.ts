@@ -58,7 +58,7 @@ const conversations: Spec<ConversationLog> = {
   table: 'conversation_logs',
   key: (x) => x.id,
   toRow: (x, f) => ({ id: x.id, family_id: f, member_id: x.memberId, day: x.day, channel: x.channel, their_mood: x.theirMood, help_mentioned: x.helpMentioned, summary: x.summary, source: x.source }),
-  fromRow: (r) => ({ id: r.id, memberId: r.member_id, day: r.day, channel: r.channel, theirMood: r.their_mood, helpMentioned: r.help_mentioned, summary: r.summary, source: r.source }),
+  fromRow: (r) => ({ id: r.id, memberId: r.member_id, ...(r.created_at ? { createdAt: ts(r.created_at) } : {}), day: r.day, channel: r.channel, theirMood: r.their_mood, helpMentioned: r.help_mentioned, summary: r.summary, source: r.source }),
 };
 
 /* ---------- Together ---------- */
@@ -137,7 +137,7 @@ const outreach: Spec<OutreachMessage> = {
   table: 'outreach_messages',
   key: (x) => x.id,
   toRow: (x, f) => ({ id: x.id, family_id: f, member_id: x.memberId, channel: x.channel, body: x.body, sent_at: x.sentAt }),
-  fromRow: (r) => ({ id: r.id, memberId: r.member_id, channel: r.channel, body: r.body ?? '', sentAt: ts(r.sent_at)! }),
+  fromRow: (r) => ({ id: r.id, memberId: r.member_id, ...(r.created_at ? { createdAt: ts(r.created_at) } : {}), channel: r.channel, body: r.body ?? '', sentAt: ts(r.sent_at)! }),
 };
 const observations: Spec<WarningObservation> = {
   table: 'warning_observations',
@@ -807,7 +807,10 @@ export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: Fami
     if (a === b) continue;
     const before = new Map(a.map((x) => [spec.key(x), x]));
     const after = new Map(b.map((x) => [spec.key(x), x]));
+    // The replacement INSERT closes its original in the same database transaction.
+    const replaced = new Set(k === 'appointments' ? next.appointments.filter((v) => v.replacesId && !before.has(v.id)).map((v) => v.replacesId) : []);
     for (const [key, x] of after) {
+      if (replaced.has(key)) continue;
       const old = before.get(key);
       const ev = eventsFor(k, old, x);
       const at = ops.length;

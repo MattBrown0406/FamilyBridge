@@ -11,8 +11,11 @@ import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { apptName } from '@/lib/labels';
 import { isCrisisScreen, openWhileOffline } from '@/lib/offlineRoutes';
+import { useNotificationPrivacy, reportSchedule } from '@/lib/notificationPrivacy';
 import { doseBodyText, syncReminders } from '@/lib/reminders';
 import { recoveryMember } from '@/lib/scores';
+import { onEditsChange } from '@/data/writeQueue';
+import { reviewQueue } from '@/data/editReview';
 import { QueryProvider } from '@/data/QueryProvider';
 import { FamilyProvider, useFamily } from '@/store/FamilyStore';
 import { ProProvider } from '@/store/ProStore';
@@ -97,16 +100,27 @@ function Gate() {
   // Real accounts only: remind this person about the doses, appointments and kits Today reminds them of (their own and
   // a no-account member's they look after). Also re-checked when the app
   // comes back to the foreground (e.g. right after they allow notifications).
+  const privacy = useNotificationPrivacy();
   const [foreground, setForeground] = useState(0);
   // The "waiting to send" note can be put away; it comes back when the number of waiting edits changes.
   const [waitingSeen, setWaitingSeen] = useState(0);
+  const [review, setReview] = useState('');
+  const [reviewSeen, setReviewSeen] = useState('');
+  useEffect(() => {
+    const read = () => setReview(mode === 'synced' ? reviewQueue(session?.user.id, state.familyId)
+      .filter((entry) => entry.refused).map((entry) => entry.edit.id).join('|') : '');
+    read();
+    return onEditsChange(read);
+  }, [mode, session?.user.id, state.familyId]);
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => s === 'active' && setForeground((n) => n + 1));
     return () => sub.remove();
   }, []);
   useEffect(() => {
-    if (mode !== 'synced' || !me) return;
-    syncReminders(state, me.id, {
+    if (mode !== 'synced' || !me || privacy.enabled === null) return;
+    let active = true;
+    const schedule = syncReminders(state, me.id, {
+      privateBody: privacy.enabled ? t('common:device.privateBody') : undefined,
       doseTitle: (med, whose) => (whose !== undefined ? t('reminders:doseTitleFor', { med, name: whose }) : t('reminders:doseTitle', { med })),
       doseBody: (dose) => doseBodyText(t, dose),
       apptTitle: (title, kind, whose) => t(whose !== undefined ? 'reminders:apptTitleFor' : 'reminders:apptTitle', { title: apptName({ title, kind }, t), name: whose }),
@@ -117,8 +131,10 @@ function Gate() {
       kitBody: (where, day, today) => (today ? t('safety:reminders.kitExpiredBody', { where }) : t('safety:reminders.kitBody', { where, day: fmtDay(day) })),
       outreachTitle: () => t('safety:reminders.outreachTitle'),
       outreachBody: () => t('safety:reminders.outreachBody', { name: recoveryMember(state)?.name.split(' ')[0] ?? '' }),
-    }, { synced: true, demo: false, easy }).catch(() => { /* Next foreground/state change retries; never leak native error payloads. */ });
-  }, [mode, me, state, t, foreground, easy]);
+    }, { synced: true, demo: false, easy }).catch((err) => { if (active) reportSchedule(false); return err ?? true; });
+    void schedule.then((failure) => { if (active && !failure) reportSchedule(true); });
+    return () => { active = false; };
+  }, [mode, me, state, t, foreground, easy, privacy.enabled, privacy.revision]);
 
   if (mode === 'loading') {
     return (
@@ -138,11 +154,16 @@ function Gate() {
       </Pressable>
     );
   }
+  if (review && review !== reviewSeen && mode === 'synced' && !isCrisisScreen(seg) && seg[1] !== 'device') {
+    return <Pressable style={styles.banner} accessibilityRole="button" onPress={() => { setReviewSeen(review); router.push('/tools/device'); }}>
+      <Text style={styles.bannerText}>{t('device.refused')} · {t('device.review')}</Text>
+    </Pressable>;
+  }
   // 7.0: edits made offline that are kept on this phone and not sent yet (never shown as saved to the family).
-  if (waitingToSend > 0 && waitingToSend !== waitingSeen && (mode === 'synced' || mode === 'demo') && !isCrisisScreen(seg)) {
+  if (waitingToSend > 0 && seg[1] !== 'device' && waitingToSend !== waitingSeen && (mode === 'synced' || mode === 'demo') && !isCrisisScreen(seg)) {
     return (
-      <Pressable style={[styles.banner, styles.waiting]} accessibilityRole="button" accessibilityHint={t('actions.dismiss')} onPress={() => setWaitingSeen(waitingToSend)}>
-        <Text style={styles.bannerText}>{t('waitingToSend', { count: waitingToSend })}</Text>
+      <Pressable style={[styles.banner, styles.waiting]} accessibilityRole="button" accessibilityHint={t('device.review')} onPress={() => { setWaitingSeen(waitingToSend); router.push('/tools/device'); }}>
+        <Text style={styles.bannerText}>{t('waitingToSend', { count: waitingToSend })} · {t('device.review')}</Text>
       </Pressable>
     );
   }

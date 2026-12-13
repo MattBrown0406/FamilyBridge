@@ -166,11 +166,11 @@ async function familyNotices(admin: SupabaseClient, familyId: string, memberId: 
   const { data: members } = await admin.from('family_members').select('id, user_id, name, role').eq('family_id', familyId).eq('status', 'active').is('left_at', null);
   const userIds = (members ?? []).map((m: { user_id: string | null }) => m.user_id).filter(Boolean);
   if (!userIds.length) return [];
-  const { data: tokens } = await admin.from('push_tokens').select('token, locale').in('user_id', userIds);
+  const { data: tokens } = await admin.from('push_tokens').select('token, private_previews, locale').in('user_id', userIds);
   if (!tokens?.length) return [];
-  return tokens.map((t: { token: string; locale: string }) => {
+  return tokens.map((t: { token: string; private_previews?: boolean; locale: string }) => {
     const copy = NOTICES[what][t.locale === 'es' ? 'es' : 'en'];
-    return { to: t.token, title: copy.title, body: copy.body(), sound: 'default', data: { event: 'lab_result', id } };
+    return { to: t.token, ...(t.private_previews ? { privateLocale: t.locale === 'es' ? 'es' : 'en' } : {}), title: copy.title, body: copy.body(), sound: 'default', data: { event: 'lab_result', id } };
   });
 }
 

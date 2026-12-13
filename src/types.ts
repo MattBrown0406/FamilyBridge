@@ -109,6 +109,7 @@ export interface Appointment {
   provider: string;
   at: string;
   status: ApptStatus;
+  replacesId?: string;
   note?: string;
 }
 
@@ -295,6 +296,7 @@ export interface InterventionLetter {
 
 export type LovedOneMood = 'calm' | 'receptive' | 'remorseful' | 'defensive' | 'angry' | 'intoxicated' | 'withdrawn';
 export interface ConversationLog {
+  createdAt?: string;
   id: string;
   memberId: string;
   day: string;
@@ -700,6 +702,7 @@ export interface FamilyMoment {
 
 /** Something a helper sent or said to the loved one outside the app (helpers only). */
 export interface OutreachMessage {
+  createdAt?: string;
   id: string;
   memberId: string;
   channel: 'text' | 'call' | 'visit' | 'other';

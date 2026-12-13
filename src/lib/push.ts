@@ -14,6 +14,7 @@ if (Platform.OS !== 'web') {
 
 // This device's token, so signing out can release it without asking Expo (which needs the network).
 // A release that fails is retried by the sign-out cleanup that runs on every signed-out launch.
+export const PRIVACY_KEY = 'familybridge:private-previews';
 const TOKEN_KEY = 'familybridge:push:token';
 
 /** Asking Expo for the token can hang. A lookup that never answers must not hold the token queue (and so a later claim). */
@@ -70,7 +71,12 @@ export async function registerForPush(userId: string, opts: { ask?: boolean } = 
     return await enqueue(async () => {
       if (started !== generation || !supabase || !userId) return false;
       const locale = localeOf(i18n.language);
-      const { error } = await supabase.rpc('claim_push_token', { p_token: token, p_platform: Platform.OS, p_locale: locale });
+      const preference = await AsyncStorage.getItem(PRIVACY_KEY);
+      if (started !== generation) return false;
+      const params = { p_token: token, p_platform: Platform.OS, p_locale: locale };
+      const { error } = preference === '1' || preference === '0'
+        ? await supabase.rpc('claim_push_with_privacy', { ...params, p_private: preference === '1' })
+        : await supabase.rpc('claim_push_token', params);
       if (error || started !== generation) return false;
       claimed = { token, locale };
       await AsyncStorage.setItem(TOKEN_KEY, token).catch(() => {});

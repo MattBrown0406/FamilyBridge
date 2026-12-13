@@ -185,7 +185,7 @@ async function checkFamily(admin: SupabaseClient, familyId: string, now: Date): 
   if (!claimed?.length) return false;
 
   let sent = 0;
-  const { data: tokens, error: tokensError } = await admin.from('push_tokens').select('token, locale').in('user_id', input.helperUserIds);
+  const { data: tokens, error: tokensError } = await admin.from('push_tokens').select('token, private_previews, locale').in('user_id', input.helperUserIds);
   if (tokensError) console.error('pattern-shifts: could not read push tokens', familyId, tokensError.message);
   else if (tokens?.length) {
     // Nothing about what changed on a lock screen: that stays in the app.
@@ -193,9 +193,9 @@ async function checkFamily(admin: SupabaseClient, familyId: string, now: Date): 
       en: { title: 'Something has shifted lately', body: 'The last two weeks look different from the weeks before. Open FamilyBridge to see what changed and how to bring it up.' },
       es: { title: 'Algo ha cambiado últimamente', body: 'Las últimas dos semanas se ven distintas a las anteriores. Abre FamilyBridge para ver qué cambió y cómo hablarlo.' },
     };
-    const result = await sendPush(admin, (tokens as { token: string; locale: string | null }[]).map((t) => {
+    const result = await sendPush(admin, (tokens as { token: string; private_previews?: boolean; locale: string | null }[]).map((t) => {
       const c = copy[t.locale === 'es' ? 'es' : 'en'];
-      return { to: t.token, title: c.title, body: c.body, sound: 'default', data: { event: 'pattern_shift', id: familyId } };
+      return { to: t.token, ...(t.private_previews ? { privateLocale: t.locale === 'es' ? 'es' : 'en' } : {}), title: c.title, body: c.body, sound: 'default', data: { event: 'pattern_shift', id: familyId } };
     }));
     sent = result.sent;
   }

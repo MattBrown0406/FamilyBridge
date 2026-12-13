@@ -682,14 +682,14 @@ async function handle(req: Request): Promise<Response> {
       const userIds = [...new Set(g.recipients.map((m) => m.user_id).filter((x): x is string => !!x && !seen.has(x)))];
       userIds.forEach((x) => seen.add(x));
       if (!userIds.length) continue;
-      const { data: tokens, error: tokensError } = await admin.from('push_tokens').select('token, locale').in('user_id', userIds);
+      const { data: tokens, error: tokensError } = await admin.from('push_tokens').select('token, private_previews, locale').in('user_id', userIds);
       if (tokensError) throw tokensError; // not "nobody has the app"
-      const rows = (tokens ?? []) as { token: string; locale: 'en' | 'es' }[];
+      const rows = (tokens ?? []) as { token: string; private_previews?: boolean; locale: 'en' | 'es' }[];
       // Title and body are cut (a long family, member or org name could otherwise push the message past Expo's
       // 4096-byte limit and it would be lost).
       for (const r of rows) {
         const c = g.copy[r.locale === 'es' ? 'es' : 'en'];
-        msgs.push({ to: r.token, title: cut(c.title, 100), body: cut(c.message, 180), sound: 'default', data: { event, id } });
+        msgs.push({ to: r.token, ...(r.private_previews ? { privateLocale: r.locale === 'es' ? 'es' : 'en' } : {}), title: cut(c.title, 100), body: cut(c.message, 180), sound: 'default', data: { event, id } });
       }
     }
     if (!msgs.length) return none;

@@ -400,11 +400,11 @@ async function generate(admin: SupabaseClient, fid: string, trigger: 'manual' | 
 
 async function push(admin: SupabaseClient, userIds: string[], id: string, copy: Record<'en' | 'es', { title: string; body: string }>) {
   if (!userIds.length) return;
-  const { data } = await admin.from('push_tokens').select('token, locale').in('user_id', userIds);
-  const rows = (data ?? []) as { token: string; locale: string }[];
+  const { data } = await admin.from('push_tokens').select('token, private_previews, locale').in('user_id', userIds);
+  const rows = (data ?? []) as { token: string; private_previews?: boolean; locale: string }[];
   if (!rows.length) return;
   // Cut, so a long name can't push the message past Expo's 4096-byte limit.
-  const r = await sendPush(admin, rows.map((t) => { const c = copy[t.locale === 'es' ? 'es' : 'en']; return { to: t.token, title: cut(c.title, 100), body: cut(c.body, 180), sound: 'default', data: { event: 'insight', id } }; }))
+  const r = await sendPush(admin, rows.map((t) => { const c = copy[t.locale === 'es' ? 'es' : 'en']; return { to: t.token, ...(t.private_previews ? { privateLocale: t.locale === 'es' ? 'es' : 'en' } : {}), title: cut(c.title, 100), body: cut(c.body, 180), sound: 'default', data: { event: 'insight', id } }; }))
     .catch((e) => (console.error('push', e), null));
   if (r?.failed) console.error('insight push: not sent to', r.failed, 'of', rows.length);
 }

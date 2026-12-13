@@ -6,6 +6,7 @@ import { remindsApptCheckIn, remindsDoses, remindsKit } from '@/lib/todayReminde
 import type { ApptKind, FamilyState } from '@/types';
 
 export interface ReminderText {
+  privateBody?: string;
   /** whose: the member's name for a medication you look after for someone else (none for your own). */
   doseTitle: (med: string, whose?: string) => string;
   doseBody: (dose: string) => string;
@@ -80,26 +81,36 @@ export async function syncReminders(state: FamilyState, memberId: string, text: 
     }).sort((a, b) => a.at.getTime() - b.at.getTime()).slice(0, 10);
     const outreachDays = !easy && state.outreachRotation && state.members.some((m) => m.role === 'recovery' && !m.left) ? myDays(state, memberId) : [];
     // Who is reminded is in it too (synced, demo, and each item with whose it is), so a change reschedules.
-    const signature = JSON.stringify([state.familyId, memberId, synced, demo, easy,
+    const privacy = text.privateBody;
+    const preview = (title: string, body: string) => privacy ? { title: 'FamilyBridge', body: privacy } : { title, body };
+    const signature = JSON.stringify([privacy, state.familyId, memberId, synced, demo, easy,
       meds.map((m) => [m.id, m.memberId, text.doseTitle(m.name, whose(m.memberId)), text.doseBody(m.dose), m.times]),
       appts.map((a) => [a.id, a.memberId, a.at, text.apptTitle(a.title, a.kind, whose(a.memberId)), text.apptBody(a.provider)]),
       kitAlerts.map((k) => [k.id, k.at.toISOString(), k.body, text.kitTitle()]),
       outreachDays, outreachDays.length ? [text.outreachTitle(), text.outreachBody()] : [],
     ]);
     if (signature === lastSignature) return;
+    // Remove old detailed alarms even if native notification permission has since been revoked.
+    if (privacy) {
+      lastSignature = '';
+      cleanupPending = true;
+      await cancelPendingCleanup();
+    }
     const perm = await Notifications.getPermissionsAsync();
     // Not allowed yet (e.g. the permission prompt is still showing): try again on the next sync.
     if (!perm.granted || started !== generation) return;
     // A partial replacement must not keep the old signature and suppress a retry.
     lastSignature = '';
-    cleanupPending = true;
-    await cancelPendingCleanup();
+    if (!privacy) {
+      cleanupPending = true;
+      await cancelPendingCleanup();
+    }
     for (const med of meds) {
       for (const t of med.times) {
         if (started !== generation) return;
         const [hour, minute] = t.split(':').map(Number);
         await Notifications.scheduleNotificationAsync({
-          content: { title: text.doseTitle(med.name, whose(med.memberId)), body: whose(med.memberId) !== undefined ? text.forSomeoneBody() : text.doseBody(med.dose), data: { route: '/tools/medications' } },
+          content: { ...preview(text.doseTitle(med.name, whose(med.memberId)), whose(med.memberId) !== undefined ? text.forSomeoneBody() : text.doseBody(med.dose)), data: { route: '/tools/medications' } },
           trigger: { type: Notifications.SchedulableTriggerInputTypes.DAILY, hour, minute },
         });
       }
@@ -107,14 +118,14 @@ export async function syncReminders(state: FamilyState, memberId: string, text: 
     for (const a of appts) {
       if (started !== generation) return;
       await Notifications.scheduleNotificationAsync({
-        content: { title: text.apptTitle(a.title, a.kind, whose(a.memberId)), body: whose(a.memberId) !== undefined ? text.forSomeoneBody() : text.apptBody(a.provider), data: { route: '/tools/appointments' } },
+        content: { ...preview(text.apptTitle(a.title, a.kind, whose(a.memberId)), whose(a.memberId) !== undefined ? text.forSomeoneBody() : text.apptBody(a.provider)), data: { route: '/tools/appointments' } },
         trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(new Date(a.at).getTime() - 3600e3) },
       });
     }
     for (const k of kitAlerts) {
       if (started !== generation) return;
       await Notifications.scheduleNotificationAsync({
-        content: { title: text.kitTitle(), body: k.body, data: { route: '/tools/naloxone' } },
+        content: { ...preview(text.kitTitle(), k.body), data: { route: '/tools/naloxone' } },
         trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: k.at },
       });
     }
@@ -122,7 +133,7 @@ export async function syncReminders(state: FamilyState, memberId: string, text: 
       if (started !== generation) return;
       // Expo weekdays run 1 (Sunday) to 7 (Saturday); the rotation stores 0 (Sunday) to 6.
       await Notifications.scheduleNotificationAsync({
-        content: { title: text.outreachTitle(), body: text.outreachBody(), data: { route: '/tools/outreach' } },
+        content: { ...preview(text.outreachTitle(), text.outreachBody()), data: { route: '/tools/outreach' } },
         trigger: { type: Notifications.SchedulableTriggerInputTypes.WEEKLY, weekday: d + 1, hour: 18, minute: 0 },
       });
     }

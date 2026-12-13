@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
+import { SharingPreview } from '@/components/care/SharingPreview';
 import { ScopeToggles } from '@/components/care/ScopeToggles';
 import { handoffStartScopes, NOTHING_SHARED } from '@/lib/chatRelease';
 import { Body, Button, Card, H2, Label, Row, Small } from '@/components/ui';
@@ -19,14 +20,19 @@ export function HandoffReview({ h, compact, quietRead }: { h: CareHandoff; compa
   const { t } = useTranslation('careTeam');
   const { care, canDecide, decideHandoff, defaultScopes, handoffOrgPaid } = useCare();
   // The practice it goes to pays: accepting shares by its licence, so the switches below wouldn't apply.
-  const [paid, setPaid] = useState(false);
+  const [plan, setPlan] = useState<{ id: string; paid: boolean | null } | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const paid = !handoffOrgPaid ? false : plan?.id === h.id ? plan.paid : undefined;
   useEffect(() => {
     let live = true;
-    void handoffOrgPaid?.(h.id).then((p) => live && setPaid(p));
+    void handoffOrgPaid?.(h.id).then(
+      (result) => { if (live) setPlan({ id: h.id, paid: result }); },
+      () => { if (live) setPlan({ id: h.id, paid: null }); },
+    );
     return () => {
       live = false;
     };
-  }, [h.id, handoffOrgPaid]);
+  }, [h.id, handoffOrgPaid, attempt]);
   const invite = h.kind === 'invite';
   // The sending practice was deleted (only its stored name is left): none of its history or notes goes along, and
   // there is no care with it to end, whatever the referral asked for.
@@ -45,6 +51,7 @@ export function HandoffReview({ h, compact, quietRead }: { h: CareHandoff; compa
   const [err, setErr] = useState<string | null>(null);
 
   const decide = async (accept: boolean) => {
+    if (busy || (accept && paid == null)) return;
     setBusy(true);
     setErr(null);
     const e = await decideHandoff(h, accept, paid ? NOTHING_SHARED : scopes, quietRead);
@@ -121,7 +128,9 @@ export function HandoffReview({ h, compact, quietRead }: { h: CareHandoff; compa
       ) : null}
       {canDecide ? (
         <>
-          {paid ? (
+          {paid === undefined ? <Small>{t('common:actions.oneMoment')}</Small> : paid === null ? (
+            <Button kind="secondary" title={t('preview.retry')} onPress={() => { setPlan(null); setAttempt((n) => n + 1); }} />
+          ) : paid ? (
             <Body>{t('release.connectLicensed', { practice: h.toOrgName })}</Body>
           ) : (
             <>
@@ -129,8 +138,9 @@ export function HandoffReview({ h, compact, quietRead }: { h: CareHandoff; compa
               <ScopeToggles value={scopes} onChange={setScopes} />
             </>
           )}
+          {paid != null ? <SharingPreview name={h.toOrgName} orgId={h.toOrgId} value={scopes} paid={paid} since={existing?.connectedAt ?? existing?.createdAt} /> : null}
           <Row style={{ flexWrap: 'wrap', gap: 8 }}>
-            <Button title={busy ? t('common:actions.oneMoment') : invite ? t('invite.accept') : t('handoff.accept')} icon="checkmark" disabled={busy} onPress={() => decide(true)} />
+            <Button title={busy ? t('common:actions.oneMoment') : invite ? t('invite.accept') : t('handoff.accept')} icon="checkmark" disabled={busy || paid == null} onPress={() => decide(true)} />
             <Button kind="ghost" title={t('handoff.decline')} disabled={busy} onPress={() => decide(false)} />
           </Row>
         </>

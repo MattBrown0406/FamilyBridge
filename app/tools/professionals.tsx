@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
 import { CareJourney } from '@/components/care/CareJourney';
 import { HandoffReview } from '@/components/care/HandoffReview';
+import { SharingPreview } from '@/components/care/SharingPreview';
 import { ScopeToggles } from '@/components/care/ScopeToggles';
 import { NOTHING_SHARED } from '@/lib/chatRelease';
 import { Body, Button, Card, Empty, Field, H2, Intro, Pill, Row, Screen, Section, Small } from '@/components/ui';
@@ -215,6 +216,7 @@ export default function Professionals() {
                   <ScopeToggles value={scopes} onChange={setScopes} />
                 </>
               )}
+              <SharingPreview name={found.org.name} orgId={found.org.id} value={scopes} paid={!!found.org.licenses} />
               <Small>{t('connect.alwaysShared')}</Small>
               <Row style={{ flexWrap: 'wrap', gap: 8 }}>
                 <Button title={busy ? t('common:actions.oneMoment') : t('connect.confirm', { name: found.org.name })} icon="link" disabled={busy} onPress={doConnect} />

@@ -48,6 +48,7 @@ export function ensureEditDefaults(): void {
       return sender(edit);
     },
     networkMode: 'online',
+    gcTime: typeof window === 'undefined' ? Infinity : 24 * 60 * 60 * 1000,
     // Sent but the connection dropped (the phone said online, the request never got through): it stays waiting, in
     // its place, and is tried again (paused while the phone is offline). Anything else — the server's answer — is final.
     retry: (_failures: number, error: unknown) => isSendLater(error),

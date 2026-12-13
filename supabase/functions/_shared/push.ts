@@ -14,7 +14,12 @@ export type PushResult = { sent: number; failed: number; dead: string[] };
 export async function sendPushMessages(messages: PushMessage[]): Promise<PushResult> {
   const result: PushResult = { sent: 0, failed: 0, dead: [] };
   for (let i = 0; i < messages.length; i += CHUNK) {
-    const chunk = messages.slice(i, i + CHUNK);
+    const chunk = messages.slice(i, i + CHUNK).map((m) => {
+      if (!m.privateLocale) return m;
+      // Only the routing identifiers reach the app. No personal details in the OS preview.
+      return { to: m.to, data: m.data, sound: m.sound, title: 'FamilyBridge',
+        body: m.privateLocale === 'es' ? 'Abre FamilyBridge para ver una actualización.' : 'Open FamilyBridge to see an update.' };
+    });
     // deno-lint-ignore no-explicit-any
     let out: any = null;
     let ok = false;

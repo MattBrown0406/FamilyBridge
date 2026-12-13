@@ -56,6 +56,7 @@ function mount(path: string, store: any, given: Record<string, any> = {}, mode =
     '@/lib/useNow': { useNow: () => Date.now() },
     '@/lib/errors': { friendlyError: (m: string) => `friendly:${m}` },
     '@/lib/ratingPrompt': { noteGoodMoment: async () => false, markFirstUse: async () => {} },
+    '@/lib/visitDates': loadModule('src/lib/visitDates.ts', {}),
     '@/lib/newRow': loadModule('src/lib/newRow.ts', {}),
     '@/lib/locationRules': loadModule('src/lib/locationRules.ts', {}),
     '@/lib/shifts': { familyShifts: () => ({ shifts: [], trajectory: 'unknown', enough: false }), shiftsToRaise: () => [] },

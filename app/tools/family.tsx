@@ -170,6 +170,7 @@ export default function Family() {
       {/* Easy view: someone asking to join comes first (Easy Home's "wants to join" opens this screen), then the switch. */}
       {easy ? <PendingApprovals /> : null}
       {easy ? <EasyViewSwitch /> : null}
+      <Button kind="secondary" icon="phone-portrait-outline" title={t('common:device.title')} onPress={() => router.push('/tools/device')} />
       {synced ? (
         <Card tint={colors.bridgeSoft} style={{ gap: space(2) }}>
           <Label>{t('inviteCode')}</Label>

@@ -101,3 +101,15 @@ test('the nearest appointment and kit reminders survive the scheduling limits', 
   assert.ok(!reminders.includes('/tools/appointments:0 (Gran)'));
   assert.ok(reminders.includes('/tools/naloxone:kit:10'));
 });
+
+test('private previews replace existing alarm content, keep routing and can be turned back off', async () => {
+  const state = { ...base(), naloxoneKits: [kit('Private place', 'mom', 'mom')] };
+  await R.syncReminders(state, 'mom', text, { synced: true });
+  assert.ok(scheduled.some((n) => n.content.title.includes('Gran')));
+  const routes = scheduled.map((n) => n.content.data.route);
+  await R.syncReminders(state, 'mom', { ...text, privateBody: 'Open app' }, { synced: true });
+  assert.deepEqual(scheduled.map((n) => n.content.data.route), routes);
+  assert.ok(scheduled.every((n) => n.content.title === 'FamilyBridge' && n.content.body === 'Open app'));
+  await R.syncReminders(state, 'mom', text, { synced: true });
+  assert.ok(scheduled.some((n) => n.content.title.includes('Gran')));
+});

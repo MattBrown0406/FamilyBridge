@@ -7,6 +7,7 @@ import { useAiConsent } from '@/components/AiConsent';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { MoneyCheckNote } from '@/components/MoneyCheckNote';
 import { MoneyFile } from '@/components/MoneyFile';
+import { MoneyTimeline } from '@/components/MoneyTimeline';
 import { ReceiptAttach, sampleCheck } from '@/components/ReceiptAttach';
 import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, MemberPicker, Pill, Progress, Row, Screen, Section, Sheet, Small, Stat, TextCol } from '@/components/ui';
 import { withNewRow } from '@/lib/newRow';
@@ -352,6 +353,7 @@ export default function Finances() {
                 <Pill text={PAY_LABEL[r.payTo]} color={r.payTo === 'cash' ? colors.coral : colors.bridge} />
               </Row>
               <Body>{r.purpose}</Body>
+              <MoneyTimeline request={r} voters={approvers} receipts={rules.requireReceipt} blocker={stillOwed} />
               {r.loggedBy && r.loggedBy !== r.requesterId && member(r.loggedBy) ? <Small>{t('loggedBy', { name: member(r.loggedBy)?.name })}</Small> : null}
               {stillOwed && canVote ? <Small style={{ color: colors.coralDeep }}>{t('lock.voteWarning', lockValues(stillOwed))}</Small> : null}
               {r.proofPath ? (
@@ -409,6 +411,7 @@ export default function Finances() {
               {r.purpose} · {member(r.requesterId)?.name} · {relTime(r.createdAt)}
               {r.loggedBy && r.loggedBy !== r.requesterId && member(r.loggedBy) ? ` · ${t('loggedBy', { name: member(r.loggedBy)?.name })}` : ''}
             </Small>
+            <MoneyTimeline request={r} voters={approvers} receipts={rules.requireReceipt} />
             {r.status === 'approved' && r.proofPath ? <MoneyFile path={r.proofPath} type={r.proofFileType} label={t('receipts:openBill')} pill={{ text: t('proofOnRequest'), color: colors.bridge, icon: 'document-text' }} /> : null}
             {r.status === 'approved' && rules.requireReceipt ? <ReceiptAttach request={r} /> : null}
           </Card>

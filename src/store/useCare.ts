@@ -208,10 +208,10 @@ export function useCare() {
    */
   /** Whether the practice a handoff or invite goes to pays (accepting then puts the family under its licence). */
   const handoffOrgPaid = useCallback(
-    async (handoffId: string): Promise<boolean> => {
+    async (handoffId: string): Promise<boolean | null> => {
       if (!synced || !supabase) return false;
       const { data, error } = await supabase.rpc('handoff_org_paid', { p_handoff: handoffId }).then((r) => r, () => ({ data: null, error: true }));
-      return !error && data === true;
+      return error || typeof data !== 'boolean' ? null : data;
     },
     [synced],
   );

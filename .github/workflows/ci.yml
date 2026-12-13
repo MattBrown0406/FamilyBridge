@@ -78,3 +78,27 @@ jobs:
       # Starts Postgres only (supabase db start), applies every file in supabase/migrations, runs
       # supabase/tests/*/*.test.sql (including supabase/tests/permissions). Known failures: supabase/tests/known-failures.txt.
       - run: scripts/sql-tests.sh
+
+  device-workflows:
+    name: Demo workflows and two-device sync
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      EXPO_PUBLIC_DEMO_ONLY: '1'
+      CI: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Reconnect devices in both orders
+        run: node_modules/.bin/tsx --test tests/two-device.test.ts
+      - name: Install isolated browser test dependencies
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" playwright@1.66.0
+          "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium
+      - run: npm run export:web -- --max-workers 2
+      - name: Test family, professional and admin workflows
+        run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/browser/node_modules/playwright" node tests/second-audit-browser.cjs

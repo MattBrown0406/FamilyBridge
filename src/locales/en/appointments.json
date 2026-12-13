@@ -32,5 +32,23 @@
     "body": "Anything you want the family to know? (Optional — share only what you're comfortable with.)",
     "placeholder": "e.g. Good session. Talking about sleep next time.",
     "confirm": "Check in"
+  },
+  "repeat": {
+    "title": "Repeat",
+    "once": "Once",
+    "weekly": "Weekly",
+    "biweekly": "Every two weeks",
+    "monthly": "Monthly",
+    "count": "Visits including the first",
+    "last": "Last visit · {{date}}"
+  },
+  "move": {
+    "busy": "This person already has an appointment at that time.",
+    "button": "Reschedule",
+    "new": "New date and time",
+    "help": "Choose a different time in the future. Only this visit moves. Its reminder follows the new time.",
+    "save": "Move visit",
+    "to": "Moved to {{date}}",
+    "from": "Originally {{date}}"
   }
 }

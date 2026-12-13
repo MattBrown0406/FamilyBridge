@@ -74,6 +74,38 @@ const server = http.createServer((req, res) => {
         await exact('of $600 limit').waitFor();
         await page.reload();
         await exact('of $600 limit').waitFor();
+        await exact('Request timeline').click();
+        await exact('Request submitted · Jordan').waitFor();
+        await page.getByText(/Resolve the earlier .* receipt/).first().waitFor();
+        await page.goto(origin + '/tools/device');
+        await exact('No changes waiting').waitFor();
+        await page.getByLabel('Private previews').click();
+        await exact('Open FamilyBridge to see an update.').waitFor();
+        await page.reload();
+        await exact('Open FamilyBridge to see an update.').waitFor();
+
+        await page.goto(origin + '/tools/professional/demo-org-harbor');
+        await exact('Privacy').click();
+        await exact('Preview what Harbor Recovery can see').click();
+        await page.getByText(/^Appointments · \d+$/).click();
+        await page.getByText(/Psychiatry follow-up/).first().waitFor();
+        await exact('Close preview').click();
+
+        await page.goto(origin + '/tools/appointments');
+        await exact('Add appointment').click();
+        await page.getByPlaceholder('Therapy', { exact: true }).fill('Weekly demo visit');
+        await exact('Weekly').click();
+        await exact('Save').click();
+        const series = page.getByText('Weekly demo visit', { exact: true });
+        await series.nth(3).waitFor();
+        assert.equal(await series.count(), 4);
+        await exact('Reschedule').click();
+        await exact('Move visit').click();
+        await page.getByText(/^Moved to /).first().waitFor();
+        await page.reload();
+        await page.getByText(/^Originally /).first().waitFor();
+        assert.equal(await page.getByText(/^Moved to /).count(), 1);
+
         assert.deepEqual(errors, [], 'Family workflows must finish without uncaught errors');
       }
       await page.waitForTimeout(500);

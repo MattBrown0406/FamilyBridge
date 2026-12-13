@@ -22,6 +22,9 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
   }
   const exports: any = {};
   new Function('require', 'exports', ...Object.keys(globals), code)((name: string) => {
+    if (!(name in deps) && name === '@/lib/visitDates') return loadModule('src/lib/visitDates.ts', {});
+    if (!(name in deps) && name === '@/components/care/SharingPreview') return { SharingPreview: 'SharingPreview' };
+    if (!(name in deps) && name === '@/components/MoneyTimeline') return { MoneyTimeline: 'MoneyTimeline' };
     // The edge functions' shared body reader (no imports of its own) is the real one unless a test passes its own.
     if (!(name in deps) && /(^|\/)_shared\/body\.ts$/.test(name)) return loadModule('supabase/functions/_shared/body.ts', {});
     // 7.0 data layer: the family store's cache and offline queue are off (always online, nothing kept on the phone)

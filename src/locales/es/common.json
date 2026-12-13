@@ -112,5 +112,51 @@
     "callFailed": "Este dispositivo no puede hacer la llamada. Marca el {{number}} desde un teléfono.",
     "tooLong": "Es demasiado largo para enviarlo. Mantenlo en {{max}} caracteres.",
     "amountRange": "Escribe una cantidad entre 0,01 y 99.999.999,99."
+  },
+  "device": {
+    "title": "Sincronización y avisos",
+    "review": "Revisar cambios sin conexión",
+    "clear": "Sin cambios pendientes",
+    "changes_one": "1 cambio",
+    "changes_other": "{{count}} cambios",
+    "auto": "Los cambios se envían en orden al reconectarte. Revisa los rechazados antes de reintentar.",
+    "retry": "Reintentar",
+    "retryFailed": "Actualiza y revisa la última copia antes de reintentar.",
+    "refused": "Requiere revisión",
+    "retrying": "Reintentando automáticamente",
+    "waiting": "Esperando envío",
+    "sending": "Enviando",
+    "mine": "En este dispositivo",
+    "remove": "Eliminar",
+    "current": "Copia actual",
+    "absent": "Sin registro",
+    "entry": "Registro",
+    "blocked": "El registro cambió o fue eliminado. Conserva la copia actual y vuelve a editar si hace falta.",
+    "compare": "Compara las copias. Al reintentar se aplican tus cambios a la copia actual.",
+    "useMine": "Reintentar mis cambios",
+    "confirm": "¿Aplicar tus cambios sobre los valores actuales?",
+    "keep": "Conservar copia actual",
+    "mood": "Ánimo {{mood}} · estrés {{stress}}",
+    "lists": {
+      "appointments": "Citas",
+      "meetings": "Reuniones",
+      "goals": "Metas",
+      "wins": "Logros",
+      "checkIns": "Registros",
+      "medications": "Medicamentos",
+      "doseLogs": "Dosis"
+    },
+    "status": {
+      "missed": "Faltó",
+      "attended": "Asistió",
+      "upcoming": "Próxima",
+      "rescheduled": "Reprogramada"
+    },
+    "notifications": "Avisos",
+    "private": "Avisos privados",
+    "privateBody": "Abre FamilyBridge para ver una actualización.",
+    "description": "Oculta nombres, dosis, proveedores y otros detalles en los avisos de este dispositivo. Abre la app para verlos.",
+    "demo": "Esta vista previa es local. Configura cada teléfono que recibe avisos.",
+    "failed": "No se aplicaron todos los ajustes. Todavía pueden aparecer detalles. Vuelve a conectarte y reintenta."
   }
 }

@@ -205,6 +205,7 @@ insert into perm_functions(signature, access) values
   ('cancel_handoff(p_handoff uuid)', 'authenticated'),
   ('cancel_pending_request()', 'authenticated'),
   ('claim_push_token(p_token text, p_platform text, p_locale text)', 'authenticated'),
+  ('claim_push_with_privacy(p_token text, p_platform text, p_locale text, p_private boolean)', 'authenticated'),
   ('complete_care(p_link uuid, p_note text)', 'authenticated'),
   ('connect_org(p_family uuid, p_code text, p_scopes jsonb)', 'authenticated'),
   ('create_family(p_name text, p_member_name text, p_role text, p_relation text)', 'authenticated'),

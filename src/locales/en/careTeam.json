@@ -223,5 +223,23 @@
     "v1": {
       "p6": "Taking it back: I can take this release back at any time in FamilyBridge (Tools, Our Professionals, {{practice}}). From then on, nothing new I write is shared, and my medications and private documents stop being shared. What I wrote while it stood stays visible to {{practice}} for as long as my family is connected with it."
     }
+  },
+  "preview": {
+    "retry": "Could not verify sharing. Try again",
+    "show": "Preview what {{name}} can see",
+    "hide": "Close preview",
+    "help": "Tap a category to review records on this device under the proposed settings. The practice may also see records you cannot open or that have not synced yet.",
+    "shared": "Shared with this practice",
+    "private": "Kept private",
+    "none": "No records on this device",
+    "docs": "Shared documents",
+    "location": "Location check-ins",
+    "mood": "Mood {{mood}} · stress {{stress}}",
+    "insight": "Family Insights · {{date}}",
+    "paid": "Private medications stay private. Individual releases control personal writing, locations, private documents and shared medications. Shared medications for people without accounts are included.",
+    "excluded": "Private medications, private documents and location check-ins stay private. A member’s refusal excludes their writing and medication. Documents marked for professionals are shared separately.",
+    "save": "Save sharing choices",
+    "pending": "Changes are pending. Review the preview before saving.",
+    "changed": "Sharing changed on another device. Review the latest settings and try again."
   }
 }

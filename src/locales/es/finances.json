@@ -164,5 +164,42 @@
     "rulesWhileOwed": "Todavía debes un recibo, así que ahora no se puede apagar “Recibo obligatorio en cada pago”.",
     "deleteOwed": "Todavía se debe un recibo de esta solicitud. Usa “Desbloquear nuevas solicitudes” en lugar de borrarla."
   },
-  "loggedBy": "Registrado por {{name}}"
+  "loggedBy": "Registrado por {{name}}",
+  "timeline": {
+    "show": "Historial de solicitud",
+    "hide": "Ocultar historial",
+    "member": "Familiar",
+    "next": "Próximo paso",
+    "events": {
+      "asked": "Solicitud enviada",
+      "logged": "Registrada por",
+      "bill": "Factura adjunta",
+      "bill_looks_ok": "Factura verificada",
+      "bill_needs_review": "Revisar factura",
+      "bill_not_checked": "Factura sin verificar",
+      "yes": "Voto a favor",
+      "no": "Voto en contra",
+      "approved": "Aprobada",
+      "declined": "Rechazada",
+      "sent": "Recibo enviado",
+      "receipt_looks_ok": "Recibo verificado",
+      "receipt_needs_review": "Revisar recibo",
+      "receipt_not_checked": "Recibo sin verificar",
+      "retake": "Se pidió otra foto",
+      "accepted": "Pago confirmado",
+      "confirmed": "Pago confirmado",
+      "unlocked": "Requisito de recibo eximido"
+    },
+    "steps": {
+      "blocker": "Primero resuelve el recibo anterior de {{amount}} en el historial.",
+      "invite": "Debe unirse un familiar que pueda votar.",
+      "vote": "Revisa la solicitud y vota abajo.",
+      "decision": "Esperando una decisión.",
+      "done": "No se necesita otra acción.",
+      "replace": "Envía otra foto del recibo abajo.",
+      "upload": "Después del pago, envía el recibo abajo.",
+      "checking": "Esperando la verificación del recibo.",
+      "review": "Revisa el recibo abajo."
+    }
+  }
 }

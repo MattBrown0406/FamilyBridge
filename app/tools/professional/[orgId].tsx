@@ -11,6 +11,7 @@ import { Segmented } from '@/components/care/Segmented';
 import { ChatReleaseStatus } from '@/components/care/ChatRelease';
 import { IntakeCard } from '@/components/intake/IntakeParts';
 import { AuthorizationCards } from '@/components/reports/ReportParts';
+import { SharingPreview } from '@/components/care/SharingPreview';
 import { ScopeToggles } from '@/components/care/ScopeToggles';
 import { RateProfessionals } from '@/components/directory/RateProfessionals';
 import { licensedPractice } from '@/lib/chatRelease';
@@ -46,7 +47,8 @@ export default function ProfessionalDetail() {
   const [err, setErr] = useState<string | null>(null);
   // Sharing switches: what's showing while changes are saved, one request at a time (a second tap can't undo the first).
   const [draftScopes, setDraftScopes] = useState<Scopes | null>(null);
-  const nextScopes = useRef<Scopes | null>(null);
+  const [sendingScopes, setSendingScopes] = useState(false);
+  const baseScopes = useRef<Scopes | null>(null);
   const savingScopes = useRef(false);
   // The AI switch while its save is on its way (what it's going to; null when nothing is saving).
   const [savingAi, setSavingAi] = useState<boolean | null>(null);
@@ -61,7 +63,7 @@ export default function ProfessionalDetail() {
   const link = care.links.find((l) => l.orgId === orgId && (isLinkLive(l, now) || (l.kind === 'crisis' && l.status === 'active')));
   const expired = !!link && !isLinkLive(link, now);
   // With the link gone there is nothing to go back to the text for.
-  useUnsavedGuard(dirty && !disconnecting && !!link);
+  useUnsavedGuard((dirty || !!draftScopes) && !disconnecting && !!link);
   // An SOS session has no tasks tab: a link to them opens its messages.
   const tab = link?.kind === 'crisis' && !CRISIS_TABS.includes(chosenTab) ? 'messages' : chosenTab;
   const org = care.orgs.find((o) => o.id === orgId);
@@ -76,22 +78,26 @@ export default function ProfessionalDetail() {
   const reply = medianReplyHours(messages);
   const myOpen = tasks.filter((x) => !x.doneAt && canToggleTask(x)).length;
 
-  const changeScopes = async (next: Scopes) => {
-    if (!link) return;
-    nextScopes.current = next;
+  const changeScopes = (next: Scopes) => {
+    if (!link || savingScopes.current) return;
+    if (!draftScopes) baseScopes.current = link.scopes;
     setDraftScopes(next);
-    if (savingScopes.current) return; // the running save picks up the latest
-    savingScopes.current = true;
-    let e: string | null = null;
-    while (nextScopes.current && !e) {
-      const sending: Scopes = nextScopes.current;
-      e = await setScopes(link.id, sending);
-      if (nextScopes.current === sending) nextScopes.current = null;
+    setErr(null);
+  };
+  const applyScopes = async () => {
+    if (!link || !draftScopes || savingScopes.current || !canDecide || expired || licensed) return;
+    if (Object.keys(link.scopes).some((k) => link.scopes[k as keyof Scopes] !== baseScopes.current?.[k as keyof Scopes])) {
+      setDraftScopes(null);
+      return setErr(t('preview.changed'));
     }
-    nextScopes.current = null;
-    savingScopes.current = false;
-    setDraftScopes(null);
-    setErr(e);
+    savingScopes.current = true;
+    setSendingScopes(true);
+    try {
+      const e = await setScopes(link.id, draftScopes);
+      if (!e) setDraftScopes(null);
+      setErr(e);
+    } catch { setErr(friendlyError(null)); }
+    finally { savingScopes.current = false; setSendingScopes(false); }
   };
 
   const changeAi = async (allowed: boolean) => {
@@ -237,6 +243,7 @@ export default function ProfessionalDetail() {
               </View>
             </Row>
           </Card>
+          <SharingPreview orgId={orgId} name={shownName} paid value={link.scopes} since={link.connectedAt ?? link.createdAt} />
           <ChatReleaseStatus orgId={orgId} />
         </View>
       ) : null}
@@ -247,7 +254,13 @@ export default function ProfessionalDetail() {
           <Card style={{ gap: space(3) }}>
             <H2>{t('whatTheySee', { name: shownName })}</H2>
             {!canDecide ? <Small>{t('onlyParentsChange')}</Small> : null}
-            <ScopeToggles value={draftScopes ?? link.scopes} disabled={!canDecide || expired} onChange={changeScopes} />
+            <ScopeToggles value={draftScopes ?? link.scopes} disabled={!canDecide || expired || sendingScopes} onChange={changeScopes} />
+            {!expired ? <SharingPreview orgId={orgId} name={shownName} value={draftScopes ?? link.scopes} crisis={link.kind === 'crisis'} /> : null}
+            {canDecide && !expired && draftScopes ? <>
+              <Small>{t('preview.pending')}</Small>
+              <Button title={t('preview.save')} disabled={sendingScopes} onPress={applyScopes} />
+              <Button title={t('common:actions.cancel')} disabled={sendingScopes} kind="ghost" onPress={() => { setDraftScopes(null); setErr(null); }} />
+            </> : null}
             {/* Here, where the switch that snapped back is: at the bottom of the tab it's off screen. */}
             {err && !confirmOff ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
             <Small>{t('connect.alwaysShared')}</Small>

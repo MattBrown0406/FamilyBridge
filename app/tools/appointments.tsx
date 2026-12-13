@@ -9,8 +9,10 @@ import { addDays, fmtWhen } from '@/lib/dates';
 import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { apptName } from '@/lib/labels';
-import { useNow } from '@/lib/useNow';
+import { repeats, slotTaken, visitDate, type Repeat } from '@/lib/visitDates';
 import { withNewRow } from '@/lib/newRow';
+import { useNow } from '@/lib/useNow';
+
 import { apptAttendance, canManageFamily, pct, recoveryDefault, recoveryMember } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
@@ -38,6 +40,12 @@ export default function Appointments() {
   const [title, setTitle] = useState('');
   const [provider, setProvider] = useState('');
   const [when, setWhen] = useState<Date>(defaultApptTime);
+  const [repeat, setRepeat] = useState<Repeat>('once');
+  const [visits, setVisits] = useState('4');
+  const total = repeat === 'once' ? 1 : Number(visits);
+  const [moving, setMoving] = useState<Appointment | null>(null);
+  const [replacement, setReplacement] = useState<Date>(defaultApptTime);
+  const moveId = useRef<string | null>(null);
   const [noteFor, setNoteFor] = useState<Appointment | null>(null);
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
@@ -46,7 +54,7 @@ export default function Appointments() {
   // Holds off a second tap made before the re-render that disables the button.
   const inFlight = useRef(false);
   // One id across tries: a save can land and lose its answer, and trying again must not add a second row.
-  const newId = useRef<string | null>(null);
+  const visitIds = useRef<string[]>([]);
   const now = new Date(useNow());
   const sorted = [...state.appointments].sort((a, b) => a.at.localeCompare(b.at));
   const needsCheckIn = sorted.filter((a) => a.status === 'upcoming' && new Date(a.at) < now);
@@ -56,15 +64,23 @@ export default function Appointments() {
 
   const save = () => {
     if (inFlight.current) return;
+    if (!Number.isFinite(when.getTime())) return setFailed(t('sheet.when'));
     inFlight.current = true;
     setSaving(true);
     setFailed(null);
     // Nothing typed still saves the type label, so builds from before reader-language labels show a name; newer builds
     // read a saved label as nothing typed and show it in the reader's language (src/lib/labels.ts).
     // The sheet stays until the answer: a refused save keeps what was typed and says why.
-    const id = (newId.current ??= uid());
+    const additions: Appointment[] = Array.from({ length: total }, (_, i) => ({
+      id: (visitIds.current[i] ??= uid()), memberId: who, kind, title: title.trim() || KIND_LABEL[kind], provider: provider.trim(),
+      at: visitDate(when, repeat, i).toISOString(), status: 'upcoming',
+    }));
     void saveEdit((s) => {
-      const appointments = withNewRow(s.appointments, { id, memberId: who, kind, title: title.trim() || KIND_LABEL[kind], provider: provider.trim(), at: when.toISOString(), status: 'upcoming' }, { keep: ['status', 'note'] });
+      let appointments = s.appointments;
+      for (const a of additions) {
+        const saved = appointments.find((v) => v.id === a.id);
+        if (!saved || saved.status === 'upcoming') appointments = withNewRow(appointments, a, { keep: ['status', 'note'] });
+      }
       return appointments === s.appointments ? s : { ...s, appointments };
     }).then((refused) => {
       inFlight.current = false;
@@ -76,15 +92,40 @@ export default function Appointments() {
   };
 
   const clearForm = () => {
-    newId.current = null;
+    visitIds.current = [];
+    setRepeat('once');
+    setVisits('4');
     setTitle('');
     setProvider('');
     setWhen(defaultApptTime());
   };
   // Back on the list after a lost answer: it saved, so the form starts fresh and the next entry gets its own id.
   const openSheet = () => {
-    if (state.appointments.some((x) => x.id === newId.current)) clearForm();
+    if (visitIds.current.length && visitIds.current.every((id) => state.appointments.some((x) => x.id === id))) clearForm();
     setOpen(true);
+  };
+
+  const occupied = moving && slotTaken(state.appointments, moving, replacement);
+  const move = async () => {
+    if (!moving || occupied || inFlight.current) return;
+    if (!Number.isFinite(replacement.getTime()) || replacement.getTime() <= Date.now() || replacement.getTime() === Date.parse(moving.at)) return setFailed(t('move.help'));
+    const current = state.appointments.find((a) => a.id === moving.id);
+    if (!current || current.status !== 'upcoming' || current.at !== moving.at || current.memberId !== moving.memberId) {
+      if (state.appointments.some((a) => a.id === moveId.current && a.replacesId === moving.id)) return setMoving(null);
+      return setFailed(t('checkIn.changed'));
+    }
+    inFlight.current = true;
+    setSaving(true);
+    setFailed(null);
+    const next: Appointment = { ...current, id: (moveId.current ??= uid()), replacesId: current.id, at: replacement.toISOString() };
+    const refused = await saveEdit((s) => ({ ...s, appointments: [
+      ...s.appointments.map((a) => a.id === current.id ? { ...a, status: 'rescheduled' as const } : a), next,
+    ] }));
+    inFlight.current = false;
+    setSaving(false);
+    if (refused) return setFailed(friendlyError(refused));
+    setFailed(null);
+    setMoving(null);
   };
 
   const setStatus = (id: string, status: ApptStatus) =>
@@ -116,8 +157,10 @@ export default function Appointments() {
 
   const card = (a: Appointment, checkIn: boolean) => {
     const p = member(a.memberId);
+    const previous = a.replacesId && state.appointments.find((v) => v.id === a.replacesId);
+    const following = a.status === 'rescheduled' && state.appointments.find((v) => v.replacesId === a.id);
     // Your own appointment — or one for a family member without an account, which someone has to check in for them.
-    const mine = a.memberId === me.id || me.role === 'professional' || (mode === 'synced' && !!p && !p.userId && !p.left);
+    const mine = a.memberId === me.id || me.role === 'professional' || ((mode === 'synced' || mode === 'offline') && !!p && !p.userId && !p.left);
     // Offered only where the server allows it: there a delete it refuses changes no row and reports no error. Once
     // checked in, it counts in the kept and missed numbers the family reads, so only someone who manages the family
     // takes it off.
@@ -137,11 +180,23 @@ export default function Appointments() {
           </TextCol>
           <Pill text={t(`status.${a.status}`)} color={STATUS_COLOR[a.status]} />
         </Row>
+        {previous ? <Small>{t('move.from', { date: fmtWhen(previous.at) })}</Small> : null}
+        {following ? <Small>{t('move.to', { date: fmtWhen(following.at) })}</Small> : null}
+        {mine && a.status === 'upcoming' ? (
+          <Button small kind="secondary" icon="calendar-outline" title={t('move.button')} onPress={() => {
+            moveId.current = null;
+            setFailed(null);
+            setMoving(a);
+            let proposed = Date.parse(a.at) > Date.now() ? addDays(new Date(a.at), 7) : defaultApptTime();
+            // The following week may already be the next occurrence in this series.
+            while (slotTaken(state.appointments, a, proposed)) proposed = addDays(proposed, 1);
+            setReplacement(proposed);
+          }} />
+        ) : null}
         {a.note ? <Small style={{ color: colors.ink }}>{t('note', { note: a.note })}</Small> : null}
         {checkIn && mine ? (
           <Row style={{ flexWrap: 'wrap', gap: 8 }}>
             <Button small kind="success" icon="checkmark-circle" title={t('checkIn.went')} onPress={() => { setNoteFor(a); setNote(''); }} />
-            <Button small kind="secondary" title={t('checkIn.rescheduled')} onPress={() => setStatus(a.id, 'rescheduled')} />
             <Button small kind="danger" title={t('checkIn.missed')} onPress={() => setStatus(a.id, 'missed')} />
           </Row>
         ) : checkIn ? (
@@ -178,9 +233,27 @@ export default function Appointments() {
         <Field label={t('sheet.provider')} value={provider} onChangeText={setProvider} placeholder={t('sheet.providerPlaceholder')} />
         <Label>{t('sheet.when')}</Label>
         <DateTimeField value={when} onChange={setWhen} label={t('sheet.when')} />
+        <Label>{t('repeat.title')}</Label>
+        <Chips options={repeats} value={repeat} onChange={setRepeat} disabled={saving}
+          labels={{ once: t('repeat.once'), weekly: t('repeat.weekly'), biweekly: t('repeat.biweekly'), monthly: t('repeat.monthly') }} />
+        {repeat !== 'once' ? <>
+          <Label>{t('repeat.count')}</Label>
+          <Chips options={['2', '4', '8', '12']} value={visits} onChange={setVisits} disabled={saving} />
+          <Small>{t('repeat.last', { date: fmtWhen(visitDate(when, repeat, total - 1).toISOString()) })}</Small>
+        </> : null}
         {when < now ? <Small style={{ color: colors.coralDeep }}>{t('sheet.pastTime')}</Small> : null}
         {failed ? <Small style={{ color: colors.coralDeep }}>{failed}</Small> : null}
         <Button title={saving ? t('common:actions.oneMoment') : t('common:actions.save')} disabled={saving} onPress={save} />
+      </Sheet>
+
+      <Sheet visible={!!moving} onClose={() => { if (!saving) { setMoving(null); setFailed(null); } }} title={t('move.button')}>
+        {moving ? <Body>{apptName(moving, t)} · {fmtWhen(moving.at)}</Body> : null}
+        <Label>{t('move.new')}</Label>
+        <DateTimeField value={replacement} onChange={setReplacement} label={t('move.new')} />
+        <Small>{t('move.help')}</Small>
+        {occupied ? <Small style={{ color: colors.coralDeep }}>{t('move.busy')}</Small> : null}
+        {failed ? <Small style={{ color: colors.coralDeep }}>{failed}</Small> : null}
+        <Button title={t('move.save')} disabled={saving || !!occupied || replacement <= now || replacement.getTime() === Date.parse(moving?.at ?? '')} onPress={move} />
       </Sheet>
 
       <Sheet visible={!!noteFor} onClose={() => { if (!saving) { setNoteFor(null); setFailed(null); } }} title={t('attended.title')}>
