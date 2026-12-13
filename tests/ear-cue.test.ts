@@ -28,7 +28,7 @@ function ear(opts: { os?: string; outputs?: any[][] } = {}) {
   const lib = loadModule('src/lib/earCue.ts', {
     'expo-haptics': Haptics, 'expo-speech': Speech, 'react-native': { Platform: { OS: opts.os ?? 'ios' } },
     '@react-native-async-storage/async-storage': { __esModule: true, default: { getItem: async (k: string) => store[k] ?? null, setItem: async (k: string, v: string) => { store[k] = v; } } },
-    '../../modules/audio-route': { currentOutputs: () => (seq.length > 1 ? seq.shift() : seq[0]) ?? [] },
+    '../../modules/audio-route': { currentOutputs: () => (seq.length > 1 ? seq.shift() : seq[0]) ?? [], canPlayClips: () => false, playClip: () => false, stopClip: () => {}, preparePlayback: () => {} },
   });
   return { lib, spoken, taps };
 }

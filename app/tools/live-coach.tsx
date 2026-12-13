@@ -8,17 +8,18 @@ import { useKeepAwake } from 'expo-keep-awake';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, AppState, Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, AppState, Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { Body, Button, Card, Chips, H2, Intro, Label, Row, Screen, Small } from '@/components/ui';
 import { looksLikeCrisis } from '@/lib/coach';
 import { clip, LIMITS } from '@/lib/limits';
-import { askLive, demoScript, LiveError, type LiveCue, type LiveState } from '@/lib/liveCoach';
+import { askLive, askTestVoice, demoScript, LiveError, type LiveCue, type LiveState } from '@/lib/liveCoach';
+import { LiveSetupGuide } from '@/components/live/SetupGuide';
 import { afterRecognizerError, canAutoResume, quietError } from '@/lib/liveListening';
 import { familyMembers } from '@/lib/scores';
 import i18n from '@/i18n';
 import { dayKey } from '@/lib/dates';
-import { canSpeakCues, deliverCue, readEarbudAnswers, saveEarbudAnswer, stopCue, withoutSpoken, type Delivered, type EarbudAnswers } from '@/lib/earCue';
-import { onRouteLost } from '../../modules/audio-route';
+import { canSpeakCues, deliverCue, playTest, readEarbudAnswers, routeNow, saveEarbudAnswer, stopCue, withoutSpoken, type Delivered, type EarbudAnswers } from '@/lib/earCue';
+import { canPlayClips, currentOutputs, onRouteLost, type Output } from '../../modules/audio-route';
 import { goalText, planForLive, readTalkPlan, type TalkPlan } from '@/lib/talk';
 import { forFamily } from '@/lib/familyGuard';
 import { uid } from '@/lib/id';
@@ -71,6 +72,16 @@ export default function LiveCoach() {
   const [plan, setPlan] = useState<TalkPlan | null>(null);
   const [planOff, setPlanOff] = useState(false);
   const [delivery, setDelivery] = useState<Delivered | null>(null);
+  // Where sound would go now, checked every few seconds on the setup step while "Speak cues" is on (earbuds go in and
+  // out without telling the app), and "Test my earbuds": what it found.
+  const [outputs, setOutputs] = useState<Output[]>([]);
+  // Each "Test my earbuds" tap gets a number; leaving setup (Start, a new conversation, leaving the screen) moves it on,
+  // so a test still loading then never plays over the conversation.
+  const testNo = useRef(0);
+  const lastOutputs = useRef('');
+  // The saved "are these yours?" answers load after the first draw: this redraws the earbud line once they're in.
+  const [, setAnswersIn] = useState(0);
+  const [earTest, setEarTest] = useState<{ kind: 'none' | 'busy' | 'notMine' } | { kind: 'ask'; output: Output } | { kind: 'played'; name: string } | null>(null);
   // "Are these your earbuds?" answers for Bluetooth outputs on this device (a car or speaker looks the same to iOS).
   const answers = useRef<EarbudAnswers>({});
   // Cues spoken into the earbuds since the recognizer's last final result: the microphone hearing them isn't taken for
@@ -124,7 +135,10 @@ export default function LiveCoach() {
       .finally(() => setConsentLoaded(true));
     if (canSpeakCues) {
       AsyncStorage.getItem(EAR_KEY).then((v) => setSpeakCues(v === 'yes')).catch(() => {});
-      void readEarbudAnswers().then((a) => { answers.current = a; });
+      void readEarbudAnswers().then((a) => {
+        answers.current = a;
+        setAnswersIn((n) => n + 1);
+      });
     }
     // Earbuds out or disconnected mid-cue: iOS moves sound to the speaker, so speaking stops at once.
     return onRouteLost(() => stopCue());
@@ -173,7 +187,9 @@ export default function LiveCoach() {
       setBusy(kind);
       setError(null);
       try {
-        const r = await askLive(kind, text, setting, talkingToName, state.familyId, planText);
+        // The coach's voice comes with the cue only when it would be spoken now: earbuds on and private.
+        const voice = kind !== 'debrief' && canSpeakCues && speakRef.current && canPlayClips() && routeNow(answers.current).state === 'private';
+        const r = await askLive(kind, text, setting, talkingToName, state.familyId, planText, voice);
         if (talkNo.current !== talk) return false;
         if (kind === 'debrief') setDebrief(r);
         else if (requestNo.current === mine) showCue(r, kind === 'help');
@@ -270,6 +286,8 @@ export default function LiveCoach() {
   const reset = () => {
     // A new conversation: a cue or summary still on its way from the last one is dropped when it lands.
     newTalk();
+    testNo.current += 1;
+    setEarTest(null);
     sampleTimers.current.forEach(clearTimeout);
     sampleTimers.current = [];
     committed.current = '';
@@ -282,6 +300,7 @@ export default function LiveCoach() {
     setError(null);
     setLocalCrisis(false);
     setDelivery(null);
+    setEarTest(null);
     spokenSince.current = [];
     crisisFrom.current = 0;
     setElapsed(0);
@@ -336,6 +355,8 @@ export default function LiveCoach() {
 
   const start = async () => {
     reset();
+    // A test line still playing stops before listening starts.
+    stopCue();
     setSample(false);
     sampleRef.current = false;
     if (!consent) return;
@@ -442,6 +463,8 @@ export default function LiveCoach() {
 
   const noSummary = () => {
     resumeOnActive.current = null;
+    testNo.current += 1;
+    setEarTest(null);
     setStopNote(null);
     newTalk();
     clearWords();
@@ -487,6 +510,7 @@ export default function LiveCoach() {
     return () => {
       mounted.current = false;
       listening.current = false;
+      testNo.current += 1;
       resumeOnActive.current = null;
       stopCue();
       sampleTimers.current.forEach(clearTimeout);
@@ -497,6 +521,63 @@ export default function LiveCoach() {
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (phase !== 'setup' || !canSpeakCues || !speakCues) return;
+    // A new list only when it changed (no redraw every two seconds for nothing).
+    const look = () => {
+      const now = currentOutputs();
+      const key = JSON.stringify(now);
+      if (key === lastOutputs.current) return;
+      lastOutputs.current = key;
+      setOutputs(now);
+      // Earbuds changed: an earlier test's result no longer describes them (a test under way finishes on its own).
+      setEarTest((e) => (e?.kind === 'busy' ? e : null));
+    };
+    look();
+    const id = setInterval(look, 2000);
+    return () => clearInterval(id);
+  }, [phase, speakCues]);
+  const earRoute = routeNow(answers.current, outputs);
+  const earName = outputs.map((o) => o.name).filter(Boolean).join(', ');
+
+  // "Test my earbuds": a line spoken where cues would go, in the coach's voice when there is one, else the iPhone's.
+  // Never out loud: the same check as a cue (wired headphones, or Bluetooth confirmed as the person's own earbuds).
+  const testEarbuds = async () => {
+    const my = ++testNo.current;
+    const outs = currentOutputs();
+    lastOutputs.current = JSON.stringify(outs);
+    setOutputs(outs);
+    const route = routeNow(answers.current, outs);
+    if (route.state === 'ask') return setEarTest({ kind: 'ask', output: route.output });
+    if (route.state !== 'private') return say({ kind: 'none' });
+    setEarTest({ kind: 'busy' });
+    // Still this test, on this screen, before listening, with cues on: else nothing plays over the conversation.
+    const current = () => mounted.current && !listening.current && testNo.current === my && speakRef.current;
+    const audio = live && plus && canPlayClips() ? await askTestVoice() : null;
+    if (!current()) {
+      if (mounted.current && testNo.current === my) setEarTest(null);
+      return;
+    }
+    // The earbuds may have come out while the clip was on its way (checked again after the iPhone voice is found).
+    const stillPrivate = () => current() && routeNow(answers.current, currentOutputs()).state === 'private';
+    if (!stillPrivate()) return say({ kind: 'none' });
+    const how = await playTest(t('ear.testLine'), i18n.language === 'es' ? 'es' : 'en', audio, stillPrivate);
+    if (!mounted.current || testNo.current !== my) return;
+    if (how === 'skipped') return setEarTest(current() ? { kind: 'none' } : null);
+    say({ kind: 'played', name: currentOutputs().map((o) => o.name).filter(Boolean).join(', ') });
+  };
+  // A test's result, also read out by VoiceOver (it appears without the focus moving).
+  const say = (r: { kind: 'none' } | { kind: 'played'; name: string } | { kind: 'notMine' }) => {
+    setEarTest(r);
+    AccessibilityInfo.announceForAccessibility(r.kind === 'played' ? t('ear.testPlayed', { name: r.name }) : r.kind === 'none' ? t('ear.testNone') : t('ear.testNotMine'));
+  };
+  const answerTest = (output: Output, mine: boolean) => {
+    answers.current = { ...answers.current, [output.uid]: mine };
+    void saveEarbudAnswer(answers.current, output.uid, mine);
+    if (mine) void testEarbuds();
+    else say({ kind: 'notMine' });
+  };
 
   const shown = cue;
   const mmss = `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`;
@@ -512,6 +593,7 @@ export default function LiveCoach() {
           <Intro icon="ear" color={colors.plum}>
             {t('intro')}
           </Intro>
+          <LiveSetupGuide setting={setting} earbuds={canSpeakCues} />
           <Card style={{ gap: space(3) }}>
             <Label>{t('whereLabel')}</Label>
             <Chips options={SETTINGS} value={setting} onChange={setSetting} labels={{ phone: t('setting.phone'), in_person: t('setting.in_person') }} />
@@ -541,10 +623,39 @@ export default function LiveCoach() {
                   value={speakCues}
                   onValueChange={(v) => {
                     setSpeakCues(v);
+                    testNo.current += 1;
+                    setEarTest(null);
+                    if (!v) stopCue();
                     AsyncStorage.setItem(EAR_KEY, v ? 'yes' : 'no').catch(() => {});
                   }}
                 />
               </Row>
+            ) : null}
+            {canSpeakCues && speakCues ? (
+              <View style={{ gap: space(2) }}>
+                <Row style={{ alignItems: 'flex-start', gap: space(2) }}>
+                  <Ionicons name={earRoute.state === 'private' ? 'checkmark-circle' : earRoute.state === 'ask' ? 'help-circle' : 'alert-circle'} size={18} color={earRoute.state === 'private' ? colors.sage : colors.sunrise} />
+                  <Small style={{ flex: 1, color: colors.ink }}>
+                    {earRoute.state === 'private' ? t('ear.statusReady', { name: earName }) : earRoute.state === 'ask' ? t('ear.statusAsk', { name: earRoute.output.name }) : t('ear.statusNone')}
+                  </Small>
+                </Row>
+                <Button small kind="secondary" icon="headset" title={earTest?.kind === 'busy' ? t('ear.testing') : t('ear.test')} disabled={earTest?.kind === 'busy'} onPress={() => void testEarbuds()} />
+                {earTest?.kind === 'ask' ? (
+                  <View style={{ gap: space(2) }}>
+                    <Small style={{ color: colors.ink }}>{t('ear.askBody', { name: earTest.output.name })}</Small>
+                    <Row style={{ gap: space(2) }}>
+                      <Button small icon="headset" title={t('ear.yesMine')} onPress={() => answerTest(earTest.output, true)} />
+                      <Button small kind="ghost" title={t('ear.notMine')} onPress={() => answerTest(earTest.output, false)} />
+                    </Row>
+                  </View>
+                ) : earTest?.kind === 'played' ? (
+                  <Small style={{ color: colors.ink }}>{t('ear.testPlayed', { name: earTest.name })}</Small>
+                ) : earTest?.kind === 'none' ? (
+                  <Small style={{ color: colors.coralDeep }}>{t('ear.testNone')}</Small>
+                ) : earTest?.kind === 'notMine' ? (
+                  <Small style={{ color: colors.coralDeep }}>{t('ear.testNotMine')}</Small>
+                ) : null}
+              </View>
             ) : null}
           </Card>
 
@@ -712,7 +823,7 @@ export default function LiveCoach() {
           ) : null}
           {canLog && debrief && !sample ? <Button kind={logged ? 'success' : 'secondary'} icon={logged ? 'checkmark' : 'sparkles'} title={logged ? t('loggedDone') : t('logToInsights')} disabled={logged} onPress={logToInsights} /> : null}
           <Small>{t('privacySummary')}</Small>
-          <Button icon="refresh" title={t('again')} onPress={() => { newTalk(); clearWords(); setDebrief(null); setPhase('setup'); }} />
+          <Button icon="refresh" title={t('again')} onPress={() => { newTalk(); clearWords(); setDebrief(null); testNo.current += 1; setEarTest(null); setPhase('setup'); }} />
           <Button kind="ghost" title={t('common:actions.done')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
         </View>
       ) : null}
