@@ -698,7 +698,9 @@ function landedBefore(sb: SupabaseClient, table: string, id: string, op: Promise
   return Promise.resolve(op).then(async (r) => {
     if (!r.error || !/^not saved: no \w+ row was changed$/.test(r.error.message)) return r;
     const { data, error } = await sb.from(table).select('*').eq('id', id).maybeSingle();
-    if (error) return r;
+    // A failed verification read cannot tell us whether the first write landed. Preserve its
+    // error so the queue retries a dropped connection instead of rolling back an uncertain save.
+    if (error) return { error };
     const row = data as Row | null;
     const landed = want === null ? !row : !!row && Object.entries(want).every(([col, v]) => sameData(row[col], v));
     return landed ? { error: null, already: true } : r;

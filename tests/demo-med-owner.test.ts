@@ -54,3 +54,20 @@ for (const mode of ['demo', 'offline']) {
     assert.ok(nodes.filter((n) => n.props?.accessibilityRole === 'checkbox').every((n) => !n.props.disabled), 'dose ticks are hers to tick');
   });
 }
+
+test('feature reads expose dose logs only for medications visible to the viewer', () => {
+  const { visibleRows } = loadModule('src/data/familyQuery.ts', {
+    react: {}, '@/lib/errors': {}, '@/lib/scores': scores, '@/store/FamilyStore': {},
+  });
+  const me = { id: 'me', userId: 'owner' };
+  const state = {
+    members: [me, { id: 'other', userId: 'other-user' }],
+    medications: [{ id: 'a', memberId: 'me' }, { id: 'b', memberId: 'other' }, { id: 'c', memberId: 'other', shareWithFamily: true }],
+    doseLogs: ['a', 'b', 'c', 'gone'].map((medId) => ({ medId })),
+  };
+  for (const synced of [true, false]) {
+    assert.deepEqual(visibleRows('doseLogs', state, me, synced).map((x: any) => x.medId), ['a', 'c']);
+    assert.deepEqual(visibleRows('doseLogs', state, undefined, synced), []);
+    assert.deepEqual(visibleRows('medications', state, undefined, synced), []);
+  }
+});

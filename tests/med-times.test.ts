@@ -113,3 +113,15 @@ test('round 48: an appointment\'s "8:30" or "7:45" is read as that time; 09:00 o
   const d = new Date(next.appointments[0].at);
   assert.deepEqual([dayKeys.dayKey(d), d.getHours(), d.getMinutes()], ['2026-11-10', 8, 30]);
 });
+
+test('retrying a newly read plan in a different order preserves the original medication ids', () => {
+  let id = 0;
+  const { applyAftercare } = loadModule('src/lib/aftercare.ts', { '@/lib/id': { uid: () => String(++id) }, '@/lib/dayKeys': dayKeys });
+  const read = (times: string[]) => ({ ...plan([]), medications: times.map((time) => plan([time]).medications[0]) });
+  const ids = new Map();
+  const pick = { m0: true, m1: true };
+  const first = applyAftercare(base, read(['8:00', '22:00']), pick, 'me', {}, true, ids);
+  const partial = { ...base, medications: [first.medications[0]] };
+  const retry = applyAftercare(partial, read(['22:00', '08:00']), pick, 'me', {}, true, ids);
+  assert.deepEqual(retry.medications.map((m: any) => m.id), first.medications.map((m: any) => m.id));
+});

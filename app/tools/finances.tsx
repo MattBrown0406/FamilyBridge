@@ -12,7 +12,7 @@ import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, Memb
 import { withNewRow } from '@/lib/newRow';
 import { friendlyError } from '@/lib/errors';
 import { money, relTime } from '@/lib/dates';
-import { DEFAULT_FINANCE_RULES, approvalsNeeded, MAX_APPROVALS, neededWith, parseApprovals } from '@/lib/financeRules';
+import { startingRules, approvalsNeeded, MAX_APPROVALS, neededWith, parseApprovals } from '@/lib/financeRules';
 import { uid } from '@/lib/id';
 import { centsAmount } from '@/lib/limits';
 import { loadMoneyLocks } from '@/lib/moneyLocks';
@@ -50,7 +50,6 @@ export default function Finances() {
   const requestId = useRef<string | null>(null);
   const [sending, setSending] = useState(false);
   const [sendFailed, setSendFailed] = useState<string | null>(null);
-  const startingRules = (r: typeof DEFAULT_FINANCE_RULES) => r.monthlyCap === DEFAULT_FINANCE_RULES.monthlyCap && r.noCash === DEFAULT_FINANCE_RULES.noCash && r.requireReceipt === DEFAULT_FINANCE_RULES.requireReceipt && r.approvalsNeeded === DEFAULT_FINANCE_RULES.approvalsNeeded;
   const [pay, setPay] = useState<PayMethod>('vendor');
   // null until picked: the default is worked out at render, so it follows the real family once it loads.
   const [requesterPick, setRequester] = useState<string | null>(null);
@@ -293,7 +292,7 @@ export default function Finances() {
   const ruleFlags = (r: FinanceRequest) => {
     const flags: string[] = [];
     if (r.payTo === 'cash' && rules.noCash) flags.push(t(startingRules(rules) ? 'flags.cashSuggested' : 'flags.cash'));
-    if (spent + r.amount > rules.monthlyCap) flags.push(t('flags.overLimit', { limit: money(rules.monthlyCap) }));
+    if (Math.round(spent * 100) + Math.round(r.amount * 100) > Math.round(rules.monthlyCap * 100)) flags.push(t('flags.overLimit', { limit: money(rules.monthlyCap) }));
     return flags;
   };
 
@@ -308,7 +307,7 @@ export default function Finances() {
         <Stat label={t('stats.thisMonth')} value={money(spent)} sub={t(startingRules(rules) ? 'stats.ofSuggested' : 'stats.ofLimit', { limit: money(rules.monthlyCap) })} color={spent > rules.monthlyCap ? colors.coral : colors.sage} icon="stats-chart" />
         <Stat label={t('stats.awaitingVote')} value={`${pending.length}`} sub={t('stats.approvalsNeeded', { count: neededWith(rules, approvers.length) })} color={colors.sunrise} icon="hourglass" />
       </Row>
-      <Progress value={rules.monthlyCap ? spent / rules.monthlyCap : 0} color={spent > rules.monthlyCap ? colors.coral : colors.sage} />
+      <Progress value={rules.monthlyCap ? spent / rules.monthlyCap : spent > 0 ? 1 : 0} color={spent > rules.monthlyCap ? colors.coral : colors.sage} />
 
       <Row style={{ flexWrap: 'wrap' }}>
         {/* Side by side where each has room for its words; on a narrow phone (iPhone SE, Easy view) one above the other. */}

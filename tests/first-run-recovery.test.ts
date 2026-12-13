@@ -309,6 +309,7 @@ test('fair money: the agreed rules, and exactly what lets them ask again', () =>
   const r = (over: any) => ({ id: 'r', requesterId: 'sam', amount: 80, purpose: 'p', category: 'groceries', payTo: 'vendor', status: 'approved', votes: {}, receiptConfirmed: false, createdAt: '2026-11-20T00:00:00Z', decidedAt: '2026-11-21T00:00:00Z', ...over });
   assert.equal(RP.moneySummary([], rules, 'sam').unlock.kind, 'canAsk');
   assert.equal(RP.moneySummary([], rules, 'sam').suggested, true, 'the starting rules are a suggestion until changed');
+  assert.equal(RP.moneySummary([], { ...rules, proofForBills: false }, 'sam').suggested, false);
   assert.equal(RP.moneySummary([], { ...rules, monthlyCap: 400 }, 'sam').suggested, false);
   assert.equal(RP.moneySummary([r({ status: 'pending' })], rules, 'sam').unlock.kind, 'waitDecision');
   const owed = RP.moneySummary([r({ receiptOwed: true })], rules, 'sam');

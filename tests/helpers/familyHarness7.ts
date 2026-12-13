@@ -98,7 +98,7 @@ export function familyHarness7(o: HarnessOptions = {}): Harness7 {
             if (refused) return { error: { message: refused } };
             // An update guarded by the copy it was edited from (spec.updateMatch) changes no row once the row differs; an
             // update or delete of a row that isn't there (deleted already) changes none either.
-            if ((op === 'update' && !matches(entry)) || (op !== 'insert' && !rowThere(entry))) return entry.select ? { error: null, data: [] } : { error: null };
+            if ((op !== 'insert' && !matches(entry)) || (op !== 'insert' && !rowThere(entry))) return entry.select ? { error: null, data: [] } : { error: null };
             // A new row whose id is already there: the server's primary key refuses it (23505).
             if (op === 'insert' && listOf(table)?.some((x: any) => x.id === entry.value?.id)) return { error: { code: '23505', message: `duplicate key value violates unique constraint "${table}_pkey"`, details: `Key (id)=(${entry.value.id}) already exists.` } };
             io.pushes.push(`${op}:${table}:${entry.value?.id ?? entry.where.id ?? ''}`);
@@ -133,9 +133,10 @@ export function familyHarness7(o: HarnessOptions = {}): Harness7 {
     return !list || !('id' in e.where) || list.some((x: any) => x.id === e.where.id);
   }
   function matches(e: any): boolean {
-    const list = e.table === 'goals' ? server(session?.user.id)?.goals : null;
+    const list = listOf(e.table);
     const row = list?.find((x: any) => x.id === e.where.id);
     if (!row) return true;
+    if ('status' in e.where && e.where.status !== row.status) return false;
     return !('steps' in e.where) || JSON.stringify(JSON.parse(e.where.steps)) === JSON.stringify(row.steps);
   }
   function apply(e: any) {
@@ -146,6 +147,7 @@ export function familyHarness7(o: HarnessOptions = {}): Harness7 {
     else if (e.table === 'wins' && e.op === 'update') { const w = s.wins.find((x: any) => x.id === e.where.id); if (w && e.value.cheers) w.cheers = [...w.cheers.filter((c: string) => c !== 'm1'), ...(e.value.cheers.includes('m1') ? ['m1'] : [])]; }
     else if (e.table === 'goals' && e.op === 'update') { const g = s.goals.find((x: any) => x.id === e.where.id); if (g && e.value.steps) g.steps = structuredClone(e.value.steps); }
     else if (e.table === 'wins' && e.op === 'delete') s.wins = s.wins.filter((x: any) => x.id !== e.where.id);
+    else if (e.table === 'appointments' && e.op === 'update') Object.assign(s.appointments.find((x: any) => x.id === e.where.id), e.value);
     else if (e.table === 'appointments' && e.op === 'delete') s.appointments = s.appointments.filter((x: any) => x.id !== e.where.id);
     else if (e.table === 'finance_requests' && e.op === 'insert') s.financeRequests.push({ id: e.value.id, requesterId: e.value.requester_id, amount: e.value.amount, purpose: e.value.purpose, category: e.value.category, payTo: e.value.pay_to, status: e.value.status, votes: e.value.votes, receiptConfirmed: false, createdAt: '2026-11-30T10:00:00.000Z' });
   }

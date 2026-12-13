@@ -3,7 +3,7 @@ import Constants from 'expo-constants';
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
 import { hydrate, type QueryClient } from '@tanstack/react-query';
 import { persistQueryClientSubscribe, removeOldestQuery, type PersistedClient, type Persister } from '@tanstack/react-query-persist-client';
-import { FEATURES } from '@/data/features';
+import { FEATURES, readableSteps } from '@/data/features';
 import { appQueryClient, familyKeys, isFamilyKey } from '@/data/queryClient';
 import { EDIT_KEY, ensureEditDefaults, mayKeep } from '@/data/writeQueue';
 import type { FamilyState } from '@/types';
@@ -254,7 +254,8 @@ export function cachedFamilyNow(uid: string): FamilyState | null {
   for (const k of LIST_KEYS) {
     const v = client.getQueryData(familyKeys.feature(uid, fid, k));
     if (!Array.isArray(v)) return null;
-    state[k] = v;
+    // Cached goals from an older build have not gone through the current row reader.
+    state[k] = k === 'goals' ? v.map((g) => ({ ...g, steps: readableSteps(g.steps) })) : v;
   }
   return state as unknown as FamilyState;
 }

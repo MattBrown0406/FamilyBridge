@@ -20,13 +20,13 @@ export const canAnswer = (m: Member, members: Member[]) => !m.left && (!!m.userI
 export const answeringMembers = (s: FamilyState): Member[] => familyMembers(s).filter((m) => canAnswer(m, s.members));
 
 export function meetingsThisWeek(s: FamilyState, memberId: string, now = new Date()): number {
-  return s.meetings.filter((m) => m.memberId === memberId && isThisWeek(m.date, now)).length;
+  return s.meetings.filter((m) => m.memberId === memberId && m.date <= dayKey(now) && isThisWeek(m.date, now)).length;
 }
 
 export function moneyThisMonth(s: FamilyState, now = new Date()): number {
   return s.financeRequests
     .filter((r) => r.status === 'approved' && isThisMonth(r.decidedAt ?? r.createdAt, now))
-    .reduce((sum, r) => sum + r.amount, 0);
+    .reduce((cents, r) => cents + Math.round(r.amount * 100), 0) / 100;
 }
 
 /**
@@ -96,7 +96,7 @@ export function medAdherence(s: FamilyState, memberId: string, days = 7, now = n
 export function apptAttendance(s: FamilyState, memberId?: string, days = 30, now = new Date()): number | null {
   const since = addDays(now, -days).getTime();
   const past = s.appointments.filter(
-    (a) => (!memberId || a.memberId === memberId) && new Date(a.at).getTime() >= since && (a.status === 'attended' || a.status === 'missed'),
+    (a) => (!memberId || a.memberId === memberId) && Date.parse(a.at) >= since && Date.parse(a.at) <= now.getTime() && (a.status === 'attended' || a.status === 'missed'),
   );
   if (!past.length) return null;
   return past.filter((a) => a.status === 'attended').length / past.length;
@@ -137,7 +137,9 @@ export function unityScore(s: FamilyState, now = new Date()): UnityBreakdown {
   // Their account's row, unless all the medication is still on an entry from before they joined (two rows until merged).
   const active = s.members.filter((m) => m.role === 'recovery' && !m.left).map((m) => m.id);
   const main = activeRecoveryId(s.members);
-  const rId = s.medications.some((x) => x.memberId === main) ? main : active.find((id) => s.medications.some((x) => x.memberId === id)) ?? main;
+  // Private medication exists only on the owner's phone. It cannot decide whose shared history counts.
+  const sharedOwners = new Set(s.medications.filter((m) => m.shareWithFamily).map((m) => m.memberId));
+  const rId = main && sharedOwners.has(main) ? main : active.find((id) => sharedOwners.has(id));
   const parts = [
     { key: 'meetings', label: 'Meeting goals', value: meetingGoalProgress(s, now) },
     { key: 'appts', label: 'Appointments kept', value: apptAttendance(s, undefined, 30, now) },

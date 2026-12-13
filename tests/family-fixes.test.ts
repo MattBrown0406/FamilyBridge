@@ -903,3 +903,8 @@ test('naloxone links: the dead ones are gone and the three blocked states have t
   for (const dead of ['msdh.ms.gov/page/44,0,382.html', 'opioid-overdose-prevention-ems-providers', 'dhs.state.il.us']) assert.ok(!src.includes(dead), dead);
   for (const live of ['kdads.ks.gov/services-programs/behavioral-health/kansas-naloxone-program', 'mass.gov/info-details/where-to-get-naloxone-in-massachusetts', 'thedoorway.nh.gov/avoid-overdose']) assert.ok(src.includes(live), live);
 });
+
+test('money totals stay exactly at the limit when small approved items add up to the cap', () => {
+  const financeRequests = Array.from({ length: 100 }, () => ({ status: 'approved', amount: 0.01 }));
+  assert.equal(scores().moneyThisMonth({ financeRequests }), 1);
+});

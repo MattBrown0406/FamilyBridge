@@ -33,15 +33,53 @@ const server = http.createServer((req, res) => {
       }
       if (role === 'family') {
         await page.goto(origin + '/tools/insights');
+        const headline = /Jordan told Sam about stress/;
+        await page.getByText(headline).first().waitFor();
         await page.getByText('Turn off Family Insights', { exact: true }).click();
         await page.getByText('Turn on Family Insights', { exact: true }).first().waitFor();
+        await page.reload();
+        await page.getByText('Turn on Family Insights', { exact: true }).first().waitFor();
+        assert.equal(await page.getByText(headline).count(), 0, 'Insights must stay off after reload');
         await page.goto(origin);
-        await page.getByText('Open insights', { exact: true }).waitFor();
-        assert.equal(await page.getByText(/Jordan is opening up to Sam/).count(), 0, 'Today must hide cached insights');
+        await page.getByText('The Carter Family', { exact: true }).first().waitFor();
+        assert.equal(await page.getByText(headline).count(), 0, 'Today must hide cached insights');
+        const exact = text => page.getByText(text, { exact: true }).first();
+        await page.goto(origin + '/tools/check-in');
+        await exact('exercise').click();
+        await page.locator('textarea').fill('Demo check-in audit');
+        await exact('Save check-in').click();
+        await exact('Saved ✓').waitFor();
+        await page.reload();
+        await exact('Update check-in').waitFor();
+        assert.equal(await page.locator('textarea').inputValue(), 'Demo check-in audit');
+
+        await page.goto(origin + '/tools/aftercare');
+        await exact('Paste text').click();
+        await page.locator('textarea').fill('Demo plan for follow-up with the care team and meetings each week.');
+        await exact('Read this').click();
+        await page.getByText(/^Add \d+ items? to our plan$/).click();
+        await page.getByText(/^Added \d+ items? to your plan$/).waitFor();
+        await exact('Appointments').click();
+        const followUp = page.getByText('Psychiatry follow-up', { exact: true });
+        await followUp.first().waitFor();
+        await page.reload();
+        await followUp.first().waitFor();
+        assert.equal(await followUp.count(), 1, 'One import should create one follow-up');
+
+        await page.goto(origin + '/tools/finances');
+        await exact('of $600 suggested limit').waitFor();
+        await exact('Money rules').click();
+        await page.getByLabel(/^Proof required for bills/).click();
+        await exact('Save').click();
+        await exact('of $600 limit').waitFor();
+        await page.reload();
+        await exact('of $600 limit').waitFor();
+        assert.deepEqual(errors, [], 'Family workflows must finish without uncaught errors');
       }
       await page.waitForTimeout(500);
       const routes = role === 'family'
-        ? ['/', '/chat', '/plan', '/tools', '/tools/appointments', '/tools/medications', '/tools/meetings', '/tools/finances', '/tools/boundaries', '/tools/goals', '/tools/family', '/tools/professionals', '/tools/check-in', '/tools/relapse-plan', '/tools/wins', '/tools/family-meeting', '/tools/care-team', '/tools/drug-tests', '/tools/insights', '/tools/aftercare', '/tools/letters', '/tools/rehearse', '/tools/live-coach', '/tools/subscription']
+        ? ['/', '/chat', '/plan', '/life', '/talk', '/help', '/coach', '/tools',
+            ...fs.readdirSync('app/tools').filter(name => name.endsWith('.tsx')).map(name => '/tools/' + name.slice(0, -4))]
         : role === 'professional' ? ['/pro', '/pro/inbox', '/pro/assistant', '/pro/practice', '/pro/billing'] : ['/admin'];
       for (const route of routes) {
         const start = errors.length;
@@ -53,7 +91,7 @@ const server = http.createServer((req, res) => {
       }
       await page.close();
     }
-    const failures = results.filter(r => r.errors.length || r.overflow || r.actual !== r.route || !r.body.trim());
+    const failures = results.filter(r => r.errors.length || r.overflow || r.actual !== (r.route === '/tools' ? '/life' : r.route) || !r.body.trim());
     console.log(JSON.stringify({ count: results.length, failures }, null, 2));
     assert.equal(failures.length, 0);
   } finally {

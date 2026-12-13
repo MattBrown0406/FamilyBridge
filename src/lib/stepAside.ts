@@ -27,9 +27,16 @@ export async function readAside(familyId: string | undefined, day: string): Prom
   }
 }
 
+// Serialize read-modify-write so two taps before the first write finishes both survive a restart.
+let writing = Promise.resolve();
+
 /** Puts one more step aside for the rest of today; returns the day's keys. */
 export async function putAside(familyId: string | undefined, day: string, key: string): Promise<string[]> {
-  const keys = [...new Set([...(await readAside(familyId, day)), key])].slice(-50);
-  if (familyId) await AsyncStorage.setItem(KEY, JSON.stringify({ familyId, day, keys })).catch(() => {});
-  return keys;
+  const result = writing.then(async () => {
+    const keys = [...new Set([...(await readAside(familyId, day)), key])].slice(-50);
+    if (familyId) await AsyncStorage.setItem(KEY, JSON.stringify({ familyId, day, keys })).catch(() => {});
+    return keys;
+  });
+  writing = result.then(() => {}, () => {});
+  return result;
 }

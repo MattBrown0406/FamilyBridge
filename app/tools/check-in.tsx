@@ -8,6 +8,7 @@ import { useCrisisCheck } from '@/lib/crisisCheck';
 import { Avatar, Body, Button, Card, Field, H2, Intro, Label, Row, Screen, Section, Small } from '@/components/ui';
 import { friendlyError } from '@/lib/errors';
 import { dayKey, fmtDay } from '@/lib/dates';
+import { useNow } from '@/lib/useNow';
 import { uid } from '@/lib/id';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space, textColor } from '@/theme';
@@ -51,6 +52,7 @@ export default function CheckIn() {
   const selfCareLabel = (v: string) => (SELF_CARE_KEYS[v] ? t(`selfCare.${SELF_CARE_KEYS[v]}`) : v);
   const { state, me, member, save: saveFamily, waitingToSend } = useFamily();
   const { scale: z } = useEasyView();
+  useNow(); // Refresh the day even when the form stays open across midnight.
   const today = dayKey();
   const existing = state.checkIns.find((c) => c.memberId === me.id && c.day === today);
   const [mood, setMoodRaw] = useState(existing?.mood ?? 3);
@@ -58,7 +60,8 @@ export default function CheckIn() {
   const [craving, setCravingRaw] = useState(existing?.craving ?? 0);
   const [care, setCareRaw] = useState<string[]>(existing?.selfCare ?? []);
   const [note, setNoteRaw] = useState(existing?.note ?? '');
-  const [saved, setSaved] = useState(false);
+  const [savedDay, setSavedDay] = useState<string | null>(null);
+  const saved = !!existing && savedDay === today;
   // Saved shows once the store's save went through; a refusal (the store undoes it) keeps what was picked, with why.
   const [saving, setSaving] = useState(false);
   const [saveErr, setSaveErr] = useState<string | null>(null);
@@ -71,7 +74,7 @@ export default function CheckIn() {
     touched.current = true;
     edits.current++;
     // An edit after saving: the button offers Save again.
-    setSaved(false);
+    setSavedDay(null);
     set(v);
   };
   const setMood = touch(setMoodRaw);
@@ -79,7 +82,6 @@ export default function CheckIn() {
   const setCraving = touch(setCravingRaw);
   const setCare = touch(setCareRaw);
   const setNote = touch(setNoteRaw);
-  const existingId = existing?.id;
   useEffect(() => {
     if (touched.current) return;
     setMoodRaw(existing?.mood ?? 3);
@@ -87,8 +89,8 @@ export default function CheckIn() {
     setCravingRaw(existing?.craving ?? 0);
     setCareRaw(existing?.selfCare ?? []);
     setNoteRaw(existing?.note ?? '');
-    // Keyed on the entry's id: re-seed when a different entry (the real one) shows up, not on every store change.
-  }, [existingId]);
+    // Another phone can update the same id. Only a clean form follows the new values.
+  }, [existing, today, saving]);
   const inRecovery = me.role === 'recovery';
   const [crisis, setCrisis] = useState(false);
   // The model's crisis check, after the instant word check (src/lib/crisisCheck.ts).
@@ -101,7 +103,7 @@ export default function CheckIn() {
     const sent = edits.current;
     setSaving(true);
     setSaveErr(null);
-    setSaved(false);
+    setSavedDay(null);
     // The person writing may be the one in danger, and no one reads this at once: help comes up right here.
     setCrisis(looksLikeCrisis(note));
     aiCrisis(note, () => setCrisis(true));
@@ -117,7 +119,10 @@ export default function CheckIn() {
     }
     if (refused) return setSaveErr(friendlyError(refused));
     // Not Saved for a change made while the save was on its way.
-    if (edits.current === sent) setSaved(true);
+    if (edits.current === sent) {
+      touched.current = false;
+      setSavedDay(day);
+    }
   };
 
   const recent = [...state.checkIns].sort((a, b) => b.day.localeCompare(a.day)).slice(0, 8);

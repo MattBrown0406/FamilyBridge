@@ -1,5 +1,5 @@
 import { addDays, dayKey, parseDay } from '@/lib/dayKeys';
-import { DEFAULT_FINANCE_RULES } from '@/lib/financeRules';
+import { startingRules } from '@/lib/financeRules';
 import { owingRequest, receiptState, requesterMustAct } from '@/lib/moneyTypes';
 import type { CheckIn, FinanceRequest, FinanceRules, MeetingLog, TrustStep, Win } from '@/types';
 
@@ -90,10 +90,9 @@ export function moneySummary(requests: readonly FinanceRequest[], rules: Finance
     ? requesterMustAct(owing) ? { kind: 'sendReceipt', request: owing } : { kind: 'waitReceiptLook', request: owing }
     : pending[0] ? { kind: 'waitDecision', request: pending[0] }
     : { kind: 'canAsk' };
-  const d = DEFAULT_FINANCE_RULES;
   return {
     rules,
-    suggested: rules.monthlyCap === d.monthlyCap && rules.noCash === d.noCash && rules.requireReceipt === d.requireReceipt && rules.approvalsNeeded === d.approvalsNeeded,
+    suggested: startingRules(rules),
     unlock,
     pending: pending.length,
     approved: mine.filter((r) => r.status === 'approved').length,

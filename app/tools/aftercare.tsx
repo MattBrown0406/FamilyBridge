@@ -15,7 +15,6 @@ import { addedCount, applyAftercare, aftercareDate, hasWeeklyTarget, importableC
 import { recoveryDefault } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
-import type { FamilyState } from '@/types';
 import { ChoicePressable } from '@/components/ChoicePressable';
 
 function CheckRow({ on, onPress, title, sub }: { on: boolean; onPress: () => void; title: string; sub?: string }) {
@@ -28,25 +27,6 @@ function CheckRow({ on, onPress, title, sub }: { on: boolean; onPress: () => voi
       </View>
     </ChoicePressable>
   );
-}
-
-/** The rows `after` added on top of `before`, less any already there. */
-function newRows<T>(before: T[], after: T[], same: (a: T, b: T) => boolean): T[] {
-  return [...before, ...after.slice(before.length).filter((x) => !before.some((y) => same(x, y)))];
-}
-
-/**
- * Each table saves on its own, so a refused save can leave part of a plan saved (the read back shows it). Trying again
- * adds only the rest: the same medication twice would mean two sets of reminders.
- */
-function withoutSaved(before: FamilyState, after: FamilyState): FamilyState {
-  return {
-    ...after,
-    appointments: newRows(before.appointments, after.appointments, (a, b) => a.memberId === b.memberId && a.title === b.title && a.at === b.at),
-    medications: newRows(before.medications, after.medications, (a, b) => a.memberId === b.memberId && a.name === b.name && a.dose === b.dose),
-    goals: newRows(before.goals, after.goals, (a, b) => a.ownerId === b.ownerId && a.title === b.title),
-    careTeam: newRows(before.careTeam, after.careTeam, (a, b) => a.forMemberId === b.forMemberId && a.name === b.name),
-  };
 }
 
 export default function Aftercare() {
@@ -71,7 +51,7 @@ export default function Aftercare() {
   // Holds off a second tap made before the re-render that disables the button.
   const inFlight = useRef(false);
   // Stays set if the person starts over and reads the same plan again: what saved is still saved.
-  const refusedBefore = useRef(false);
+  const importIds = useRef(new Map<string, string>());
 
   const read = async (input: { files?: DocFile[]; text?: string }) => {
     if (live && !plus) {
@@ -101,7 +81,9 @@ export default function Aftercare() {
   };
 
   const contacts = plan ? importableContacts(plan.contacts) : [];
-  const toggle = (k: string) => setPick((p) => ({ ...p, [k]: !p[k] }));
+  const toggle = (k: string) => {
+    if (!inFlight.current) setPick((p) => ({ ...p, [k]: !p[k] }));
+  };
   const count = Object.entries(pick).filter(([k, on]) => on && (canAddMeds || !/^m\d/.test(k))).length;
 
   const apply = () => {
@@ -112,19 +94,15 @@ export default function Aftercare() {
     setAdded(null);
     let n = 0;
     void save((s) => {
-      const next = applyAftercare(s, plan, pick, forId, { setup: t('setupGoal'), setupWhy: t('setupWhy'), kind: (k) => t(`appointments:kinds.${k}`) }, canAddMeds);
-      const toSave = refusedBefore.current ? withoutSaved(s, next) : next;
+      const toSave = applyAftercare(s, plan, pick, forId, { setup: t('setupGoal'), setupWhy: t('setupWhy'), kind: (k) => t(`appointments:kinds.${k}`) }, canAddMeds, importIds.current);
       n = addedCount(s, toSave);
       return toSave;
     }).then((refused) => {
       inFlight.current = false;
       setSaving(false);
       // The plan took an AI read to get: a refused save keeps it, with what was ticked, to try again.
-      if (refused) {
-        refusedBefore.current = true;
-        return setFailed(friendlyError(refused));
-      }
-      refusedBefore.current = false;
+      if (refused) return setFailed(friendlyError(refused));
+      importIds.current.clear();
       setAdded(n);
       setPlan(null);
     });
@@ -180,7 +158,7 @@ export default function Aftercare() {
             </Card>
           ) : null}
           <Label>{t('forWho')}</Label>
-          <MemberPicker value={forId} onChange={setForId} />
+          <MemberPicker value={forId} onChange={(id) => { if (!inFlight.current) setForId(id); }} />
 
           {plan.appointments.length ? (
             <Section title={t('sections.appointments')}>

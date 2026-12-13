@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { Text, View } from 'react-native';
 import { Body, Button, Card, Pill, Progress, Row, Section, Small } from '@/components/ui';
-import { DEFAULT_FINANCE_RULES } from '@/lib/financeRules';
+import { DEFAULT_FINANCE_RULES, startingRules as isStarting } from '@/lib/financeRules';
 import { money } from '@/lib/dates';
 import { moneySummary } from '@/lib/hubs';
 import { moneyThisMonth } from '@/lib/scores';
@@ -19,9 +19,8 @@ export function MoneyCard() {
   const { state, me } = useFamily();
   const rules = { ...DEFAULT_FINANCE_RULES, ...state.financeRules };
   const spent = moneyThisMonth(state);
-  const over = rules.monthlyCap > 0 && spent > rules.monthlyCap;
-  const d = DEFAULT_FINANCE_RULES;
-  const startingRules = rules.monthlyCap === d.monthlyCap && rules.noCash === d.noCash && rules.requireReceipt === d.requireReceipt && rules.approvalsNeeded === d.approvalsNeeded;
+  const over = spent > rules.monthlyCap;
+  const startingRules = isStarting(rules);
   const sum = moneySummary(state.financeRequests, rules, me.id);
   const waiting = [
     sum.pending ? t('life.money.pending', { count: sum.pending }) : null,
@@ -45,7 +44,7 @@ export function MoneyCard() {
             <Small>{waiting.length ? waiting.join(' · ') : t('life.money.none')}</Small>
           </View>
         </Row>
-        <Progress value={rules.monthlyCap ? Math.min(1, spent / rules.monthlyCap) : 0} color={over ? colors.coral : colors.sage} />
+        <Progress value={rules.monthlyCap ? Math.min(1, spent / rules.monthlyCap) : over ? 1 : 0} color={over ? colors.coral : colors.sage} />
         {rules.noCash ? <Pill text={t(startingRules ? 'today:money.noCashSuggested' : 'today:money.noCash')} icon="ban" color={startingRules ? colors.muted : colors.coral} /> : null}
         {sum.iOwe ? <Small style={{ color: colors.coralDeep, fontWeight: '700' }}>{t('life.money.iOwe')}</Small> : null}
         <Small>{t('life.money.rules')}</Small>

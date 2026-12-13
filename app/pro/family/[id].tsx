@@ -20,7 +20,7 @@ import { Thread } from '@/components/care/Thread';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { DateTimeField } from '@/components/DateTimeField';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Progress, Row, Screen, Section, Small, TextCol } from '@/components/ui';
-import { addDays, dayKey, fmtDay, fmtWhen, isThisMonth, money, parseDay, relTime } from '@/lib/dates';
+import { addDays, dayKey, fmtDay, fmtWhen, money, parseDay, relTime } from '@/lib/dates';
 import { serverNowMs } from '@/lib/serverClock';
 import { moneyEventAt } from '@/lib/financeRules';
 import { uid } from '@/lib/id';
@@ -30,7 +30,7 @@ import { ProIntake } from '@/components/intake/IntakeParts';
 import { ProReports } from '@/components/reports/ReportParts';
 import { apptName } from '@/lib/labels';
 import { restoreDraft } from '@/lib/refusedDraft';
-import { answeringMembers, apptAttendance, boundaryAlignment, familyMembers, medAdherence, meetingsThisWeek, pct } from '@/lib/scores';
+import { answeringMembers, apptAttendance, boundaryAlignment, familyMembers, medAdherence, meetingsThisWeek, moneyThisMonth, pct } from '@/lib/scores';
 import { medianReplyHours } from '@/lib/signals';
 import { fileShown } from '@/lib/shownFile';
 import { GuidanceCard } from '@/components/pro/GuidanceCard';
@@ -240,7 +240,7 @@ function Overview({ row: r }: { row: CaseRow }) {
   const recentCheckins = f.checkIns.filter((c) => lo && c.memberId === lo.id).sort((a, b) => b.day.localeCompare(a.day)).slice(0, 7);
   const moodAvg = recentCheckins.length ? recentCheckins.reduce((n, c) => n + c.mood, 0) / recentCheckins.length : null;
   const cravingPeak = recentCheckins.length ? Math.max(...recentCheckins.map((c) => c.craving ?? 0)) : null;
-  const spent = f.financeRequests.filter((x) => x.status === 'approved' && isThisMonth(x.decidedAt ?? x.createdAt)).reduce((n, x) => n + x.amount, 0);
+  const spent = moneyThisMonth(f);
   const tiles: { key: string; scope: Scope; value: string; bar?: number | null }[] = [
     { key: 'meetings', scope: 'meetings', value: loActive ? `${meetingsThisWeek(f, loActive.id)}/${f.meetingGoals[loActive.id] ?? 0}` : '—', bar: loActive && f.meetingGoals[loActive.id] ? meetingsThisWeek(f, loActive.id) / f.meetingGoals[loActive.id] : null },
     { key: 'appts', scope: 'appointments', value: pct(apptAttendance(f)), bar: apptAttendance(f) },

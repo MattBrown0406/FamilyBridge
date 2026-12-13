@@ -5,6 +5,7 @@
   "status": { "upcoming": "próxima", "attended": "asistió", "missed": "faltó", "rescheduled": "reprogramada" },
   "note": "Nota: {{note}}",
   "checkIn": {
+    "changed": "La cita cambió mientras confirmabas tu asistencia. Cierra esta ventana y revisa la lista de citas.",
     "went": "Sí fui",
     "rescheduled": "Se reprogramó",
     "missed": "No fui",

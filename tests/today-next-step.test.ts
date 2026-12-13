@@ -510,3 +510,23 @@ test('Today\'s focus: a question the AI crisis check called an emergency (marked
   // The buttons under the answer: crisis help first when the question is marked.
   assert.match(readFileSync('src/components/today/CoachNextTools.tsx', 'utf8'), /crisis: crisis \|\| looksLikeCrisis\(question\)/);
 });
+
+test('Not now expires on a new day even if Today never unmounts', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 11, 1, 23, 59) });
+  const m = focus();
+  const todos = [td('checkin', 'checkIn')];
+  m.card(todos).onSkip();
+  assert.notEqual(m.card(todos).step.kind, 'checkIn');
+  t.mock.timers.tick(120_000);
+  assert.equal(m.card(todos).step.kind, 'checkIn');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(m.card(todos).step.kind, 'checkIn');
+});
+
+test('two quick Not now taps are both remembered on reopening', async () => {
+  const disk = new Map<string, string>();
+  const storage = { getItem: async (k: string) => disk.get(k) ?? null, setItem: async (k: string, v: string) => { disk.set(k, v); } };
+  const sa = loadModule('src/lib/stepAside.ts', { '@react-native-async-storage/async-storage': storage });
+  await Promise.all(['a', 'b'].map((key) => sa.putAside('f', '2026-12-12', key)));
+  assert.deepEqual(await sa.readAside('f', '2026-12-12'), ['a', 'b']);
+});

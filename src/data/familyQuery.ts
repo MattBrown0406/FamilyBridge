@@ -18,7 +18,12 @@ export type FeatureList = 'wins' | 'meetings' | 'medications' | 'doseLogs' | 'ap
 
 /** What the viewer may see of a list. Medications: their own, the ones they look after, and the shared ones. */
 export function visibleRows<K extends FeatureList>(key: K, state: FamilyState, me: Member | undefined, synced: boolean): FamilyState[K] {
-  if (key === 'medications' && me) return visibleMeds(state, me.id, synced) as FamilyState[K];
+  if (key === 'medications' || key === 'doseLogs') {
+    const meds = me ? visibleMeds(state, me.id, synced) : [];
+    if (key === 'medications') return meds as FamilyState[K];
+    const ids = new Set(meds.map((m) => m.id));
+    return state.doseLogs.filter((d) => ids.has(d.medId)) as FamilyState[K];
+  }
   return state[key];
 }
 
@@ -39,7 +44,7 @@ export function useFamilyQuery<K extends FeatureList>(key: K): FamilyQueryResult
   const { state, me, mode, waitingToSend } = useFamily();
   const synced = mode === 'synced' || mode === 'offline';
   const list = state[key];
-  const data = useMemo(() => visibleRows(key, state, me, synced), [key, list, state.members, me, synced]); // eslint-disable-line react-hooks/exhaustive-deps
+  const data = useMemo(() => visibleRows(key, state, me, synced), [key, list, state.members, state.medications, me, synced]); // eslint-disable-line react-hooks/exhaustive-deps
   return { data, familyId: state.familyId, me, synced, waiting: waitingToSend };
 }
 

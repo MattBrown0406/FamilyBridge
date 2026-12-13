@@ -426,9 +426,12 @@ begin; set local role authenticated; select t.who(3);
 select t.expect_error(t.set_receipt('b0000000-0000-0000-0000-000000000027', 2, 'camera'), 'only the person who asked');
 commit;
 
--- Clean up.
+-- This disposable database has only synthetic receipt metadata. Scope cleanup to this transaction.
+begin;
+set local storage.allow_delete_query = 'true';
 delete from storage.objects where bucket_id = 'receipts' and name like 'f0000000-0000-0000-0000-000000000001/%';
 delete from public.families where id = :'F';
 delete from auth.users where id::text like '00000000-0000-0000-0000-00000000000%';
 drop schema t cascade;
+commit;
 select 'money proof sql: ok';

@@ -16,6 +16,9 @@ export const meetings: Spec<MeetingLog> = {
 };
 export const appointments: Spec<Appointment> = {
   table: 'appointments',
+  // A delayed check-in or removal must not undo a check-in made elsewhere while this phone was offline.
+  updateMatch: (old) => ({ status: old.status }),
+  deleteMatch: (old) => ({ id: old.id, status: old.status }),
   // A delete the server's policy refuses changes no rows and answers no error: read back, so it isn't taken for done.
   deleteReadBack: () => true,
   key: (x) => x.id,
@@ -40,6 +43,11 @@ export const doseLogs: Spec<DoseLog> = {
   sameRowSaved: true,
   deleteMatch: (x) => ({ med_id: x.medId, day: x.day, time: x.time }),
 };
+// Older databases allowed arbitrary JSON here. Keep readable steps and leave the source row untouched.
+export function readableSteps(steps: unknown): Goal['steps'] {
+  return Array.isArray(steps) ? steps.filter((s) => typeof s?.text === 'string' && typeof s.done === 'boolean') : [];
+}
+
 export const goals: Spec<Goal> = {
   table: 'goals',
   key: (x) => x.id,
@@ -48,7 +56,7 @@ export const goals: Spec<Goal> = {
   // read back, is undone and read again instead of writing their tick away. jsonb compares by value.
   updateMatch: (old) => ({ steps: JSON.stringify(old.steps) }),
   toRow: (x, f) => ({ id: x.id, family_id: f, owner_id: x.ownerId === 'family' ? null : x.ownerId, title: x.title, why: x.why, steps: x.steps, due_day: x.dueDay ?? null }),
-  fromRow: (r) => ({ id: r.id, ownerId: r.owner_id ?? 'family', title: r.title, why: r.why, steps: r.steps ?? [], dueDay: opt(r.due_day) }),
+  fromRow: (r) => ({ id: r.id, ownerId: r.owner_id ?? 'family', title: r.title, why: r.why, steps: readableSteps(r.steps), dueDay: opt(r.due_day) }),
 };
 export const wins: Spec<Win> = {
   table: 'wins',

@@ -5,11 +5,17 @@ import assert from 'node:assert/strict';
 import { loadModule, tick } from './helpers/module';
 
 function mount() {
+  let day = '2026-11-02';
   const slots: any[] = []; let at = 0;
   const react = {
     useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = typeof init === 'function' ? init() : init; return [slots[k], (v: any) => (slots[k] = typeof v === 'function' ? v(slots[k]) : v)]; },
     useRef: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = { current: init }; return slots[k]; },
-    useEffect: () => { at++; },
+    useEffect: (fn: () => void, deps: unknown[]) => {
+      const k = at++;
+      if (slots[k]?.every((d: unknown, i: number) => d === deps[i])) return;
+      slots[k] = deps;
+      fn();
+    },
   };
   const el = (type: any, props: any, key?: any) => ({ type, props, key });
   const me = { id: 'dana', name: 'Dana', role: 'parent', color: '#000' };
@@ -18,7 +24,7 @@ function mount() {
   const { default: CheckIn } = loadModule('app/tools/check-in.tsx', {
     'expo-router': { Stack: { Screen: 'S' } }, react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' }, 'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
     'react-native': { Text: 'Text', View: 'View' }, '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
-    '@/lib/dates': { dayKey: () => '2026-11-02', fmtDay: (d: string) => d }, '@/lib/errors': { friendlyError: (m: string) => `friendly(${m})` }, '@/lib/id': { uid: () => 'c1' },
+    '@/lib/useNow': { useNow: Date.now }, '@/lib/dates': { dayKey: () => day, fmtDay: (d: string) => d }, '@/lib/errors': { friendlyError: (m: string) => `friendly(${m})` }, '@/lib/id': { uid: () => 'c1' },
     '@/store/FamilyStore': { useFamily: () => ({
       state, me, member: () => me,
       save: (fn: any) => { const prev = state; state = fn(state); return new Promise((resolve) => answers.push((v) => { if (v) state = prev; resolve(v); })); },
@@ -29,7 +35,7 @@ function mount() {
   const render = () => { at = 0; return all(CheckIn()); };
   const button = () => render().find((n) => n.type === 'Button' && ['save', 'saved', 'update'].includes(n.props.title));
   const answer = async (v: string | null) => { answers.shift()!(v); await tick(); };
-  return { render, button, answer, state: () => state };
+  return { render, button, answer, state: () => state, setDay: (d: string) => { day = d; } };
 }
 
 test('a refused check-in keeps the note, says why, and offers Save again', async () => {
@@ -56,4 +62,23 @@ test('a change made while the save is on its way: no Saved', async () => {
   m.render().find((n) => n.type === 'Field').props.onChangeText('more');
   await m.answer(null);
   assert.notEqual(m.button().props.title, 'saved');
+});
+
+test('a saved check-in follows a newer copy, then resets for a new day without losing an unsaved draft', async () => {
+  const m = mount();
+  const note = () => m.render().find((n) => n.type === 'Field').props;
+  note().onChangeText('Monday');
+  void m.button().props.onPress();
+  await m.answer(null);
+  assert.equal(m.button().props.title, 'saved');
+  m.state().checkIns[0] = { ...m.state().checkIns[0], note: 'Updated elsewhere' };
+  m.render();
+  assert.equal(note().value, 'Updated elsewhere');
+  m.setDay('2026-11-03');
+  assert.equal(m.button().props.title, 'save');
+  assert.equal(note().value, '');
+  note().onChangeText('Still typing');
+  m.setDay('2026-11-04');
+  m.render();
+  assert.equal(note().value, 'Still typing');
 });

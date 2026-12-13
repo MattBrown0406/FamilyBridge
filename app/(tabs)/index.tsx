@@ -23,6 +23,7 @@ import { forgetPendingRequest } from '@/lib/pendingRequest';
 import { beforeMedStart, canManageFamily, moneyApprovers, visibleMeds } from '@/lib/scores';
 import { useTogether } from '@/components/together/useTogether';
 import { carryingALot, currentPact, doneBy, hasSignedLatest, helpRequest, lessonOfWeek, lessonOpen, myResponse, signers, trackFor } from '@/lib/together';
+import { useNow } from '@/lib/useNow';
 import { usePlus } from '@/components/PlusUpsell';
 import { kitStatus, lowerTolerance, onDuty, radar } from '@/lib/safety';
 import { waitingFor } from '@/lib/locationRules';
@@ -61,7 +62,7 @@ export function Today() {
   const { lovedName, helper, demo, round } = useTogether();
   // A family just started on this phone: where things are is asked here, the first time it matters (not at setup).
   const details = useStartDetails(helper);
-  const now = new Date();
+  const now = new Date(useNow());
   const today = dayKey(now);
   const hour = now.getHours();
   const greeting = hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening';

@@ -123,3 +123,11 @@ test('no readiness window signal, whatever an older stored read says', () => {
   assert.ok(!run(family({ insights, insightsEnabled: true })).some((x) => x.key === 'windowOpen'));
   assert.ok(!run(family({ insights, insightsEnabled: false })).some((x) => x.key === 'windowOpen'));
 });
+
+test('records from a later week cannot hide a meeting shortfall or flag an appointment as missed today', () => {
+  const future = addDays(NOW, 7);
+  const meetings = family().meetings.map((m) => ({ ...m, date: dayKey(future) }));
+  const appointments = [{ id: 'a', memberId: 'j', kind: 'IOP' as const, title: 'IOP', provider: '', at: future.toISOString(), status: 'missed' as const }];
+  const signals = run(family({ meetings, appointments }));
+  assert.deepEqual(signals.map((s) => s.key), ['meetingsBehind']);
+});

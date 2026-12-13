@@ -53,6 +53,7 @@ function mount(path: string, store: any, given: Record<string, any> = {}, mode =
     'react-native': new Proxy({ Platform: { OS: 'ios' }, StyleSheet: { create: (x: any) => x, absoluteFill: {} } } as any, { get: (o, k) => (k in o ? o[k] : String(k)) }),
     'expo-router': { Stack: { Screen: 'SS' }, router: { replace() {}, push() {} }, useLocalSearchParams: () => ({}), useFocusEffect: () => {} },
     '@/components/ui': new Proxy({ isPickable: () => true }, { get: (o: any, k) => (k in o ? o[k] : String(k)) }),
+    '@/lib/useNow': { useNow: () => Date.now() },
     '@/lib/errors': { friendlyError: (m: string) => `friendly:${m}` },
     '@/lib/ratingPrompt': { noteGoodMoment: async () => false, markFirstUse: async () => {} },
     '@/lib/newRow': loadModule('src/lib/newRow.ts', {}),
@@ -694,4 +695,39 @@ test('a boundary log entry whose save was refused has nothing on the server to t
   await store.answer('refused');
   await undoing;
   assert.equal(rpcs.length, 0);
+});
+
+test('an open appointment note cannot replace a check-in received while typing', () => {
+  const store = familyStore({ ...base(), appointments: [{ id: 'a', memberId: 'dana', kind: 'therapy', title: 'A', provider: '', at: '2020-01-01T10:00:00.000Z', status: 'upcoming' }] });
+  const s = appointments(store);
+  s.button('checkIn.went').props.onPress();
+  store.state.appointments[0] = { ...store.state.appointments[0], status: 'rescheduled' };
+  s.button('attended.confirm').props.onPress();
+  assert.equal(store.calls, 0);
+  assert.ok(s.shows('checkIn.changed'));
+});
+
+test('aftercare retries keep row ids across a lost response and distinguish two schedules of the same item', async () => {
+  let id = 0;
+  const aftercare = loadModule('src/lib/aftercare.ts', { '@/lib/id': { uid: () => String(++id) }, '@/lib/dayKeys': days });
+  const plan = {
+    readable: true, summary: '', cautions: [], meetingsPerWeek: null, meetingTypes: [], warningSigns: [], contacts: [],
+    appointments: [], goals: [], medications: ['08:00', '19:00'].map((time) => ({ name: 'A', dose: 'B', purpose: '', times: [time] })),
+  };
+  const store = familyStore(base(), (before, edited) => ({ ...before, medications: edited.medications.slice(0, 1) }));
+  const s = mount('app/tools/aftercare.tsx', store, {
+    '@/components/AiConsent': { useAiConsent: () => ({ request: async () => true }) },
+    '@/components/PlusUpsell': { usePlus: () => true }, '@/components/docs/DocSource': { DocSource: 'DocSource' },
+    '@/lib/docAi': { readDocument: async () => plan }, '@/lib/aftercare': aftercare, '@/lib/dates': days,
+    '@/lib/scores': { recoveryDefault: () => 'dana' },
+  });
+  await s.nodes().find((n) => n.type === 'DocSource').props.onText('plan');
+  await tick();
+  s.button('apply').props.onPress();
+  const original = store.state.medications.map((m: any) => m.id);
+  await store.answer('refused');
+  s.button('apply').props.onPress();
+  await store.answer(null);
+  assert.deepEqual(store.state.medications.map((m: any) => m.id), original);
+  assert.deepEqual(store.state.medications.map((m: any) => m.times), [['08:00'], ['19:00']]);
 });

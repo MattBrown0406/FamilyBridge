@@ -68,7 +68,7 @@ export function computeSignals({ family: s, scopes, tasks, messages, orgId, now 
   const since = (days: number) => t - days * DAY;
 
   if (scopes.appointments) {
-    const missed = s.appointments.filter((a) => a.status === 'missed' && new Date(a.at).getTime() >= since(7));
+    const missed = s.appointments.filter((a) => a.status === 'missed' && Date.parse(a.at) >= since(7) && Date.parse(a.at) <= t);
     if (missed.length) out.push({ key: 'missedAppointment', level: 'high', params: { count: missed.length, title: missed[0].title, kind: missed[0].kind } });
   }
 
@@ -149,7 +149,9 @@ export function computeSignals({ family: s, scopes, tasks, messages, orgId, now 
     const goal = s.meetingGoals[here.id] ?? 0;
     const start = parseDay(dayKey(now));
     start.setDate(start.getDate() - start.getDay());
-    const done = s.meetings.filter((m) => m.memberId === here.id && parseDay(m.date).getTime() >= start.getTime()).length;
+    const first = dayKey(start);
+    const today = dayKey(now);
+    const done = s.meetings.filter((m) => m.memberId === here.id && m.date >= first && m.date <= today).length;
     // Only flag once there's been time to catch up (Thursday onward).
     if (goal > 0 && now.getDay() >= 4 && done / goal < 0.5) out.push({ key: 'meetingsBehind', level: 'medium', params: { done, goal } });
   }

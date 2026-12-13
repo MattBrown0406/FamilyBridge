@@ -8,7 +8,7 @@ import { todayReminders } from './helpers/todayReminders';
 import { familyDataOff } from './helpers/module';
 
 /** An update double that also answers .select('id') (pushDiff reads back the rows its updates changed). */
-const selectable = (o: { eq: (...a: any[]) => Promise<any> }) => ({ eq: (...a: any[]) => { const p = o.eq(...a); return Object.assign(p, { select: () => p }); } });
+const selectable = (o: { eq: (...a: any[]) => Promise<any> }) => ({ eq: (...a: any[]) => { const p = o.eq(...a); return Object.assign(p, { eq: () => p, select: () => p }); } });
 
 // Execute the actual modules with boundary doubles; no native runtime, network,
 // real accounts, or reimplementation of the functions under test.

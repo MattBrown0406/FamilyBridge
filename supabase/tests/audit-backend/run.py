@@ -75,9 +75,10 @@ try:
     files = sorted((ROOT / "supabase/migrations").glob("*.sql"))
     versions = [f.name.split("_")[0] for f in files]
     assert len(set(versions)) == len(versions), "Duplicate migration prefixes"
-    second = [f for f in files if "second_audit" in f.name]
-    assert len(second) == 1 and files[-1] == second[0], "Second audit migration ordering"
-    prior = [f for f in files if f not in second]
+    # Replay only the historical baseline for these red/green tests. Later releases have their own
+    # prerequisites and are exercised by scripts/sql-tests.sh against the complete Supabase schema.
+    second = ROOT / "supabase/migrations/20261011000302_second_audit_active_finance_votes.sql"
+    prior = files[:files.index(second)]
     assert prior[-1].name == MIGRATION
     for path in prior[:-1]:
         sql(path.read_text())
@@ -89,7 +90,7 @@ try:
     tests(0)
     print("SECOND AUDIT BASELINE: expecting two finance eligibility failures", flush=True)
     tests(2, "tests/second-audit-finance.test.ts", 3)
-    sql(second[0].read_text())
+    sql(second.read_text())
     tests(0, "tests/second-audit-finance.test.ts", 3)
     tests(0)
     assert sql("select count(*) from families") == "0", "Fixture cleanup failed"

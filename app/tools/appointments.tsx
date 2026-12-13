@@ -9,6 +9,7 @@ import { addDays, fmtWhen } from '@/lib/dates';
 import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { apptName } from '@/lib/labels';
+import { useNow } from '@/lib/useNow';
 import { withNewRow } from '@/lib/newRow';
 import { apptAttendance, canManageFamily, pct, recoveryDefault, recoveryMember } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
@@ -46,7 +47,7 @@ export default function Appointments() {
   const inFlight = useRef(false);
   // One id across tries: a save can land and lose its answer, and trying again must not add a second row.
   const newId = useRef<string | null>(null);
-  const now = new Date();
+  const now = new Date(useNow());
   const sorted = [...state.appointments].sort((a, b) => a.at.localeCompare(b.at));
   const needsCheckIn = sorted.filter((a) => a.status === 'upcoming' && new Date(a.at) < now);
   const upcoming = sorted.filter((a) => a.status === 'upcoming' && new Date(a.at) >= now);
@@ -91,6 +92,10 @@ export default function Appointments() {
 
   const checkInWent = () => {
     if (!noteFor || inFlight.current) return;
+    const current = state.appointments.find((a) => a.id === noteFor.id);
+    if (!current || current.status !== 'upcoming' || current.at !== noteFor.at || current.memberId !== noteFor.memberId) {
+      return setFailed(t('checkIn.changed'));
+    }
     inFlight.current = true;
     setSaving(true);
     setFailed(null);

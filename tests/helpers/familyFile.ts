@@ -31,7 +31,7 @@ export function mountFile(o: { link?: any; family?: any; update?: (fn: any) => a
     '@/lib/dates': { addDays: (d: Date) => d, dayKey: () => '2026-11-01', fmtDay: () => '', fmtWhen: () => '', isThisMonth: () => false, money: () => '', parseDay: () => new Date(), relTime: () => '' },
     '@/lib/serverClock': { serverNowMs: () => Date.now() }, '@/lib/financeRules': { moneyEventAt: () => '' }, '@/lib/id': { uid: () => 'new' }, '@/lib/labels': { apptName: () => '' },
     '@/lib/refusedDraft': refusedDraft, '@/lib/accessLog': accessLog,
-    '@/lib/scores': { answeringMembers: () => [], apptAttendance: () => null, boundaryAlignment: () => null, familyMembers: () => [], medAdherence: () => null, meetingsThisWeek: () => 0, pct: () => '' },
+    '@/lib/scores': { answeringMembers: () => [], apptAttendance: () => null, boundaryAlignment: () => null, familyMembers: () => [], medAdherence: () => null, meetingsThisWeek: () => 0, moneyThisMonth: () => 0, pct: () => '' },
     '@/lib/signals': { medianReplyHours: () => null }, '@/lib/shownFile': { fileShown: () => {} },
     '@/components/pro/GuidanceCard': { GuidanceCard: 'GuidanceCard' }, '@/components/pro/ProErrorBanner': { ProErrorBanner: 'ProErrorBanner' },
     '@/store/FamilyStore': { useFamily: () => ({ mode: o.mode ?? 'pro' }) },

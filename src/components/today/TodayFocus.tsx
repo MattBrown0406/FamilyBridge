@@ -11,7 +11,7 @@ import { readChatSeen, unreadCount } from '@/lib/chatSeen';
 import { looksLikeCrisis } from '@/lib/coach';
 import { dayKey } from '@/lib/dayKeys';
 import { useFeature } from '@/lib/featureSwitches';
-import { DEFAULT_FINANCE_RULES } from '@/lib/financeRules';
+import { startingRules } from '@/lib/financeRules';
 import { readFirstRun, typedWithinADay, type FirstRun } from '@/lib/firstRun';
 import { checkInCrisisKey, isCrisisStep, nextStep, rankSteps, type NextStep, type NextStepFacts, type PlanSection, type StepKind } from '@/lib/nextStep';
 import { kitStatus } from '@/lib/safety';
@@ -19,7 +19,6 @@ import { canManageFamily } from '@/lib/scores';
 import { putAside as keepAside, readAside } from '@/lib/stepAside';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
-import type { FamilyState } from '@/types';
 
 /** One of Today's to-dos, with the kind the next step ranks it by. */
 export interface TodayTodo {
@@ -41,10 +40,6 @@ const ALSO_SHOWN = 4;
 const PLAN_ICON: Record<PlanSection, IconName> = { pact: 'ribbon', boundaries: 'shield-checkmark', money: 'wallet', relapse: 'git-branch', trust: 'trending-up' };
 const REST_ICON: Partial<Record<StepKind, IconName>> = { restPractice: 'chatbubbles', restLetter: 'mail', restWin: 'trophy', restProgress: 'stats-chart' };
 
-/** The starting money rules, unchanged (nothing records an explicit save). */
-const startingRules = (r: FamilyState['financeRules']) =>
-  r.monthlyCap === DEFAULT_FINANCE_RULES.monthlyCap && r.noCash === DEFAULT_FINANCE_RULES.noCash && r.requireReceipt === DEFAULT_FINANCE_RULES.requireReceipt && r.approvalsNeeded === DEFAULT_FINANCE_RULES.approvalsNeeded;
-
 /**
  * Today's focus (7.0): ONE next step (src/lib/nextStep.ts picks it), then whatever Today puts beside it (the Coach's
  * front door, "What's going on"), then everything else that is waiting, in the same order, as a compact "Also today".
@@ -59,16 +54,21 @@ export function TodayFocus({ todos: own, helper, hold, children }: { todos: Toda
   const todos = [...own, ...useCareTodos()];
   // A new family's first step (FirstStepCard's rules): Today's next step while it applies and nothing more urgent waits.
   const first = useFirstStep(helper, hold);
-  // Steps put aside, kept with the family they were put aside in: another family open starts with none.
-  const [aside, setAside] = useState<{ familyId: string | undefined; keys: string[] }>({ familyId: state.familyId, keys: [] });
+  // Include the day in memory too. The tab can stay mounted for several days.
+  const familyId = state.familyId;
+  const today = dayKey();
+  const scope = `${familyId ?? ''}|${today}`;
+  const [aside, setAside] = useState<{ scope: string; keys: string[] }>({ scope, keys: [] });
+  const skip = aside.scope === scope ? aside.keys : [];
+  const remember = (key: string) => {
+    setAside((a) => ({ scope, keys: [...(a.scope === scope ? a.keys : []), key] }));
+    void keepAside(familyId, today, key);
+  };
   // The family and day whose kept "Not now" and "I'm okay" answers have been read from the phone (null: not yet).
   const [asideRead, setAsideRead] = useState<string | null>(null);
   const [seenAt, setSeenAt] = useState<string | null>(null);
   const [run, setRun] = useState<FirstRun | null>(null);
   const [all, setAll] = useState(false);
-  const familyId = state.familyId;
-  const skip = aside.familyId === familyId ? aside.keys : [];
-  const today = dayKey();
   useFocusEffect(
     useCallback(() => {
       let live = true;
@@ -77,13 +77,13 @@ export function TodayFocus({ todos: own, helper, hold, children }: { todos: Toda
       // "Not now" lasts the rest of the day on this phone.
       void readAside(familyId, today).then((k) => {
         if (!live) return;
-        setAside((a) => ({ familyId, keys: [...new Set([...(a.familyId === familyId ? a.keys : []), ...k])] }));
-        setAsideRead(`${familyId ?? ''}|${today}`);
+        setAside((a) => ({ scope, keys: [...new Set([...(a.scope === scope ? a.keys : []), ...k])] }));
+        setAsideRead(scope);
       });
       return () => {
         live = false;
       };
-    }, [familyId, me.id, me.userId, today]),
+    }, [familyId, me.id, me.userId, today, scope]),
   );
 
   const now = Date.now();
@@ -98,7 +98,7 @@ export function TodayFocus({ todos: own, helper, hold, children }: { todos: Toda
   // edited to say something else is read again. Yesterday's note doesn't count: it can no longer be edited.
   // Not before the phone's kept answers are read: a note already answered must not flash "Get help now" each time
   // Today opens (the help on the check-in screen itself came up at once, when the note was saved).
-  const checkInCrisis = asideRead === `${familyId ?? ''}|${today}` ? checkInCrisisKey(state.checkIns ?? [], me.id, today, looksLikeCrisis, skip) : null;
+  const checkInCrisis = asideRead === scope ? checkInCrisisKey(state.checkIns ?? [], me.id, today, looksLikeCrisis, skip) : null;
   const meeting = state.nextFamilyMeeting ? Date.parse(state.nextFamilyMeeting) : NaN;
   // A safety warning in the latest Family Insights read (helpers, while Insights is on) is a safety step for a week.
   const read = state.insightsEnabled ? state.insights?.[0] : undefined;
@@ -168,16 +168,14 @@ export function TodayFocus({ todos: own, helper, hold, children }: { todos: Toda
     if (s.kind === 'firstStep' && first) return first.done();
     // A safety step is never put aside (the card has no "Not now" for one).
     if (isCrisisStep(s)) return;
-    setAside((a) => ({ familyId, keys: [...(a.familyId === familyId ? a.keys : []), s.key] }));
-    void keepAside(familyId, today, s.key);
+    remember(s.key);
   };
   // "I'm okay", for the safety step that comes from today's check-in note alone (the only one with an okKey): remembered
   // on this phone for the rest of today, which is as long as that note counts. It leaves the list below too.
   const imOkay = (s: NextStep) => {
     const key = s.okKey;
     if (!key) return;
-    setAside((a) => ({ familyId, keys: [...(a.familyId === familyId ? a.keys : []), key] }));
-    void keepAside(familyId, today, key);
+    remember(key);
   };
 
   // Without the one next step: every step waiting is in the list (the first one too), as Today listed them before.

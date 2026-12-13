@@ -4,6 +4,13 @@ import type { FinanceRequest, FinanceRules } from '../types';
 export const DEFAULT_APPROVALS = 2;
 /** The rules every family starts with (finance_rules' column default): nobody has agreed to them yet. */
 export const DEFAULT_FINANCE_RULES: FinanceRules = { monthlyCap: 600, noCash: true, requireReceipt: true, approvalsNeeded: DEFAULT_APPROVALS };
+// Proof for bills defaults to on, including on older rows where the field is absent.
+export function startingRules(r: FinanceRules): boolean {
+  const d = DEFAULT_FINANCE_RULES;
+  return r.monthlyCap === d.monthlyCap && r.noCash === d.noCash && r.requireReceipt === d.requireReceipt
+    && r.approvalsNeeded === d.approvalsNeeded && r.proofForBills !== false;
+}
+
 /** The most a new save stores; the server also caps it at the number of approvers when it counts votes. */
 export const MAX_APPROVALS = 10;
 /** How the server reads a stored value of more than six digits. */

@@ -192,3 +192,40 @@ test('6: signing out with edits waiting asks first, naming how many, and says th
   assert.match(es.question_other, /se perderán/);
   for (const f of ['app/tools/family.tsx', 'app/offline.tsx', 'src/components/WebSignOut.tsx']) assert.match(require('node:fs').readFileSync(f, 'utf8'), /confirmSignOut\(waitingToSend\)/, f);
 });
+
+for (const op of ['update', 'delete']) {
+  test(`a queued appointment ${op} cannot undo a check-in made on another phone`, async () => {
+    const fam = baseFamily();
+    fam.appointments = [{ id: 'a1', memberId: 'm1', kind: 'therapy', title: 'Visit', provider: '', at: '2026-11-01T10:00:00Z', status: 'upcoming' }];
+    const h = familyHarness7({ families: { fam } });
+    try {
+      await signedIn(h);
+      await h.runTimers();
+      h.setOnline(false);
+      h.render().update((s: any) => ({ ...s, appointments: op === 'delete' ? [] : [{ ...s.appointments[0], status: 'missed' }] }));
+      await h.idle();
+      fam.appointments[0].status = 'attended';
+      h.setOnline(true);
+      await settle(h);
+      assert.equal(fam.appointments[0]?.status, 'attended');
+      assert.equal(h.render().state.appointments[0]?.status, 'attended');
+      assert.equal(h.render().waitingToSend, 0);
+      assert.deepEqual(h.io.notified, []);
+    } finally { h.unmount(); }
+  });
+}
+
+test('losing the connection during verification of a queued check-in keeps the error retryable', async () => {
+  const { pushDiff } = loadModule('src/store/sync.ts', dates);
+  const a = { id: 'a', memberId: 'm1', status: 'upcoming', at: '2026-11-01T10:00:00Z' };
+  const s = { ...baseFamily(), appointments: [a] };
+  const next = { ...s, appointments: [{ ...a, status: 'missed' }] };
+  const chain: any = {
+    eq: () => chain, select: () => chain, update: () => chain,
+    then: (resolve: any) => resolve({ data: [], error: null }),
+    maybeSingle: async () => ({ data: null, error: { message: 'Network request failed' } }),
+  };
+  const res = await pushDiff({ from: () => chain }, s, next, { retry: true });
+  assert.deepEqual(res.errors, ['Network request failed']);
+  assert.deepEqual(res.events, []);
+});

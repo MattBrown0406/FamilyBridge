@@ -413,3 +413,14 @@ test('offline: an edit kept from before is not sent on the phone\'s copy alone; 
   assert.equal(v.waitingToSend, 0);
   again.unmount();
 });
+
+test('an older offline copy with malformed goal steps is safe to open', async () => {
+  const h = familyHarness7({ storeless: true });
+  try {
+    await h.familyCache.openAccount('u1');
+    const fam = baseFamily();
+    fam.goals = [{ id: 'old', steps: { invalid: true } }];
+    h.familyCache.remember('u1', fam);
+    assert.deepEqual(h.familyCache.cachedFamilyNow('u1').goals[0].steps, []);
+  } finally { h.unmount(); }
+});

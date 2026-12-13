@@ -46,3 +46,10 @@ test('a removed goal is deleted on the server by id (no deleteMatch on the goals
   assert.match(spec, /table: 'goals'/);
   assert.doesNotMatch(spec, /insertOnly|deleteMatch/);
 });
+
+test('legacy goal rows with malformed steps can still be opened', () => {
+  const { goals } = loadModule('src/data/features/daily.ts', { '@/lib/dates': {} });
+  assert.deepEqual(goals.fromRow({ steps: {} }).steps, []);
+  const good = { text: 'Go', done: true };
+  assert.deepEqual(goals.fromRow({ steps: [null, good, { text: {}, done: true }] }).steps, [good]);
+});

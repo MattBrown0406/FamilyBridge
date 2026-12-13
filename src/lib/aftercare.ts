@@ -60,7 +60,26 @@ export function labDay(day: string | null | undefined, now = new Date()): string
  * Turn the reviewed plan into the family's appointments, meds, goals, relapse plan and contacts.
  * withMeds: false when the medications can't be added for this person (only they can add their own).
  */
-export function applyAftercare(s: FamilyState, plan: AftercareReading, pick: Pick, forId: string, labels: { setup: string; setupWhy: string; kind?: (k: Appointment['kind']) => string }, withMeds = true): FamilyState {
+export function applyAftercare(s: FamilyState, plan: AftercareReading, pick: Pick, forId: string, labels: { setup: string; setupWhy: string; kind?: (k: Appointment['kind']) => string }, withMeds = true, importIds = new Map<string, string>()): FamilyState {
+  // A partial save can lose its response AND the read-back. Reuse each selected item's id across tries,
+  // even if selections change. A name/title alone cannot distinguish different schedules or different people.
+  // A second scan may list the same items in a different order. Use their saved values,
+  // with an occurrence number only to distinguish identical rows within the same plan.
+  const counts = new Map<string, number>();
+  const rowId = (kind: string, fields: unknown[]) => {
+    const key = JSON.stringify([s.familyId, forId, kind, fields]);
+    const occurrence = counts.get(key) ?? 0;
+    counts.set(key, occurrence + 1);
+    const identity = key + ':' + occurrence;
+    const id = importIds.get(identity) ?? uid();
+    importIds.set(identity, id);
+    return id;
+  };
+  const append = <T extends { id: string }>(rows: T[], additions: T[]) => {
+    const existing = new Set(rows.map((r) => r.id));
+    const fresh = additions.filter((r) => !existing.has(r.id));
+    return fresh.length ? [...rows, ...fresh] : rows;
+  };
   const appts: Appointment[] = [];
   const setupSteps: { text: string; done: boolean }[] = [];
   plan.appointments.forEach((a, i) => {
@@ -69,24 +88,31 @@ export function applyAftercare(s: FamilyState, plan: AftercareReading, pick: Pic
     const title = a.title || labels.kind?.(a.kind) || a.kind;
     const d = aftercareDate(a);
     if (d) {
-      appts.push({ id: uid(), memberId: forId, kind: a.kind, title, provider: a.provider, at: d.toISOString(), status: 'upcoming', note: a.repeats ?? undefined });
+      appts.push({ id: rowId('appointment', [a.kind, title, a.provider, d.toISOString(), a.repeats]), memberId: forId, kind: a.kind, title, provider: a.provider, at: d.toISOString(), status: 'upcoming', note: a.repeats ?? undefined });
     } else setupSteps.push({ text: [title, a.provider, a.repeats].filter(Boolean).join(' · '), done: false });
   });
-  const meds: Medication[] = plan.medications
-    .filter((_, i) => withMeds && pick[`m${i}`])
-    .map((m) => ({ id: uid(), memberId: forId, name: m.name, dose: m.dose, purpose: m.purpose, times: medTimes(m.times), shareWithFamily: true, startDay: dayKey(), startedAt: new Date().toISOString() }));
-  const goals: Goal[] = plan.goals.filter((_, i) => pick[`g${i}`]).map((g) => ({ id: uid(), title: g.title, ownerId: forId, why: g.why, steps: g.steps.map((text) => ({ text, done: false })) }));
-  if (setupSteps.length) goals.unshift({ id: uid(), title: labels.setup, ownerId: 'family', why: labels.setupWhy, steps: setupSteps });
+  const meds: Medication[] = plan.medications.flatMap((m, i) => {
+    if (!withMeds || !pick[`m${i}`]) return [];
+    const times = medTimes(m.times);
+    const id = rowId('medication', [m.name, m.dose, times]);
+    return [{ id, memberId: forId, name: m.name, dose: m.dose, purpose: m.purpose, times, shareWithFamily: true, startDay: dayKey(), startedAt: new Date().toISOString() }];
+  });
+  const goals: Goal[] = plan.goals.flatMap((g, i) => {
+    if (!pick[`g${i}`]) return [];
+    const id = rowId('goal', [g.title, g.steps]);
+    return [{ id, title: g.title, ownerId: forId, why: g.why, steps: g.steps.map((text) => ({ text, done: false })) }];
+  });
+  if (setupSteps.length) goals.unshift({ id: rowId('setup', setupSteps), title: labels.setup, ownerId: 'family', why: labels.setupWhy, steps: setupSteps });
   const signs = plan.warningSigns.filter((_, i) => pick[`w${i}`]);
-  const contacts = importableContacts(plan.contacts).filter(({ key }) => pick[key]).map(({ contact: c }) => ({ id: uid(), name: c.name, role: c.role, phone: c.phone ?? undefined, forMemberId: forId }));
+  const contacts = importableContacts(plan.contacts).filter(({ key }) => pick[key]).map(({ contact: c }) => ({ id: rowId('contact', [c.name, c.role, c.phone]), name: c.name, role: c.role, phone: c.phone ?? undefined, forMemberId: forId }));
   return {
     ...s,
-    appointments: [...s.appointments, ...appts],
-    medications: [...s.medications, ...meds],
-    goals: [...s.goals, ...goals],
-    careTeam: [...s.careTeam, ...contacts],
-    meetingGoals: pick.meet && hasWeeklyTarget(plan.meetingsPerWeek) ? { ...s.meetingGoals, [forId]: plan.meetingsPerWeek } : s.meetingGoals,
-    relapsePlan: signs.length ? { ...s.relapsePlan, warningSigns: [...new Set([...s.relapsePlan.warningSigns, ...signs])], updatedAt: new Date().toISOString() } : s.relapsePlan,
+    appointments: append(s.appointments, appts),
+    medications: append(s.medications, meds),
+    goals: append(s.goals, goals),
+    careTeam: append(s.careTeam, contacts),
+    meetingGoals: pick.meet && hasWeeklyTarget(plan.meetingsPerWeek) && s.meetingGoals[forId] !== plan.meetingsPerWeek ? { ...s.meetingGoals, [forId]: plan.meetingsPerWeek } : s.meetingGoals,
+    relapsePlan: signs.some((sign) => !s.relapsePlan.warningSigns.includes(sign)) ? { ...s.relapsePlan, warningSigns: [...new Set([...s.relapsePlan.warningSigns, ...signs])], updatedAt: new Date().toISOString() } : s.relapsePlan,
   };
 }
 

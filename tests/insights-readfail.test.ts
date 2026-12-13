@@ -18,6 +18,7 @@ type Opts = {
   free?: boolean;
   chat?: Row[];
   boundaries?: Row[];
+  goals?: Row[];
   appointments?: Row[];
   drugTests?: Row[];
   financeRules?: unknown;
@@ -55,6 +56,7 @@ function setup(opts: Opts) {
     ],
     check_ins: opts.empty ? [] : [{ family_id: FID, day: now.slice(0, 10), member_id: 'm2', mood: 2, stress: 8 }],
     boundaries: (opts.boundaries ?? []).map((b) => ({ family_id: FID, owner_id: 'm1', log: [], ...b })),
+    goals: (opts.goals ?? []).map((g) => ({ family_id: FID, ...g })),
     appointments: (opts.appointments ?? []).map((a) => ({ family_id: FID, member_id: 'm2', at: now, ...a })),
     drug_tests: (opts.drugTests ?? []).map((t) => ({ family_id: FID, member_id: 'm2', day: now.slice(0, 10), ...t })),
     push_tokens: [{ user_id: 'u1', token: 'T1', locale: 'en' }, { user_id: 'u3', token: 'T3', locale: 'es' }],
@@ -401,4 +403,10 @@ test('daily run: a failed Plus check is a failed run (5xx), not skipped as not_p
   assert.notEqual(r.body?.skipped, 'not_plus');
   assert.equal(h.aiCalls(), 0);
   assert.ok(!h.switchedOff());
+});
+
+test('insights still works with pre-validation goals and counts only readable steps', async () => {
+  const h = setup({ goals: [{ title: 'Old', steps: {} }, { title: 'New', steps: [null, { text: 'Go', done: true }] }] });
+  assert.ok((await h.call()).status < 300);
+  assert.match(h.prompts[0], /"New" — 1\/1 steps/);
 });

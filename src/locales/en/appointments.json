@@ -5,6 +5,7 @@
   "status": { "upcoming": "upcoming", "attended": "attended", "missed": "missed", "rescheduled": "rescheduled" },
   "note": "Note: {{note}}",
   "checkIn": {
+    "changed": "This appointment changed while you were checking in. Close this sheet and review the appointment list.",
     "went": "I went",
     "rescheduled": "Rescheduled",
     "missed": "Missed it",

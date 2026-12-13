@@ -331,7 +331,12 @@ async function generate(admin: SupabaseClient, fid: string, trigger: 'manual' | 
     const broken = recent.filter((l) => !l.held);
     return `- ${who(b.owner_id)} (${agreed(b) ? 'agreed by everyone' : 'proposed, still under discussion'}): If ${quote(b.if_text)}, then ${quote(b.then_text)}. Held ${recent.length - broken.length}/${recent.length} times this month${broken.length ? `; not held: ${broken.map((l) => `${quote(l.day)}${l.note ? ` (${quote(l.note)})` : ''}`).join(', ')}` : ''}`;
   }).join('\n') || '(none)'}`);
-  lines.push(`Goals:\n${((goals.data ?? []) as Row[]).map((g) => { const s = (g.steps ?? []) as Row[]; return `- ${g.owner_id ? who(g.owner_id) : 'Family'}: ${quote(g.title)} — ${s.filter((x) => x.done).length}/${s.length} steps${g.due_day ? `, due ${g.due_day}` : ''}`; }).join('\n') || '(none)'}`);
+  const goalLines = ((goals.data ?? []) as Row[]).map((g) => {
+    // Older rows can contain non-list JSON or malformed entries. Count only steps the family can read.
+    const steps: Row[] = Array.isArray(g.steps) ? g.steps.filter((x: Row) => typeof x?.text === 'string' && typeof x.done === 'boolean') : [];
+    return `- ${g.owner_id ? who(g.owner_id) : 'Family'}: ${quote(g.title)} — ${steps.filter((x) => x.done).length}/${steps.length} steps${g.due_day ? `, due ${g.due_day}` : ''}`;
+  });
+  lines.push(`Goals:\n${goalLines.join('\n') || '(none)'}`);
   lines.push(`Check-ins (mood 1–5, stress/obsessive thinking 0–10):\n${((checks.data ?? []) as Row[]).map((k) => `[${k.day}] ${who(k.member_id)} mood ${k.mood}, stress ${k.stress}${k.craving != null ? `, obsessive thinking ${k.craving}` : ''}${k.note ? `: ${quote(cut(String(k.note), 200))}` : ''}`).join('\n') || '(none)'}`);
   const rules = fam.data?.finance_rules ?? {};
   // finance_rules is free JSON a parent saves: only a number goes into the prompt as the cap.

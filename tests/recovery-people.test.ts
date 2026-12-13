@@ -64,3 +64,13 @@ test('medication: an entry from before they joined doesn\'t drag down the list o
   // The Unity Score reads the same row.
   assert.equal(scores.unityScore(s, NOW).parts.find((p: any) => p.key === 'meds').value, 1);
 });
+
+test('Unity Score selects the same shared medication history on the owner and family phones', () => {
+  const old = { id: 'old', name: 'Alex', role: 'recovery' };
+  const shared = med('shared', old.id);
+  const privateMed = { ...med('private', alex.id), shareWithFamily: false };
+  const otherPhone = family({ members: [old, alex, mom], medications: [shared], doseLogs: allWeek(shared.id) });
+  const ownerPhone = { ...otherPhone, medications: [shared, privateMed] };
+  assert.equal(scores.unityScore(otherPhone, NOW).score, 100);
+  assert.deepEqual(scores.unityScore(ownerPhone, NOW), scores.unityScore(otherPhone, NOW));
+});

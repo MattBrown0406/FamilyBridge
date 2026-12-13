@@ -3,6 +3,8 @@ import { DAILY_FEATURES } from '@/data/features/daily';
 import { MONEY_FEATURE } from '@/data/features/money';
 import type { Feature } from '@/data/features/spec';
 
+export { readableSteps } from '@/data/features/daily';
+
 /**
  * The features moved onto the 7.0 data layer (docs/7.0/DATA_LAYER.md): each owns its lists, can be read on its own
  * (a live change to one of its tables reads only that feature), and says whether its edits may wait offline. Lists not
