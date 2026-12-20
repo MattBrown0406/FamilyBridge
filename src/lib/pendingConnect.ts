@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { cleanCode } from '@/lib/codes';
+import { inviteCardHidden, nextInviteCardMark, readInviteCardMark } from '@/lib/inviteCardSnooze';
 
 /**
  * A provider connect code from sign-up or a connect link, kept on this device until the family connects.
@@ -71,8 +72,9 @@ export async function clearFreshFamily(): Promise<void> {
 }
 
 /**
- * Today's start cards, each put away once for the family it showed for (its id is what's kept): the "invite your family"
- * card (InviteNextCard) and the "where are things right now" card (StartDetailsCard), answered or put off.
+ * Today's start cards, put away for the family they showed for: the "invite your family" card (InviteNextCard), which
+ * comes back later while the person is still on their own, and the "where are things right now" card
+ * (StartDetailsCard), answered or put off once (its family id is what's kept).
  */
 const INVITE_CARD_KEY = 'fb.inviteCardDismissed';
 const DETAILS_KEY = 'fb.startDetailsDone';
@@ -82,8 +84,15 @@ const markFor = async (key: string, familyId?: string | null) => {
   if (familyId) await AsyncStorage.setItem(key, familyId).catch(() => {});
 };
 
-export const inviteCardDismissed = (familyId?: string | null) => markedFor(INVITE_CARD_KEY, familyId);
-export const dismissInviteCard = (familyId?: string | null) => markFor(INVITE_CARD_KEY, familyId);
+// The invite card comes back while the person is still on their own (src/lib/inviteCardSnooze.ts): after 3 days,
+// then 14, then not at all.
+const inviteCardMark = async () => readInviteCardMark(await AsyncStorage.getItem(INVITE_CARD_KEY).catch(() => null));
+export const inviteCardDismissed = async (familyId?: string | null) => inviteCardHidden(await inviteCardMark(), familyId, Date.now());
+export const dismissInviteCard = async (familyId?: string | null) => {
+  if (!familyId) return;
+  const next = nextInviteCardMark(await inviteCardMark(), familyId, Date.now());
+  await AsyncStorage.setItem(INVITE_CARD_KEY, JSON.stringify(next)).catch(() => {});
+};
 export const startDetailsDone = (familyId?: string | null) => markedFor(DETAILS_KEY, familyId);
 export const markStartDetailsDone = (familyId?: string | null) => markFor(DETAILS_KEY, familyId);
 

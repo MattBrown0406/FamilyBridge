@@ -190,6 +190,8 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     // Plain rules with nothing to stand in for: Live Coaching's "listening stopped by itself" and the demo's persona switch.
     if (!(name in deps) && name === '@/lib/liveListening') return loadModule('src/lib/liveListening.ts', {});
     if (!(name in deps) && name === '@/lib/demoPersona') return loadModule('src/lib/demoPersona.ts', {});
+    // When the invite card comes back after "Not now": plain rules with no imports (invite-card-returns.test.ts tests them).
+    if (!(name in deps) && name === '@/lib/inviteCardSnooze') return loadModule('src/lib/inviteCardSnooze.ts', {});
     assert.ok(name in deps, `Missing dependency: ${name}`);
     return deps[name];
   }, exports, ...Object.values(globals));
