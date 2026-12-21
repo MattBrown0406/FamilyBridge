@@ -2,6 +2,7 @@
 // intervention letter. Returns structured JSON the app shows for the family to review — nothing
 // is saved here, and nothing is added to the family's plan until they confirm it in the app.
 import Anthropic from 'npm:@anthropic-ai/sdk@0.137.0';
+import { MODEL, schemaFailed } from '../_shared/model.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { plusRequired } from '../_shared/plus.ts';
 import { readJson, tooLarge } from '../_shared/body.ts';
@@ -204,14 +205,14 @@ Deno.serve(async (req) => {
 
   try {
     const r = await client.messages.create({
-      model: 'claude-sonnet-5',
+      model: MODEL,
       max_tokens: 16000,
       thinking: { type: 'adaptive' },
       output_config: { effort: mode === 'lab' ? 'low' : 'medium', format: { type: 'json_schema', schema: letter3 ? LETTER3_SCHEMA : SCHEMAS[mode] } },
       system: [{ type: 'text', text: letter3 ? LETTER3_SYSTEM : SYSTEM[mode], cache_control: { type: 'ephemeral' } }],
       messages: [{ role: 'user', content }],
     }, AI_REQUEST);
-    if (r.stop_reason === 'refusal') return json({ error: "The AI couldn't help with this one." }, 422);
+    if (r.stop_reason === 'refusal' || schemaFailed(r.stop_reason)) return json({ error: "The AI couldn't help with this one." }, 422);
     if (r.stop_reason === 'max_tokens') return json({ error: 'That document is too long. Try fewer pages.' }, 422);
     const out = r.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map((b) => b.text).join('');
     return json({ result: JSON.parse(out) });

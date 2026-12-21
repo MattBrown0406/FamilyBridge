@@ -4,6 +4,7 @@
 // stay in the stored read, neutral, for app builds up to 6.3.x (see legacyFields).
 // Called by the app (a family helper, never the person in recovery) or daily by pg_cron.
 import Anthropic from 'npm:@anthropic-ai/sdk@0.137.0';
+import { MODEL, schemaFailed } from '../_shared/model.ts';
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { pauseSummary } from '../_shared/pause.ts';
 import { freeLimitReached, plusRequired } from '../_shared/plus.ts';
@@ -353,14 +354,14 @@ async function generate(admin: SupabaseClient, fid: string, trigger: 'manual' | 
   const ask = lang === 'es' ? '\n\nWrite every free-text field in Spanish (tú). Keep enum values, member codes and exact quotes as they are.' : '';
 
   const r = await client.messages.create({
-    model: 'claude-sonnet-5',
+    model: MODEL,
     max_tokens: 16000,
     thinking: { type: 'adaptive' },
     output_config: { effort: 'medium', format: { type: 'json_schema', schema: SCHEMA } },
     system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],
     messages: [{ role: 'user', content: `${fence(lines.join('\n\n'))}${ask}` }],
   }, AI_REQUEST);
-  if (r.stop_reason === 'refusal' || r.stop_reason === 'max_tokens') throw new Error(`stop: ${r.stop_reason}`);
+  if (r.stop_reason === 'refusal' || r.stop_reason === 'max_tokens' || schemaFailed(r.stop_reason)) throw new Error(`stop: ${r.stop_reason}`);
   const out = JSON.parse(r.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map((b) => b.text).join(''));
 
   // Member codes → real member ids (unknown codes are dropped). Coaching is for helpers only: never anyone in recovery.

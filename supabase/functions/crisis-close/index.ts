@@ -4,6 +4,7 @@
 // features, store a crisis_session_reports row, and email it to the crisis report address. Unsent emails are retried
 // on later runs.
 import Anthropic from 'npm:@anthropic-ai/sdk@0.137.0';
+import { MODEL } from '../_shared/model.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { esc, sendEmail } from '../_shared/email.ts';
 import { PLAYBOOK_RECORDS } from '../_shared/playbook.ts';
@@ -222,7 +223,7 @@ Deno.serve(async (req) => {
         const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY'), timeout: Math.min(120_000, left), maxRetries: 0 });
         const lines = transcript.map((t) => `[${t.at}] ${quote(t.from)}${t.urgent ? ' [URGENT]' : ''}: ${quote(t.text)}`).join('\n');
         const r = await client.messages.create({
-          model: 'claude-sonnet-5',
+          model: MODEL,
           max_tokens: 16000,
           thinking: { type: 'adaptive' },
           output_config: { effort: 'medium' },

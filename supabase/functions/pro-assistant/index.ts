@@ -2,6 +2,7 @@
 // limits it to what the practice may see: on a family its paid plan covers, every family-wide area plus each person's
 // own items under their signed release; otherwise exactly what the family agreed to share.
 import Anthropic from 'npm:@anthropic-ai/sdk@0.137.0';
+import { MODEL } from '../_shared/model.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { paidPlanRequired } from '../_shared/plus.ts';
 import { readJson, tooLarge } from '../_shared/body.ts';
@@ -269,7 +270,7 @@ Deno.serve(async (req) => {
 
   try {
     const response = await client.messages.create({
-      model: 'claude-sonnet-5',
+      model: MODEL,
       max_tokens: 16000,
       thinking: { type: 'adaptive' },
       output_config: { effort: 'medium' },
