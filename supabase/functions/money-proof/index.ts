@@ -6,6 +6,7 @@
 // allowance, but a family has at most DAILY_CHECKS a day. Without the AI (no consent, a failure, the day's checks used)
 // the file goes to parents as "not checked by AI", never as looking OK.
 import Anthropic from 'npm:@anthropic-ai/sdk@0.137.0';
+import { MODEL, schemaFailed } from '../_shared/model.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { readJson, SMALL_BODY, tooLarge } from '../_shared/body.ts';
 import { type AiReading, type CheckKind, type MoneyCheck, notChecked, pacificDay, sniffType, verdictFrom } from '../_shared/moneyCheck.ts';
@@ -226,14 +227,14 @@ async function handle(req: Request, onFail: { fallback?: () => Promise<Response>
 
   try {
     const res = await client.messages.create({
-      model: 'claude-sonnet-5',
+      model: MODEL,
       max_tokens: 4000,
       thinking: { type: 'adaptive' },
       output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
       system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],
       messages: [{ role: 'user', content }],
     }, AI_REQUEST);
-    if (res.stop_reason === 'refusal' || res.stop_reason === 'max_tokens') return record(notChecked('ai_unavailable', duplicate));
+    if (res.stop_reason === 'refusal' || res.stop_reason === 'max_tokens' || schemaFailed(res.stop_reason)) return record(notChecked('ai_unavailable', duplicate));
     const out = res.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map((b) => b.text).join('');
     const reading = JSON.parse(out) as AiReading;
     await keepHash();

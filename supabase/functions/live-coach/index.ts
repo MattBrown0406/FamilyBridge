@@ -1,6 +1,7 @@
 // Live Coaching: the phone transcribes a conversation on-device and sends the recent text here.
 // We return a glanceable cue (or a suggested line, or an end-of-call debrief). Nothing is stored.
 import Anthropic from 'npm:@anthropic-ai/sdk@0.137.0';
+import { MODEL } from '../_shared/model.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { plusRequired } from '../_shared/plus.ts';
 import { readJson, tooLarge } from '../_shared/body.ts';
@@ -216,7 +217,7 @@ Deno.serve(async (req) => {
 
   try {
     const r = await client.messages.create({
-      model: 'claude-sonnet-5',
+      model: MODEL,
       max_tokens: 6000,
       thinking: { type: 'adaptive' },
       output_config: { effort: kind === 'debrief' ? 'medium' : 'low' },

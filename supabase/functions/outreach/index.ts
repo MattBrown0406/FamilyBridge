@@ -2,6 +2,7 @@
 // short, warm, no-lecture style CRAFT teaches, or suggests replies to what the loved one sent.
 // Deploy: supabase functions deploy outreach --no-verify-jwt (auth is checked below). Uses ANTHROPIC_API_KEY.
 import Anthropic from 'npm:@anthropic-ai/sdk@0.137.0';
+import { MODEL, schemaFailed } from '../_shared/model.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { freeLimitReached, plusRequired, refundFreeAi, useFreeAi } from '../_shared/plus.ts';
 import { readJson, tooLarge } from '../_shared/body.ts';
@@ -152,14 +153,14 @@ Deno.serve(async (req) => {
 
   try {
     const r = await client.messages.create({
-      model: 'claude-sonnet-5',
+      model: MODEL,
       max_tokens: 4000,
       thinking: { type: 'adaptive' },
       output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
       system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],
       messages: [{ role: 'user', content: lines.join('\n\n') }],
     }, AI_REQUEST);
-    if (r.stop_reason === 'refusal' || r.stop_reason === 'max_tokens') {
+    if (r.stop_reason === 'refusal' || r.stop_reason === 'max_tokens' || schemaFailed(r.stop_reason)) {
       await giveBack();
       return json({ error: 'unavailable' }, 422);
     }

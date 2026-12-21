@@ -9,6 +9,7 @@
 // a paid practice): 10 practices a day. Sessions are private to the person who practiced.
 // Deploy: supabase functions deploy rehearse --no-verify-jwt (auth is checked below). Secret: ANTHROPIC_API_KEY.
 import Anthropic from 'npm:@anthropic-ai/sdk@0.137.0';
+import { MODEL, schemaFailed } from '../_shared/model.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { plusRequired } from '../_shared/plus.ts';
 import { readJson, tooLarge } from '../_shared/body.ts';
@@ -59,7 +60,6 @@ const DELIVERY: Record<Temperament, { stability: number; style: number }> = {
 };
 type Line = { role: 'user' | 'partner'; text: string };
 
-const MODEL = 'claude-sonnet-5';
 const MAX_TURNS = 12;
 const PLUS_PER_DAY = 10;
 const BREAK = '[[BREAK]]';
@@ -405,7 +405,7 @@ async function writeDebrief(db: Row, s: Row, transcript: Line[], release: () => 
   const raw = res.content.find((b): b is Anthropic.TextBlock => b.type === 'text')?.text ?? '';
   let d: Row;
   try {
-    if (res.stop_reason === 'refusal' || res.stop_reason === 'max_tokens') throw new Error(String(res.stop_reason));
+    if (res.stop_reason === 'refusal' || res.stop_reason === 'max_tokens' || schemaFailed(res.stop_reason)) throw new Error(String(res.stop_reason));
     d = JSON.parse(raw) as Row;
   } catch (e) {
     console.error('rehearse debrief unusable', res.stop_reason, e);

@@ -37,6 +37,8 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     if (!(name in deps) && /^@\/data\/features\/[a-z]+$/i.test(name)) return loadModule(`src/${name.slice(2)}.ts`, deps);
     // The medication note's wording and rules are plain functions with no imports: the real ones.
     if (!(name in deps) && /(^|\/)_shared\/mat\.ts$/.test(name)) return loadModule('supabase/functions/_shared/mat.ts', {});
+    // The Claude model and its schema-failure check (December 21): plain constants, the real ones.
+    if (!(name in deps) && /(^|\/)_shared\/model\.ts$/.test(name)) return loadModule('supabase/functions/_shared/model.ts', {});
     // square.ts's admin email goes through the real sender, with the test's own Deno and fetch.
     if (!(name in deps) && name === './email.ts' && path.endsWith('_shared/square.ts')) return loadModule('supabase/functions/_shared/email.ts', {}, globals);
     // The shared coaching playbook (7.0) is frozen text with no imports: the real one.
