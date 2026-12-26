@@ -21,6 +21,9 @@ create temp table perm_tables (name text primary key, area text not null
 -- area 'server': RLS on and NO policy, so only service_role / SECURITY DEFINER code reaches the rows.
 insert into perm_tables(name, area) values
   -- added by 20261128 (money_final, server_final) and 7.0 tracks B/C (20261201*)
+  ('helper_steps', 'server'),
+  ('helper_decisions', 'server'),
+  ('helper_breaks', 'server'),
   ('ai_attempts', 'server'),
   ('crisis_check_usage', 'server'),
   ('code_misses', 'server'),  -- 20261202: wrong codes per account per hour (preview_org counts, the code RPCs check)
@@ -190,6 +193,8 @@ insert into perm_functions(signature, access) values
   -- authenticated: any signed-in user may call these RPCs (each checks who is asking inside); never anon.
   ('active_labs()', 'authenticated'),
   ('ai_allowance(p_family uuid)', 'authenticated'),
+  ('helper_programs(p_family uuid, p_member uuid, p_day date, p_command jsonb)', 'authenticated'),
+  ('retire_helper_programs()', 'trigger'),
   ('alignment_map(p_family uuid)', 'authenticated'),
   ('answer_chat_release(p_family uuid, p_org uuid, p_answer text, p_name text, p_version integer, p_language text)', 'authenticated'),
   ('answer_directory_request(p_request uuid, p_accept boolean, p_note text)', 'authenticated'),

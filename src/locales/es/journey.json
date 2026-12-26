@@ -1,0 +1,316 @@
+{
+  "title": "Programas familiares",
+  "subtitle": "Haz un reinicio de siete días, practica decisiones, planea descansos y repasa el mes.",
+  "today": "Programas familiares · Empezar o seguir",
+  "intro": "Elige lo que te ayude hoy. Puedes hacer tu parte aunque nadie más esté listo.",
+  "demo": "La demo guarda respuestas en este dispositivo. Usa solo datos ficticios.",
+  "off": "Estos programas están disponibles para familiares de apoyo si se activan para su familia.",
+  "loading": "Cargando tu progreso…",
+  "error": "No pudimos confirmar los últimos cambios. Actualiza y revisa antes de volver a intentarlo.",
+  "refresh": "Actualizar",
+  "plus": "Conoce Family Plus",
+  "done": "Marcar como hecho",
+  "undo": "Hecho · Deshacer",
+  "programLink": "Probar una lección familiar",
+  "safety": "Ver ayuda en crisis y seguridad",
+  "open": "Abrir herramienta relacionada",
+  "reset": {
+    "title": "Reinicio familiar de siete días",
+    "sub": "Prueba un pequeño cambio al día y luego crea un plan de 30 días.",
+    "stage": {
+      "active": "Empieza con lo que controlas hoy. Puedes ofrecer ayuda sin forzar una decisión.",
+      "treatment": "Aprovechen este tiempo para prepararse. Pregunten qué apoyo desea su ser querido al volver a casa.",
+      "recovery": "Deja espacio para la independencia. Pide permiso antes de dar recordatorios o preguntar cómo va."
+    },
+    "privacy": "Avanza a tu ritmo. Tu progreso y tus notas son privados. Los cambios en otras herramientas siguen sus reglas de privacidad.",
+    "progress": "{{n}} de 7 días completados",
+    "day": "Día {{n}}",
+    "finish": "Completar día {{n}}",
+    "note": "Reflexión privada (opcional)",
+    "review": "Tu repaso privado",
+    "reopen": "Reabrir el último día y borrar su respuesta guardada",
+    "road": "Tus próximos 30 días",
+    "sample": "Prueben esto en su próxima reunión. {{scenario}}",
+    "plus": "Conserva este plan gratis. Family Plus añade seguimiento durante los próximos 30 días, todas las lecciones semanales y práctica con su pacto.",
+    "days": {
+      "1": {
+        "title": "Identifica lo más difícil",
+        "prompt": "Elige algo que te facilitaría la semana. Puedes cambiar el tema sugerido.",
+        "tool": "Explorar este tema"
+      },
+      "2": {
+        "title": "Reconoce un conflicto recurrente",
+        "prompt": "Piensa en «{{focus}}». ¿Qué pasa justo antes de un desacuerdo? Describe un momento sin culpar.",
+        "tool": "Ver en qué coincidimos"
+      },
+      "3": {
+        "title": "Define un límite",
+        "prompt": "Usa el momento de ayer. Completa «Si vuelve a pasar, voy a…» con algo que puedas hacer sin riesgo.",
+        "tool": "Revisar límites"
+      },
+      "4": {
+        "title": "Ensaya la primera frase",
+        "prompt": "Di tu límite en voz alta. Expresa cariño, di lo que puedes hacer y pregunta cómo le parece.",
+        "tool": "Preparar una conversación"
+      },
+      "5": {
+        "title": "Buscar una respuesta común",
+        "prompt": "Pregunta a otro familiar cómo respondería. Escribe una frase que ambos puedan usar. Si estás a solas, redacta la tuya.",
+        "tool": "Revisar nuestro pacto"
+      },
+      "6": {
+        "title": "Planea un descanso",
+        "prompt": "Elige una hora para descansar. ¿Quién podría cubrir una tarea y qué te ayudaría a descansar?",
+        "tool": "Buscar apoyo para ti"
+      },
+      "7": {
+        "title": "Conserva un cambio",
+        "prompt": "Lee tus notas abajo. ¿Qué fue más fácil? Elige algo para repetir la próxima semana y algo para dejar atrás.",
+        "tool": "Planear una reunión familiar"
+      }
+    },
+    "focus": {
+      "safety": "Anota quién pedirá ayuda, dónde encontrar naloxona y cómo indicar tu dirección.",
+      "treatment": "Revisa una opción de tratamiento y pregunta cómo quiere tu ser querido recibir esa información.",
+      "talking": "Practica una conversación de cinco minutos donde repitas lo que entendiste antes de dar consejos.",
+      "money": "Acuerden una pausa antes de gastar. Elijan una factura que puedan pagar directamente según sus posibilidades.",
+      "boundaries": "Practica un límite que puedas mantener aunque otros discrepen. Anota una alternativa.",
+      "relapse": "Pide permiso para revisar el plan de seguridad y elijan a quién llamar si algo cambia.",
+      "myself": "Programa un descanso habitual y avisa a alguien de confianza cuándo no estarás disponible."
+    },
+    "week": {
+      "1": "Días 1–7 · Probar",
+      "2": "Días 8–14 · Ajustar",
+      "3": "Días 15–21 · Practicar",
+      "4": "Días 22–28 · Reunirse",
+      "5": "Días 29–30 · Repasar"
+    },
+    "roadmap": {
+      "2": "Revisa un límite relacionado con «{{focus}}». Conserva la parte que pudiste cumplir.",
+      "3": "Hagan una lección juntos. Apliquen una frase a «{{focus}}» y comparen cómo se sintieron.",
+      "4": "Hagan una reunión breve. Elijan una responsabilidad para compartir el próximo mes.",
+      "5": "Revisa el impacto de este mes. Nombra un cambio que valga la pena mantener y elige tu próximo paso."
+    }
+  },
+  "simulator": {
+    "title": "Simulador de decisiones familiares",
+    "sub": "Respondan por separado, comparen opciones y busquen una respuesta que todos apoyen.",
+    "how": "Práctica de {{month}}. Cada persona responde una vez por situación. Usen la misma situación y versión del pacto para comparar.",
+    "follow": "Usar la respuesta del pacto de arriba",
+    "version": "Nuestro pacto · Versión {{n}}",
+    "consent": "Puedes usar el pacto actual en esta pantalla. No se envía texto a la IA ni se añade al pacto. Esto abre una ronda aparte.",
+    "standard": "Volver a la práctica normal",
+    "personal": "Usar nuestro pacto en esta ronda",
+    "create": "Añadir una respuesta al pacto",
+    "plus": "Practicar con nuestro pacto · Plus",
+    "privacy": "Al enviar, tu primera respuesta queda fija. Quienes respondan verán totales sin nombres. En grupos pequeños podrían deducir tu elección.",
+    "vote": "Enviar mi primera respuesta",
+    "results": "Respuestas hasta ahora · {{n}}",
+    "wait": "Invita a otro familiar a probar la misma ronda. Mientras esperas, considera los posibles efectos de cada opción.",
+    "discuss": "Comenten las ventajas y los riesgos. Luego cada persona puede apoyar una respuesta y cambiar de opinión al conversar.",
+    "counts": "Primera opción {{n}} · Apoyo actual {{support}}",
+    "mine": "Mi primera opción",
+    "pactEffect": "Un mensaje coherente puede evitar confusión. Verifiquen que el acuerdo siga siendo adecuado y seguro.",
+    "backed": "Apoyo esta respuesta",
+    "back": "Apoyar esta respuesta",
+    "agreed": "Todos los que respondieron apoyan esta opción",
+    "practice": "Es un acuerdo de práctica. El pacto familiar solo cambia si lo editan allí.",
+    "review": "Revisar nuestro pacto familiar",
+    "meet": "Hablar en una reunión familiar",
+    "money": {
+      "title": "Dinero para hotel",
+      "question": "«Necesito $90 para una habitación esta noche. ¿Me mandas efectivo ya?»",
+      "a0": "Mandar el efectivo enseguida",
+      "a1": "Preguntar si está a salvo y ofrecer pagar al hotel",
+      "a2": "Ayudar a buscar otro lugar seguro",
+      "effect0": "Puede aliviar la urgencia. Tal vez gastes más de lo que puedes o no sepas si se reservó la habitación.",
+      "effect1": "El pago directo puede cubrir la necesidad con un límite. El hotel quizá pida identificación o depósito.",
+      "effect2": "Protege tu presupuesto. Verifica que haya una opción segura disponible esta noche."
+    },
+    "housing": {
+      "title": "Volver a casa",
+      "question": "«Mi contrato termina el viernes. ¿Puedo volver a casa?»",
+      "a0": "Aceptar sin consultar a los demás",
+      "a1": "Hablar hoy de seguridad y expectativas en familia",
+      "a2": "Ofrecer ayuda para buscar otra vivienda",
+      "effect0": "La rapidez puede aliviar la preocupación. Otras personas de la casa podrían sentirse excluidas de una decisión importante.",
+      "effect1": "Una conversación permite expresar límites. Fijen una hora para responder antes del plazo.",
+      "effect2": "Puede proteger los límites actuales. Revisen juntos disponibilidad, costos y alternativas."
+    },
+    "ride": {
+      "title": "Traslado de última hora",
+      "question": "«Me quedé sin transporte al grupo. ¿Puedes salir del trabajo para llevarme?»",
+      "a0": "Salir del trabajo para llevarle",
+      "a1": "Pedir ayuda a otro familiar disponible",
+      "a2": "Buscar transporte o una opción virtual",
+      "effect0": "Quizá lleguen a tiempo. Las interrupciones frecuentes podrían poner en riesgo tu empleo.",
+      "effect1": "Repartir la tarea puede aliviar la carga. Confirmen el traslado antes de darlo por hecho.",
+      "effect2": "Esto crea una alternativa. Comprueben si la ruta o la reunión virtual les sirve."
+    }
+  },
+  "caregiver": {
+    "0": "Nunca",
+    "1": "Algunos días",
+    "2": "Casi todos los días",
+    "3": "Todos los días",
+    "title": "Prevención del agotamiento",
+    "sub": "Revisa tu carga en privado y organiza un descanso con otros familiares.",
+    "private": "Piensa en la última semana. Esta reflexión no es un diagnóstico. Si lo eliges, se guarda solo tu total diario. Solo tú lo ves.",
+    "q0": "¿Con qué frecuencia la preocupación interrumpió tu sueño?",
+    "q1": "¿Con qué frecuencia sentiste que todo dependía de ti?",
+    "q2": "¿Con qué frecuencia dejaste tus necesidades de lado para ayudar?",
+    "score": "Tu carga · {{n}}/9",
+    "low": "Cuida una rutina que te haga bien. Ofrece cubrir un turno solo si puedes.",
+    "medium": "Elige una tarea para delegar esta semana. Reserva ese tiempo para descansar o asistir a un grupo.",
+    "high": "Pide relevo hoy. Considera hablar con un terapeuta o profesional de salud de confianza sobre tus necesidades.",
+    "support": "Buscar apoyo para mí",
+    "save": "Guardar mi total en privado",
+    "remove": "Guardado hoy ({{n}}/9) · Borrar total",
+    "rotation": "Descansos y relevos",
+    "shared": "Al publicar, los familiares de apoyo ven tu nombre, fecha, franja horaria, tarea y quién te releva. Tomen turnos y confirmen la hora directamente. El tablero no envía avisos.",
+    "ask": "Pedir un descanso",
+    "request": "Publicar solicitud para familiares",
+    "posted": "Ya tienes un turno en ese horario",
+    "prev": "Antes",
+    "next": "Después",
+    "morning": "Mañana",
+    "afternoon": "Tarde",
+    "evening": "Noche",
+    "calls": "Llamadas",
+    "rides": "Traslados",
+    "meals": "Comidas",
+    "needs": "{{name}} pide ayuda · {{task}}",
+    "covered": "Relevo de {{name}}",
+    "waiting": "Esperando a alguien disponible",
+    "cancel": "Cancelar mi solicitud",
+    "take": "Puedo cubrir este turno",
+    "release": "Dejar mi turno"
+  },
+  "transitions": {
+    "title": "Transiciones en recuperación",
+    "sub": "Elige un plan para tratamiento, regreso a casa, trabajo o una fecha importante.",
+    "suggested": "Sugerencia según la etapa y prioridades de tu familia · {{name}}. Elige cualquier plan.",
+    "practice": "Preparar esta conversación",
+    "private": "Tu lista es privada · {{n}} de 4 completados",
+    "boundary": "Revisar y actualizar límites",
+    "review": "Revisar juntos en una reunión",
+    "week": {
+      "1": "Semana 1",
+      "2": "Semana 2",
+      "3": "Semana 3",
+      "4": "Semana 4"
+    },
+    "urgent": {
+      "1": "Ahora mismo",
+      "2": "Primer día",
+      "3": "Días 2 y 3",
+      "4": "Una semana después"
+    },
+    "prepare": {
+      "1": "Consulta disponibilidad, costos y requisitos de ingreso. Avanza hoy mismo si quieren ayuda.",
+      "2": "Acuerden qué traslados, pagos y visitas pueden ofrecer. Fijen un límite para cada uno.",
+      "3": "Con permiso, organicen el cuidado de mascotas, niños o mandados.",
+      "4": "Revisen el plan con su ser querido y pregunten quién puede recibir noticias.",
+      "title": "Prepararse para el tratamiento",
+      "talk": "«Si quieres ver opciones, ¿prefieres que te escuche, que llamemos juntos o que te dé espacio?»"
+    },
+    "home": {
+      "1": "Con permiso, revisen las instrucciones de alta y contactos de seguimiento. Revisen el plan de sobredosis y la naloxona disponible.",
+      "2": "Hablen de visitas, privacidad y horas de descanso antes de la noche.",
+      "3": "Confirmen el transporte a la próxima cita y propongan comer juntos sin presión.",
+      "4": "Pregunten qué ayudas conviene mantener y cuáles dejar.",
+      "title": "Primeras 72 horas en casa",
+      "talk": "«¿Qué te ayudaría la primera noche? Podemos darte tranquilidad o compañía»."
+    },
+    "month": {
+      "1": "Elijan una hora semanal que cualquiera pueda cambiar o rechazar.",
+      "2": "Acuerden cuándo insistir tras una llamada sin respuesta y cuándo dar espacio.",
+      "3": "Repartan una tarea doméstica y programen descansos para quienes ayudan.",
+      "4": "Celebren un hábito familiar y eliminen un seguimiento innecesario.",
+      "title": "Primeros 30 días",
+      "talk": "«¿Cada cuánto quieres que te preguntemos cómo vas este mes?»"
+    },
+    "work": {
+      "1": "Organicen transporte, descanso y citas según el nuevo horario.",
+      "2": "Acuerden quién puede contactar al centro de estudios o trabajo y qué debe quedar en privado.",
+      "3": "Practiquen cómo responder a una invitación que interfiera con la recuperación.",
+      "4": "Revisen la carga de trabajo y pregunten antes de cambiar responsabilidades.",
+      "title": "Estudios o trabajo",
+      "talk": "«¿Qué te ayudaría la primera semana de vuelta? ¿Qué prefieres hacer por tu cuenta?»"
+    },
+    "finances": {
+      "1": "Elijan una factura para transferir poco a poco y revisen el vencimiento.",
+      "2": "Fijen un límite para la ayuda familiar y decidan cómo manejar excepciones.",
+      "3": "Ensayen una petición de dinero extra sin culpas ni presión.",
+      "4": "Revisen si el acuerdo funciona para ambos presupuestos.",
+      "title": "Independencia económica",
+      "talk": "«¿Qué gasto puedes asumir ahora? Pongamos fecha para revisarlo»."
+    },
+    "return": {
+      "1": "Ante posible sobredosis o peligro inmediato, llama ya a emergencias. Una vez a salvo, revisen el plan de respuesta.",
+      "2": "Elijan un lugar seguro para los niños y quién se encargará del transporte. Eviten confrontaciones.",
+      "3": "Ofrezcan contacto con apoyo profesional y organicen descansos para la familia.",
+      "4": "Revisen lo que ayudó sin culpar y actualicen contactos de emergencia.",
+      "title": "Retorno al consumo",
+      "talk": "«Me importas. ¿Estás a salvo ahora? ¿Podemos buscar apoyo juntos?»"
+    },
+    "six": {
+      "1": "Identifiquen una responsabilidad que su ser querido ya maneja.",
+      "2": "Consideren eliminar un recordatorio de común acuerdo.",
+      "3": "Prueben una actividad familiar ajena a la recuperación.",
+      "4": "Pregunten cómo se sintió el cambio y acuerden cuándo revisarlo.",
+      "title": "Seis meses",
+      "talk": "«¿Dónde quieres más independencia? ¿Qué apoyo aún te sirve?»"
+    },
+    "year": {
+      "1": "Pidan permiso antes de celebrar o compartir la fecha.",
+      "2": "Revisen la privacidad y decidan qué acuerdos siguen siendo necesarios.",
+      "3": "Planeen apoyo para un aniversario, fiesta o fecha difícil.",
+      "4": "Elijan una meta familiar para el año próximo aparte de la recuperación.",
+      "title": "Un año",
+      "talk": "«¿Te gustaría celebrar este día o mantenerlo en privado?»"
+    }
+  },
+  "impact": {
+    "title": "Informe de impacto familiar",
+    "sub": "Mira cómo va tu familia y elige tres pasos siguientes.",
+    "private": "Esta vista combina actividad familiar con tus totales privados de carga. No se comparte. La falta de datos no indica cómo va la recuperación.",
+    "last": "Último mes completo",
+    "current": "Mes hasta hoy",
+    "compare": "{{month}} frente a {{previous}}",
+    "prior": "{{previous}} · {{value}}",
+    "none": "Sin datos",
+    "attention": "Conviene revisar · {{areas}}",
+    "celebrate": "Para celebrar este mes · {{wins}}",
+    "encourage": "Los pequeños pasos cuentan. Prueba una acción y vuelve el próximo mes.",
+    "wins": {
+      "alignment": "Más acuerdo",
+      "meetings": "Más reuniones registradas",
+      "held": "Límites más constantes",
+      "load": "Menor carga personal",
+      "goals": "Más metas cumplidas"
+    },
+    "labels": {
+      "alignment": "Acuerdo familiar",
+      "meetings": "Reuniones familiares registradas",
+      "held": "Límites respetados",
+      "load": "Mi carga promedio",
+      "goals": "Metas cumplidas de las previstas"
+    },
+    "detail": {
+      "alignment": "Se basa en temas con al menos tres respuestas.",
+      "meetings": "Aquí solo cuentan las reuniones familiares.",
+      "held": "Porcentaje de límites respetados · {{logs}} registros",
+      "load": "Menor puntuación indica menos carga · {{entries}} días guardados",
+      "goals": "Estado actual de las metas con pasos que vencían ese mes hasta hoy. No se registra cuándo se completaron."
+    },
+    "next": "Tres próximos pasos",
+    "actions": {
+      "alignment": "Comparar respuestas de acuerdo familiar",
+      "meetings": "Elegir tema para una reunión breve",
+      "held": "Revisar un límite que puedas mantener",
+      "load": "Evaluar tu carga y planear un descanso",
+      "goals": "Elegir el próximo paso de una meta"
+    }
+  }
+}

@@ -1,3 +1,5 @@
+import { router } from 'expo-router';
+import { useFeature } from '@/lib/featureSwitches';
 import { Ionicons } from '@expo/vector-icons';
 import { ChatReleasePrompt } from '@/components/care/ChatRelease';
 import { IntakePrompt } from '@/components/intake/IntakeParts';
@@ -16,7 +18,7 @@ import { StartDetailsCard, useStartDetails } from '@/components/StartDetailsCard
 import { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { Screen, Small } from '@/components/ui';
+import { Button, Screen, Small } from '@/components/ui';
 import { addDays, dayKey, fmtDay, fmtDayYear, fmtWhen, money, parseDay } from '@/lib/dates';
 import { apptName } from '@/lib/labels';
 import { forgetPendingRequest } from '@/lib/pendingRequest';
@@ -52,6 +54,7 @@ export default function Home() {
 /** Today, the full app's home (also what the tests mount). */
 export function Today() {
   const plus = usePlus();
+  const programs = useFeature('family_programs');
   const { t } = useTranslation('today');
   const { t: tt } = useTranslation('together');
   const { t: tp } = useTranslation('program');
@@ -208,6 +211,7 @@ export function Today() {
 
       {/* Inviting the family is an offer, after the person's own next step (it never holds anything up). */}
       <InviteNextCard />
+      {helper && (demo || programs) ? <Button kind="secondary" icon="compass" title={t('journey:today')} onPress={() => router.push('/tools/family-programs')} /> : null}
       {/* Shows only when it applies (an SOS session just ended). */}
       <CoachingAfterSosOffer />
       {/* No consult offer from Family Insights reads: since 7.0 they carry no readiness window (an older read's window was

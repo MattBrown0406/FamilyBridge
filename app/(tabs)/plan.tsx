@@ -1,3 +1,4 @@
+import { useFeature } from '@/lib/featureSwitches';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -22,6 +23,7 @@ import { colors, space } from '@/theme';
  * section says what is there and opens its full editor (app/tools/*). Below: how the family works on it together.
  */
 export default function Plan() {
+  const programs = useFeature('family_programs');
   const { t } = useTranslation('together');
   const { t: th } = useTranslation('hubs');
   const { state, me, mode } = useFamily();
@@ -81,6 +83,10 @@ export default function Plan() {
         <HubCard href="/tools/treatment-plan" icon="sunny" color={colors.sage} tint={colors.sageSoft} title={t('hub.window')} sub={t('hub.windowSub', { name: lovedName })} />
       ) : null}
 
+      {helper && (mode === 'demo' || programs) ? (
+        <HubCard href="/tools/family-programs" icon="compass" color={colors.bridge} tint={colors.bridgeSoft}
+          title={t('journey:title')} sub={t('journey:subtitle')} />
+      ) : null}
       <Section title={stage ? th('plan.forStage', { stage: t(`stage.${stage}.name`) }) : th('plan.title')}>{main.map(section)}</Section>
       {more.length ? <Fold title={th('plan.more', { count: more.length })}>{more.map(section)}</Fold> : null}
 
