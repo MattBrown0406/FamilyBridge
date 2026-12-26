@@ -202,6 +202,7 @@ insert into perm_functions(signature, access) values
   -- authenticated: any signed-in user may call these RPCs (each checks who is asking inside); never anon.
   ('active_labs()', 'authenticated'),
   ('ai_allowance(p_family uuid)', 'authenticated'),
+  ('support_center(p_family uuid, p_org uuid, p_action jsonb)', 'authenticated'),
   ('clinical_lifecycle()', 'trigger'),
   ('retire_clinical_bindings()', 'trigger'),
   ('clinical_context(p_release uuid, p_user uuid, p_topic text)', 'server'),
