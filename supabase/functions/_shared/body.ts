@@ -13,7 +13,7 @@ export class BodyTooLarge extends Error {
 }
 
 /** The body as text, at most `max` bytes; throws BodyTooLarge past that. */
-export async function readText(req: Request, max: number): Promise<string> {
+export async function readText(req: Pick<Request, 'headers' | 'body'>, max: number): Promise<string> {
   const declared = Number(req.headers.get('content-length') ?? NaN);
   if (Number.isFinite(declared) && declared > max) throw new BodyTooLarge();
   if (!req.body) return '';

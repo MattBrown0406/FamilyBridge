@@ -27,6 +27,8 @@ export const SWITCH_DEFAULTS = {
   family_programs: false,
   /** Enabled when the shared practice and family program API is installed. */
   organization_programs: false,
+  /** Requires a verified source, current organization clearance and a recipient binding. */
+  clinical_updates: false,
   /** The practice report's outcome measures (alignment, lines held, treatment started). */
   practice_outcomes: true,
   /**

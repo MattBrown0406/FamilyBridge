@@ -56,6 +56,20 @@
     "library": "Choose a photo",
     "files": "Choose a file"
   },
+  "privateUpdates": {
+    "title": "Private updates",
+    "intro": "Choose a topic to check your permission now. Updates close within 30 seconds.",
+    "checking": "Checking permission…",
+    "closed": "No verified update is available. Ask the provider if you need help.",
+    "attendance": "Attendance was confirmed.",
+    "progress": "A phase of treatment was completed.",
+    "appointments": "A family appointment was scheduled.",
+    "discharge": "Discharge is planned. Confirm arrangements with the provider.",
+    "tests": "Results are ready. Contact the provider for details.",
+    "scope": "{{signer}} authorized {{provider}} to share “{{topic}}” with you for this purpose — {{purpose}}. Authorization ends by {{end}} or earlier if withdrawn.",
+    "notice": "42 CFR part 2 prohibits unauthorized use or disclosure of these records.",
+    "hide": "Hide update"
+  },
   "release": {
     "title": "Releases of information",
     "new": "Sign a release",

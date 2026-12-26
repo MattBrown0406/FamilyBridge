@@ -480,3 +480,8 @@ verify_jwt = false
 
 [functions.crisis-check]
 verify_jwt = false
+
+# Validates the user's current session in the function. Internal generic
+# notifications use the same server-only hook convention as notify.
+[functions.clinical-updates]
+verify_jwt = false

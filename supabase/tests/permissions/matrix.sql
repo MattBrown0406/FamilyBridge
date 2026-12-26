@@ -21,6 +21,9 @@ create temp table perm_tables (name text primary key, area text not null
 -- area 'server': RLS on and NO policy, so only service_role / SECURITY DEFINER code reaches the rows.
 insert into perm_tables(name, area) values
   -- added by 20261128 (money_final, server_final) and 7.0 tracks B/C (20261201*)
+  ('clinical_clearances','server'),
+  ('clinical_bindings','server'),
+  ('clinical_audit','server'),
   ('program_enrollments','server'),
   ('program_items','server'),
   ('program_replies','server'),
@@ -199,6 +202,11 @@ insert into perm_functions(signature, access) values
   -- authenticated: any signed-in user may call these RPCs (each checks who is asking inside); never anon.
   ('active_labs()', 'authenticated'),
   ('ai_allowance(p_family uuid)', 'authenticated'),
+  ('clinical_lifecycle()', 'trigger'),
+  ('retire_clinical_bindings()', 'trigger'),
+  ('clinical_context(p_release uuid, p_user uuid, p_topic text)', 'server'),
+  ('begin_clinical_check(p_release uuid, p_user uuid, p_topic text, p_notify boolean)', 'server'),
+  ('finish_clinical_check(p_request uuid, p_result text, p_event uuid, p_reviewer uuid, p_code text, p_until timestamp with time zone)', 'server'),
   ('program_session_time()', 'trigger'),
   ('program_link_changed()', 'trigger'),
   ('program_item_visible(p_item program_items, p_link uuid)', 'server'),
