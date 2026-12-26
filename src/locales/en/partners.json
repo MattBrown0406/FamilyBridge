@@ -147,6 +147,7 @@
   "download": "Download calendar invite",
   "addCalendar": "Add to calendar",
   "invite": "Share calendar invite",
+  "calendarDenied": "Calendar access is off. Allow access in Settings or tap Share calendar invite to send a calendar file.",
   "calendarNote": "Includes the private meeting link. Share only with intended guests. Update or remove calendar entries manually.",
   "calendarLocal": "Saves a one-hour appointment without names or notes. Update or remove it manually.",
   "staffSlots": "Offer a private hour to an alumni family. Check here for bookings and changes.",

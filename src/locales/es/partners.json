@@ -147,6 +147,7 @@
   "download": "Descargar invitación de calendario",
   "addCalendar": "Añadir al calendario",
   "invite": "Compartir invitación",
+  "calendarDenied": "El acceso al calendario está desactivado. Permítelo en Ajustes o toca Compartir invitación de calendario para enviar un archivo.",
   "calendarNote": "Incluye el enlace privado. Comparte solo con invitados. Actualiza o elimina la cita del calendario manualmente.",
   "calendarLocal": "Guarda una cita de una hora sin nombres ni notas. Actualízala o elimínala manualmente.",
   "staffSlots": "Ofrece una hora privada a una familia egresada. Consulta aquí las reservas y los cambios.",
