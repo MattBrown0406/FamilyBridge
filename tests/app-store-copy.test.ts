@@ -48,3 +48,15 @@ test('the password-reset redirect list has the web origin, for the record', () =
   assert.ok(urls.includes('https://familybridge-app.vercel.app/**'));
   assert.ok(urls.includes('https://app.familybridgeapp.com/**'));
 });
+
+test('calendar purpose strings cover saving meetings without asking for reminder or full iOS 17 access', () => {
+  const calendar = expo.plugins.find((p: any) => Array.isArray(p) && p[0] === 'expo-calendar')[1];
+  assert.equal(calendar.writeOnlyAccess, true);
+  assert.equal(calendar.remindersPermission, false);
+  assert.match(calendar.calendarPermission, /save a meeting or appointment/);
+  assert.match(calendar.writeOnlyCalendarPermission, /meeting link/);
+  for (const lang of ['en', 'es']) {
+    const copy = locale(lang, 'partners');
+    assert.ok(copy.calendarDenied.includes(copy.invite));
+  }
+});

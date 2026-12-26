@@ -1,0 +1,8 @@
+Please use fictional details only. From the welcome screen, tap Explore the demo, then As a family.
+
+• Open Family programs from Today. Complete a day of the Seven-Day Family Reset, practice a request for a ride and try the caregiver check-in. Check that the steps and buttons make sense in English and Spanish.
+• Open Life → Our Professionals → Programs and alumni. Explore a sample workshop, then try booking and canceling an alumni appointment. Demo bookings are simulated.
+• For a test meeting, tap Add to calendar. Verify the local time, one-hour duration, generic title and meeting link. Try canceling the calendar editor, then saving. On iOS 16, test declining permission and using Share calendar invite instead. Use a private test calendar and remove the event afterward. Calendar changes are manual.
+• In the professional demo, open Practice → Family programs and alumni. Try the Academy, Meetings and Alumni booking tabs. Check the layout on iPhone and iPad.
+
+In TestFlight feedback, include your device model, iOS version, the steps you took and what you expected. Leave out names, meeting links and personal information.

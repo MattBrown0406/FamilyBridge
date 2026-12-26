@@ -3,7 +3,7 @@
     "name": "FamilyBridge",
     "slug": "familybridge",
     "scheme": "familybridge",
-    "version": "7.0.2",
+    "version": "7.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "ios": {
@@ -35,6 +35,15 @@
         }
       ],
       "expo-localization",
+      [
+        "expo-calendar",
+        {
+          "writeOnlyAccess": true,
+          "calendarPermission": "FamilyBridge needs calendar access on this iOS version to let you review and save a meeting or appointment. FamilyBridge does not read your events.",
+          "writeOnlyCalendarPermission": "Save a meeting or appointment you choose to your calendar, including its meeting link.",
+          "remindersPermission": false
+        }
+      ],
       [
         "expo-notifications",
         {

@@ -7,11 +7,11 @@ import { uid } from '@/lib/id';
 
 export function CalendarInvite(event: Invite) {
   const { t } = useTranslation('partners');
-  const [error, fail] = useState(false);
+  const [error, fail] = useState<'calendarDenied' | 'openError' | null>(null);
   const [busy, wait] = useState(false);
   const run = async (share: boolean) => {
     wait(true);
-    fail(false);
+    fail(null);
     const title = t('privateEvent');
     try {
       if (Platform.OS === 'web') {
@@ -33,10 +33,18 @@ export function CalendarInvite(event: Invite) {
         }
       } else {
         const calendar = await import('expo-calendar/legacy');
+        // Expo's native editor checks calendar permission only on iOS before 17.
+        if (Platform.OS === 'ios' && Number.parseInt(String(Platform.Version), 10) < 17) {
+          const permission = await calendar.requestCalendarPermissionsAsync();
+          if (!permission.granted) {
+            fail('calendarDenied');
+            return;
+          }
+        }
         await calendar.createEventInCalendarAsync(calendarDetails(event, title));
       }
     } catch {
-      fail(true);
+      fail('openError');
     } finally {
       wait(false);
     }
@@ -56,7 +64,7 @@ export function CalendarInvite(event: Invite) {
           <Button small kind="ghost" disabled={busy} title={t('invite')} onPress={() => run(true)} />
         ) : null}
       </Row>
-      <Small>{t(error ? 'openError' : event.url ? 'calendarNote' : 'calendarLocal')}</Small>
+      <Small>{t(error ?? (event.url ? 'calendarNote' : 'calendarLocal'))}</Small>
     </>
   );
 }
