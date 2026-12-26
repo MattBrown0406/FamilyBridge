@@ -286,3 +286,13 @@ until that migration reaches `release/7.0`; with it applied, that test and `year
   CLI's storage schema allows, and a `drop column ... cascade` that a later policy now depends on.
 - `supabase/tests/year-end-audit/repairs_before.sql` / `repairs_after.sql` need a half-way replay and are not run in CI.
 - `supabase/tests/audit-backend/run.py` (its own container, baseline commits) is not run in CI.
+
+## Family programs
+
+`helper_steps`, `helper_decisions` and `helper_breaks` are server-only tables. The authenticated
+`helper_programs` RPC requires the current active family helper and the family_programs switch.
+Steps, notes and daily load totals stay private. Each monthly scenario returns only my answer and
+aggregate counts after I answer. A comparison in a small family can make another answer apparent.
+A request explicitly shares the requester, date, time of day, task and volunteer with active helpers.
+Neither practice links nor family membership alone grant access. The `retire_helper_programs` trigger
+clears personal data and assignments when a helper leaves or becomes ineligible.

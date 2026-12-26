@@ -476,6 +476,8 @@ export interface FamilyMeetingRecord {
 }
 
 export interface FamilyState {
+  /** Local demo personas only. Synced programs never enter the family cache. */
+  demoPrograms?: import('./lib/familyPrograms').DemoPrograms;
   version: 1;
   familyId?: string;
   inviteCode?: string;

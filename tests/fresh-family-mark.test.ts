@@ -35,6 +35,8 @@ test('an older mark without a family id is not fresh', async () => {
 
 test('Today\'s first-step card reads the mark for the family on screen', async () => {
   const asked: any[] = [];
+  const allowances: string[] = [];
+  const state = { familyId: 'famB', members: [], focus: 'talking' };
   const el = (type: any, props: any) => ({ type, props });
   const { FirstStepCard } = loadModule('src/components/FirstStepCard.tsx', {
     '@expo/vector-icons': { Ionicons: 'I' },
@@ -46,13 +48,16 @@ test('Today\'s first-step card reads the mark for the family on screen', async (
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
     '@/components/PlusUpsell': { usePlus: () => false },
     '@/lib/firstStep': { firstStep: () => ({ key: 'k', icon: 'i', href: '/' }) },
-    '@/lib/freeAi': { useFreeAi: () => ({ checkUsedUp: async () => false, left: 0 }) },
+    '@/lib/freeAi': { useFreeAi: (kind: string) => { allowances.push(kind); return { left: 0 }; } },
     '@/lib/scores': { canManageFamily: () => true },
     '@/lib/pendingConnect': { clearFreshFamily: async () => {}, clearPendingConnect: async () => {}, readFreshFamily: async (id: any) => { asked.push(id); return null; }, readPendingConnect: async () => null },
-    '@/store/FamilyStore': { useFamily: () => ({ state: { familyId: 'famB', members: [] }, update: () => {}, mode: 'synced', me: { id: 'm' } }) },
+    '@/store/FamilyStore': { useFamily: () => ({ state, update: () => {}, mode: 'synced', me: { id: 'm' } }) },
     '@/theme': { colors: {}, space: () => 0 },
     '@/types': { FAMILY_FOCUSES: ['staying', 'safety'] },
   });
   FirstStepCard({ helper: true });
   assert.deepEqual(asked, ['famB']);
+  state.focus = 'treatment';
+  FirstStepCard({ helper: true });
+  assert.deepEqual(allowances, ['outreach', 'coach'], 'each first step checks its own free allowance');
 });

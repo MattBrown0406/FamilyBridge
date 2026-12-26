@@ -137,6 +137,9 @@
     "confirm": "¿Aplicar tus cambios sobre los valores actuales?",
     "keep": "Conservar copia actual",
     "mood": "Ánimo {{mood}} · estrés {{stress}}",
+    "craving": "Pensamiento obsesivo {{value}}",
+    "sharedMed": "Se comparte con la familia",
+    "privateMed": "Medicamento privado",
     "lists": {
       "appointments": "Citas",
       "meetings": "Reuniones",

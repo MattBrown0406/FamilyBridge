@@ -46,10 +46,16 @@ export default function Subscription() {
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   // A purchase or restore went through in the App Store; the message follows what the family's plan actually shows.
-  const [done, setDone] = useState<'bought' | 'restored' | null>(null);
+  const [done, setDone] = useState<'bought' | 'restored' | 'pending' | null>(null);
   // The wait for the server ended without the family's own Plus showing: say so, and what to do, rather than "it can
   // take a minute" for good (a restore the server had nothing on file for sat there until the next renewal).
   const [notYet, setNotYet] = useState(false);
+  const inFlight = useRef(false);
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
   // The family's own Plus (the same test as ownActive): a sponsored family's premium is already true, so it can't tell
   // whether the purchase has reached the server yet.
   const ownPlus = useRef(ownActive);
@@ -81,47 +87,48 @@ export default function Subscription() {
   // App Store → RevenueCat → our server takes a moment: reload the family until Plus shows. About half a minute; then
   // the screen stops saying it is on its way and says what to do (SETTLE_TRIES reads, 3 s apart).
   const settle = async () => {
-    for (let i = 0; i < SETTLE_TRIES && !ownPlus.current; i++) {
+    for (let i = 0; i < SETTLE_TRIES && active.current && !ownPlus.current; i++) {
       await refresh().catch(() => {});
       await new Promise((r) => setTimeout(r, 3000));
     }
-    if (!ownPlus.current) setNotYet(true);
+    if (active.current && !ownPlus.current) setNotYet(true);
   };
 
-  const purchase = async (p: PurchasesPackage) => {
-    setBusy(p.identifier);
+  // A second tap can land before React disables the buttons. Keep both actions
+  // locked through the family refresh, including the wait for the webhook.
+  const transact = async (pkg?: PurchasesPackage) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setBusy(pkg?.identifier ?? 'restore');
     setMsg(null);
     setDone(null);
     setNotYet(false);
     try {
-      const ok = await buy(p);
-      if (ok) setDone('bought');
-      else setMsg(t('pending'));
+      if (pkg) {
+        // A completed store transaction can reach our server before the SDK
+        // reports the entitlement. In either case the family's plan decides.
+        const confirmed = await buy(pkg);
+        setDone(confirmed ? 'bought' : 'pending');
+      } else {
+        if (!(await restore())) return setMsg(t('nothingToRestore'));
+        setDone('restored');
+      }
+      await settle();
     } catch (e) {
-      const cancelled = (e as { userCancelled?: boolean })?.userCancelled;
-      // Ask to Buy or a held payment: nothing was refused, and it can still be charged once approved.
-      if (!cancelled) setMsg(t(isPaymentPending(e) ? 'paymentPending' : 'failed'));
-      return;
+      if (!pkg) setMsg(t('restoreFailed'));
+      else if (!(e as { userCancelled?: boolean })?.userCancelled) {
+        setMsg(t(isPaymentPending(e) ? 'paymentPending' : 'failed'));
+      }
     } finally {
+      inFlight.current = false;
       setBusy(null);
     }
-    await settle();
   };
 
-  const restoreAll = async () => {
-    setBusy('restore');
-    setMsg(null);
-    setDone(null);
-    setNotYet(false);
-    try {
-      if (!(await restore())) return setMsg(t('nothingToRestore'));
-      setDone('restored');
-    } catch {
-      return setMsg(t('restoreFailed'));
-    } finally {
-      setBusy(null);
-    }
-    await settle();
+  const receiptMessage = () => {
+    if (ownActive) return t(done === 'restored' ? 'restored' : 'thanks');
+    if (notYet) return t(done === 'restored' ? 'restoreNotYet' : 'purchaseNotYet');
+    return t(done === 'pending' ? 'pending' : 'received');
   };
 
   return (
@@ -171,7 +178,7 @@ export default function Subscription() {
         ))}
       </Card>
 
-      {!ownActive && (!sponsored || sponsorEndsSoon) ? (
+      {!done && !ownActive && (!sponsored || sponsorEndsSoon) ? (
         mode === 'demo' ? (
           <Intro icon="information-circle">{t(process.env.EXPO_PUBLIC_DEMO_SITE === '1' ? 'demoSite' : 'demo')}</Intro>
         ) : !storeReady ? (
@@ -199,16 +206,16 @@ export default function Subscription() {
                 </H2>
               </Row>
               {p.product.description ? <Small>{p.product.description}</Small> : null}
-              <Button title={busy === p.identifier ? t('common:actions.oneMoment') : t('subscribe')} disabled={!!busy} onPress={() => purchase(p)} />
+              <Button title={busy === p.identifier ? t('common:actions.oneMoment') : t('subscribe')} disabled={!!busy} onPress={() => transact(p)} />
             </Card>
           ))
         )
       ) : null}
 
-      {done ? <Body style={{ textAlign: 'center' }}>{ownActive ? t(done === 'restored' ? 'restored' : 'thanks') : notYet ? t(done === 'restored' ? 'restoreNotYet' : 'purchaseNotYet') : t('received')}</Body> : null}
+      {done ? <Body style={{ textAlign: 'center' }}>{receiptMessage()}</Body> : null}
       {msg ? <Body style={{ textAlign: 'center' }}>{msg}</Body> : null}
 
-      {storeReady ? <Button kind="ghost" title={busy === 'restore' ? t('common:actions.oneMoment') : t('restore')} onPress={restoreAll} disabled={!!busy} /> : null}
+      {storeReady ? <Button kind="ghost" title={busy === 'restore' ? t('common:actions.oneMoment') : t('restore')} onPress={() => transact()} disabled={!!busy} /> : null}
       <Small style={{ textAlign: 'center' }}>{t('legal')}</Small>
       <Row style={{ justifyContent: 'center', gap: space(2), flexWrap: 'wrap' }}>
         <Button small kind="ghost" title={t('terms')} onPress={() => Linking.openURL(TERMS_URL)} />

@@ -23,6 +23,8 @@ export const SWITCH_DEFAULTS = {
   whats_going_on: true,
   /** The family's own progress (outcomes proof). */
   family_progress: true,
+  /** Enabled by the migration that installs helper_programs. */
+  family_programs: false,
   /** The practice report's outcome measures (alignment, lines held, treatment started). */
   practice_outcomes: true,
   /**

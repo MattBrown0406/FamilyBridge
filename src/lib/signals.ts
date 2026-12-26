@@ -65,17 +65,25 @@ export function computeSignals({ family: s, scopes, tasks, messages, orgId, now 
   const watched = new Set(recoveryWatchIds(s.members).filter((id) => !s.members.find((m) => m.id === id)?.left));
   // The same, one list per person, for what has to be read on their own numbers.
   const people = recoveryPeople(s.members).map((ids) => ids.filter((id) => watched.has(id))).filter((ids) => ids.length);
-  const since = (days: number) => t - days * DAY;
+  const today = dayKey(now);
+  // Calendar records include today. A rolling millisecond cutoff moves by
+  // an entire day at midnight and across daylight saving changes.
+  const firstDay = (days: number) => dayKey(addDays(now, 1 - days));
+  const recentTime = (iso: string, days: number) => {
+    const at = Date.parse(iso);
+    return at >= t - days * DAY && at <= t;
+  };
 
   if (scopes.appointments) {
-    const missed = s.appointments.filter((a) => a.status === 'missed' && Date.parse(a.at) >= since(7) && Date.parse(a.at) <= t);
+    const missed = s.appointments.filter((a) => a.status === 'missed' && recentTime(a.at, 7));
     if (missed.length) out.push({ key: 'missedAppointment', level: 'high', params: { count: missed.length, title: missed[0].title, kind: missed[0].kind } });
   }
 
   if (scopes.tests && r) {
     // Their tests from before a remove-and-rejoin count too, never another person's (recoveryRows.ts).
     const theirs = new Set([...recoveryHistoryIds(s.members), ...watched]);
-    const recent = (s.drugTests ?? []).filter((x) => theirs.has(x.memberId) && parseDay(x.day).getTime() >= since(14));
+    const first = firstDay(14);
+    const recent = (s.drugTests ?? []).filter((x) => theirs.has(x.memberId) && x.day >= first && x.day <= today);
     const pos = recent.filter((x) => x.result === 'positive');
     // No substances recorded: left out, so the text says no "()" (signalText picks the wording without them).
     const substances = [...new Set(pos.flatMap((x) => x.substances))].join(', ');
@@ -128,14 +136,16 @@ export function computeSignals({ family: s, scopes, tasks, messages, orgId, now 
   }
 
   if (scopes.checkins && here) {
-    const recent = s.checkIns.filter((c) => watched.has(c.memberId) && parseDay(c.day).getTime() >= since(3));
+    const checkIns = s.checkIns.filter((c) => watched.has(c.memberId) && c.day <= today);
+    const first = firstDay(3);
+    const recent = checkIns.filter((c) => c.day >= first);
     const peak = Math.max(0, ...recent.map((c) => c.craving ?? 0));
     if (peak >= 7) out.push({ key: 'highCraving', level: 'high', params: { level: peak } });
     // Each person's own gap: someone gone quiet isn't covered by someone else checking in.
     let quiet = 0;
     let never = false;
     for (const ids of people) {
-      const last = s.checkIns.filter((c) => ids.includes(c.memberId)).map((c) => c.day).sort().reverse()[0];
+      const last = checkIns.filter((c) => ids.includes(c.memberId)).map((c) => c.day).sort().reverse()[0];
       // Check-ins are logged by the signed-in member: someone with no account can never log one, so "never" says nothing
       // (and would keep the family yellow for good).
       if (last === undefined) never ||= s.members.some((m) => ids.includes(m.id) && m.userId);
@@ -157,23 +167,23 @@ export function computeSignals({ family: s, scopes, tasks, messages, orgId, now 
   }
 
   if (scopes.money) {
-    const cash = s.financeRequests.filter((f) => f.payTo === 'cash' && new Date(f.createdAt).getTime() >= since(14));
+    const cash = s.financeRequests.filter((f) => f.payTo === 'cash' && recentTime(f.createdAt, 14));
     if (cash.length) out.push({ key: 'cashRequest', level: 'medium', params: { count: cash.length } });
   }
 
   if (scopes.plan) {
-    const slips = s.boundaries.flatMap((b) => b.log).filter((l) => !l.held && parseDay(l.day).getTime() >= since(7));
+    const first = firstDay(7);
+    const slips = s.boundaries.flatMap((b) => b.log).filter((l) => !l.held && l.day >= first && l.day <= today);
     if (slips.length) out.push({ key: 'boundaryNotHeld', level: 'medium', params: { count: slips.length } });
-    const wins = s.wins.filter((w) => new Date(w.at).getTime() >= since(7));
+    const wins = s.wins.filter((w) => recentTime(w.at, 7));
     if (wins.length) out.push({ key: 'winShared', level: 'info', params: { count: wins.length } });
   }
 
   if (scopes.chat) {
-    const pauses = s.chat.filter((c) => c.kind === 'pause' && new Date(c.at).getTime() >= since(2));
+    const pauses = s.chat.filter((c) => c.kind === 'pause' && recentTime(c.at, 2));
     if (pauses.length) out.push({ key: 'pauseRequested', level: 'info', params: { count: pauses.length } });
   }
 
-  const today = dayKey(now);
   const overdue = tasks.filter((k) => k.orgId === orgId && !k.doneAt && k.dueDay && k.dueDay < today);
   if (overdue.length) out.push({ key: 'overdueTask', level: 'medium', params: { count: overdue.length } });
 

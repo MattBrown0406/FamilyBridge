@@ -56,9 +56,10 @@ export function useFirstStep(helper: boolean, hold?: boolean): FirstStepNow | nu
   const [code, setCode] = useState<string | null>(null);
   // Just created on this device (they may have skipped "What's hardest?"): the Coach is their first step.
   const [fresh, setFresh] = useState<string | null>(null);
-  // Without Plus or a free Coach question, an AI step would only open the upgrade screen.
+  const savedFocus = FAMILY_FOCUSES.includes(fresh as FamilyFocus) ? (fresh as FamilyFocus) : undefined;
+  const focus = state.focus ?? savedFocus;
   const plus = usePlus();
-  const coach = useFreeAi('coach', plus);
+  const allowance = useFreeAi(focus === 'talking' ? 'outreach' : 'coach', plus);
   // Re-read on each visit: connecting in Our Professionals clears the saved code.
   // The fresh mark counts only for the family it was made for (not one joined later on this device).
   const familyId = state.familyId;
@@ -73,13 +74,11 @@ export function useFirstStep(helper: boolean, hold?: boolean): FirstStepNow | nu
   // Today is still asking where things are (StartDetailsCard): the family's own first step waits for that answer, so it
   // fits it. A provider's code doesn't wait (connecting comes first either way).
   if (hold && !usableCode) return null;
-  const savedFocus = FAMILY_FOCUSES.includes(fresh as FamilyFocus) ? (fresh as FamilyFocus) : undefined;
-  const focus = state.focus ?? savedFocus;
   // Not in the demo: a code saved from a real link stays for when they sign up.
   // A provider's code is still waiting to be used, whenever it came: it shows past the first step, and to whoever can use it.
   if (mode !== 'synced' || (!usableCode && (!helper || state.firstStepDoneAt || (!focus && fresh === null)))) return null;
-  // An AI step only once a free Coach question is known to be left (unknown counts as none, so nothing leads to a paywall).
-  const step = firstStep(state.stage, focus, usableCode, plus || (coach.left ?? 0) > 0, plus);
+  // An AI step only once a free use of that tool is known to be left (unknown counts as none, so nothing leads to a paywall).
+  const step = firstStep(state.stage, focus, usableCode, plus || (allowance.left ?? 0) > 0, plus);
   // Only a parent or partner sets the money rules: it stays on their card, and starting it here would clear it for them.
   if (step.key === 'money' && !canManageFamily(me, state.members)) return null;
   const done = () => {

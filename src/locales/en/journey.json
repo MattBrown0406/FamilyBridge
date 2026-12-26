@@ -1,0 +1,316 @@
+{
+  "title": "Family programs",
+  "subtitle": "Start a seven-day reset, practice decisions, plan breaks and review your month.",
+  "today": "Family programs · Start or continue",
+  "intro": "Pick what helps today. You can work on your part even if nobody else is ready.",
+  "demo": "This demo saves sample responses on this device. Use fictional details only.",
+  "off": "These programs are available to family helpers when enabled for their family.",
+  "loading": "Getting your progress…",
+  "error": "We couldn't confirm the latest changes. Refresh and check before trying again.",
+  "refresh": "Refresh",
+  "plus": "Explore Family Plus",
+  "done": "Mark complete",
+  "undo": "Completed · Undo",
+  "programLink": "Try a family lesson",
+  "safety": "Open crisis and safety help",
+  "open": "Open related tool",
+  "reset": {
+    "title": "Seven-Day Family Reset",
+    "sub": "Try one small change each day, then make a 30-day plan.",
+    "stage": {
+      "active": "Start with what you control today. You can offer help without forcing a decision.",
+      "treatment": "Use this time to get ready together. Ask what support your loved one wants when they come home.",
+      "recovery": "Make space for independence. Ask permission before offering a reminder or checking in."
+    },
+    "privacy": "Go at your pace. Your progress and notes are private. Changes in other tools follow their sharing rules.",
+    "progress": "{{n}} of 7 days complete",
+    "day": "Day {{n}}",
+    "finish": "Complete day {{n}}",
+    "note": "Private reflection (optional)",
+    "review": "Your private review",
+    "reopen": "Reopen last day and remove its saved answer",
+    "road": "Your next 30 days",
+    "sample": "Try this at your next meeting. {{scenario}}",
+    "plus": "Keep this plan for free. Family Plus adds progress tracking for the next 30 days, all the weekly lessons and practice with your pact.",
+    "days": {
+      "1": {
+        "title": "Name the hardest part",
+        "prompt": "Choose one thing that would make this week easier. Adjust the suggested focus if you like.",
+        "tool": "Explore this topic"
+      },
+      "2": {
+        "title": "Notice a repeating conflict",
+        "prompt": "Think about “{{focus}}”. What happens just before a disagreement? Describe one moment without assigning blame.",
+        "tool": "Check where we agree"
+      },
+      "3": {
+        "title": "Draw one boundary",
+        "prompt": "Use yesterday's moment. Finish “If this happens again, I will…” with an action you can take safely.",
+        "tool": "Review boundaries"
+      },
+      "4": {
+        "title": "Rehearse the first sentence",
+        "prompt": "Say your boundary aloud. Start with care, state what you can do and ask how that sounds.",
+        "tool": "Plan a conversation"
+      },
+      "5": {
+        "title": "Find a shared response",
+        "prompt": "Ask another helper how they would respond. Write one sentence you could both use. If you are alone, draft your own.",
+        "tool": "Review our pact"
+      },
+      "6": {
+        "title": "Plan a break",
+        "prompt": "Pick an hour you can take off. Who could cover one task, and what would help you rest?",
+        "tool": "Find support for yourself"
+      },
+      "7": {
+        "title": "Keep one change",
+        "prompt": "Read your notes below. What felt easier? Choose one thing to repeat next week and one to let go.",
+        "tool": "Plan a family meeting"
+      }
+    },
+    "focus": {
+      "safety": "Write down who will call for help, where to find naloxone and how to give your address.",
+      "treatment": "Check one treatment option and ask how your loved one would like to hear about it.",
+      "talking": "Try a five-minute conversation where you reflect what you heard before giving advice.",
+      "money": "Agree on a pause before spending. Choose a bill you could pay directly within your means.",
+      "boundaries": "Practice one limit you can hold even when others disagree. Write down your fallback.",
+      "relapse": "Ask permission to review the safety plan and choose one person to call if things change.",
+      "myself": "Schedule a regular break and tell a trusted person when you will be unavailable."
+    },
+    "week": {
+      "1": "Days 1–7 · Try it",
+      "2": "Days 8–14 · Refine it",
+      "3": "Days 15–21 · Practice",
+      "4": "Days 22–28 · Meet",
+      "5": "Days 29–30 · Review"
+    },
+    "roadmap": {
+      "2": "Review one limit related to “{{focus}}”. Keep the part you could follow through on.",
+      "3": "Try a lesson together. Apply one phrase to “{{focus}}” and compare how it felt.",
+      "4": "Hold a short meeting. Choose one responsibility to share next month.",
+      "5": "Look at this month's impact. Name one change worth keeping and pick your next step."
+    }
+  },
+  "simulator": {
+    "title": "Family Decision Simulator",
+    "sub": "Answer separately, compare choices and find a response everyone can support.",
+    "how": "Practice round for {{month}}. Each person answers once per scenario. Use the same scenario and pact version to compare.",
+    "follow": "Use our pact response above",
+    "version": "Our pact · Version {{n}}",
+    "consent": "You can use the current pact on this screen. No words are sent to AI or added to your pact. This starts a separate round.",
+    "standard": "Return to standard practice",
+    "personal": "Use our pact for this round",
+    "create": "Add an answer to our pact",
+    "plus": "Practice with our pact · Plus",
+    "privacy": "Submitting locks your first answer. Helpers who answer see totals without names. In small groups, others may work out your choice.",
+    "vote": "Submit my first answer",
+    "results": "Responses so far · {{n}}",
+    "wait": "Invite another helper to try this same round. While you wait, consider the possible effects of each choice.",
+    "discuss": "Discuss the tradeoffs. Then each person can support one response and change their support as you talk.",
+    "counts": "First choice {{n}} · Support now {{support}}",
+    "mine": "My first choice",
+    "pactEffect": "A consistent message can reduce confusion. Check whether the agreement still fits the present need and is safe.",
+    "backed": "I support this",
+    "back": "Support this response",
+    "agreed": "Everyone who answered supports this",
+    "practice": "This is a practice agreement. Your family pact stays unchanged unless you edit it there.",
+    "review": "Review our family pact",
+    "meet": "Discuss at a family meeting",
+    "money": {
+      "title": "Hotel money",
+      "question": "“I need $90 for a room tonight. Can you send cash right now?”",
+      "a0": "Send the cash immediately",
+      "a1": "Check safety and offer direct hotel payment",
+      "a2": "Help find another safe place to stay",
+      "effect0": "Fast relief may help tonight. You might spend more than you can afford or be unsure the room was booked.",
+      "effect1": "A direct payment can meet the need within a limit. The hotel may require ID or a deposit.",
+      "effect2": "This protects your budget. Check that a safe option is actually available tonight."
+    },
+    "housing": {
+      "title": "Coming home",
+      "question": "“My lease ends Friday. Can I move back home?”",
+      "a0": "Say yes before asking the household",
+      "a1": "Discuss safety and expectations together today",
+      "a2": "Offer help exploring other housing",
+      "effect0": "The quick answer may ease worry. Others who live there may feel left out of a major decision.",
+      "effect1": "A conversation makes room for everyone's limits. Set a time to respond so the deadline is clear.",
+      "effect2": "This can protect existing boundaries. Check availability, costs and a fallback together."
+    },
+    "ride": {
+      "title": "A last-minute ride",
+      "question": "“My ride to group fell through. Can you leave work to take me?”",
+      "a0": "Leave work and drive them",
+      "a1": "Ask another willing helper to drive",
+      "a2": "Help arrange transit or a remote option",
+      "effect0": "You may make the group on time. Repeated interruptions could put your job at risk.",
+      "effect1": "Sharing the task can ease strain. Confirm the ride before assuming it is covered.",
+      "effect2": "This builds a backup plan. Check that the route or remote meeting works for them."
+    }
+  },
+  "caregiver": {
+    "0": "Never",
+    "1": "Some days",
+    "2": "Most days",
+    "3": "Every day",
+    "title": "Caregiver burnout protection",
+    "sub": "Check your own load privately and arrange a break with other helpers.",
+    "private": "Think about the past week. This reflection isn't a diagnosis. Only your daily total is saved if you choose. Only you can see it.",
+    "q0": "How often did worry interrupt your sleep?",
+    "q1": "How often did you feel responsible for handling everything?",
+    "q2": "How often did you put off your own needs to help?",
+    "score": "Your load · {{n}}/9",
+    "low": "Protect one routine that keeps you well. Offer a shift only if you have the capacity.",
+    "medium": "Choose one task to hand off this week. Reserve that time for rest or a support meeting.",
+    "high": "Ask someone to step in today. Consider speaking with a counselor or a trusted health professional about your own needs.",
+    "support": "Find support for me",
+    "save": "Save my total privately",
+    "remove": "Saved today ({{n}}/9) · Delete total",
+    "rotation": "Breaks and coverage",
+    "shared": "Posting shows your name, date, time of day, task and volunteer to family helpers. Take turns and confirm exact times directly. This board sends no alerts.",
+    "ask": "Ask for a break",
+    "request": "Post request to helpers",
+    "posted": "Already scheduled",
+    "prev": "Earlier",
+    "next": "Later",
+    "morning": "Morning",
+    "afternoon": "Afternoon",
+    "evening": "Evening",
+    "calls": "Calls",
+    "rides": "Rides",
+    "meals": "Meals",
+    "needs": "{{name}} needs help · {{task}}",
+    "covered": "Covered by {{name}}",
+    "waiting": "Waiting for a volunteer",
+    "cancel": "Cancel my request",
+    "take": "I can cover this",
+    "release": "Release my shift"
+  },
+  "transitions": {
+    "title": "Recovery transitions",
+    "sub": "Choose a plan for treatment, returning home, work or a milestone.",
+    "suggested": "Suggested from your family's stage and priorities · {{name}}. Choose any plan.",
+    "practice": "Plan this conversation",
+    "private": "Your checklist is private · {{n}} of 4 complete",
+    "boundary": "Review and update boundaries",
+    "review": "Review together at a meeting",
+    "week": {
+      "1": "Week 1",
+      "2": "Week 2",
+      "3": "Week 3",
+      "4": "Week 4"
+    },
+    "urgent": {
+      "1": "Right now",
+      "2": "First day",
+      "3": "Days 2 and 3",
+      "4": "One week later"
+    },
+    "prepare": {
+      "1": "Check availability, costs and intake needs with a program. Move faster if help is wanted today.",
+      "2": "Agree on what rides, fees and visits you can offer. Name a limit for each.",
+      "3": "Arrange care for pets, children or errands with permission.",
+      "4": "Review the plan with your loved one and ask who may receive updates.",
+      "title": "Preparing for treatment",
+      "talk": "“If you want options, would you like me to listen, make a call with you or give you space?”"
+    },
+    "home": {
+      "1": "With permission, review discharge instructions and follow-up contacts. Check your overdose response plan and naloxone supply.",
+      "2": "Discuss visitors, privacy and quiet hours before the evening.",
+      "3": "Confirm transportation to the next visit and offer a low-pressure meal together.",
+      "4": "Ask which offers of help to continue and which to stop.",
+      "title": "First 72 hours home",
+      "talk": "“What would make the first evening easier? We can give you quiet or company.”"
+    },
+    "month": {
+      "1": "Pick a weekly check-in time that everyone can decline or change.",
+      "2": "Agree when a missed call needs follow-up and when to allow space.",
+      "3": "Share one household task and schedule time off for each helper.",
+      "4": "Celebrate one family habit and remove one unnecessary check-in.",
+      "title": "First 30 days",
+      "talk": "“How often would you like us to check in this month?”"
+    },
+    "work": {
+      "1": "Map travel, rest and appointment times around the new schedule.",
+      "2": "Agree who can contact school or work and what must stay private.",
+      "3": "Practice a response to an invitation that conflicts with recovery plans.",
+      "4": "Review workload and ask before shifting any responsibilities.",
+      "title": "School or work",
+      "talk": "“What would help your first week back? What do you want to handle yourself?”"
+    },
+    "finances": {
+      "1": "Choose one bill to transfer gradually and check the due date.",
+      "2": "Set a limit for family help and decide how to handle exceptions.",
+      "3": "Rehearse a request for extra money without blame or pressure.",
+      "4": "Check whether the arrangement works for both budgets.",
+      "title": "Financial independence",
+      "talk": "“Which expense feels manageable now? Let's choose a date to revisit it.”"
+    },
+    "return": {
+      "1": "For suspected overdose or immediate danger, call emergency services now. Once safe, review your response plan together.",
+      "2": "Choose a safe place for children and name who will handle transport. Avoid confrontation.",
+      "3": "Offer a connection to professional support and arrange rest for helpers.",
+      "4": "Review what helped without blame and update emergency contacts.",
+      "title": "Return to use",
+      "talk": "“I care about you. Are you safe right now? Can we get support together?”"
+    },
+    "six": {
+      "1": "Notice a responsibility your loved one already manages.",
+      "2": "Consider retiring one reminder by mutual agreement.",
+      "3": "Try a family activity unrelated to recovery.",
+      "4": "Ask how the change felt and agree on the next review date.",
+      "title": "Six months",
+      "talk": "“Where would you like more independence? What support still feels useful?”"
+    },
+    "year": {
+      "1": "Ask before celebrating or sharing the milestone with others.",
+      "2": "Revisit privacy and decide which agreements are still needed.",
+      "3": "Plan support for an anniversary, holiday or difficult date.",
+      "4": "Choose one family goal for the coming year outside recovery.",
+      "title": "One year",
+      "talk": "“Would you like to mark this day or keep it private?”"
+    }
+  },
+  "impact": {
+    "title": "Family Impact Report",
+    "sub": "See how your family is doing and choose three next steps.",
+    "private": "This view combines family activity with your private load totals. It isn't shared. A missing entry tells us nothing about recovery.",
+    "last": "Last full month",
+    "current": "Month so far",
+    "compare": "{{month}} compared with {{previous}}",
+    "prior": "{{previous}} · {{value}}",
+    "none": "No data",
+    "attention": "Worth a closer look · {{areas}}",
+    "celebrate": "Worth celebrating this month · {{wins}}",
+    "encourage": "Small steps count. Try one action below and come back next month.",
+    "wins": {
+      "alignment": "Closer agreement",
+      "meetings": "More meetings recorded",
+      "held": "More consistent boundaries",
+      "load": "Lower personal load",
+      "goals": "More finished goals due"
+    },
+    "labels": {
+      "alignment": "Family alignment",
+      "meetings": "Family meetings recorded",
+      "held": "Boundaries kept",
+      "load": "My average load",
+      "goals": "Goals complete among those due"
+    },
+    "detail": {
+      "alignment": "Based on shared topics with at least three answers.",
+      "meetings": "Only family meetings count here.",
+      "held": "Share of logged boundaries held · {{logs}} entries",
+      "load": "Lower means less strain · {{entries}} saved days",
+      "goals": "Current status of goals with steps due that month through today. Completion dates aren't recorded."
+    },
+    "next": "Three next steps",
+    "actions": {
+      "alignment": "Compare answers in Alignment Check",
+      "meetings": "Set a topic for a short family meeting",
+      "held": "Review one limit you can keep",
+      "load": "Assess your load and plan a break",
+      "goals": "Pick the next step on one goal"
+    }
+  }
+}

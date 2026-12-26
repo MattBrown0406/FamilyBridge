@@ -106,3 +106,15 @@ test('the shared Expo transport redacts only the opted-in device, retaining the 
   assert.equal(sent[1].body, message.body);
   assert.ok(!JSON.stringify(sent[0]).includes('Personal'));
 });
+
+test('offline review compares values even when the server returns goal fields in another order', () => {
+  const state = baseFamily();
+  const goal = { id: 'g', title: 'Goal', steps: [{ text: 'Call', done: false }] };
+  state.goals = [{ title: 'Goal', id: 'g', steps: [{ done: false, text: 'Call' }] }];
+  const edit: any = { familyId: 'fam', prev: { goals: [goal] }, next: { goals: [] } };
+  const review = reviewChanges(state, edit);
+  assert.equal(review.blocked, false);
+  assert.deepEqual(review.result.goals, []);
+  state.goals[0].steps[0].done = true;
+  assert.equal(reviewChanges(state, edit).blocked, true);
+});

@@ -41,7 +41,7 @@ function screen(me: any, tests: any[], mode = 'synced') {
     'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
     'expo-router': { Stack: { Screen: 'S' }, router: {} },
     '@/components/AiConsent': { useAiConsent: () => ({}) }, '@/components/PlusUpsell': { PlusUpsell: 'PU', usePlus: () => true },
-    '@/lib/dates': { addDays: (d: Date) => d, dayKey: () => '2026-11-02', fmtDay: (d: string) => d, relTime: () => '' },
+    '@/lib/dates': { ...loadModule('src/lib/dayKeys.ts', {}), fmtDay: (d: string) => d, relTime: () => '' },
     '@/lib/scores': scores, '@/lib/drugTests': lib, '@/lib/limits': { LIMITS: {}, limitTyped: (_a: string, b: string) => b },
     '@/lib/supabase': { supabase: null }, '@/lib/aftercare': { labDay: () => '' },
     '@/store/FamilyStore': { useFamily: () => ({ state: { members, drugTests: tests, labKits: [], stage: 'recovery' }, me, member: (id: string) => members.find((m) => m.id === id), update: () => {}, mode, refresh: async () => {} }) },
@@ -53,6 +53,7 @@ function screen(me: any, tests: any[], mode = 'synced') {
   const nodes = all(DrugTests());
   const card = (id: string) => all(nodes.find((n) => n.type === 'Card' && n.key === id));
   return {
+    stat: (key: string) => nodes.find((n) => n.type === 'Stat' && n.props.label === key).props.value,
     canDelete: (id: string) => card(id).some((n) => n.type === 'ConfirmButton' && n.props.title === 'common:actions.delete'),
     shows: (id: string, s: string) => card(id).some((n) => n.props?.children === s),
     shield: (id: string) => card(id).some((n) => n.type === 'Pill' && n.props.icon === 'shield-checkmark'),
@@ -123,4 +124,14 @@ test('a lab result whose lab partner was deleted keeps the lab shield (family an
   const shield = (id: string) => all(tree.find((n) => n.type === 'Card' && n.key === id)).some((n) => n.type === 'Pill' && n.props.icon === 'shield-checkmark');
   assert.equal(shield('orphan'), true);
   assert.equal(shield('own'), false);
+});
+
+test('test statistics include exactly 30 local dates and keep future records out of the streak', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 10, 2, 12) });
+  const view = screen(members[0], ['2026-10-03', '2026-10-04', '2026-11-02', '2026-11-03'].map((day) => ({
+    ...base, id: day, day, result: day === '2026-11-03' ? 'positive' : 'negative',
+  })));
+  assert.equal(view.stat('stats.month'), '2');
+  assert.equal(view.stat('stats.streak'), '3');
+  assert.equal(view.stat('stats.last'), '2026-11-02');
 });

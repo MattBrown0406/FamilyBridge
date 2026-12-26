@@ -9,7 +9,7 @@ import { addDays, fmtWhen } from '@/lib/dates';
 import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { apptName } from '@/lib/labels';
-import { repeats, slotTaken, visitDate, type Repeat } from '@/lib/visitDates';
+import { repeats, sameVisitMinute, slotTaken, visitDate, type Repeat } from '@/lib/visitDates';
 import { withNewRow } from '@/lib/newRow';
 import { useNow } from '@/lib/useNow';
 
@@ -105,13 +105,21 @@ export default function Appointments() {
     setOpen(true);
   };
 
-  const occupied = moving && slotTaken(state.appointments, moving, replacement);
+  // A successful move may have synced back after the save response was lost.
+  // Its replacement is our own visit, so it cannot block acknowledging the save.
+  const moved = moving && state.appointments.find((a) => a.id === moveId.current && a.replacesId === moving.id);
+  const occupied = moving && !moved && slotTaken(state.appointments, moving, replacement);
+  const sameTime = !!moving && sameVisitMinute(moving.at, replacement);
   const move = async () => {
     if (!moving || occupied || inFlight.current) return;
-    if (!Number.isFinite(replacement.getTime()) || replacement.getTime() <= Date.now() || replacement.getTime() === Date.parse(moving.at)) return setFailed(t('move.help'));
+    if (moved) {
+      setFailed(null);
+      setMoving(null);
+      return;
+    }
+    if (!Number.isFinite(replacement.getTime()) || replacement.getTime() <= Date.now() || sameTime) return setFailed(t('move.help'));
     const current = state.appointments.find((a) => a.id === moving.id);
     if (!current || current.status !== 'upcoming' || current.at !== moving.at || current.memberId !== moving.memberId) {
-      if (state.appointments.some((a) => a.id === moveId.current && a.replacesId === moving.id)) return setMoving(null);
       return setFailed(t('checkIn.changed'));
     }
     inFlight.current = true;
@@ -248,12 +256,21 @@ export default function Appointments() {
 
       <Sheet visible={!!moving} onClose={() => { if (!saving) { setMoving(null); setFailed(null); } }} title={t('move.button')}>
         {moving ? <Body>{apptName(moving, t)} · {fmtWhen(moving.at)}</Body> : null}
-        <Label>{t('move.new')}</Label>
-        <DateTimeField value={replacement} onChange={setReplacement} label={t('move.new')} />
-        <Small>{t('move.help')}</Small>
-        {occupied ? <Small style={{ color: colors.coralDeep }}>{t('move.busy')}</Small> : null}
-        {failed ? <Small style={{ color: colors.coralDeep }}>{failed}</Small> : null}
-        <Button title={t('move.save')} disabled={saving || !!occupied || replacement <= now || replacement.getTime() === Date.parse(moving?.at ?? '')} onPress={move} />
+        {moved && !saving ? (
+          <>
+            <Small>{t('move.to', { date: fmtWhen(moved.at) })}</Small>
+            <Button title={t('common:actions.done')} onPress={move} />
+          </>
+        ) : (
+          <>
+            <Label>{t('move.new')}</Label>
+            <DateTimeField value={replacement} onChange={setReplacement} label={t('move.new')} />
+            <Small>{t('move.help')}</Small>
+            {occupied ? <Small style={{ color: colors.coralDeep }}>{t('move.busy')}</Small> : null}
+            {failed ? <Small style={{ color: colors.coralDeep }}>{failed}</Small> : null}
+            <Button title={t('move.save')} disabled={saving || !!occupied || replacement <= now || sameTime} onPress={move} />
+          </>
+        )}
       </Sheet>
 
       <Sheet visible={!!noteFor} onClose={() => { if (!saving) { setNoteFor(null); setFailed(null); } }} title={t('attended.title')}>

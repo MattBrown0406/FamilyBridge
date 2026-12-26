@@ -41,7 +41,10 @@ export default function Device() {
     const med = state.medications.find((m) => m.id === r.medId);
     return [person, med?.name, r.title, r.text, r.name, r.dose, Array.isArray(r.times) && r.times.join(', '), r.day, r.date, r.time,
       typeof r.at === 'string' && fmtWhen(r.at), r.status && t('status.' + r.status),
-      r.mood !== undefined && t('mood', { mood: r.mood, stress: r.stress }), r.note, r.takeaway, r.why, steps, r.provider, r.type, r.verification, r.purpose, r.dueDay, r.refillDate,
+      r.mood !== undefined && t('mood', { mood: r.mood, stress: r.stress }),
+      r.craving != null && t('craving', { value: r.craving }),
+      typeof r.shareWithFamily === 'boolean' && t(r.shareWithFamily ? 'sharedMed' : 'privateMed'),
+      r.note, r.takeaway, r.why, steps, r.provider, r.type, r.verification, r.purpose, r.dueDay, r.refillDate,
       Array.isArray(r.selfCare) && r.selfCare.join(', ')]
       .filter(Boolean).join(' · ') || t('entry');
   };

@@ -40,6 +40,7 @@ insert into family_links(id, family_id, org_id, status, kind, connected_by, lead
 insert into lab_partners(id, name, slug, key_hash) values ('00000000-0000-0000-0000-0000000844b1', 'Sweep lab', 'sweep-lab', 'x');
 
 -- family_members: Mx
+insert into helper_breaks(family_id, member_id, day, slot, task, volunteer) values (:fam, :my, current_date, 'morning', 'calls', :mx);
 insert into finance_requests(id, family_id, requester_id, amount, purpose, category, pay_to, status, decided_at,
                              logged_by, receipt_accepted_by, receipt_accepted_at, receipt_retake_by, receipt_retake_at, receipt_waived_by, receipt_waived_at)
   values ('00000000-0000-0000-0000-0000000845e1', :fam, :ray, 10, 'p', 'other', 'vendor', 'approved', now(), :mx, :mx, now(), :mx, now(), :mx, now());

@@ -95,11 +95,11 @@ First launch shows **Create account / Sign in / Explore with a demo family**.
 
 - One **included** 24-hour SOS session per family per billing cycle (subscription period if Plus; otherwise the
   calendar month). Enforced in `start_crisis_session`; history in `crisis_sessions`.
-- Extra sessions are a **consumable in-app purchase** (`com.freedominterventions.familybridge.crisis24h`, $350).
+- Extra sessions are a **consumable in-app purchase** (`com.familybridgeapp.app.crisis_moderation_daily`, $350).
   RevenueCat → `revenuecat-webhook` inserts one `crisis_credits` row per store transaction (replay-safe);
   a refund removes an unused credit. Admins can give a free session (Admin → family → SOS sessions).
 - To go live: App Store Connect → the app → In-App Purchases → **Consumable**, product ID above, price $349.99/$350;
-  RevenueCat → add the product, create an offering with identifier **`crisis`** containing one package for it.
+  RevenueCat → add the product, create an offering with identifier **`crisis_moderation`** containing one package for it.
 
 ## Server-side alerts and crisis session reports
 
@@ -146,7 +146,7 @@ Practice owners set a display name, logo (public `branding` bucket, `<org id>/�
 
 ## Pricing, practice plans and care handoffs
 
-- **Families**: Family Plus $19.99/mo or $179/yr (RevenueCat entitlement `family_plus`; one subscription covers the whole family).
+- **Families**: Family Plus $19.99/mo or $179/yr (RevenueCat entitlement `fiis_support`; one subscription covers the whole family).
 - **Practices** (billed outside the app; admin sets `organizations.plan` + `plan_until` in Admin → practice → Plan): Solo $149/mo · 15 families, Practice $399/mo · 50, Organization $1,499/mo · unlimited. White label is included with every plan. No plan = free trial for 3 families. Capacity is enforced when families connect or accept a handoff.
 - **Sponsored Family Plus**: families connected to a practice on a paid plan get Family Plus included (`family_sponsor()` / `family_is_premium()`), and keep it 14 days after the last practice completes care; then the app offers their own $19.99 subscription.
 - **Handoffs** (`care_handoffs`, `create_handoff` / `decide_handoff` / `cancel_handoff`): a practice refers a family to the next provider by that provider's connect code, with a note (AI can draft it), whether to send care history, whether to include its private notes, and whether to stay involved. A parent/partner approves and chooses the new practice's sharing. History grants (`care_history_access`) chain, so intervention → treatment → sober living/IOP each see the whole journey. `complete_care` ends a practice's part (step-down/graduation) with a note to the family. Families see "Our care journey"; practices see the Journey tab.
@@ -154,12 +154,12 @@ Practice owners set a display name, logo (public `branding` bucket, `<org id>/�
 ## Launch checklist (things only you can do)
 
 1. **AI Coach + professional assistant key (one secret powers both):** `npx supabase@2.109.1 secrets set ANTHROPIC_API_KEY=... --project-ref iqyjgieixvctpcfhugvn`
-2. **App Store Connect:** create the app record for bundle id `com.freedominterventions.familybridge`.
+2. **App Store Connect:** use the app record matching `expo.ios.bundleIdentifier` in `app.json`.
 3. **First build:** `npx eas-cli build -p ios --profile production` (it will ask for your Apple login to create
    certificates), then `npx eas-cli submit -p ios`. Supabase URL/key are already set as EAS env vars.
 4. **Push:** EAS sets up the APNs key during the first build if you let it — say yes.
-5. **RevenueCat (when you want to charge):** create the app in RevenueCat, an entitlement named `family_plus`,
-   an offering with your App Store subscription products, then:
+5. **RevenueCat (when you want to charge):** create the app in RevenueCat, an entitlement named `fiis_support`,
+   a `family` offering with your App Store subscription products, then:
    - add `EXPO_PUBLIC_REVENUECAT_IOS_KEY` as an EAS env var (public SDK key),
    - Integrations → Webhooks → URL `https://iqyjgieixvctpcfhugvn.supabase.co/functions/v1/revenuecat-webhook`,
      Authorization header = `REVENUECAT_WEBHOOK_SECRET` from `.env.local`,

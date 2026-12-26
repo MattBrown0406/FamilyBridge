@@ -131,3 +131,16 @@ test('records from a later week cannot hide a meeting shortfall or flag an appoi
   const signals = run(family({ meetings, appointments }));
   assert.deepEqual(signals.map((s) => s.key), ['meetingsBehind']);
 });
+
+test('future rows cannot raise alerts or mask a gap in check-ins', () => {
+  const tomorrow = dayKey(addDays(NOW, 1));
+  const last = dayKey(addDays(NOW, -5));
+  const check = { id: 'c', memberId: 'j', day: last, mood: 2, stress: 8, craving: 2, selfCare: [] };
+  const s = run(family({
+    checkIns: [check, { ...check, id: 'future', day: tomorrow, craving: 9 }],
+    drugTests: [{ id: 't', memberId: 'j', day: tomorrow, kind: 'urine', result: 'positive', source: 'home', observed: false, substances: [], createdAt: NOW.toISOString() }],
+    wins: [{ id: 'w', memberId: 'j', at: addDays(NOW, 1).toISOString(), text: 'Win', cheers: [] }],
+  }));
+  assert.deepEqual(s.map((signal) => signal.key), ['noCheckIn']);
+  assert.equal(s[0].params?.days, 5);
+});
