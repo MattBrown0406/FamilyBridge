@@ -122,9 +122,9 @@ test("live coaching and the coach use the open family's guidance only, when it i
   await lc.call({ kind: 'cue', transcript: 'hello', familyId: 'fb' });
   const links = lc.queried.filter((q) => q.table === 'family_links').pop()!;
   assert.deepEqual(links.filters.find((f) => f[0] === 'in'), ['in', 'family_id', ['fb']]);
-  // Not one of theirs: all of their own, as before (never another family's).
-  await lc.call({ kind: 'cue', transcript: 'hello', familyId: 'someone-else' });
-  assert.deepEqual(lc.queried.filter((q) => q.table === 'family_links').pop()!.filters.find((f) => f[0] === 'in'), ['in', 'family_id', ['fa', 'fb']]);
+  // A stale selection must never pool two families' plans or use one as a fallback.
+  assert.equal(await lc.call({ kind: 'cue', transcript: 'hello', familyId: 'someone-else' }), 403);
+  assert.equal(lc.queried.filter((q) => q.table === 'family_links').length, 1);
   assert.match(readFileSync('supabase/functions/coach/index.ts', 'utf8'), /ownFamilies\.includes\(body\.familyId\) \? \[body\.familyId\] : ownFamilies/);
 });
 

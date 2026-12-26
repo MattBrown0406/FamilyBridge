@@ -1,6 +1,9 @@
 {
   "title": "Live Coaching",
   "intro": "Get real-time suggestions during a hard conversation. Put your phone where it can hear, and glance at it when you need help. Tap \"Help me say something\" any time.",
+  "useAgreements": "Use our agreed boundaries",
+  "agreementsHint": "The AI checks your current family’s agreed wording for each cue, suggested reply and summary. Everyone with an active family account must agree. Votes and logs stay out. Review what’s agreed below.",
+  "noneAgreed": "No shared boundaries have everyone’s agreement yet.",
   "whereLabel": "Where is the conversation?",
   "setting": {
     "phone": "Phone call on speaker",
@@ -47,6 +50,7 @@
   "again": "Start another",
   "privacy": "FamilyBridge records and saves nothing. Your device's speech service turns speech into text (in a web browser, that can be the browser's online service), and only the latest words are sent for coaching, with your plan for the talk if you made one (the whole conversation once, for a summary you ask for at the end). Cues spoken in your earbuds may be voiced by ElevenLabs, from the coach's words only: your own voice is never sent.",
   "errors": {
+    "agreements": "Couldn’t verify all agreed boundaries. Check them and retry, or restart with this option off.",
     "permission": "FamilyBridge needs microphone and speech-recognition access. Turn them on in Settings → FamilyBridge.",
     "micBusy": "The microphone is busy — usually because a phone call is active on this iPhone. Take the call on another phone on speaker and try again.",
     "unavailable": "Speech recognition isn't available on this device right now.",
@@ -100,7 +104,8 @@
     "test": "Test my earbuds",
     "testing": "Testing…",
     "testLine": "This is your coach. If you can hear me, your earbuds are ready.",
-    "testPlayed": "Playing in “{{name}}”. If you heard it, you're ready.",
+    "unavailable": "Coach audio is unavailable. Cues remain on screen. Check your connection, Family Plus and AI consent, then retry.",
+    "testPlayed": "Playing the verified ElevenLabs coach voice in “{{name}}”. Confirm you can hear it.",
     "testNone": "No earbuds found. Put them in, check they're connected in Bluetooth settings, then test again.",
     "testNotMine": "Then cues stay on screen and your iPhone taps. Connect earbuds only you can hear, then test again."
   },

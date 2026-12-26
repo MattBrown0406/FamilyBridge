@@ -1,5 +1,22 @@
 -- Support center. Private tables, one authenticated API, no client writes to alert queues.
 begin;
+-- One statement takes a consistent snapshot. Return only the agreed wording, never individual votes or logs.
+create function public.live_agreements(p_family uuid)
+returns jsonb language sql stable security invoker set search_path=pg_catalog,public as $$
+ with participants as (
+   select id,user_id from public.family_members
+   where family_id=p_family and user_id is not null and status='active' and left_at is null and role<>'professional'
+ )
+ select case when exists(select from participants where user_id=auth.uid()) then coalesce((
+   select jsonb_agg(jsonb_build_object('when',b.if_text,'response',b.then_text) order by b.created_at,b.id)
+   from public.boundaries b
+   where b.family_id=p_family and exists(select from participants p where p.id=b.owner_id)
+     and btrim(b.if_text)<>'' and btrim(b.then_text)<>''
+     and not exists(select from participants p where (b.agreements->>p.id::text) is distinct from 'agree')
+ ),'[]'::jsonb) end
+$$;
+revoke all on function public.live_agreements(uuid) from public,anon;
+grant execute on function public.live_agreements(uuid) to authenticated;
 create schema fb_support;
 revoke all on schema fb_support from public,anon,authenticated;
 create table fb_support.preferences (
@@ -12,6 +29,7 @@ create table fb_support.preferences (
  quiet_end int check(quiet_end between 0 and 23),
  weekends boolean not null default true,
  mentions boolean not null default false,
+ weekly boolean not null default false,
  muted_until timestamptz,
  tz text not null default 'UTC',
  changed timestamptz not null default now(),
@@ -106,8 +124,8 @@ begin
    perform emit(f,null,2,'lab',r,now(),null,m);
   end if;
  when 'helper_breaks' then
-  if new.volunteer is null then perform emit(f,null,4,'break',r,now(),u,m);
-  else perform emit(f,null,4,'covered',r,now(),u,m); end if;
+  if new.volunteer is null and tg_op='INSERT' then perform emit(f,null,4,'break',r,now(),u,m);
+  elsif new.volunteer is not null then perform emit(f,null,4,'covered',r,now(),u,m); end if;
  when 'program_enrollments' then
   if new.follow_up and (tg_op='INSERT' or not old.follow_up) then perform emit(f,o,7,'follow',new.link_id,now(),u); end if;
   if new.primary_care and new.discharge is not null and (tg_op='INSERT' or new.discharge is distinct from old.discharge or not old.primary_care) then
@@ -120,6 +138,7 @@ begin
   select * into l from family_links where id=(j->>'booked_by')::uuid;
   if found then perform emit(l.family_id,l.org_id,6,case when tg_op='DELETE' then 'cancel' else 'booking' end,r,now(),u,null,(j->>'staff_id')::uuid); end if;
  when 'care_sessions' then
+  delete from events where ref=r and source='session';
   perform emit(f,o,6,'session',r,now(),u,null,(j->>'staff_id')::uuid);
  when 'info_releases' then
   if new.revoked_at is not null then perform emit(f,o,8,'revoked',r,now(),null,new.signer_id);
@@ -128,6 +147,7 @@ begin
    perform emit(f,o,8,'expired',r,(new.expires_on+1)::timestamptz,null,new.signer_id);
   end if;
  when 'program_items' then
+  delete from events where ref=r and source in ('academy','reminder');
   if new.target is not null then select family_id into f from family_links where id=new.target; end if;
   perform emit(f,o,9,'academy',r,now(),u);
   if new.starts_at is not null then perform emit(f,o,9,'reminder',r,new.starts_at-interval '1 hour',null); end if;
@@ -167,7 +187,10 @@ returns boolean language plpgsql stable set search_path=pg_catalog,fb_support,pu
 declare m uuid;
 begin
  if c.family_id is not null and c.family_id is distinct from f then return false; end if;
+ if c.member_id is not null and not exists(select from family_members a where a.id=c.member_id and a.family_id=f
+   and a.user_id=c.author and a.status='active' and a.left_at is null and a.role<>'professional') then return false; end if;
  if o is not null then
+  if c.kind='readiness' and not exists(select from program_enrollments pe where pe.family_id=f and pe.org_id=o and pe.primary_care) then return false; end if;
   if c.org_id is distinct from o or not exists(select from org_staff where org_id=o and user_id=u and status='active') then return false; end if;
   if c.family_id is not null and not live(f,o,c.created) and not (c.kind in ('outreach','invite') and alumni(f,o)) then return false; end if;
   return c.audience in ('staff','practice','shared','program');
@@ -178,6 +201,7 @@ begin
  if c.audience='staff' then return false; end if;
  if c.org_id is not null and not live(f,c.org_id,case when c.family_id is not null then c.created end)
   and not (c.kind in ('outreach','invite') and alumni(f,c.org_id)) then return c.author=u and c.member_id=m; end if;
+ if c.kind='invite' then return alumni(f,c.org_id) and exists(select from cards opt where opt.kind='outreach' and opt.family_id=f and opt.org_id=c.org_id and opt.member_id=m); end if;
  if c.audience='practice' then return c.author=u and c.member_id=m; end if;
  if c.audience='selected' then return c.member_id=m or c.subject=m; end if;
  if c.kind='lesson' then
@@ -213,7 +237,7 @@ begin
   select * into s from org_staff where user_id=u and org_id=o and status='active';
   if not found or (e.org_id is not null and e.org_id<>o) or (e.staff_id is not null and e.staff_id<>s.id) then return false; end if;
   connected:=live(f,o,e.at_time);
-  if not connected and not (e.source in ('booking','cancel','outreach') and alumni(f,o)) then return false; end if;
+  if not connected and not (e.source in ('booking','cancel','outreach','invite','invite_reply') and alumni(f,o)) then return false; end if;
  else
   select * into m from family_members where user_id=u and family_id=f and status='active' and left_at is null and role<>'professional';
   if not found then return false; end if;
@@ -242,7 +266,7 @@ begin
     and (not staff or p.primary_care));
  when 'booking','cancel' then
    return (staff or live(f,e.org_id) or alumni(f,e.org_id)) and (e.source='cancel' or exists(select from program_slots where id=e.ref and booked_by is not null and starts_at>now()));
- when 'session' then return staff or live(f,e.org_id);
+ when 'session' then return staff or live(f,e.org_id,e.at_time);
  when 'expired','revoked','expiring' then
    return (case when staff then e.org_id=o else m.id=e.member_id end) and exists(select from info_releases where id=e.ref
     and ((e.source='revoked')=(revoked_at is not null)) and (e.source<>'expiring' or expires_on>=current_date));
@@ -256,6 +280,8 @@ begin
  else
    select * into c from cards where id=e.ref;
    if not found or c.closed or not visible(c,u,f,o) then return false; end if;
+   if c.kind='invite' and not exists(select from cards opt where opt.kind='outreach' and opt.family_id=f and opt.org_id=c.org_id and (staff or opt.member_id=m.id)) then return false; end if;
+   if e.source='relief' then return not exists(select from replies where card_id=c.id); end if;
    if e.source='signal' then return signal(c) is not null; end if;
    if e.source='outreach' then return alumni(f,c.org_id) and not exists(select from program_replies a join family_links l on l.id=a.link_id
     where l.family_id=f and l.org_id=c.org_id and a.changed_at>now()-c.step*interval '1 day'); end if;
@@ -294,7 +320,11 @@ begin
     else extract(hour from local_now)>=p.quiet_start and extract(hour from local_now)<p.quiet_end end) then continue; end if;
   select array_agg(e.id) into batch from events e
   where (e.family_id=p.fid or e.family_id is null) and e.category=any(p.enabled)
-   and e.at_time>=greatest(p.changed,now()-interval '3 days') and e.at_time<=now()
+   and e.at_time>=p.changed
+   and (case when e.category=11 and p.weekly then
+     (e.at_time at time zone p.tz)>=date_trunc('week',local_now)-interval '7 days' and
+     (e.at_time at time zone p.tz)<date_trunc('week',local_now)
+     else e.at_time>=now()-interval '3 days' end) and e.at_time<=now()
    and (not p.mentions or e.category<>1 or e.mentioned)
    and (p.cadence=0 or e.category=6 or
     floor(extract(epoch from (e.at_time at time zone p.tz))/(60*nullif(p.cadence,0)))<
@@ -352,7 +382,7 @@ begin
     elsif k='scenario' and (select count(distinct message) from replies where card_id=old_card.id)>1 then
       perform emit(f,old_card.org_id,14,'conflict',old_card.id,clock_timestamp());
     elsif k in ('question','coordination','packet','invite','celebrate') then
-      perform emit(f,old_card.org_id,case when k='question' then 7 when k='invite' then 10 when k='celebrate' then 11 else 13 end,'reply',old_card.id,clock_timestamp(),u);
+      perform emit(f,old_card.org_id,case when k='question' then 7 when k='invite' then 10 when k='celebrate' then 11 else 13 end,case when k='invite' then 'invite_reply' when k='packet' then 'packet' else 'reply' end,old_card.id,clock_timestamp(),u);
     end if;
   else raise exception 'not available'; end if;
   return;
@@ -368,7 +398,7 @@ begin
     a:='program';
   else
     if k not in ('scenario','coverage','note','coordination','suggest','celebrate','invite') then raise exception 'unsupported'; end if;
-    if k='invite' and not exists(select from cards where kind='outreach' and family_id=f and org_id=o) then raise exception 'no opt in'; end if;
+    if k='invite' and (not alumni(f,o) or not exists(select from cards opt where kind='outreach' and family_id=f and org_id=o and visible(opt,u,f,o))) then raise exception 'no opt in'; end if;
     if k='coverage' and (not is_org_owner(o) or due_day is null or due_day<current_date or not exists(select from org_staff where id=selected_id and org_id=o and status='active')) then raise exception 'invalid backup'; end if;
     a:=case when k in ('note','coverage') then 'staff' else 'shared' end;
   end if;
@@ -396,6 +426,7 @@ begin
           when k in ('trial','scenario','coordination','win') or (k in ('date','support') and x->>'share'='yes') then 'family'
           else 'private' end;
  end if;
+ if k='labs' and not feature_on('provider_lab_alerts',f,false) then raise exception 'unavailable'; end if;
  if k in ('road','consent','labs','join','interval','outreach','coverage','hours') then
   perform pg_advisory_xact_lock(hashtextextended(concat_ws('/',f,destination,k,case when not staff then m end),0));
   delete from cards z where z.family_id is not distinct from f and z.org_id is not distinct from destination and z.kind=k and (staff or z.member_id=m);
@@ -417,7 +448,7 @@ begin
    end loop;
  elsif k='lesson' then
    for track in select * from cards where org_id=o and kind='join' and live(family_id,o,created) loop
-    perform emit(track.family_id,o,9,'lesson',v.id,greatest(now(),track.created+offset_days*interval '1 day'),null,track.member_id);
+    perform emit(track.family_id,o,9,'lesson',v.id,greatest(clock_timestamp(),track.created+offset_days*interval '1 day'),null,track.member_id);
    end loop;
  end if;
 end $$;
@@ -445,11 +476,11 @@ begin
   select array_agg(distinct v::int) into selected from jsonb_array_elements_text(p_action->'enabled') v;
   if exists(select from unnest(selected) n where n is null or n not between 1 and 15)
    or not exists(select from pg_timezone_names where name=p_action->>'tz') then raise exception 'invalid settings'; end if;
-  insert into preferences(actor,family_id,org_id,enabled,cadence,quiet_start,quiet_end,weekends,mentions,muted_until,tz)
+  insert into preferences(actor,family_id,org_id,enabled,cadence,quiet_start,quiet_end,weekends,mentions,weekly,muted_until,tz)
   values(u,f,o,coalesce(selected,'{}'),(p_action->>'cadence')::int,(p_action->>'quiet_start')::int,(p_action->>'quiet_end')::int,
-    (p_action->>'weekends')::boolean,(p_action->>'mentions')::boolean,(p_action->>'muted_until')::timestamptz,p_action->>'tz')
+    (p_action->>'weekends')::boolean,(p_action->>'mentions')::boolean,coalesce((p_action->>'weekly')::boolean,false),(p_action->>'muted_until')::timestamptz,p_action->>'tz')
   on conflict(actor,family_id,org_id) do update set enabled=excluded.enabled,cadence=excluded.cadence,quiet_start=excluded.quiet_start,
-   quiet_end=excluded.quiet_end,weekends=excluded.weekends,mentions=excluded.mentions,muted_until=excluded.muted_until,tz=excluded.tz,changed=now();
+   quiet_end=excluded.quiet_end,weekends=excluded.weekends,mentions=excluded.mentions,weekly=excluded.weekly,muted_until=excluded.muted_until,tz=excluded.tz,changed=now();
  elsif op='inherit' and f is not null and o is not null then
    delete from preferences where actor=u and family_id=f and org_id=o;
  elsif op='feedback' then
@@ -471,6 +502,10 @@ begin
    else (select jsonb_agg(jsonb_build_object('id',id,'name',name)) from org_staff where org_id=o and status='active') end,
   'links',(select jsonb_agg(jsonb_build_object('id',l.org_id,'name',coalesce(a.brand_name,a.name),'family',l.family_id,
     'live',l.status='active','academy',a.plan='organization' and org_plan_active(a.id),'primary',pe.primary_care,
+    'pending',case when s is not null and f is null then (select count(*) from events e
+       where e.family_id=l.family_id and e.at_time between now()-interval '14 days' and now()
+       and not exists(select from feedback z where z.actor=u and z.event_id=e.id)
+       and allowed(e,u,l.family_id,o)) end,
     'familyName',case when s is not null then fam.name end,'lead',l.lead_staff_id))
     from family_links l join organizations a on a.id=l.org_id join families fam on fam.id=l.family_id
     left join program_enrollments pe on pe.link_id=l.id
@@ -482,9 +517,9 @@ begin
    'name',case when c.audience<>'program' then coalesce(h.name,b.name) end,
    'audience',c.audience,'title',c.title,'body',c.body,'due',c.due,'step',c.step,'subject',c.subject,
    'assigned',c.assigned,'closed',c.closed,'created',c.created,
-   'replies',(select jsonb_agg(jsonb_build_object('mine',q.actor=u,'message',q.message,'name',coalesce(ms.name,os.name)) order by q.created)
+   'replies',(select jsonb_agg(jsonb_build_object('mine',q.actor=u,'message',q.message,'name',case when c.kind<>'scenario' then coalesce(ms.name,os.name) end) order by q.created)
      from replies q left join family_members ms on ms.id=q.member_id left join org_staff os on os.id=q.staff_id
-     where q.card_id=c.id and (c.kind<>'lesson' or q.actor=u)
+     where q.card_id=c.id and (ms.id is null or (ms.status='active' and ms.left_at is null and ms.user_id=q.actor)) and (c.kind<>'lesson' or q.actor=u)
       and (c.kind<>'scenario' or s is not null or exists(select from replies where card_id=c.id and actor=u))))
     order by c.updated desc)
    from cards c left join family_members h on h.id=c.member_id left join org_staff b on b.id=c.staff_id

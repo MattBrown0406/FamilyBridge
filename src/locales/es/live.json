@@ -1,6 +1,9 @@
 {
   "title": "Coach en vivo",
   "intro": "Recibe sugerencias en tiempo real durante una conversación difícil. Pon tu teléfono donde pueda escuchar y míralo cuando necesites ayuda. Toca \"Ayúdame a responder\" cuando quieras.",
+  "useAgreements": "Usar nuestros límites acordados",
+  "agreementsHint": "La IA consulta los límites de tu familia en cada consejo, respuesta y resumen. Todos los familiares con una cuenta activa deben estar de acuerdo. Se excluyen votos y registros. Revisa los acuerdos abajo.",
+  "noneAgreed": "Aún no hay límites aceptados por todos.",
   "whereLabel": "¿Dónde es la conversación?",
   "setting": {
     "phone": "Llamada en altavoz",
@@ -47,6 +50,7 @@
   "again": "Empezar otra",
   "privacy": "FamilyBridge no graba ni guarda nada. El servicio de voz de tu dispositivo convierte la voz en texto (en un navegador web, puede ser el servicio en línea del navegador), y solo se envían las últimas palabras para el coaching, con tu plan para la conversación si hiciste uno (la conversación completa una vez, para un resumen que pides al final). Las sugerencias que se dicen en tus audífonos pueden tener la voz de ElevenLabs, solo con las palabras del coach: tu propia voz nunca se envía.",
   "errors": {
+    "agreements": "No pudimos verificar todos los límites. Revísalos e inténtalo de nuevo o reinicia sin esta opción.",
     "permission": "FamilyBridge necesita acceso al micrófono y al reconocimiento de voz. Actívalos en Ajustes → FamilyBridge.",
     "micBusy": "El micrófono está ocupado — normalmente porque hay una llamada activa en este iPhone. Contesta la llamada en otro teléfono en altavoz e inténtalo de nuevo.",
     "unavailable": "El reconocimiento de voz no está disponible en este dispositivo ahora.",
@@ -100,7 +104,8 @@
     "test": "Probar mis audífonos",
     "testing": "Probando…",
     "testLine": "Soy tu coach. Si me escuchas, tus audífonos están listos.",
-    "testPlayed": "Sonando en “{{name}}”. Si lo escuchaste, ya estás lista.",
+    "unavailable": "El audio del coach no está disponible. Las indicaciones siguen en pantalla. Revisa tu conexión, Family Plus y el consentimiento de IA.",
+    "testPlayed": "Reproduciendo la voz verificada del coach de ElevenLabs en “{{name}}”. Confirma que la oyes.",
     "testNone": "No se encontraron audífonos. Póntelos, revisa que estén conectados en los ajustes de Bluetooth y vuelve a probar.",
     "testNotMine": "Entonces las sugerencias quedan en la pantalla y tu iPhone vibra. Conecta audífonos que solo tú escuches y vuelve a probar."
   },

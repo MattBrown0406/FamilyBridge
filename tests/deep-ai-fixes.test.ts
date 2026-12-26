@@ -82,7 +82,7 @@ async function liveCoach() {
   let onFocus: (() => (() => void) | void) | null = null;
   let onBlur: (() => void) | void;
   const useFocusEffect = (fn: () => (() => void) | void) => { if (!onFocus) { onFocus = fn; onBlur = fn(); } };
-  const { default: LiveCoach } = loadModule('app/tools/live-coach.tsx', {
+  const { LiveSession: LiveCoach } = loadModule('app/tools/live-coach.tsx', {
     react: r.react,
     '@expo/vector-icons': { Ionicons: 'I' }, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' },
     'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
@@ -107,9 +107,9 @@ async function liveCoach() {
     '@/lib/liveCoach': { askLive: async (kind: string) => { asked.push(kind); return { state: 'calm', cue: 'cue' }; }, demoScript: () => [], LiveError: class extends Error {} },
     '@/lib/earCue': { canSpeakCues: false, routeNow: () => ({ state: 'not_private' }), playTest: async () => 'iphone', deliverCue: async () => ({ how: 'shown' }), readEarbudAnswers: async () => ({}), saveEarbudAnswer: async () => ({}), stopCue: () => calls.push('stopCue'), withoutSpoken: (x: string) => x },
     '@/lib/talk': { goalText: () => '', planForLive: () => '', readTalkPlan: async () => null },
-    '@/lib/scores': { familyMembers: () => [] }, '@/lib/dates': { dayKey: () => '2026-12-02' }, '@/lib/familyGuard': { forFamily: (_f: any, fn: any) => fn },
+    '@/lib/scores': { answeringMembers: () => [], familyMembers: () => [] }, '@/lib/dates': { dayKey: () => '2026-12-02' }, '@/lib/familyGuard': { forFamily: (_f: any, fn: any) => fn },
     '@/lib/id': { uid: () => 'id' }, '@/lib/labels': { memberRelation: () => '' },
-    '@/store/FamilyStore': { useFamily: () => ({ state: { familyId: 'f', members: [] }, me: { id: 'm' }, mode: 'synced', update: () => {} }) },
+    '@/store/FamilyStore': { useFamily: () => ({ state: { familyId: 'f', members: [], boundaries: [] }, me: { id: 'm' }, mode: 'synced', update: () => {} }) },
   });
   const render = () => r.render(LiveCoach);
   render();
