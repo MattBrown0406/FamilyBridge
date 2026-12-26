@@ -732,3 +732,27 @@ test('aftercare retries keep row ids across a lost response and distinguish two 
   assert.deepEqual(store.state.medications.map((m: any) => m.id), original);
   assert.deepEqual(store.state.medications.map((m: any) => m.times), [['08:00'], ['19:00']]);
 });
+
+test('rescheduling uses the displayed minute and recognizes a replacement after a lost response', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 8, 9, 10) });
+  const at = new Date(2026, 8, 10, 11, 0, 30);
+  const row = { id: 'visit', memberId: 'dana', kind: 'therapy', title: 'Visit', provider: '', at: at.toISOString(), status: 'upcoming' };
+  const store = familyStore({ ...base(), appointments: [row] }, (_before, edited) => edited);
+  const screen = appointments(store);
+  screen.button('move.button').props.onPress();
+  const picker = () => screen.nodes().find((n) => n.props?.label === 'move.new').props;
+  const move = () => screen.button('move.save').props;
+  const proposed = picker().value;
+  picker().onChange(new Date(at.getTime() - 30000));
+  assert.equal(move().disabled, true);
+  picker().onChange(proposed);
+  void move().onPress();
+  await store.answer('network');
+  assert.equal(store.state.appointments.length, 2);
+  assert.equal(screen.shows('move.busy'), false);
+  const done = screen.button('common:actions.done');
+  assert.ok(!done.props.disabled);
+  await done.props.onPress();
+  assert.equal(store.calls, 1);
+  assert.equal(screen.nodes().find((n) => n.type === 'Sheet' && n.props.title === 'move.button').props.visible, false);
+});

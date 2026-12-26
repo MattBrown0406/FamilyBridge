@@ -1,10 +1,10 @@
 /** Equal in value: key order doesn't count (the server returns JSON objects with their keys in its own order). */
-function same(a: unknown, b: unknown): boolean {
+export function sameRowValue(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
   const x = a as Record<string, unknown>;
   const y = b as Record<string, unknown>;
-  return [...new Set([...Object.keys(x), ...Object.keys(y)])].every((k) => same(x[k], y[k]));
+  return [...new Set([...Object.keys(x), ...Object.keys(y)])].every((k) => sameRowValue(x[k], y[k]));
 }
 
 /**
@@ -20,5 +20,5 @@ export function withNewRow<T extends { id: string }>(rows: T[], row: T, options:
   if (!was) return options.first ? [row, ...rows] : [...rows, row];
   const next: T = { ...was, ...row };
   for (const k of options.keep ?? []) next[k] = was[k];
-  return same(was, next) ? rows : rows.map((r) => (r.id === row.id ? next : r));
+  return sameRowValue(was, next) ? rows : rows.map((r) => (r.id === row.id ? next : r));
 }

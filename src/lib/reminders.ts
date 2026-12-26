@@ -1,6 +1,7 @@
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import { dayKey, parseDay } from '@/lib/dates';
+import { medTimes } from '@/lib/medTimes';
 import { myDays } from '@/lib/safety';
 import { remindsApptCheckIn, remindsDoses, remindsKit } from '@/lib/todayReminders';
 import type { ApptKind, FamilyState } from '@/types';
@@ -106,7 +107,9 @@ export async function syncReminders(state: FamilyState, memberId: string, text: 
       await cancelPendingCleanup();
     }
     for (const med of meds) {
-      for (const t of med.times) {
+      // Older records may contain invalid or duplicate times. A rejected
+      // native trigger would also prevent the later appointments and kits.
+      for (const t of medTimes(med.times)) {
         if (started !== generation) return;
         const [hour, minute] = t.split(':').map(Number);
         await Notifications.scheduleNotificationAsync({

@@ -41,29 +41,28 @@ export async function fetchAllowance(familyId?: string | null): Promise<AiAllowa
 export function useFreeAi(kind: FreeAiKind, plus: boolean) {
   const { state, mode } = useFamily();
   const familyId = state.familyId;
-  // The count is kept with the family it was read for: another family open starts from unknown again, and a count
-  // (or a used-up mark) that arrives for the family before is never shown for this one.
-  const [read, setRead] = useState<{ familyId: string | undefined; left: number | null; limit: number | null }>({ familyId, left: null, limit: null });
-  const mine = read.familyId === familyId;
-  const left = mine ? read.left : null;
-  const limit = mine ? read.limit : null;
-  const familyNow = useRef(familyId);
-  familyNow.current = familyId;
+  // A change in focus can switch the first-step card between Coach and
+  // Outreach without remounting it. Each has a separate allowance.
+  const scope = JSON.stringify([familyId, state.currentMemberId, kind, mode, plus]);
+  const [read, setRead] = useState<{ scope: string; left: number | null; limit: number | null }>({ scope, left: null, limit: null });
+  const left = read.scope === scope ? read.left : null;
+  const limit = read.scope === scope ? read.limit : null;
+  const current = useRef(scope);
+  current.current = scope;
+  const sequence = useRef(0);
 
-  /** Re-reads the allowance; resolves to the free uses left (null if unknown, not counted, or another family is open now). */
-  const refresh = useCallback(async (): Promise<number | null> => {
-    if (mode !== 'synced' || plus) return null;
-    const a = await fetchAllowance(familyId);
-    if (!a || familyNow.current !== familyId) return null;
-    // Plus from somewhere the app doesn't know yet (another family, or a purchase still syncing): no free count to show.
-    if (kind === 'insights' ? a.family_plus : a.plus) {
-      setRead({ familyId, left: null, limit: null });
-      return null;
-    }
-    const remaining = a[kind]?.remaining ?? null;
-    setRead({ familyId, left: remaining, limit: a[kind]?.limit ?? null });
-    return remaining;
-  }, [mode, plus, familyId, kind]);
+  const readAllowance = useCallback(async () => {
+    if (mode !== 'synced' || plus || current.current !== scope) return null;
+    const request = ++sequence.current;
+    const a = await fetchAllowance(familyId).catch(() => null);
+    if (!a || current.current !== scope || request !== sequence.current) return null;
+    const covered = kind === 'insights' ? a.family_plus : a.plus;
+    const left = covered ? null : a[kind]?.remaining ?? null;
+    setRead({ scope, left, limit: covered ? null : a[kind]?.limit ?? null });
+    return { left };
+  }, [scope, mode, plus, familyId, kind]);
+
+  const refresh = useCallback(async () => (await readAllowance())?.left ?? null, [readAllowance]);
 
   // Re-read on every visit, so a new day (or a month for Insights) or an upgrade elsewhere shows up.
   useFocusEffect(
@@ -80,9 +79,10 @@ export function useFreeAi(kind: FreeAiKind, plus: boolean) {
   const checkUsedUp = useCallback(async (): Promise<boolean> => {
     if (plus || mode !== 'synced') return false;
     if (left !== null && left > 0) return false;
-    const now = await refresh();
-    return now === null ? left === 0 : now === 0;
-  }, [plus, mode, left, refresh]);
+    const result = await readAllowance();
+    // Only a failed read falls back to the old count. Confirmed Plus clears a previous zero.
+    return result ? result.left === 0 : left === 0;
+  }, [plus, mode, left, readAllowance]);
 
   return {
     checkUsedUp,
@@ -97,7 +97,9 @@ export function useFreeAi(kind: FreeAiKind, plus: boolean) {
     /** The server refused: with reason free_limit the allowance is used up; otherwise it offers none. */
     markUsedUp: (reason?: string | null) => {
       // For the family this render was for: a refusal that comes back after a move doesn't mark the new one.
-      setRead((r) => ({ familyId, left: 0, limit: reason !== 'free_limit' ? 0 : r.familyId === familyId ? r.limit : null }));
+      if (current.current !== scope) return;
+      sequence.current++;
+      setRead((r) => ({ scope, left: 0, limit: reason !== 'free_limit' ? 0 : r.scope === scope ? r.limit : null }));
     },
   };
 }

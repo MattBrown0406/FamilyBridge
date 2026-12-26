@@ -37,7 +37,14 @@ export async function getPackages(): Promise<PurchasesPackage[] | null> {
   if (!KEY) return [];
   try {
     const offerings = await Purchases.getOfferings();
-    return (offerings.all[FAMILY_OFFERING] ?? offerings.current)?.availablePackages ?? [];
+    // Some older projects use the default offering. It can also point at
+    // a practice plan or the one-time SOS purchase.
+    const offering = offerings.all[FAMILY_OFFERING] ?? offerings.current;
+    if (!offering || offering.identifier === CRISIS_OFFERING) return [];
+    return offering.availablePackages.filter(({ product }) =>
+      product.productCategory !== 'NON_SUBSCRIPTION' &&
+      !PRACTICE_PRODUCTS.some((p) => p.id === product.identifier)
+    );
   } catch {
     return null;
   }

@@ -7,7 +7,7 @@ import { loadModule, tick } from './helpers/module';
 const NOW = Date.parse('2026-11-01T15:05:00.000Z');
 const PKG = { identifier: 'm', packageType: 'MONTHLY', product: { title: 'M', priceString: '$9', description: '' } };
 
-function mount(state: any, refresh: () => Promise<void>) {
+function mount(state: any, refresh: () => Promise<void>, buy = async () => true) {
   const slots: any[] = []; let at = 0;
   const react = {
     useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = init; return [slots[k], (v: any) => { slots[k] = typeof v === 'function' ? v(slots[k]) : v; }]; },
@@ -22,7 +22,7 @@ function mount(state: any, refresh: () => Promise<void>) {
     'react-native': { ActivityIndicator: 'AI', Linking: {}, Platform: { OS: 'ios' }, Text: 'T', View: 'V' },
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
     '@/lib/dates': { dayKey: () => '', fmtDay: () => '' }, '@/lib/legal': { PRIVACY_URL: '', TERMS_URL: '' },
-    '@/lib/purchases': { buy: async () => true, restore: async () => true, purchasesAvailable: true, getPackages: async () => [] },
+    '@/lib/purchases': { buy, restore: async () => true, purchasesAvailable: true, getPackages: async () => [] },
     '@/lib/serverClock': { serverNowMs: () => NOW },
     '@/store/FamilyStore': { useFamily: () => ({ state, mode: 'synced', refresh }) },
     '@/theme': { colors: {}, space: () => 0 },
@@ -103,4 +103,46 @@ test('the not-yet words exist in English and Spanish and say where to write', ()
     const s = JSON.parse(readFileSync(`src/locales/${lang}/subscription.json`, 'utf8'));
     for (const k of ['restoreNotYet', 'purchaseNotYet']) assert.match(s[k], /familybridgeapp\.com\/support/, `${lang} ${k}`);
   }
+});
+
+test('only one purchase or restore can run while the store and family are syncing', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let purchases = 0;
+  let reads = 0;
+  const state: any = { plan: {} };
+  const screen = mount(state, async () => { reads++; }, async () => { purchases++; return true; });
+  const button = (title: string) => screen.find(screen.render(), (n) => n.props?.title === title).props;
+  const subscribe = button('subscribe').onPress;
+  const restore = button('restore').onPress;
+  const first = subscribe();
+  void subscribe();
+  void restore();
+  await tick();
+  assert.equal(purchases, 1);
+  assert.equal(reads, 1);
+  assert.equal(button('restore').disabled, true);
+  void restore();
+  await tick();
+  assert.equal(reads, 1);
+  state.plan.ownUntil = '2026-12-01T15:05:00.000Z';
+  screen.render();
+  t.mock.timers.tick(3000);
+  await first;
+  assert.ok(screen.shows('thanks'));
+  assert.equal(button('restore').disabled, false);
+});
+
+test('store entitlement delayed behind the family plan still shows a confirmed purchase', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const state: any = { plan: {} };
+  const screen = mount(state, async () => {
+    state.plan.ownUntil = '2026-12-01T15:05:00.000Z';
+    screen.render();
+  }, async () => false);
+  const purchase = screen.find(screen.render(), (n) => n.props?.title === 'subscribe').props.onPress();
+  await tick();
+  t.mock.timers.tick(3000);
+  await purchase;
+  assert.ok(screen.shows('thanks'));
+  assert.equal(screen.shows('pending'), false);
 });

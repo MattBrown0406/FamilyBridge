@@ -1080,6 +1080,26 @@ test('round 26: the free Insights count belongs to one family, and a late read f
   assert.equal(await readB, 1);
   assert.equal(render().left, 1);
 
+  // An old callback cannot erase the new family's known count.
+  a.markUsedUp('free_limit');
+  assert.equal(render().left, 1);
+  const zero = render().refresh();
+  answers.famB(allowance(0));
+  await zero;
+  const upgrading = render().checkUsedUp();
+  answers.famB({ ...allowance(0), family_plus: true });
+  assert.equal(await upgrading, false, 'Plus became active since the zero count');
+  assert.equal(render().usedUp, false);
+
+  const older = render().refresh();
+  const finishOlder = answers.famB;
+  const newer = render().refresh();
+  answers.famB(allowance(0));
+  await newer;
+  finishOlder(allowance(1));
+  await older;
+  assert.equal(render().left, 0, 'an older read cannot replace a newer count');
+
   // The Insights screen keeps the late read's error, upgrade mark and re-count off the new family's screen.
   const src = readFileSync('app/tools/insights.tsx', 'utf8');
   const readNow = src.slice(src.indexOf('const readNow = async'), src.indexOf('const saveLog'));

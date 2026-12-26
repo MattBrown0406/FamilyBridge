@@ -137,6 +137,9 @@
     "confirm": "Apply your changes over the current values?",
     "keep": "Keep current copy",
     "mood": "Mood {{mood}} · stress {{stress}}",
+    "craving": "Obsessive thinking {{value}}",
+    "sharedMed": "Shared with family",
+    "privateMed": "Private medication",
     "lists": {
       "appointments": "Appointments",
       "meetings": "Meetings",

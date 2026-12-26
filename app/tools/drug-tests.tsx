@@ -65,9 +65,10 @@ export default function DrugTests() {
   const tests = [...(state.drugTests ?? [])].sort(newestFirst);
   // Their stats span their rows across a remove-and-rejoin (never another person's); new tests default to the current row.
   const rIds = recoveryMemberIds(state);
-  const forR = r ? tests.filter((x) => rIds.includes(x.memberId)) : tests;
+  const today = dayKey();
+  const forR = tests.filter((x) => x.day <= today && (!r || rIds.includes(x.memberId)));
   const last = forR[0];
-  const since30 = dayKey(addDays(new Date(), -30));
+  const since30 = dayKey(addDays(new Date(), -29));
   const count30 = forR.filter((x) => x.day >= since30).length;
   const streak = negativeStreak(forR);
   const labs = state.labs ?? [];

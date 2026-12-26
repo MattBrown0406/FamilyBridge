@@ -564,6 +564,7 @@ function reminderHarness() {
   let cancellations = 0;
   let schedule = async (item: any) => { scheduled.push(item); return 'id'; };
   const module = loadModule('src/lib/reminders.ts', {
+    '@/lib/medTimes': loadModule('src/lib/medTimes.ts', {}),
     '@/lib/todayReminders': todayReminders(),
     'react-native': { Platform: { OS: 'ios' } },
     '@/lib/dates': datesForSafety,

@@ -1,7 +1,10 @@
 import type { AftercareReading } from '@/lib/docAi';
+import { clockTime, medTimes } from '@/lib/medTimes';
 import { uid } from '@/lib/id';
 import { dayKey } from '@/lib/dayKeys';
 import type { Appointment, FamilyState, Goal, Medication } from '@/types';
+
+export { clockTime, medTimes };
 
 export type Pick = Record<string, boolean>;
 /** Keep extraction keys stable when non-importable contacts precede a real one. */
@@ -17,26 +20,6 @@ export function hasWeeklyTarget(n: number | null): n is number {
   return n !== null && Number.isInteger(n) && n > 0 && n <= 14;
 }
 export const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
-
-/**
- * A medication's dose times read from a plan: "8:00" and "08:00" both kept as 08:00, anything else left out, each
- * time once, in order. A med whose times can't be read keeps no times and is still added (shown as having no set
- * times): dropping a medication from a discharge plan is worse than asking the person to set its times.
- */
-export function medTimes(times: readonly string[] | null | undefined): string[] {
-  const out = new Set<string>();
-  for (const raw of times ?? []) {
-    const time = clockTime(raw);
-    if (time) out.add(time);
-  }
-  return [...out].sort();
-}
-
-/** A time of day read from a document: "8:30" or "08:30" as 08:30 (hour up to 23, minute up to 59), else null. */
-export function clockTime(raw: unknown): string | null {
-  const m = /^(\d{1,2}):([0-5]\d)$/.exec(String(raw ?? '').trim());
-  return m && Number(m[1]) <= 23 ? `${m[1].padStart(2, '0')}:${m[2]}` : null;
-}
 
 /** AI-extracted dates are untrusted: a real calendar day (YYYY-MM-DD, no rollover like Feb 30) or null. */
 export function checkedDay(day: string | null | undefined, time = '12:00'): Date | null {

@@ -14,8 +14,19 @@ const purchases = (getOfferings: () => Promise<any>) => {
 test('getPackages: null when the store fails, [] only for an offering that is really empty', async () => {
   assert.equal(await purchases(async () => { throw new Error('network'); }).getPackages(), null);
   assert.deepEqual(await purchases(async () => ({ all: { family: { availablePackages: [] } }, current: null })).getPackages(), []);
-  const pkg = { identifier: 'm' };
+  const pkg = { identifier: 'm', product: { identifier: 'family_monthly', productCategory: 'SUBSCRIPTION' } };
   assert.deepEqual(await purchases(async () => ({ all: { family: { availablePackages: [pkg] } } })).getPackages(), [pkg]);
+});
+
+test('Family Plus keeps legacy subscription packages and excludes SOS and practice purchases', async () => {
+  const family = { product: { identifier: 'family_monthly', productCategory: 'SUBSCRIPTION' } };
+  const solo = { product: { identifier: 'com.familybridgeapp.app.provider_monthly_v2', productCategory: 'SUBSCRIPTION' } };
+  const sos = { product: { identifier: 'extra', productCategory: 'NON_SUBSCRIPTION' } };
+  const current = { identifier: 'default', availablePackages: [family, solo, sos] };
+  const store = purchases(async () => ({ all: {}, current }));
+  assert.deepEqual(await store.getPackages(), [family]);
+  current.identifier = store.CRISIS_OFFERING;
+  assert.deepEqual(await store.getPackages(), []);
 });
 
 test('Plus screen: loading, failed with Try again, then empty shows coming soon', async () => {

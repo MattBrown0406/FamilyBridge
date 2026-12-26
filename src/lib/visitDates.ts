@@ -13,7 +13,11 @@ export function visitDate(start: Date, repeat: Repeat, index: number) {
   return at;
 }
 
+export function sameVisitMinute(iso: string, at: Date) {
+  return Math.floor(Date.parse(iso) / 60000) === Math.floor(at.getTime() / 60000);
+}
+
 export function slotTaken(rows: Appointment[], visit: Appointment, at: Date) {
   return rows.some((row) => row.id !== visit.id && row.memberId === visit.memberId && row.status === 'upcoming'
-    && Math.floor(Date.parse(row.at) / 60000) === Math.floor(at.getTime() / 60000));
+    && sameVisitMinute(row.at, at));
 }

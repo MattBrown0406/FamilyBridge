@@ -1,10 +1,10 @@
 import { featureForKey } from '@/data/features';
 import { appQueryClient } from '@/data/queryClient';
 import { EDIT_KEY, mayKeep, type QueuedEdit } from '@/data/writeQueue';
+import { sameRowValue } from '@/lib/newRow';
 import type { FamilyState } from '@/types';
 
 type Row = Record<string, unknown>;
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 export function reviewQueue(uid?: string, fid?: string) {
   if (!uid || !fid) return [];
   const cache = appQueryClient().getMutationCache();
@@ -34,9 +34,9 @@ export function reviewChanges(state: FamilyState, edit: QueuedEdit) {
     for (const id of new Set([...before.keys(), ...local.keys()])) {
       const was = before.get(id), wanted = local.get(id), now = current.get(id);
       details.push({ list: k, before: was, local: wanted, current: now });
-      if (same(now, wanted)) continue;
+      if (sameRowValue(now, wanted)) continue;
       if (!wanted) {
-        if (!same(was, now)) blocked = true;
+        if (!sameRowValue(was, now)) blocked = true;
         else current.delete(id);
       } else if (!was) {
         if (now) blocked = true;
@@ -47,7 +47,7 @@ export function reviewChanges(state: FamilyState, edit: QueuedEdit) {
       } else {
         const merged = { ...now };
         for (const field of new Set([...Object.keys(was), ...Object.keys(wanted)])) {
-          if (!same(was[field], wanted[field])) merged[field] = wanted[field];
+          if (!sameRowValue(was[field], wanted[field])) merged[field] = wanted[field];
         }
         current.set(id, merged);
       }

@@ -113,3 +113,11 @@ test('private previews replace existing alarm content, keep routing and can be t
   await R.syncReminders(state, 'mom', text, { synced: true });
   assert.ok(scheduled.some((n) => n.content.title.includes('Gran')));
 });
+
+test('a malformed legacy dose time cannot cancel reminders for valid doses and appointments', async () => {
+  const state = base();
+  state.medications[0].times = ['8:00', '08:00', '25:00', 'bad', '18:30'];
+  await run(state, 'mom');
+  assert.deepEqual(scheduled.map((n) => n.trigger.type === 'daily'
+    ? [n.trigger.hour, n.trigger.minute] : n.content.data.route), [[8, 0], [18, 30], '/tools/appointments']);
+});
