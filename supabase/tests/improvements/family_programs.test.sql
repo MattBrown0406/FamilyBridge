@@ -70,8 +70,9 @@ begin
   if res#>>'{shifts,0,volunteer}' is distinct from '92000000-0000-0000-0000-000000000003'
     then raise exception 'wrong volunteer'; end if;
 end $$;
+-- Parent 1 is still signed in after the last read. Use the same removal operation as the app.
+select public.remove_member('92000000-0000-0000-0000-000000000003');
 reset role;
-update family_members set left_at = now(), user_id = null where id = '92000000-0000-0000-0000-000000000003';
 do $$
 begin
   if exists(select 1 from helper_breaks where family_id = '91000000-0000-0000-0000-000000000001' and volunteer is not null)

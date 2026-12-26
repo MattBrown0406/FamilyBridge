@@ -15,6 +15,7 @@ create table public.helper_decisions (
   primary key (family_id, scenario, member_id)
 );
 create table public.helper_breaks (
+  id uuid primary key default gen_random_uuid(),
   family_id uuid not null references public.families on delete cascade,
   member_id uuid not null references public.family_members on delete cascade,
   day date not null,
@@ -22,7 +23,7 @@ create table public.helper_breaks (
   task text not null check (task in ('calls','rides','meals')),
   volunteer uuid references public.family_members on delete set null,
   check (volunteer <> member_id),
-  primary key (family_id, member_id, day, slot),
+  unique (family_id, member_id, day, slot),
   unique (volunteer, day, slot)
 );
 create index helper_steps_member on public.helper_steps(member_id);
