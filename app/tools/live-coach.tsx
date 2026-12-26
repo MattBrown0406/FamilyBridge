@@ -13,9 +13,10 @@ import { Body, Button, Card, Chips, H2, Intro, Label, Row, Screen, Small } from 
 import { looksLikeCrisis } from '@/lib/coach';
 import { clip, LIMITS } from '@/lib/limits';
 import { askLive, askTestVoice, demoScript, LiveError, type LiveCue, type LiveState } from '@/lib/liveCoach';
+import { FollowUp } from '@/components/live/FollowUp';
 import { LiveSetupGuide } from '@/components/live/SetupGuide';
 import { afterRecognizerError, canAutoResume, quietError } from '@/lib/liveListening';
-import { familyMembers } from '@/lib/scores';
+import { answeringMembers, familyMembers } from '@/lib/scores';
 import i18n from '@/i18n';
 import { dayKey } from '@/lib/dates';
 import { canSpeakCues, deliverCue, playTest, readEarbudAnswers, routeNow, saveEarbudAnswer, stopCue, withoutSpoken, type Delivered, type EarbudAnswers } from '@/lib/earCue';
@@ -45,12 +46,18 @@ function KeepAwake() {
 }
 
 export default function LiveCoach() {
+  const { state, session } = useFamily();
+  return <LiveSession key={JSON.stringify([session?.user.id, state.familyId])} />;
+}
+
+export function LiveSession() {
   const ai = useAiConsent();
   const plus = usePlus();
   const { t } = useTranslation('live');
   const { state, me, mode, update, session } = useFamily();
   const live = mode === 'synced';
   const [phase, setPhase] = useState<'setup' | 'listening' | 'ask' | 'done'>('setup');
+  const [skipSummary, setSkipSummary] = useState(false);
   const [saved, setSaved] = useState(false);
   const [logged, setLogged] = useState(false);
   // The website's demo tour can open this screen set to a phone call or a talk in person (?setting=phone).
@@ -70,6 +77,11 @@ export default function LiveCoach() {
   const [speakCues, setSpeakCues] = useState(false);
   // A plan made in "Plan a talk" for this person in the last two days: the cues keep its goal in mind (unless dropped).
   const [plan, setPlan] = useState<TalkPlan | null>(null);
+  const [useAgreements, setUseAgreements] = useState(true);
+  const participants = answeringMembers(state);
+  const agreed = state.boundaries.filter((b) =>
+    participants.some((m) => m.id === b.ownerId) && participants.every((m) => b.agreements[m.id] === 'agree')
+  );
   const [planOff, setPlanOff] = useState(false);
   const [delivery, setDelivery] = useState<Delivered | null>(null);
   // Where sound would go now, checked every few seconds on the setup step while "Speak cues" is on (earbuds go in and
@@ -81,7 +93,7 @@ export default function LiveCoach() {
   const lastOutputs = useRef('');
   // The saved "are these yours?" answers load after the first draw: this redraws the earbud line once they're in.
   const [, setAnswersIn] = useState(0);
-  const [earTest, setEarTest] = useState<{ kind: 'none' | 'busy' | 'notMine' } | { kind: 'ask'; output: Output } | { kind: 'played'; name: string } | null>(null);
+  const [earTest, setEarTest] = useState<{ kind: 'unavailable' | 'none' | 'busy' | 'notMine' } | { kind: 'ask'; output: Output } | { kind: 'played'; name: string } | null>(null);
   // "Are these your earbuds?" answers for Bluetooth outputs on this device (a car or speaker looks the same to iOS).
   const answers = useRef<EarbudAnswers>({});
   // Cues spoken into the earbuds since the recognizer's last final result: the microphone hearing them isn't taken for
@@ -91,12 +103,14 @@ export default function LiveCoach() {
   const [debrief, setDebrief] = useState<LiveCue | null>(null);
   const [busy, setBusy] = useState<'cue' | 'help' | 'debrief' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [showPause, setShowPause] = useState(false);
   const [showTranscript, setShowTranscript] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [sample, setSample] = useState(false);
   const [localCrisis, setLocalCrisis] = useState(false);
   // Where in the transcript to look for crisis words: after a dismissed alarm, only what's said from then on.
   const crisisFrom = useRef(0);
+  const safetyFirst = useRef(false);
 
   const committed = useRef('');
   const interim = useRef('');
@@ -148,11 +162,12 @@ export default function LiveCoach() {
   const speakRef = useRef(speakCues);
   speakRef.current = speakCues;
   const showCue = useCallback((next: LiveCue, whole = false) => {
+    if (safetyFirst.current && next.state !== 'crisis') return;
     setCue(next);
     if (!listening.current) return;
     const talk = talkNo.current;
     const stillWanted = () => listening.current && talkNo.current === talk && mounted.current;
-    void deliverCue(next, { speak: speakRef.current, language: i18n.language === 'es' ? 'es' : 'en', whole, answers: answers.current, stillWanted }).then((d) => {
+    void deliverCue(next, { speak: speakRef.current, coachOnly: true, language: i18n.language === 'es' ? 'es' : 'en', whole, answers: answers.current, stillWanted }).then((d) => {
       if (talkNo.current !== talk) return;
       setDelivery(d);
       if (d.spoken) spokenSince.current = [...spokenSince.current, d.spoken].slice(-20);
@@ -188,8 +203,9 @@ export default function LiveCoach() {
       setError(null);
       try {
         // The coach's voice comes with the cue only when it would be spoken now: earbuds on and private.
-        const voice = kind !== 'debrief' && canSpeakCues && speakRef.current && canPlayClips() && routeNow(answers.current).state === 'private';
-        const r = await askLive(kind, text, setting, talkingToName, state.familyId, planText, voice);
+        const voice = kind === 'cue' && canSpeakCues && speakRef.current && canPlayClips() && routeNow(answers.current).state === 'private';
+        if (state.familyId !== sessionFamily.current) throw new LiveError('generic');
+        const r = await askLive(kind, text, setting, talkingToName, sessionFamily.current, planText, voice, useAgreements);
         if (talkNo.current !== talk) return false;
         if (kind === 'debrief') setDebrief(r);
         else if (requestNo.current === mine) showCue(r, kind === 'help');
@@ -211,13 +227,19 @@ export default function LiveCoach() {
         }
       }
     },
-    [setting, talkingToName, t, state.familyId, showCue, planText],
+    [setting, talkingToName, t, state.familyId, showCue, planText, useAgreements],
   );
 
   const onText = useCallback(() => {
     const text = fullText();
     setTranscript(text);
-    if (looksLikeCrisis(text.slice(crisisFrom.current))) setLocalCrisis(true);
+    if (!safetyFirst.current && looksLikeCrisis(text.slice(crisisFrom.current))) {
+      safetyFirst.current = true;
+      stopCue();
+      setCue(null);
+      setShowPause(false);
+      setLocalCrisis(true);
+    }
     // Not after the conversation ended: the last words (the recognizer's final result comes after Stop) are kept for
     // the summary, and no more cues are asked for (or counted).
     if (!live || sampleRef.current || !listening.current) return;
@@ -303,8 +325,11 @@ export default function LiveCoach() {
     setEarTest(null);
     spokenSince.current = [];
     crisisFrom.current = 0;
+    safetyFirst.current = false;
     setElapsed(0);
     startedAt.current = Date.now();
+    setSkipSummary(false);
+    setShowPause(false);
     sessionFamily.current = state.familyId;
     resumeOnActive.current = null;
     setStopNote(null);
@@ -541,7 +566,7 @@ export default function LiveCoach() {
   const earRoute = routeNow(answers.current, outputs);
   const earName = outputs.map((o) => o.name).filter(Boolean).join(', ');
 
-  // "Test my earbuds": a line spoken where cues would go, in the coach's voice when there is one, else the iPhone's.
+  // "Test my earbuds": a line spoken where cues would go, only in the verified coach voice.
   // Never out loud: the same check as a cue (wired headphones, or Bluetooth confirmed as the person's own earbuds).
   const testEarbuds = async () => {
     const my = ++testNo.current;
@@ -562,15 +587,16 @@ export default function LiveCoach() {
     // The earbuds may have come out while the clip was on its way (checked again after the iPhone voice is found).
     const stillPrivate = () => current() && routeNow(answers.current, currentOutputs()).state === 'private';
     if (!stillPrivate()) return say({ kind: 'none' });
-    const how = await playTest(t('ear.testLine'), i18n.language === 'es' ? 'es' : 'en', audio, stillPrivate);
+    const how = await playTest(t('ear.testLine'), i18n.language === 'es' ? 'es' : 'en', audio, stillPrivate, true);
     if (!mounted.current || testNo.current !== my) return;
+    if (how === 'unavailable') return say({ kind: 'unavailable' });
     if (how === 'skipped') return setEarTest(current() ? { kind: 'none' } : null);
     say({ kind: 'played', name: currentOutputs().map((o) => o.name).filter(Boolean).join(', ') });
   };
   // A test's result, also read out by VoiceOver (it appears without the focus moving).
-  const say = (r: { kind: 'none' } | { kind: 'played'; name: string } | { kind: 'notMine' }) => {
+  const say = (r: { kind: 'none' | 'unavailable' } | { kind: 'played'; name: string } | { kind: 'notMine' }) => {
     setEarTest(r);
-    AccessibilityInfo.announceForAccessibility(r.kind === 'played' ? t('ear.testPlayed', { name: r.name }) : r.kind === 'none' ? t('ear.testNone') : t('ear.testNotMine'));
+    AccessibilityInfo.announceForAccessibility(r.kind === 'played' ? t('ear.testPlayed', { name: r.name }) : r.kind === 'unavailable' ? t('ear.unavailable') : r.kind === 'none' ? t('ear.testNone') : t('ear.testNotMine'));
   };
   const answerTest = (output: Output, mine: boolean) => {
     answers.current = { ...answers.current, [output.uid]: mine };
@@ -605,6 +631,20 @@ export default function LiveCoach() {
               onChange={setTalkingTo}
               labels={{ ...Object.fromEntries(people.map((p) => [p.id, p.name])), other: t('someoneElse') }}
             />
+            {live && (
+              <View style={{ gap: space(2) }}>
+                <Row>
+                  <Body style={{ flex: 1, fontWeight: '700' }}>{t('useAgreements')}</Body>
+                  <Switch accessibilityLabel={t('useAgreements')} value={useAgreements} onValueChange={setUseAgreements} />
+                </Row>
+                {useAgreements && <>
+                  <Small>{t('agreementsHint')}</Small>
+                  {agreed.length ? agreed.map((b) => (
+                    <Small key={b.id} style={{ color: colors.ink }}>{b.ifText} → {b.thenText}</Small>
+                  )) : <Small>{t('noneAgreed')}</Small>}
+                </>}
+              </View>
+            )}
             {plan ? (
               <Row style={{ gap: space(2), flexWrap: 'wrap' }}>
                 <Ionicons name="map" size={16} color={planOff ? colors.muted : colors.plum} />
@@ -650,6 +690,8 @@ export default function LiveCoach() {
                   </View>
                 ) : earTest?.kind === 'played' ? (
                   <Small style={{ color: colors.ink }}>{t('ear.testPlayed', { name: earTest.name })}</Small>
+                ) : earTest?.kind === 'unavailable' ? (
+                  <Small style={{ color: colors.coralDeep }}>{t('ear.unavailable')}</Small>
                 ) : earTest?.kind === 'none' ? (
                   <Small style={{ color: colors.coralDeep }}>{t('ear.testNone')}</Small>
                 ) : earTest?.kind === 'notMine' ? (
@@ -738,6 +780,8 @@ export default function LiveCoach() {
                 <Button small kind="ghost" title={t('ear.notMine')} onPress={() => { const uid = delivery.output!.uid; answers.current = { ...answers.current, [uid]: false }; void saveEarbudAnswer(answers.current, uid, false); setDelivery({ how: 'tapped' }); }} />
               </Row>
             </Card>
+          ) : canSpeakCues && speakCues && delivery?.how === 'unavailable' ? (
+            <Small style={{ color: colors.coralDeep }}>{t('ear.unavailable')}</Small>
           ) : canSpeakCues && speakCues && (delivery?.how === 'spoke' || delivery?.how === 'tapped') ? (
             <Row style={{ gap: 6 }}>
               <Ionicons name={delivery.how === 'tapped' ? 'phone-portrait-outline' : 'headset'} size={16} color={delivery.how === 'tapped' ? colors.coralDeep : colors.muted} />
@@ -750,7 +794,7 @@ export default function LiveCoach() {
               <Button kind="danger" icon="call" title="911" onPress={() => callNumber('911')} />
               <Button kind="danger" icon="chatbubble-ellipses" title="988" onPress={() => callNumber('988')} />
               <Button kind="ghost" title={t('openSos')} onPress={() => router.push('/tools/crisis')} />
-              {localCrisis ? <Button kind="ghost" title={t('crisisDismiss')} onPress={() => { crisisFrom.current = fullText().length; setLocalCrisis(false); }} /> : null}
+              {localCrisis ? <Button kind="ghost" title={t('crisisDismiss')} onPress={() => { crisisFrom.current = fullText().length; safetyFirst.current = false; setLocalCrisis(false); }} /> : null}
             </Row>
           ) : null}
 
@@ -760,6 +804,16 @@ export default function LiveCoach() {
           </Pressable>
 
           {error ? <Small style={{ color: colors.coralDeep }}>{error}</Small> : null}
+
+          {!localCrisis && shown?.state !== 'crisis' && (
+            <>
+              <Button kind="secondary" icon="time" title={showPause ? t('hidePause') : t('pause')} onPress={() => setShowPause(!showPause)} />
+              {showPause && <Card style={{ gap: space(2) }}>
+                <Body>{t('pauseWords')}</Body>
+                <Small>{t('pauseHint')}</Small>
+              </Card>}
+            </>
+          )}
 
           <Pressable accessibilityRole="button" aria-expanded={showTranscript} onPress={() => setShowTranscript(!showTranscript)}>
             <Small style={{ color: colors.bridge, fontWeight: '700' }}>{showTranscript ? t('hideTranscript') : t('showTranscript')}</Small>
@@ -795,6 +849,13 @@ export default function LiveCoach() {
             <H2 style={{ textAlign: 'center' }}>{t('askTitle')}</H2>
             <Small style={{ textAlign: 'center', color: colors.ink }}>{t('askBody')}</Small>
             <Button icon="checkmark-circle" title={t('askYes')} onPress={wantSummary} style={{ alignSelf: 'stretch' }} />
+            {live && !sample && state.familyId && (
+              <Button kind="secondary" title={t('follow.skip')} onPress={() => {
+                noSummary();
+                setSkipSummary(true);
+                setPhase('done');
+              }} />
+            )}
             <Button kind="ghost" title={t('askNo')} onPress={noSummary} />
           </Card>
           <Small>{t('privacy')}</Small>
@@ -803,8 +864,8 @@ export default function LiveCoach() {
 
       {phase === 'done' ? (
         <View style={{ gap: space(3) }}>
-          <H2>{t('debriefTitle')}</H2>
-          {busy === 'debrief' ? (
+          {!skipSummary && <H2>{t('debriefTitle')}</H2>}
+          {skipSummary ? null : busy === 'debrief' ? (
             <Row>
               <ActivityIndicator color={colors.bridge} />
               <Small>{t('debriefLoading')}</Small>
@@ -822,7 +883,10 @@ export default function LiveCoach() {
             <Button kind={saved ? 'success' : 'secondary'} icon={saved ? 'checkmark' : 'bookmark'} title={saved ? t('savedDone') : t('saveToCoach')} disabled={saved} onPress={saveToCoach} />
           ) : null}
           {canLog && debrief && !sample ? <Button kind={logged ? 'success' : 'secondary'} icon={logged ? 'checkmark' : 'sparkles'} title={logged ? t('loggedDone') : t('logToInsights')} disabled={logged} onPress={logToInsights} /> : null}
-          <Small>{t('privacySummary')}</Small>
+          {debrief && <Small>{t('privacySummary')}</Small>}
+          {live && !sample && state.familyId && busy !== 'debrief' && (
+            <FollowUp key={debrief ? 'summary' : 'no-summary'} familyId={state.familyId} summary={debrief?.cue} useAgreements={useAgreements} />
+          )}
           <Button icon="refresh" title={t('again')} onPress={() => { newTalk(); clearWords(); setDebrief(null); testNo.current += 1; setEarTest(null); setPhase('setup'); }} />
           <Button kind="ghost" title={t('common:actions.done')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
         </View>

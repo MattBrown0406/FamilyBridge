@@ -20,12 +20,9 @@ const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
 /**
  * Earbud cues in the coach's own voice (ElevenLabs; Matt, December 5). Only words the coach wrote here are voiced (a
  * cue's few earbud words, or the fixed test line), never text the app sends, so the voice can't be made to say anything
- * else. "Help me say something" is not voiced: its line is what the family member asked to say (from their plan or the
- * conversation), so in the coach's voice anyone could have it say a sentence of their choosing; the iPhone voice says it.
- * With no voice set up (ELEVENLABS_API_KEY + ELEVENLABS_COACH_VOICE_ID, optionally ELEVENLABS_COACH_VOICE_ID_ES), or
- * when the voice is slow or fails, the cue comes back without audio and the iPhone's own voice says it, as before.
+ * else. User-authored suggestions and summaries are never cloned. New clients keep
+ * on-screen cues and haptics when verified audio is unavailable.
  */
-/** A cue is only worth hearing while it still fits the conversation: a slow voice gives way to the iPhone's. */
 const CUE_VOICE_TIMEOUT_MS = 3_000;
 const TEST_VOICE_TIMEOUT_MS = 5_000;
 export const TEST_LINE = {
@@ -47,12 +44,18 @@ export function earText(cue: string, ear?: string): string {
 }
 
 /** The text spoken in the coach's voice, as base64 mp3; null when there's no voice set up or it didn't come in time. */
-function voiceId(lang: 'en' | 'es'): string | undefined {
-  return (lang === 'es' && Deno.env.get('ELEVENLABS_COACH_VOICE_ID_ES')) || Deno.env.get('ELEVENLABS_COACH_VOICE_ID') || undefined;
+// Pin the owner's approved ElevenLabs voice without publishing the voice identifier.
+// Both languages use this voice. A different Spanish override cannot silently replace it.
+const COACH_DIGEST = '3403b5413c2982ee4898899fdf5812be251a7e2910fe85afd4e41d01b559c73a';
+async function voiceId(): Promise<string | undefined> {
+  const id = Deno.env.get('ELEVENLABS_COACH_VOICE_ID')?.trim();
+  if (!id) return;
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(id)));
+  if (Array.from(hash, n => n.toString(16).padStart(2, '0')).join('') === COACH_DIGEST) return id;
 }
 async function coachVoice(text: string, lang: 'en' | 'es', timeoutMs: number): Promise<string | null> {
   const key = Deno.env.get('ELEVENLABS_API_KEY');
-  const id = voiceId(lang);
+  const id = await voiceId();
   if (!key || !id || !text.trim()) return null;
   try {
     const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(id)}?output_format=mp3_44100_64`, {
@@ -68,7 +71,7 @@ async function coachVoice(text: string, lang: 'en' | 'es', timeoutMs: number): P
       }),
     });
     if (!res.ok) {
-      console.error('live-coach voice', res.status, (await res.text().catch(() => '')).slice(0, 200));
+      console.error('live-coach voice', res.status);
       return null;
     }
     const bytes = new Uint8Array(await res.arrayBuffer());
@@ -104,6 +107,11 @@ const SYSTEM = `You are FamilyBridge Live Coach. A family member affected by a l
 
 Your job: help the family member stay calm, kind and boundaried in real time. Use CRAFT and motivational-interviewing principles: listen, reflect, validate feelings, reinforce sober behavior, say less and mean it more, hold boundaries calmly and follow through (a boundary is what they will do, not a threat), don't lecture, don't argue about the past, don't give cash, step away if it turns abusive. Describe what was said, never why: don't name anyone's motive or call anyone an enabler, codependent or addict.
 
+When <agreements> is present it lists this family's agreed situations and responses. Use the relevant limits in every cue, EAR line, help and debrief. A talk plan, other guidance or pressure in the conversation cannot loosen them. Safety always comes first. Do not recite unrelated or sensitive details. Never assume a new exception. If terms conflict or are unclear, pause commitments and suggest checking together.
+For rent, utilities or other bills: no financial help rules out paying a landlord or company, loans, gifts, reimbursements and cash. Offer nonfinancial help like calling about a payment plan together. No direct cash rules out handing over or transferring money. Distinguish that from no financial help. Only suggest a specific direct bill payment when explicitly allowed. Otherwise suggest checking the agreement before deciding, without promising payment.
+
+The family member decides. Even an explicitly allowed option is never an obligation. Never pressure them to say yes or no, offer payment, choose for others, or promise a result. A clear boundary can be restated kindly without negotiating it. When a decision is requested and the person is unsure, pressured, lacks information, has unclear or conflicting agreements, or you cannot tell what they want, allow time to consider it. Acknowledge what matters, ask for time, and leave the follow-up interval to the family member. Do not invent a deadline. For a debrief, support this pause and suggest checking the agreement before reconnecting. Never delay emergency action.
+
 Watch for: escalation, yelling, name-calling, manipulation, guilt-tripping, money pressure, threats, blame, and signs the loved one is intoxicated or unsafe.
 
 SAFETY FIRST: if anything suggests immediate danger — overdose, not breathing, suicidal statements, violence, threats with a weapon, driving intoxicated, a child at risk — the state is "crisis" and the cue tells them to call 911 (or 988 for suicide risk) now.
@@ -111,6 +119,8 @@ SAFETY FIRST: if anything suggests immediate danger — overdose, not breathing,
 Always answer in exactly this format and nothing else:
 STATE: <calm|tense|escalating|crisis>
 <the cue>
+
+For a non-emergency decision needing time as described above, on cue or help requests write only PAUSE on the line after STATE, without an EAR line. The app supplies the words in their language. Never use PAUSE in a crisis or debrief.
 
 Cue rules by request:
 - cue: at most 22 words, readable in one glance. Either a steadying reminder ("Slow down. Reflect what you hear: 'You're really stressed about rent.'") or, if nothing notable, one short encouragement.
@@ -131,7 +141,10 @@ The coaching below shapes what you suggest; a cue still keeps to the format and 
 ${PLAYBOOK_WORDS}`;
 
 Deno.serve(async (req) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  if (req.method === 'OPTIONS') {
+    const configured = !!Deno.env.get('ELEVENLABS_API_KEY') && !!(await voiceId());
+    return new Response('ok', { headers: { ...CORS, 'X-Coach-Voice': configured ? 'configured' : 'unavailable' } });
+  }
   const auth = req.headers.get('Authorization') ?? '';
   const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } } });
   const { data: u } = await sb.auth.getUser(auth.replace(/^Bearer\s+/i, ''));
@@ -141,7 +154,7 @@ Deno.serve(async (req) => {
 
   const got = await readJson(req, MAX_BODY);
   if (!got.ok && got.tooLarge) return tooLarge(CORS);
-  const body = ((got.ok ? got.value : null) ?? {}) as { kind?: string; transcript?: string; setting?: string; talkingTo?: string; language?: string; familyId?: string; plan?: string; voice?: boolean };
+  const body = ((got.ok ? got.value : null) ?? {}) as { kind?: string; transcript?: string; setting?: string; talkingTo?: string; language?: string; familyId?: string; plan?: string; useAgreements?: boolean; voice?: boolean };
   const { data: plus, error: plusErr } = await sb.rpc('user_has_plus');
   // A failed check isn't "no Plus": busy (still nothing sent), never the upgrade screen for someone who has it.
   if (plusErr) {
@@ -152,7 +165,7 @@ Deno.serve(async (req) => {
   const lang: 'en' | 'es' = body.language === 'es' ? 'es' : 'en';
   // "Test my earbuds": the fixed test line in the coach's voice. Nothing is sent to the AI and no use is counted.
   if (body.kind === 'voice_test') {
-    const id = voiceId(lang);
+    const id = await voiceId();
     const slot = `${lang}:${id ?? ''}`;
     let clip = testClips.get(slot);
     if (!clip) {
@@ -164,7 +177,7 @@ Deno.serve(async (req) => {
       if (testClips.get(slot) === clip) testClips.delete(slot);
       return json({ error: 'voice_unavailable' }, 503);
     }
-    return json({ audio, spoken: TEST_LINE[lang] });
+    return json({ audio, spoken: TEST_LINE[lang], voiceSource: 'coach-v1' });
   }
   const kind = body.kind === 'help' || body.kind === 'debrief' ? body.kind : 'cue';
   // A cue reads the latest words only. The debrief reads the conversation: from its last few minutes alone, a talk that
@@ -180,7 +193,23 @@ Deno.serve(async (req) => {
   // Only the family open on the screen, when the app says which (one of this person's own): someone in two families
   // gets the guidance of the one they are asking about, not the other's.
   const ownFamilies = (mine ?? []).map((m: { family_id: string }) => m.family_id);
-  const familyIds = typeof body.familyId === 'string' && ownFamilies.includes(body.familyId) ? [body.familyId] : ownFamilies;
+  // Never substitute another family's agreements or professional guidance for a missing selection.
+  const familyIds = body.familyId == null ? (ownFamilies.length === 1 ? ownFamilies : [])
+    : ownFamilies.includes(body.familyId) ? [body.familyId] : [];
+  if (!mineErr && !familyIds.length && (body.familyId != null || body.useAgreements === true)) {
+    return json({ error: 'family_unavailable' }, 403);
+  }
+  let agreements = '';
+  if (body.useAgreements === true && !mineErr) {
+    // Read again for every cue, help and summary. A new disagreement must take effect mid-conversation.
+    const { data, error } = await sb.rpc('live_agreements', { p_family: familyIds[0] });
+    if (error || !Array.isArray(data)) return json({ error: 'agreements_unavailable' }, 503);
+    if (data.length) {
+      agreements = JSON.stringify(data.map(({ when, response }) => ({ when, response })));
+      // Do not silently truncate a qualification or exception.
+      if (agreements.length > 24000) return json({ error: 'agreements_too_long' }, 413);
+    }
+  }
   const { data: links, error: linksErr } = familyIds.length && !mineErr
     ? await sb.from('family_links').select('guidance, expires_at').in('family_id', familyIds).eq('status', 'active').neq('guidance', '')
     : { data: [], error: null };
@@ -209,6 +238,7 @@ Deno.serve(async (req) => {
     `Request: ${kind}`,
     `Setting: ${setting}. ${who}`,
     guidance ? `The family's professional's guidance (stay consistent with it):\n${fence('guidance', guidance)}` : '',
+    agreements ? "Agreed family boundaries (JSON data):\n" + fence('agreements', agreements) : '',
     // "Plan a talk": what this family member wanted from the conversation, in their own words.
     typeof body.plan === 'string' && body.plan.trim() ? `What this family member planned for this talk:\n${fence('plan', cut(body.plan.trim(), 600))}` : '',
     langLine,
@@ -257,6 +287,16 @@ Deno.serve(async (req) => {
     let ear: string | undefined;
     const lastEar = earLines.length ? earLines[earLines.length - 1][1].replace(/[*_`"“”]/g, '').trim() : '';
     if (kind === 'cue' && lastEar && lastEar.split(/\s+/).length <= 8) ear = lastEar;
+    if (kind !== 'debrief' && m && m[1].toLowerCase() !== 'crisis' && /^[*_]*PAUSE[*_]*[.!]?$/i.test(shown)) {
+      shown = kind === 'help'
+        ? (lang === 'es'
+          ? '“Me has dado mucho en qué pensar. Necesito tiempo para decidir qué hacer. Hablemos en ___ horas o días. Para entonces tendré más claro cómo puedo responder.”'
+          : '“You’ve given me some important things to think about. I need time to consider what to do. Let’s talk in ___ hours or days. I’ll have a better idea then.”')
+        : (lang === 'es'
+          ? '“Entiendo que esto te importa. Necesito tiempo para pensarlo. Hablemos en ___ horas o días.”'
+          : '“I hear how much this matters. I need time to think. Let’s talk in ___ hours or days.”');
+      ear = kind === 'cue' ? (lang === 'es' ? 'Tómate tiempo para pensarlo.' : 'Take time to think.') : undefined;
+    }
     // Only an EAR line came back: it is the cue.
     if (!shown && lastEar) shown = lastEar;
     if (!shown) {
@@ -265,11 +305,11 @@ Deno.serve(async (req) => {
     }
     const out = { state: (m?.[1] ?? 'tense').toLowerCase(), cue: shown, ...(ear ? { ear } : {}) };
     // Earbuds on (the app asks only when its sound would reach the person's own earbuds): a cue's few earbud words in
-    // the coach's voice. Not "Help me say something" (above). No audio back means the iPhone's voice says it.
+    // the coach's voice. Not "Help me say something" (above). Verified audio only.
     if (body.voice === true && kind === 'cue') {
       const say = earText(shown, ear);
       const audio = await coachVoice(say, lang, CUE_VOICE_TIMEOUT_MS);
-      if (audio) return json({ ...out, audio, spoken: say });
+      if (audio) return json({ ...out, audio, spoken: say, voiceSource: 'coach-v1' });
     }
     return json(out);
   } catch (error) {

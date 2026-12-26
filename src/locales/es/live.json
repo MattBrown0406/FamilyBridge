@@ -1,6 +1,9 @@
 {
   "title": "Coach en vivo",
   "intro": "Recibe sugerencias en tiempo real durante una conversación difícil. Pon tu teléfono donde pueda escuchar y míralo cuando necesites ayuda. Toca \"Ayúdame a responder\" cuando quieras.",
+  "useAgreements": "Usar nuestros límites acordados",
+  "agreementsHint": "La IA consulta los límites de tu familia en cada consejo, respuesta y resumen. Todos los familiares con una cuenta activa deben estar de acuerdo. Se excluyen votos y registros. Revisa los acuerdos abajo.",
+  "noneAgreed": "Aún no hay límites aceptados por todos.",
   "whereLabel": "¿Dónde es la conversación?",
   "setting": {
     "phone": "Llamada en altavoz",
@@ -45,8 +48,9 @@
   "debriefLoading": "Escribiendo tu resumen de coaching…",
   "noDebrief": "Sin resumen — no se escuchó nada.",
   "again": "Empezar otra",
-  "privacy": "FamilyBridge no graba ni guarda nada. El servicio de voz de tu dispositivo convierte la voz en texto (en un navegador web, puede ser el servicio en línea del navegador), y solo se envían las últimas palabras para el coaching, con tu plan para la conversación si hiciste uno (la conversación completa una vez, para un resumen que pides al final). Las sugerencias que se dicen en tus audífonos pueden tener la voz de ElevenLabs, solo con las palabras del coach: tu propia voz nunca se envía.",
+  "privacy": "FamilyBridge no guarda audio ni transcripciones. El servicio de voz del dispositivo o navegador puede procesar el audio en línea. Para cada consejo, la IA recibe las últimas palabras, tu plan si lo usas, las indicaciones del equipo y los límites acordados si los activas. Solo recibe la conversación completa si pides un resumen. ElevenLabs recibe las palabras breves del coach para los audífonos, nunca tu voz.",
   "errors": {
+    "agreements": "No pudimos verificar todos los límites. Revísalos e inténtalo de nuevo o reinicia sin esta opción.",
     "permission": "FamilyBridge necesita acceso al micrófono y al reconocimiento de voz. Actívalos en Ajustes → FamilyBridge.",
     "micBusy": "El micrófono está ocupado — normalmente porque hay una llamada activa en este iPhone. Contesta la llamada en otro teléfono en altavoz e inténtalo de nuevo.",
     "unavailable": "El reconocimiento de voz no está disponible en este dispositivo ahora.",
@@ -100,7 +104,8 @@
     "test": "Probar mis audífonos",
     "testing": "Probando…",
     "testLine": "Soy tu coach. Si me escuchas, tus audífonos están listos.",
-    "testPlayed": "Sonando en “{{name}}”. Si lo escuchaste, ya estás lista.",
+    "unavailable": "El audio del coach no está disponible. Las indicaciones siguen en pantalla. Revisa tu conexión, Family Plus y el consentimiento de IA.",
+    "testPlayed": "Reproduciendo la voz verificada del coach de ElevenLabs en “{{name}}”. Confirma que la oyes.",
     "testNone": "No se encontraron audífonos. Póntelos, revisa que estén conectados en los ajustes de Bluetooth y vuelve a probar.",
     "testNotMine": "Entonces las sugerencias quedan en la pantalla y tu iPhone vibra. Conecta audífonos que solo tú escuches y vuelve a probar."
   },
@@ -144,33 +149,33 @@
       {
         "line": "Ciento cuarenta. ¿Me lo puedes mandar? Te lo pago el viernes.",
         "state": "tense",
-        "cue": "Una fecha límite es presión, no una emergencia. La familia acordó: las cuentas se pagan directo, nunca en efectivo. Ofrece pagarle tú a la compañía."
+        "cue": "Puedes tomarte tiempo. Recuerda el límite sobre el efectivo sin prometer un pago."
       },
       {
-        "line": "Acordamos pagar las cuentas directo, no dar efectivo. Mándame el número de cuenta y yo le pago a la compañía."
+        "line": "Entiendo que te preocupa. Acordamos no enviar dinero. Necesito tiempo para pensarlo."
       },
       {
         "line": "¿En serio? Papá me lo mandaría y ya. ¿Por qué siempre lo haces todo tan difícil?",
         "state": "escalating",
-        "cue": "Es una invitación a discutir sobre Mike. No la aceptes. Prueba: “Tu papá y yo lo acordamos juntos”."
+        "cue": "No tienes que decidir ahora. Elige cuándo volver a hablar."
       },
       {
-        "line": "Tu papá y yo lo acordamos juntos. Mándame la cuenta y la pago esta noche."
+        "line": "Me has dado mucho en qué pensar. ¿Podemos hablar en dos horas?"
       },
       {
-        "line": "Ok. Te la mando ahorita.",
+        "line": "Está bien. Hablamos entonces.",
         "state": "calm",
-        "cue": "Sostuviste el límite y resolviste el problema real. Dale las gracias y luego cuéntale a Mike lo que acordaron."
+        "cue": "Acordaron cuándo hablar. No prometiste pagar."
       }
     ]
   },
   "sampleDebriefs": {
     "in_person": "Cómo te fue: tensa cuando salió el sábado, tranquila al final.\nQué hiciste bien: preguntaste en vez de acusar, sostuviste el acuerdo de la familia sobre el carro y ofreciste dos síes: llevarlo el sábado y el carro el domingo.\nIntenta la próxima vez: nombra primero el sentimiento —“Es difícil perderte lo del sábado”— antes del acuerdo.\nSiguiente paso: pon el domingo a las dos en el calendario de la familia para que todos lo sepan. (Ejemplo)",
-    "phone": "Cómo te fue: apurada al principio, firme al final.\nQué hiciste bien: no dejaste que la fecha límite decidiera por ti, mantuviste el acuerdo de pagar las cuentas directo y no te dejaste llevar a una discusión sobre Mike.\nIntenta la próxima vez: date tiempo cuando no estés segura —“Te llamo en diez minutos” siempre se vale.\nSiguiente paso: paga la factura directo esta noche y anótala en Dinero y solicitudes para que Mike la vea. (Ejemplo)"
+    "phone": "Cómo te fue — La conversación empezó con presión y terminó con calma.\nQué hiciste bien — Escuchaste y mantuviste el límite sobre el efectivo.\nPara la próxima — Pide tiempo cuando tengas dudas.\nSiguiente paso — Revisa el acuerdo y llama cuando acordaron. Puedes volver a hablar sin decidir si pagarás. (Ejemplo)"
   },
   "sampleHelps": {
     "in_person": "Di: “Te quiero, y por ahora la respuesta sobre el carro para una fiesta es no. Te puedo llevar a tu reunión”. Luego respira.",
-    "phone": "Di: “No voy a mandarte dinero, y yo le pago directo a la compañía de teléfono”. Luego deja que haya silencio."
+    "phone": "“Me has dado mucho en qué pensar. Necesito tiempo para decidir qué hacer. Hablemos en ___ horas o días. Para entonces tendré más claro cómo puedo responder.”"
   },
   "guide": {
     "title": "Cómo prepararlo",
@@ -214,5 +219,24 @@
       ],
       "earItem": "En tus audífonos, una sugerencia son solo unas pocas palabras. La sugerencia completa está en la pantalla."
     }
+  },
+  "pauseWords": "“Me has dado mucho en qué pensar. Necesito tiempo para decidir qué hacer. Hablemos en ___ horas o días. Para entonces tendré más claro cómo puedo responder.”",
+  "pause": "Necesito tiempo",
+  "hidePause": "Ocultar la frase",
+  "pauseHint": "Elige un plazo que puedas cumplir. Puedes acordar cuándo hablar sin prometer una respuesta.",
+  "follow": {
+    "title": "Habla con el coach",
+    "skip": "Preguntar sin resumen",
+    "summary": "El coach usará el resumen y este intercambio.",
+    "noSummary": "Cuéntale al coach lo que quieras compartir. No recibirá la transcripción.",
+    "privacy": "Micrófono apagado. Hasta tres preguntas de tu cupo del coach. Este intercambio se borra al salir.",
+    "label": "Preguntas disponibles · {{n}}",
+    "example": "¿Cómo puedo apoyar su recuperación sin hacerme cargo de la factura?",
+    "busy": "Pensando…",
+    "ask": "Preguntar al coach",
+    "end": "Puedes darte tiempo para pensar antes de decidir.",
+    "clear": "Borrar el intercambio",
+    "you": "Tú",
+    "coach": "Coach de IA"
   }
 }

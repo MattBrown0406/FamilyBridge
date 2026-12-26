@@ -11,7 +11,7 @@ import type { LiveCue } from '@/lib/liveCoach';
  * Bluetooth is never trusted until the person says "these are my earbuds" for that device. Otherwise the phone taps and
  * the cue stays on screen: a cue never plays out loud in the room or the car.
  * The voice (Matt, December 5): the coach's own voice when the server sent it with the cue (ElevenLabs, from the coach's
- * words only), played without touching the microphone's audio session; otherwise the iPhone's own voice, as before.
+ * words only), played without touching the microphone's audio session; verified-only live mode never synthesizes a replacement voice.
  */
 
 /** Whether this device can speak cues at all (an iPhone or iPad app; not the web, where outputs can't be checked). */
@@ -77,7 +77,7 @@ export async function bestVoice(lang: 'en' | 'es'): Promise<string | undefined> 
   return best?.identifier;
 }
 
-export type Delivered = { how: 'spoke' | 'tapped' | 'shown' | 'ask'; spoken?: string; output?: Output };
+export type Delivered = { how: 'unavailable' | 'spoke' | 'tapped' | 'shown' | 'ask'; spoken?: string; output?: Output };
 
 const tapFor = (state: LiveCue['state']) =>
   (state === 'crisis'
@@ -93,7 +93,7 @@ const tapFor = (state: LiveCue['state']) =>
  */
 export async function deliverCue(
   cue: LiveCue,
-  opts: { speak: boolean; language: 'en' | 'es'; whole?: boolean; answers: EarbudAnswers; stillWanted: () => boolean },
+  opts: { speak: boolean; coachOnly?: boolean; language: 'en' | 'es'; whole?: boolean; answers: EarbudAnswers; stillWanted: () => boolean },
 ): Promise<Delivered> {
   const urgent = cue.state === 'crisis' || cue.state === 'escalating';
   if (!canSpeakCues || !opts.speak) {
@@ -107,7 +107,7 @@ export async function deliverCue(
     return route.state === 'ask' ? { how: 'ask', output: route.output } : { how: 'tapped' };
   }
   // The coach's clip says exactly what the server says it does (used to keep the mic from hearing it as conversation).
-  const clip = cue.audio && cue.spoken && canPlayClips() ? cue.audio : null;
+  const clip = (!opts.coachOnly || cue.voiceSource === 'coach-v1') && cue.audio && cue.spoken && canPlayClips() ? cue.audio : null;
   const text = clip ? cue.spoken! : opts.whole ? cue.cue.replace(/[“”"*_`]/g, '').trim() : earWords(cue);
   if (!text) return { how: 'shown' };
   if (clip) {
@@ -117,6 +117,11 @@ export async function deliverCue(
       if (urgent) void tapFor(cue.state);
       return { how: 'spoke', spoken: text };
     }
+  }
+  if (opts.coachOnly) {
+    if (!opts.stillWanted()) return { how: 'shown' };
+    void tapFor(cue.state);
+    return { how: opts.whole ? 'shown' : 'unavailable' };
   }
   const voice = await bestVoice(opts.language);
   // Checked again after the voice lookup: Stop pressed, or earbuds taken out meanwhile, mean no speech.
@@ -142,10 +147,11 @@ export function stopCue() {
  * clip when there is one, else the iPhone's voice saying the same line. `stillWanted` is asked again after the voice
  * lookup (the screen left, listening started, the earbuds came out, or another test began): then nothing plays.
  */
-export async function playTest(line: string, language: 'en' | 'es', clip?: string | null, stillWanted: () => boolean = () => true): Promise<'coach' | 'iphone' | 'skipped'> {
+export async function playTest(line: string, language: 'en' | 'es', clip?: string | null, stillWanted: () => boolean = () => true, coachOnly = false): Promise<'unavailable' | 'coach' | 'iphone' | 'skipped'> {
   stopCue();
   if (!stillWanted()) return 'skipped';
   if (clip && canPlayClips() && playClip(clip, true)) return 'coach';
+  if (coachOnly) return 'unavailable';
   preparePlayback();
   const voice = await bestVoice(language);
   if (!stillWanted()) {

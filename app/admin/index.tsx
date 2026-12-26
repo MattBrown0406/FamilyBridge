@@ -37,6 +37,7 @@ export default function AdminHome() {
       <Intro icon="shield-half" color={colors.ink}>
         {t('privacyNote')}
       </Intro>
+      <Button icon="people" title={t('demoFamily')} onPress={()=>router.push('/admin/presentation')} />
       <Segmented options={SECTIONS} value={section} onChange={(s) => { setSection(s); setQ(''); }} labels={Object.fromEntries(SECTIONS.map((s) => [s, s === 'directory' ? t('listing:admin.section') : t(`sections.${s}`)])) as Record<Section, string>} />
       {section === 'families' || section === 'practices' || section === 'accounts' ? (
         <Field value={q} onChangeText={setQ} placeholder={t(`search.${section}`)} autoCapitalize="none" />

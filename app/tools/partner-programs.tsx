@@ -1,4 +1,4 @@
-import { Stack, router } from 'expo-router';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Activity } from '@/components/partners/Activities';
@@ -18,12 +18,13 @@ export default function PartnerPrograms() {
   const { mode, me } = useFamily();
   const { care, canDecide } = useCare();
   const enabled = useFeature('organization_programs');
+  const params = useLocalSearchParams<{practice?:string}>();
   const [choice, choose] = useState<string>();
   const demo = mode === 'demo';
   const links = care.links
     .filter((l) => l.kind !== 'crisis' && (l.status === 'active' || l.endedBy === 'practice'))
     .sort((a, b) => Number(b.status === 'active') - Number(a.status === 'active'));
-  const link = links.find((l) => l.id === choice) ?? links[0];
+  const link = links.find((l) => choice ? l.id === choice : l.orgId === params.practice) ?? links[0];
   const org = care.orgs.find((o) => o.id === link?.orgId);
   const allowed = link && (demo || (mode === 'synced' && enabled));
   const live = link?.status === 'active';
@@ -98,7 +99,8 @@ export default function PartnerPrograms() {
 
 function Partner({ member, org, link, sample }: { member: string; org: string; link: string; sample?: Snapshot }) {
   const { t } = useTranslation('partners');
-  const [tab, select] = useState('connections');
+  const {academy}=useLocalSearchParams<{academy?:string}>();
+  const [tab, select] = useState(academy?'academy':'connections');
   const api = usePartner(org, link, member, sample);
   const { data, busy, send } = api;
   const panel = data && { ...api, data };
@@ -145,7 +147,7 @@ function Partner({ member, org, link, sample }: { member: string; org: string; l
           {active === 'academy' || active === 'events' ? (
             <>
               {!items.length ? <Small>{t('noItems')}</Small> : null}
-              {items.map((item) => (
+              {items.sort((a,b)=>Number(b.id===academy)-Number(a.id===academy)).map((item) => (
                 <Activity key={item.id} item={item} panel={panel} staff={false} />
               ))}
             </>

@@ -61,6 +61,7 @@ export default function Practice() {
   const { t } = useTranslation('pro');
   const { mode, signOut, leaveDemo, isAdmin } = useFamily();
   const { pro, me, approveStaff, resetDemo, refresh } = usePro();
+  const support = useFeature('support_center');
   const programs = useFeature('organization_programs');
   const paidPlan = orgPaid(pro?.org);
   const { rows } = useCaseload();
@@ -172,6 +173,7 @@ export default function Practice() {
 
       <Button kind="secondary" icon="bar-chart" title={t('report.open')} onPress={() => router.push('/pro/report')} />
 
+      {(support || mode === 'proDemo') && !pro.org.isCrisisLine && <Button icon="notifications" title={t('partners:support')} onPress={() => router.push('/pro/support')} />}
       {(programs || mode === 'proDemo') && !pro.org.isCrisisLine ?
         <Button icon="school" title={t('partners:manage')} onPress={() => router.push('/pro/programs')} /> : null}
       {owner ? <PlanCard /> : null}

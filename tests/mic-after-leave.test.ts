@@ -57,7 +57,7 @@ const common = {
 test('live coach: leaving while the mic prompt is open does not start listening afterwards', async () => {
   const r = runner();
   const s = speech();
-  const { default: LiveCoach } = loadModule('app/tools/live-coach.tsx', {
+  const { LiveSession: LiveCoach } = loadModule('app/tools/live-coach.tsx', {
     ...common, ...s.deps, react: r.react,
     '@/components/callNumber': { callNumber: () => {} }, 'expo-router': { Stack: { Screen: 'S' }, router: { push: () => {} }, useFocusEffect: r.useFocusEffect, useLocalSearchParams: () => ({}) },
     'expo-keep-awake': { useKeepAwake: () => {} },
@@ -65,9 +65,9 @@ test('live coach: leaving while the mic prompt is open does not start listening 
     '@/lib/limits': { clip: (x: string) => x, LIMITS: {} }, '@/lib/liveCoach': { askLive: async () => ({}), demoScript: () => [], LiveError: class extends Error {} },
     '@/lib/earCue': { canSpeakCues: false, routeNow: () => ({ state: 'not_private' }), playTest: async () => 'iphone', deliverCue: async () => ({ how: 'shown' }), readEarbudAnswers: async () => ({}), saveEarbudAnswer: async () => ({}), stopCue: () => {}, withoutSpoken: (x: string) => x },
     '@/lib/talk': { goalText: () => '', planForLive: () => '', readTalkPlan: async () => null },
-    '@/lib/scores': { familyMembers: () => [] }, '@/lib/dates': { dayKey: () => '2026-11-01' }, '@/lib/familyGuard': { forFamily: (_f: any, fn: any) => fn },
+    '@/lib/scores': { answeringMembers: () => [], familyMembers: () => [] }, '@/lib/dates': { dayKey: () => '2026-11-01' }, '@/lib/familyGuard': { forFamily: (_f: any, fn: any) => fn },
     '@/lib/id': { uid: () => 'id' }, '@/lib/labels': { memberRelation: () => '' },
-    '@/store/FamilyStore': { useFamily: () => ({ state: { familyId: 'f', members: [] }, me: { id: 'm' }, mode: 'synced', update: () => {} }) },
+    '@/store/FamilyStore': { useFamily: () => ({ state: { familyId: 'f', members: [], boundaries: [] }, me: { id: 'm' }, mode: 'synced', update: () => {} }) },
   });
   r.render(LiveCoach);
   await tick(); // the saved consent is read

@@ -28,10 +28,52 @@ const server = http.createServer((req, res) => {
       if (role === 'admin') {
         await page.evaluate(() => localStorage.setItem('familybridge:mode', 'adminDemo'));
         await page.goto(origin + '/admin');
+        const tap = text => page.getByText(text, { exact: true }).first().click({ timeout: 8000 });
+        await tap('Present a demo family');
+        await tap('Lee · Provider');
+        await tap('Questions for the team');
+        await page.getByText('What should we bring on visiting day?', { exact: true }).waitFor();
+        await page.locator('textarea').last().fill('Demo staff reply');
+        await tap('Send response');
+        await tap('Dana · Parent');
+        await tap('Questions for the team');
+        await page.getByText(/Demo staff reply/).first().waitFor();
+        await tap('Jordan · Recovery');
+        await tap('Questions for the team');
+        assert.equal(await page.getByText(/Demo staff reply/).count(), 0);
+        await tap('Reset demo');
+        await tap('Questions for the team');
+        assert.equal(await page.getByText(/Demo staff reply/).count(), 0);
+        await tap('Exit demo');
       } else {
         await page.getByText(role === 'family' ? 'As a family' : 'As a professional', { exact: true }).click();
       }
       if (role === 'family') {
+        await page.goto(origin + '/tools/boundaries');
+        await page.getByText('Propose a boundary', {exact:true}).first().click();
+        await page.getByText(/Have I enabled the addiction/).waitFor({timeout:8000});
+        await page.getByText(/Have I been harmed by the addiction/).waitFor({timeout:8000});
+        const changeQuestion = page.getByText(/What do I have to change to avoid enabling/);
+        assert.equal(await changeQuestion.count(), 0);
+        for (const index of [0, 1]) {
+          const choices = page.getByRole('radiogroup').filter({hasText: 'Unsure'}).nth(index);
+          await choices.getByText('Yes', {exact:true}).click({timeout:8000});
+          await changeQuestion.waitFor({timeout:8000});
+          await choices.getByText('No', {exact:true}).click();
+          await changeQuestion.waitFor({state:'hidden',timeout:8000});
+        }
+        await page.getByText(/including paying rent or bills directly/).first().click();
+        assert.ok(await page.locator('input,textarea').evaluateAll(fields => fields.some(f => f.value.includes('including paying rent or bills directly'))));
+        await page.goto(origin + '/tools/support-center');
+        const clickSupport = text => page.getByText(text, {exact:true}).first().click({timeout:8000});
+        await clickSupport('Push settings');
+        await clickSupport('Save preferences');
+        await page.getByText('Saved for this preview', {exact:true}).waitFor();
+        await page.getByText('Support center', {exact:true}).last().click();
+        await clickSupport('Recovery roadmap');
+        await clickSupport('In treatment');
+        await clickSupport('Save');
+        await page.getByText('You · Only you',{exact:true}).waitFor({timeout:8000});
         const partner = (text) => page.getByText(text, {exact:true});
         await page.goto(origin + '/tools/partner-programs');
         await partner('Accept alumni invitation').click();
@@ -206,7 +248,7 @@ const server = http.createServer((req, res) => {
       const routes = role === 'family'
         ? ['/', '/chat', '/plan', '/life', '/talk', '/help', '/coach', '/tools',
             ...fs.readdirSync('app/tools').filter(name => name.endsWith('.tsx')).map(name => '/tools/' + name.slice(0, -4))]
-        : role === 'professional' ? ['/pro', '/pro/inbox', '/pro/assistant', '/pro/practice', '/pro/programs', '/pro/billing'] : ['/admin'];
+        : role === 'professional' ? ['/pro', '/pro/inbox', '/pro/assistant', '/pro/practice', '/pro/support', '/pro/programs', '/pro/billing'] : ['/admin'];
       for (const route of routes) {
         const start = errors.length;
         await page.goto(origin + route);

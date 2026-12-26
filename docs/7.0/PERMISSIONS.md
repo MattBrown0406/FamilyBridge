@@ -320,3 +320,8 @@ Both check the exact release, recipient account, topic, organization and ongoing
 `clinical_context`. Lifecycle triggers log evidence changes and retire bindings on withdrawal,
 a change of account or membership, and a change of care episode. No existing family role,
 practice role, document share or plan grants access. See [rollout and verification](../CLINICAL_UPDATES.md).
+## Support center and Live Coaching (7.1.0 build 2)
+
+The authenticated `support_center(p_family, p_org, p_action)` function checks active membership or staff access. Six private `fb_support` tables have RLS enabled and no client access. A practice's default settings are per staff account. Per-family settings override them. All push categories start off. The delivery job rechecks the applicable access before queuing generic Expo pushes. A sent record represents queuing, not a device receipt. Lab alerts remain switched off.
+
+The invoker-rights `live_agreements(p_family)` function reads under the caller's existing RLS. Only current nonprofessional family participants may retrieve unanimously agreed wording. Live Coaching checks AI consent and Plus, then reads that wording afresh when enabled. The model receives no vote map or log. The Admin presentation uses in-memory fictional data.

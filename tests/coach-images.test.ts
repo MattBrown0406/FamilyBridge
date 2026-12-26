@@ -5,16 +5,16 @@ import { loadModule } from './helpers/module';
 // Coach screenshots: WebP and GIF (common on the web) reach the AI as their own type, like JPEG and PNG; other types
 // don't.
 type Row = Record<string, any>;
-function load() {
+function load(rules?: Record<string, any>) {
   const asked: Row[] = [];
   const rpcs: string[] = [];
   let free = 0;
-  const from = () => {
-    const q: any = { then: (r: any) => r({ data: [], error: null }), maybeSingle: async () => ({ data: null, error: null }) };
+  const from = (table: string) => {
+    const q: any = { then: (r: any) => r({ data: rules && table === 'family_members' ? Object.keys(rules).map(family_id => ({family_id})) : [], error: null }), maybeSingle: async () => ({ data: null, error: null }) };
     for (const m of ['select', 'eq', 'in', 'neq', 'or', 'is', 'gte', 'lte', 'gt', 'order', 'limit']) q[m] = () => q;
     return q;
   };
-  const sb = { auth: { getUser: async () => ({ data: { user: { id: 'u1', user_metadata: { ai_consent_at: 'x' } } } }) }, rpc: async (name: string) => (rpcs.push(name), { data: true, error: null }), from };
+  const sb = { auth: { getUser: async () => ({ data: { user: { id: 'u1', user_metadata: { ai_consent_at: 'x' } } } }) }, rpc: async (name: string, args: Row) => (rpcs.push(name), { data: name === 'live_agreements' ? rules?.[args.p_family] : true, error: null }), from };
   class Anthropic {
     static RateLimitError = class extends Error {}; static APIError = class extends Error {};
     messages = { create: async (p: Row) => (asked.push(p), { stop_reason: 'end_turn', content: [{ type: 'text', text: 'ok' }] }) };
@@ -23,8 +23,8 @@ function load() {
   const plus = { freeLimitReached: () => new Response('x'), plusRequired: () => new Response('x'), refundFreeAi: async () => {}, useFreeAi: async () => (free++, { status: 'plus' }) };
   loadModule('supabase/functions/coach/index.ts', { 'npm:@anthropic-ai/sdk@0.137.0': { default: Anthropic, __esModule: true }, 'npm:@supabase/supabase-js@2': { createClient: () => sb }, '../_shared/plus.ts': plus },
     { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } } });
-  const call = async (images: Row[]) => {
-    const r: Response = await handler(new Request('https://x', { method: 'POST', headers: { Authorization: 'Bearer t' }, body: JSON.stringify({ language: 'en', messages: [{ role: 'user', content: 'what does this mean?' }], images }) }));
+  const call = async (images: Row[], extra: Row = {}) => {
+    const r: Response = await handler(new Request('https://x', { method: 'POST', headers: { Authorization: 'Bearer t' }, body: JSON.stringify({ language: 'en', messages: [{ role: 'user', content: 'what does this mean?' }], images, ...extra }) }));
     return { status: r.status, body: await r.clone().json().catch(() => null) };
   };
   const send = async (images: Row[]) => {
@@ -59,4 +59,22 @@ test('coach: a screenshot over 5,000,000 base64 characters is refused with too_l
 test('coach: three screenshots at the 5,000,000-character limit are within the request size cap (not 413)', async () => {
   const at = { media_type: 'image/png', data: 'A'.repeat(5_000_000) };
   assert.deepEqual(await load()([at, at, at]), ['image/png', 'image/png', 'image/png']);
+});
+test('drafts, email screenshots and after-call questions respect the open family and pause under uncertainty', async () => {
+  const h = load({a:[{when:'Bills',response:'No financial help'}], b:[{when:'Bills',response:'No cash'}], unavailable:null});
+  for (const familyId of ['a','b']) {
+    const r = await h.call([{media_type:'image/png',data:'QUJD'}], {familyId, useAgreements:true});
+    assert.equal(r.status,200);
+    const msg = JSON.stringify(h.asked.at(-1)?.messages);
+    assert.ok(msg.includes(familyId === 'a' ? 'No financial help' : 'No cash'));
+    assert.ok(!msg.includes(familyId === 'a' ? 'No cash' : 'No financial help'));
+    assert.match(JSON.stringify(h.asked.at(-1)?.system), /move the person closer to recovery/);
+  }
+  await h.call([], {familyId:'a', useAgreements:false, afterCall:{summary:'Decided to wait.'}});
+  const msg = JSON.stringify(h.asked.at(-1)?.messages);
+  assert.match(msg,/Decided to wait/);
+  assert.doesNotMatch(msg,/No financial help/);
+  assert.equal((await h.call([], {familyId:'unavailable', useAgreements:true})).status,503);
+  assert.equal((await h.call([], {familyId:'other', useAgreements:true})).status,403);
+  assert.equal(h.asked.length,3);
 });

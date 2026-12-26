@@ -89,13 +89,15 @@ test('the earbud test plays nothing once it is no longer wanted (left, listening
 function server(env: Record<string, string> = {}) {
   let handler: (r: Request) => Promise<Response> = async () => new Response('none');
   const allEnv: Record<string, string> = { SUPABASE_URL: 'https://x', SUPABASE_ANON_KEY: 'a', ANTHROPIC_API_KEY: 'k', ...env };
-  const from = () => { const q: any = { then: (r: any) => r({ data: [], error: null }) }; for (const m of ['select', 'eq', 'in', 'neq', 'or', 'is', 'gte', 'lte', 'gt', 'order', 'limit']) q[m] = () => q; return q; };
+  const rules = new Map<string, unknown>();
+  const prompts: string[] = [];
+  const from = (table: string) => { const q: any = { then: (r: any) => r({ data: table === 'family_members' ? [...rules.keys()].map(family_id => ({family_id})) : [], error: null }) }; for (const m of ['select', 'eq', 'in', 'neq', 'or', 'is', 'gte', 'lte', 'gt', 'order', 'limit']) q[m] = () => q; return q; };
   let plus = true;
   const rpcs: string[] = [];
-  const sb = { auth: { getUser: async () => ({ data: { user: { id: 'u1', user_metadata: { ai_consent_at: 'x' } } } }) }, rpc: async (n: string) => { rpcs.push(n); return { data: n === 'user_has_plus' ? plus : true, error: null }; }, from };
+  const sb = { auth: { getUser: async () => ({ data: { user: { id: 'u1', user_metadata: { ai_consent_at: 'x' } } } }) }, rpc: async (n: string, args: any) => { rpcs.push(n); if (n === 'live_agreements') return { data: rules.get(args.p_family), error: null }; return { data: n === 'user_has_plus' ? plus : true, error: null }; }, from };
   let answer = 'STATE: tense\nSlow down. Reflect what you hear.\nEAR: Slow down. Reflect back.';
   const models: number[] = [];
-  class Anthropic { static RateLimitError = class extends Error {}; static APIError = class {}; messages = { create: async () => { models.push(1); return { stop_reason: 'end_turn', content: [{ type: 'text', text: answer }] }; } }; }
+  class Anthropic { static RateLimitError = class extends Error {}; static APIError = class {}; messages = { create: async (p: any) => { prompts.push(p.messages[0].content); models.push(1); return { stop_reason: 'end_turn', content: [{ type: 'text', text: answer }] }; } }; }
   const plusMod = { freeLimitReached: () => new Response('x'), plusRequired: () => new Response('{}', { status: 402 }), refundFreeAi: async () => {}, useFreeAi: async () => ({ status: 'plus' }) };
   const voiced: any[] = [];
   let voiceOk = true;
@@ -103,12 +105,13 @@ function server(env: Record<string, string> = {}) {
     voiced.push({ url, body: JSON.parse(init.body) });
     return voiceOk ? new Response(new Uint8Array([1, 2, 3])) : new Response('nope', { status: 500 });
   };
-  const mod = loadModule('supabase/functions/live-coach/index.ts', { 'npm:@anthropic-ai/sdk@0.137.0': { default: Anthropic, __esModule: true }, 'npm:@supabase/supabase-js@2': { createClient: () => sb }, '../_shared/plus.ts': plusMod }, { Deno: { env: { get: (k: string) => allEnv[k] }, serve: (h: any) => { handler = h; } }, fetch, console: { ...console, error: () => {} } });
+  const mod = loadModule('supabase/functions/live-coach/index.ts', { 'npm:@anthropic-ai/sdk@0.137.0': { default: Anthropic, __esModule: true }, 'npm:@supabase/supabase-js@2': { createClient: () => sb }, '../_shared/plus.ts': plusMod }, { crypto: { subtle: { digest: async (_: string, value: Uint8Array) =>
+  new TextDecoder().decode(value) === 'matt-voice' ? Buffer.from('3403b5413c2982ee4898899fdf5812be251a7e2910fe85afd4e41d01b559c73a','hex') : new Uint8Array(32) } }, Deno: { env: { get: (k: string) => allEnv[k] }, serve: (h: any) => { handler = h; } }, fetch, console: { ...console, error: () => {} } });
   const call = async (body: unknown) => {
     const r = await handler(new Request('https://x', { method: 'POST', headers: { Authorization: 'Bearer t' }, body: JSON.stringify(body) }));
     return { status: r.status, body: await r.json().catch(() => null) };
   };
-  return { mod, call, voiced, rpcs, models, set: (a: string) => { answer = a; }, fail: () => { voiceOk = false; }, noPlus: () => { plus = false; } };
+  return { rules, prompts, mod, call, voiced, rpcs, models, set: (a: string) => { answer = a; }, fail: () => { voiceOk = false; }, noPlus: () => { plus = false; } };
 }
 const VOICE = { ELEVENLABS_API_KEY: 'el', ELEVENLABS_COACH_VOICE_ID: 'matt-voice' };
 
@@ -116,7 +119,7 @@ test('a cue asked with voice comes back with the coach voicing its earbud words;
   const s = server(VOICE);
   const r = await s.call({ kind: 'cue', transcript: 'words', voice: true });
   assert.equal(r.status, 200);
-  assert.deepEqual(r.body, { state: 'tense', cue: 'Slow down. Reflect what you hear.', ear: 'Slow down. Reflect back.', audio: btoa(String.fromCharCode(1, 2, 3)), spoken: 'Slow down. Reflect back.' });
+  assert.deepEqual(r.body, { state: 'tense', cue: 'Slow down. Reflect what you hear.', ear: 'Slow down. Reflect back.', audio: btoa(String.fromCharCode(1, 2, 3)), spoken: 'Slow down. Reflect back.', voiceSource: 'coach-v1' });
   assert.match(s.voiced[0].url, /text-to-speech\/matt-voice\?/);
   assert.equal(s.voiced[0].body.text, 'Slow down. Reflect back.');
   assert.equal(s.voiced[0].body.model_id, 'eleven_flash_v2_5');
@@ -124,7 +127,7 @@ test('a cue asked with voice comes back with the coach voicing its earbud words;
   assert.equal(s.voiced.length, 1);
 });
 
-test("help and the summary are never in the coach's voice (help's line is what the person asked to say); Spanish cues use the Spanish voice", async () => {
+test("help and the summary are never in the coach's voice (help's line is what the person asked to say); Spanish cues keep the approved voice", async () => {
   const s = server({ ...VOICE, ELEVENLABS_COACH_VOICE_ID_ES: 'matt-es' });
   s.set('STATE: tense\n"Whatever sentence the plan asked for." Then breathe.');
   const h = await s.call({ kind: 'help', transcript: 'words', voice: true, plan: "I want to say exactly: 'Whatever sentence the plan asked for.'" });
@@ -137,7 +140,7 @@ test("help and the summary are never in the coach's voice (help's line is what t
   s.set('STATE: tense\nRespira. Escucha.\nEAR: Respira. Escucha.');
   const c = await s.call({ kind: 'cue', transcript: 'palabras', voice: true, language: 'es' });
   assert.equal(c.body.spoken, 'Respira. Escucha.');
-  assert.match(s.voiced[0].url, /matt-es/);
+  assert.match(s.voiced[0].url, /matt-voice/);
   assert.equal(s.voiced[0].body.language_code, 'es');
 });
 
@@ -221,4 +224,67 @@ test('people are told ElevenLabs voices earbud cues (AI consent and the Live Coa
     assert.match(JSON.parse(readFileSync(`src/locales/${l}/ai.json`, 'utf8')).who.body, /Live Coaching/);
     assert.match(JSON.parse(readFileSync(`src/locales/${l}/live.json`, 'utf8')).privacy, /ElevenLabs/);
   }
+});
+test('verified mode never speaks with a substitute voice or sends unapproved audio to the player', async () => {
+  const s = server({ ...VOICE, ELEVENLABS_COACH_VOICE_ID: 'different' });
+  const r = await s.call({ kind: 'cue', voice: true, transcript: 'test' });
+  assert.equal(r.body.audio, undefined);
+  assert.equal((await s.call({ kind: 'voice_test' })).status, 503);
+  assert.equal(s.voiced.length, 0);
+  const e = ear({ clipOk: false });
+  const cue = { state: 'tense', cue: 'Pause.', audio: 'A', spoken: 'Pause.' };
+  for (const c of [cue, { ...cue, audio: null }, { ...cue, voiceSource: 'coach-v1' }]) {
+    assert.equal((await go(e.lib, c, { coachOnly: true })).how, 'unavailable');
+  }
+  assert.deepEqual(e.played, [['A', false]]);
+  assert.equal(await e.lib.playTest('Check', 'en', null, () => true, true), 'unavailable');
+  assert.deepEqual(e.spoken, []);
+});
+
+test('rent and utility questions use fresh agreements from exactly the selected family for cues, help and summaries', async () => {
+  const s = server();
+  const zero = 'No financial help, including paying a landlord or utility.';
+  const cash = 'No direct cash. May pay the utility company directly.';
+  s.rules.set('a', [{ when: 'Bills', response: zero, log: 'never sent' }]);
+  s.rules.set('b', [{ when: 'Bills', response: cash }]);
+  for (const kind of ['cue', 'help', 'debrief']) {
+    for (const transcript of ['Can you cover my rent?', 'Can you pay my utility bill?']) {
+      for (const familyId of ['a', 'b']) {
+        const r = await s.call({ kind, transcript, familyId, useAgreements: true });
+        assert.equal(r.status, 200);
+        const p = s.prompts.at(-1)!;
+        assert.ok(p.includes(familyId === 'a' ? zero : cash) && p.includes(transcript));
+        assert.ok(!p.includes(familyId === 'a' ? cash : zero) && !p.includes('never sent'));
+      }
+    }
+  }
+  const ask = { familyId: 'a', useAgreements: true, transcript: 'Rent?' };
+  s.rules.set('a', []);
+  await s.call(ask);
+  assert.ok(!s.prompts.at(-1)!.includes('<agreements>'));
+  s.rules.set('a', null);
+  const count = s.models.length;
+  assert.equal((await s.call(ask)).status, 503);
+  assert.equal((await s.call({ ...ask, familyId: 'missing' })).status, 403);
+  assert.equal(s.models.length, count);
+  assert.equal((await s.call({ ...ask, useAgreements: false })).status, 200);
+  assert.ok(!s.prompts.at(-1)!.includes('<agreements>'));
+});
+test('uncertainty lets the family choose when to reconnect, without delaying emergency action', async () => {
+  const s = server(VOICE);
+  s.set('STATE: tense\nPAUSE');
+  for (const language of ['en', 'es']) {
+    const body = { language, transcript: "I don't know. Can we wait?", voice: true };
+    for (const kind of ['cue', 'help']) {
+      const r = await s.call({ ...body, kind });
+      assert.match(r.body.cue, language === 'en' ? /___ hours or days/ : /___ horas o días/);
+      assert.doesNotMatch(r.body.cue, /PAUSE|\d/);
+      if (kind === 'cue') assert.equal(r.body.spoken, language === 'en' ? 'Take time to think.' : 'Tómate tiempo para pensarlo.');
+      else assert.equal(r.body.audio, undefined);
+    }
+  }
+  s.set('STATE: crisis\nCall 911 now.\nEAR: Call 911 now.');
+  const r = await s.call({ kind: 'cue', transcript: 'Not breathing.', voice: true });
+  assert.equal(r.body.spoken, 'Call 911 now.');
+  assert.equal(r.body.cue, 'Call 911 now.');
 });

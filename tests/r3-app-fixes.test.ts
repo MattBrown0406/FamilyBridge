@@ -244,7 +244,7 @@ function liveCoach() {
   const appState: ((s: string) => void)[] = [];
   const perm = deferred<{ granted: boolean }>();
   const calls: string[] = [];
-  const { default: LiveCoach } = loadModule('app/tools/live-coach.tsx', {
+  const { LiveSession: LiveCoach } = loadModule('app/tools/live-coach.tsx', {
     '@expo/vector-icons': { Ionicons: 'I' }, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' }, react,
     'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }), '@/i18n': { language: 'en' },
@@ -261,9 +261,9 @@ function liveCoach() {
     '@/lib/limits': { clip: (x: string) => x, LIMITS: {} }, '@/lib/liveCoach': { askLive: async () => ({ state: 'calm', cue: '' }), demoScript: () => [], LiveError: class extends Error {} },
     '@/lib/earCue': { canSpeakCues: false, routeNow: () => ({ state: 'not_private' }), playTest: async () => 'iphone', deliverCue: async () => ({ how: 'shown' }), readEarbudAnswers: async () => ({}), saveEarbudAnswer: async () => ({}), stopCue: () => {}, withoutSpoken: (x: string) => x },
     '@/lib/talk': { goalText: () => '', planForLive: () => '', readTalkPlan: async () => null },
-    '@/lib/scores': { familyMembers: () => [] }, '@/lib/dates': { dayKey: () => TODAY }, '@/lib/familyGuard': { forFamily: (_f: any, fn: any) => fn },
+    '@/lib/scores': { answeringMembers: () => [], familyMembers: () => [] }, '@/lib/dates': { dayKey: () => TODAY }, '@/lib/familyGuard': { forFamily: (_f: any, fn: any) => fn },
     '@/lib/id': { uid: () => 'id' }, '@/lib/labels': { memberRelation: () => '' },
-    '@/store/FamilyStore': { useFamily: () => ({ state: { familyId: 'f', members: [] }, me: { id: 'm' }, mode: 'synced', update: () => {} }) },
+    '@/store/FamilyStore': { useFamily: () => ({ state: { familyId: 'f', members: [], boundaries: [] }, me: { id: 'm' }, mode: 'synced', update: () => {} }) },
   });
   const render = () => { at = 0; const tree = LiveCoach(); const run = pending; pending = []; run.forEach((f) => f()); return tree; };
   const find = (n: any, pred: (p: any) => boolean): any => all(n).map((x) => x.props).find((p) => p && pred(p)) ?? null;
