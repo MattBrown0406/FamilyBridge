@@ -190,7 +190,7 @@ export interface CoachImage {
   data: string;
 }
 
-export async function askCoach(history: CoachMessage[], context: string, images: CoachImage[] = [], familyId?: string): Promise<string> {
+export async function askCoach(history: Pick<CoachMessage, 'from' | 'text'>[], context: string, images: CoachImage[] = [], familyId?: string, afterCall?: { summary?: string; useAgreements: boolean }): Promise<string> {
   if (!coachConfigured || !supabase) throw new CoachError('not-configured', undefined, undefined, 503);
   const token = (await supabase.auth.getSession()).data.session?.access_token;
   if (!token) throw new CoachError('sign-in-required', undefined, undefined, 401);
@@ -206,6 +206,8 @@ export async function askCoach(history: CoachMessage[], context: string, images:
         images,
         // The family open on the screen: a practice's guidance for it, not for another family this person is in.
         familyId,
+        useAgreements: !!familyId && (afterCall?.useAgreements ?? true),
+        afterCall: afterCall ? { summary: afterCall.summary } : undefined,
       }),
     });
   } catch (e) {

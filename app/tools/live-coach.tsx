@@ -13,6 +13,7 @@ import { Body, Button, Card, Chips, H2, Intro, Label, Row, Screen, Small } from 
 import { looksLikeCrisis } from '@/lib/coach';
 import { clip, LIMITS } from '@/lib/limits';
 import { askLive, askTestVoice, demoScript, LiveError, type LiveCue, type LiveState } from '@/lib/liveCoach';
+import { FollowUp } from '@/components/live/FollowUp';
 import { LiveSetupGuide } from '@/components/live/SetupGuide';
 import { afterRecognizerError, canAutoResume, quietError } from '@/lib/liveListening';
 import { answeringMembers, familyMembers } from '@/lib/scores';
@@ -56,6 +57,7 @@ export function LiveSession() {
   const { state, me, mode, update, session } = useFamily();
   const live = mode === 'synced';
   const [phase, setPhase] = useState<'setup' | 'listening' | 'ask' | 'done'>('setup');
+  const [skipSummary, setSkipSummary] = useState(false);
   const [saved, setSaved] = useState(false);
   const [logged, setLogged] = useState(false);
   // The website's demo tour can open this screen set to a phone call or a talk in person (?setting=phone).
@@ -326,6 +328,7 @@ export function LiveSession() {
     safetyFirst.current = false;
     setElapsed(0);
     startedAt.current = Date.now();
+    setSkipSummary(false);
     setShowPause(false);
     sessionFamily.current = state.familyId;
     resumeOnActive.current = null;
@@ -846,6 +849,13 @@ export function LiveSession() {
             <H2 style={{ textAlign: 'center' }}>{t('askTitle')}</H2>
             <Small style={{ textAlign: 'center', color: colors.ink }}>{t('askBody')}</Small>
             <Button icon="checkmark-circle" title={t('askYes')} onPress={wantSummary} style={{ alignSelf: 'stretch' }} />
+            {live && !sample && state.familyId && (
+              <Button kind="secondary" title={t('follow.skip')} onPress={() => {
+                noSummary();
+                setSkipSummary(true);
+                setPhase('done');
+              }} />
+            )}
             <Button kind="ghost" title={t('askNo')} onPress={noSummary} />
           </Card>
           <Small>{t('privacy')}</Small>
@@ -854,8 +864,8 @@ export function LiveSession() {
 
       {phase === 'done' ? (
         <View style={{ gap: space(3) }}>
-          <H2>{t('debriefTitle')}</H2>
-          {busy === 'debrief' ? (
+          {!skipSummary && <H2>{t('debriefTitle')}</H2>}
+          {skipSummary ? null : busy === 'debrief' ? (
             <Row>
               <ActivityIndicator color={colors.bridge} />
               <Small>{t('debriefLoading')}</Small>
@@ -873,7 +883,10 @@ export function LiveSession() {
             <Button kind={saved ? 'success' : 'secondary'} icon={saved ? 'checkmark' : 'bookmark'} title={saved ? t('savedDone') : t('saveToCoach')} disabled={saved} onPress={saveToCoach} />
           ) : null}
           {canLog && debrief && !sample ? <Button kind={logged ? 'success' : 'secondary'} icon={logged ? 'checkmark' : 'sparkles'} title={logged ? t('loggedDone') : t('logToInsights')} disabled={logged} onPress={logToInsights} /> : null}
-          <Small>{t('privacySummary')}</Small>
+          {debrief && <Small>{t('privacySummary')}</Small>}
+          {live && !sample && state.familyId && busy !== 'debrief' && (
+            <FollowUp key={debrief ? 'summary' : 'no-summary'} familyId={state.familyId} summary={debrief?.cue} useAgreements={useAgreements} />
+          )}
           <Button icon="refresh" title={t('again')} onPress={() => { newTalk(); clearWords(); setDebrief(null); testNo.current += 1; setEarTest(null); setPhase('setup'); }} />
           <Button kind="ghost" title={t('common:actions.done')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
         </View>

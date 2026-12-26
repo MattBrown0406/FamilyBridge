@@ -138,6 +138,8 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     }
     if (!(name in deps) && name === '../../modules/audio-route') return { onRouteLost: () => () => {}, currentOutputs: () => [], canPlayClips: () => false, playClip: () => false, stopClip: () => {}, preparePlayback: () => {}, endPlayback: () => {} };
     // Live Coaching's setup guide (December 5): nothing to render in a screen's harness unless a test gives its own.
+    if (!(name in deps) && name === '@/components/BoundaryReflection') return { BoundaryReflection: 'BoundaryReflection' };
+    if (!(name in deps) && name === '@/components/live/FollowUp') return { FollowUp: 'FollowUp' };
     if (!(name in deps) && name === '@/components/live/SetupGuide') return { LiveSetupGuide: () => null };
     if (!(name in deps) && name === '@/components/insights/FamilyPatternsCard') return { FamilyPatternsCard: () => null, patternsForCoach: () => null, patternHelperIds: () => [] };
     // Intake and reports' parts have tests of their own (intake.test.ts, reports.test.ts).

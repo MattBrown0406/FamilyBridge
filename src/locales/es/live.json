@@ -223,5 +223,20 @@
   "pauseWords": "“Me has dado mucho en qué pensar. Necesito tiempo para decidir qué hacer. Hablemos en ___ horas o días. Para entonces tendré más claro cómo puedo responder.”",
   "pause": "Necesito tiempo",
   "hidePause": "Ocultar la frase",
-  "pauseHint": "Elige un plazo que puedas cumplir. Puedes acordar cuándo hablar sin prometer una respuesta."
+  "pauseHint": "Elige un plazo que puedas cumplir. Puedes acordar cuándo hablar sin prometer una respuesta.",
+  "follow": {
+    "title": "Habla con el coach",
+    "skip": "Preguntar sin resumen",
+    "summary": "El coach usará el resumen y este intercambio.",
+    "noSummary": "Cuéntale al coach lo que quieras compartir. No recibirá la transcripción.",
+    "privacy": "Micrófono apagado. Hasta tres preguntas de tu cupo del coach. Este intercambio se borra al salir.",
+    "label": "Preguntas disponibles · {{n}}",
+    "example": "¿Cómo puedo apoyar su recuperación sin hacerme cargo de la factura?",
+    "busy": "Pensando…",
+    "ask": "Preguntar al coach",
+    "end": "Puedes darte tiempo para pensar antes de decidir.",
+    "clear": "Borrar el intercambio",
+    "you": "Tú",
+    "coach": "Coach de IA"
+  }
 }

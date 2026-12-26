@@ -519,3 +519,63 @@ test('one-time token: the chat\'s reword and every "practice this" link carry a 
   }
   assert.ok(links >= 7, `links found: ${links}`);
 });
+test('after the call: skip clears words and passes no summary, a requested summary alone is passed on', async () => {
+  for (const skip of [true, false]) {
+    const h = await liveCoach();
+    h.hear('private example conversation');
+    find(h.render(), (p) => p.title === 'stop').onPress();
+    await find(h.render(), (p) => p.title === (skip ? 'follow.skip' : 'askYes')).onPress();
+    const props = find(h.render(), (p) => p.familyId === 'f' && 'useAgreements' in p);
+    assert.equal(props.summary, skip ? undefined : 'cue');
+    assert.equal(props.useAgreements, true);
+    assert.ok(!JSON.stringify(props).includes('private example'));
+    assert.deepEqual(h.asked, skip ? [] : ['debrief']);
+    h.r.unmount();
+  }
+});
+
+test('follow-up: three private questions, retries, clearing history and rejecting a late answer', async () => {
+  const r = runner();
+  const calls: any[] = [];
+  let fail = true;
+  let finish: ((s: string) => void) | undefined;
+  const { FollowUp } = loadModule('src/components/live/FollowUp.tsx', {
+    react: r.react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' },
+    'expo-router': { useFocusEffect: () => {} },
+    'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
+    '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
+    '@/components/AiConsent': { useAiConsent: () => ({ request: async () => true }) },
+    '@/components/safety/CrisisNotice': { CrisisNotice: 'CrisisNotice' },
+    '@/lib/crisisCheck': { useCrisisCheck: () => async () => false },
+    '@/theme': { colors: {}, space: () => 0 },
+    '@/lib/coach': { looksLikeCrisis: () => false, coachFailureText: () => 'offline', askCoach: async (...args: any[]) => {
+      if (fail) { fail = false; throw Error(); }
+      calls.push(args);
+      if (calls.length === 4) return new Promise<string>(resolve => { finish = resolve; });
+      return 'Take your time.';
+    } },
+  });
+  const render = () => r.render(() => FollowUp({ familyId: 'a', summary: 'Sample', useAgreements: false }));
+  const field = () => find(render(), p => p.label === 'follow.label');
+  const tap = (name: string) => find(render(), p => p.title === 'follow.' + name).onPress();
+  field().onChangeText('Can I wait?');
+  await tap('ask');
+  assert.equal(field().value, 'Can I wait?');
+  assert.ok(texts(render()).includes('offline'));
+  for (let i=0;i<3;i++) {
+    field().onChangeText('Question ' + i);
+    await tap('ask');
+    assert.equal(calls[i][0].length, 2*i + 1);
+    assert.deepEqual(calls[i].slice(1), ['', [], 'a', { summary: 'Sample', useAgreements: false }]);
+  }
+  assert.equal(field(), null);
+  tap('clear');
+  assert.equal(field().value, '');
+  field().onChangeText('Another');
+  const pending = tap('ask');
+  await tick();
+  tap('clear');
+  finish!('late answer');
+  await pending;
+  assert.ok(!texts(render()).includes('late answer'));
+});

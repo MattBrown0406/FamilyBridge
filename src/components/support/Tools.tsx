@@ -1,3 +1,4 @@
+import { BoundaryReflection } from '@/components/BoundaryReflection';
 import { useState } from 'react';
 import { router, type Href } from 'expo-router';
 import { ConfirmButton } from '@/components/ConfirmButton';
@@ -327,6 +328,7 @@ function Composer({ l, data: d, page: k, practice, send, busy, select, family, p
     );
   return (
     <Card style={gap} tint={colors.bridgeSoft}>
+      {k === 'trial' && <BoundaryReflection />}
       {hints[k] && <Body>{hints[k]}</Body>}
       {isRoad || isRepair ? (
         <>

@@ -125,7 +125,7 @@ test("live coaching and the coach use the open family's guidance only, when it i
   // A stale selection must never pool two families' plans or use one as a fallback.
   assert.equal(await lc.call({ kind: 'cue', transcript: 'hello', familyId: 'someone-else' }), 403);
   assert.equal(lc.queried.filter((q) => q.table === 'family_links').length, 1);
-  assert.match(readFileSync('supabase/functions/coach/index.ts', 'utf8'), /ownFamilies\.includes\(body\.familyId\) \? \[body\.familyId\] : ownFamilies/);
+  assert.match(readFileSync('supabase/functions/coach/index.ts', 'utf8'), /ownFamilies\.includes\(body\.familyId\) \? \[body\.familyId\] : \[\]/);
 });
 
 /* ---------- Helpers-only material stays helpers-only ---------- */

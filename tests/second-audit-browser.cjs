@@ -49,6 +49,21 @@ const server = http.createServer((req, res) => {
         await page.getByText(role === 'family' ? 'As a family' : 'As a professional', { exact: true }).click();
       }
       if (role === 'family') {
+        await page.goto(origin + '/tools/boundaries');
+        await page.getByText('Propose a boundary', {exact:true}).first().click();
+        await page.getByText(/Have I enabled the addiction/).waitFor({timeout:8000});
+        await page.getByText(/Have I been harmed by the addiction/).waitFor({timeout:8000});
+        const changeQuestion = page.getByText(/What do I have to change to avoid enabling/);
+        assert.equal(await changeQuestion.count(), 0);
+        for (const index of [0, 1]) {
+          const choices = page.getByRole('radiogroup').filter({hasText: 'Unsure'}).nth(index);
+          await choices.getByText('Yes', {exact:true}).click({timeout:8000});
+          await changeQuestion.waitFor({timeout:8000});
+          await choices.getByText('No', {exact:true}).click();
+          await changeQuestion.waitFor({state:'hidden',timeout:8000});
+        }
+        await page.getByText(/including paying rent or bills directly/).first().click();
+        assert.ok(await page.locator('input,textarea').evaluateAll(fields => fields.some(f => f.value.includes('including paying rent or bills directly'))));
         await page.goto(origin + '/tools/support-center');
         const clickSupport = text => page.getByText(text, {exact:true}).first().click({timeout:8000});
         await clickSupport('Push settings');

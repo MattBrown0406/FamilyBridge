@@ -223,5 +223,20 @@
   "pauseWords": "“You’ve given me some important things to think about. I need time to consider what to do. Let’s talk in ___ hours or days. I’ll have a better idea then.”",
   "pause": "I need time to think",
   "hidePause": "Hide suggested words",
-  "pauseHint": "Choose a time you can keep. You can agree to talk again without promising an answer."
+  "pauseHint": "Choose a time you can keep. You can agree to talk again without promising an answer.",
+  "follow": {
+    "title": "Talk it through",
+    "skip": "Ask the coach without a summary",
+    "summary": "The coach will use this summary and your follow-up messages.",
+    "noSummary": "Share what you want the coach to know. Your transcript stays out of this chat.",
+    "privacy": "Microphone off. Ask up to three questions from your Coach allowance. This exchange clears when you leave.",
+    "label": "Questions left · {{n}}",
+    "example": "How can I support recovery without taking over the bill?",
+    "busy": "Thinking…",
+    "ask": "Ask the coach",
+    "end": "You can take time to think before deciding.",
+    "clear": "Clear this exchange",
+    "you": "You",
+    "coach": "AI Coach"
+  }
 }
