@@ -39,6 +39,9 @@ End enrollment and confirm bookings close. Never run the disposable test fixture
    revision and expiration. Verify purpose, provider and names match the signed document before
    provisioning. The binding UUID is the verifier's opaque lookup key. No app or service-role client
    can provision evidence. Retire records by setting `revoked_at`. Issue new IDs after changes.
+   Retiring an organization clearance also retires its individual permissions. A new clearance
+   requires fresh recipient verification. Expired records are retired on replacement, while a
+   still-current approval must be explicitly withdrawn before a new one can take its place.
 6. Test with synthetic data first. Use a separately reviewed server-side verifier and store its
    HTTPS endpoint and credential only in Edge secrets `CLINICAL_VERIFIER_URL` and
    `CLINICAL_VERIFIER_TOKEN`. Do not point this at Kipu directly. A vendor-specific adapter must

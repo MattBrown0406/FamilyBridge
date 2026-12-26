@@ -75,7 +75,26 @@ begin
     (to_jsonb(new)-'revoked_at') is distinct from (to_jsonb(old)-'revoked_at')) then
     raise exception 'new verification required';
   end if;
-  if tg_op='UPDATE' then new.revoked_at:=clock_timestamp(); end if;
+  -- Expired records still occupy the partial unique indexes until retired.
+  -- Only retire the matching expired record, never replace a current approval.
+  if tg_op='INSERT' and new.revoked_at is null then
+    if b then
+      perform 1 from clinical_clearances where id=new.clearance_id and revoked_at is null
+        and expires_at>clock_timestamp() for share;
+      if not found then raise exception 'current organization approval required'; end if;
+      update clinical_bindings set revoked_at=clock_timestamp()
+        where release_id=new.release_id and recipient_user=new.recipient_user and topic=new.topic
+          and revoked_at is null and expires_at<=clock_timestamp();
+    else
+      update clinical_clearances set revoked_at=clock_timestamp()
+        where org_id=new.org_id and revoked_at is null and expires_at<=clock_timestamp();
+    end if;
+  elsif tg_op='UPDATE' then
+    new.revoked_at:=clock_timestamp();
+    if not b then
+      update clinical_bindings set revoked_at=new.revoked_at where clearance_id=old.id and revoked_at is null;
+    end if;
+  end if;
   row_data:=case when tg_op='DELETE' then to_jsonb(old) else to_jsonb(new) end;
   insert into clinical_audit(action,org_id,clearance_id,binding_id,release_id,revision,recipient_user,actor_user,topic)
   values ((case when b then 'binding_' else 'clearance_' end)||

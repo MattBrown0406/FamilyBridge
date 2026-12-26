@@ -4,12 +4,23 @@ import { useTranslation } from 'react-i18next';
 import { AppState, View } from 'react-native';
 import { Body, Button, Label, Row, Small } from '@/components/ui';
 import { dayKey, fmtDayYear, fmtTime } from '@/lib/dates';
+import { serverNowMs } from '@/lib/serverClock';
 import { supabase } from '@/lib/supabase';
 import { space } from '@/theme';
 import type { InfoRelease } from '@/types';
 
-const topics = ['attendance', 'progress', 'appointments', 'discharge', 'tests'] as const;
-type Topic = (typeof topics)[number];
+const codes = {
+  attendance: 'attendance_confirmed',
+  progress: 'phase_completed',
+  appointments: 'appointment_scheduled',
+  discharge: 'discharge_planned',
+  tests: 'results_ready',
+} as const;
+type Topic = keyof typeof codes;
+const topics = Object.keys(codes) as Topic[];
+const text = (value: unknown) => typeof value === 'string' && value.trim().length > 0;
+const instant = (value: unknown) =>
+  typeof value === 'string' && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value;
 type Update = {
   topic: Topic;
   at?: string;
@@ -40,7 +51,7 @@ export function PrivateUpdates({ release }: { release: InfoRelease }) {
         if (s !== 'active') hide();
       });
       return () => {
-        listener.remove();
+        listener?.remove();
         hide();
       };
     }, [hide]),
@@ -48,7 +59,7 @@ export function PrivateUpdates({ release }: { release: InfoRelease }) {
   const open = async (topic: Topic) => {
     hide();
     const request = sequence.current;
-    const started = Date.now();
+    const started = performance.now();
     setBusy(true);
     try {
       if (!supabase) throw new Error();
@@ -60,16 +71,24 @@ export function PrivateUpdates({ release }: { release: InfoRelease }) {
         error ||
         data?.available !== true ||
         data.topic !== topic ||
-        !data.notice ||
+        data.code !== codes[topic] ||
+        !text(data.notice) ||
         data.scope?.topic !== topic ||
-        !data.scope.provider ||
-        !data.scope.purpose ||
-        !data.scope.signer ||
-        !Number.isFinite(Date.parse(data.end)) ||
+        data.scope.recipient !== 'you' ||
+        !text(data.scope.provider) ||
+        !text(data.scope.purpose) ||
+        !text(data.scope.signer) ||
+        (topic === 'appointments' || topic === 'discharge' ? !instant(data.at) : data.at !== undefined) ||
+        !instant(data.end) ||
         !Number.isFinite(data.displayMs)
       )
         throw new Error();
-      const remaining = Math.min(30000, data.displayMs) - (Date.now() - started);
+      // Respect both the absolute expiry and the short display window. Device
+      // wall-clock changes while waiting must never extend the latter.
+      const remaining = Math.min(
+        Date.parse(data.end) - serverNowMs(),
+        Math.min(30000, data.displayMs) - (performance.now() - started),
+      );
       if (remaining <= 0 || AppState.currentState !== 'active') throw new Error();
       setItem({ topic, at: data.at, end: data.end, notice: data.notice, scope: data.scope });
       timer.current = setTimeout(hide, remaining);

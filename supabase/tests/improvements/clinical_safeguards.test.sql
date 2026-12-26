@@ -90,6 +90,35 @@ begin
   if t is null then raise exception 'fixture missing for agreement test'; end if;
   update clinical_clearances set revoked_at=clock_timestamp() where id=pg_temp.cid(60);
   if pg_temp.finish_read(t) is not null or pg_temp.start_read(54) is not null then raise exception 'agreement withdrawn'; end if;
+  -- Withdrawing a clearance must retire its grants. Re-approval alone cannot
+  -- restore them, and a fresh verification must be able to replace them.
+  insert into clinical_clearances(id,org_id,baa_evidence,part2_review,privacy_approval,expires_at)
+    values(pg_temp.cid(64),pg_temp.cid(20),pg_temp.cid(65),pg_temp.cid(66),pg_temp.cid(67),now()+interval '1 day');
+  if pg_temp.start_read(54) is not null then raise exception 'old verification resumed'; end if;
+  insert into clinical_bindings(clearance_id,release_id,link_id,signer_user,recipient_id,recipient_user,identity_evidence,consent_revision,topic,expires_at)
+    values(pg_temp.cid(64),pg_temp.cid(54),pg_temp.cid(40),pg_temp.cid(1),pg_temp.cid(12),pg_temp.cid(2),
+      pg_temp.cid(72),pg_temp.cid(156),'appointments',now()+interval '1 day');
+  if pg_temp.start_read(54) is null then raise exception 'cannot renew clearance'; end if;
+  begin
+    insert into clinical_bindings(clearance_id,release_id,link_id,signer_user,recipient_id,recipient_user,identity_evidence,consent_revision,topic,expires_at)
+      values(pg_temp.cid(64),pg_temp.cid(54),pg_temp.cid(40),pg_temp.cid(1),pg_temp.cid(12),pg_temp.cid(2),
+        pg_temp.cid(73),pg_temp.cid(157),'appointments',now()+interval '1 day');
+    raise exception 'overwrote current verification';
+  exception when unique_violation then null;
+  end;
+  -- No scheduled cleanup is required after a natural expiration.
+  insert into clinical_clearances(org_id,baa_evidence,part2_review,privacy_approval,approved_at,expires_at)
+    values(pg_temp.cid(21),pg_temp.cid(65),pg_temp.cid(66),pg_temp.cid(67),now()-interval '2 days',now()-interval '1 day');
+  insert into clinical_clearances(org_id,baa_evidence,part2_review,privacy_approval,expires_at)
+    values(pg_temp.cid(21),pg_temp.cid(65),pg_temp.cid(66),pg_temp.cid(67),now()+interval '1 day');
+  insert into clinical_bindings(clearance_id,release_id,link_id,signer_user,recipient_id,recipient_user,identity_evidence,consent_revision,topic,verified_at,expires_at)
+    values(pg_temp.cid(64),pg_temp.cid(54),pg_temp.cid(40),pg_temp.cid(1),pg_temp.cid(12),pg_temp.cid(2),
+      pg_temp.cid(74),pg_temp.cid(158),'progress',now()-interval '2 days',now()-interval '1 day');
+  if pg_temp.start_read(54,2,'progress') is not null then raise exception 'expired verification'; end if;
+  insert into clinical_bindings(clearance_id,release_id,link_id,signer_user,recipient_id,recipient_user,identity_evidence,consent_revision,topic,expires_at)
+    values(pg_temp.cid(64),pg_temp.cid(54),pg_temp.cid(40),pg_temp.cid(1),pg_temp.cid(12),pg_temp.cid(2),
+      pg_temp.cid(75),pg_temp.cid(159),'progress',now()+interval '1 day');
+  if pg_temp.start_read(54,2,'progress') is null then raise exception 'cannot renew verification'; end if;
   if (select count(*) from clinical_audit where action='disclosed')<>1 or
      not exists(select 1 from clinical_audit where action='disclosed' and recipient_user=pg_temp.cid(2)
        and source_event=pg_temp.cid(80) and revision=pg_temp.cid(150) and release_id=pg_temp.cid(50)
