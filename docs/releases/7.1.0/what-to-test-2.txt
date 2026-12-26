@@ -1,0 +1,8 @@
+Use fictional information and consenting adult testers only.
+
+• In Plan → Support center, try the roadmap, readiness check, support preferences, caregiver help, repair exercise, a shared scenario, a trial agreement and the handoff preview. In Practice → Support center, try a family question, team coverage and orientation.
+• On two signed-in test devices, enable chat alerts and check quiet hours, mentions, muting and release withdrawal. Alerts should contain no family or message details. Lab alerts remain off.
+• In a test family, agree on a financial boundary. Open Live Coaching and review the agreement. Compare “no financial help” with “no cash, direct utility payments allowed” in separate tests. Ask for help with rent or a power bill. Try Help me say something and the summary. Mark the boundary for discussion and confirm it drops out.
+• Compare a text or email draft with the phone scenario. Try “I need time to think” and check that the Coach leaves the decision with you. After the call, try three follow-up questions with a summary and again without one. Confirm the exchange clears on exit.
+• With private Bluetooth earbuds, test the coach’s voice in English and Spanish. Disconnect during a cue. Audio should stop without switching to the speaker or system voice.
+• Check English and Spanish, large text and iPad layout. Include your device and iOS version with feedback. Leave out names, transcripts and other private details.

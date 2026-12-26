@@ -10,6 +10,11 @@ const src = (fn: string) => readFileSync(`supabase/functions/${fn}/index.ts`, 'u
 test('playbook: the decided hard rules are in the shared text every excerpt carries', () => {
   for (const [name, text] of Object.entries({ PLAYBOOK: P.PLAYBOOK, PLAYBOOK_WORDS: P.PLAYBOOK_WORDS, PLAYBOOK_RECORDS: P.PLAYBOOK_RECORDS })) {
     const t = text as string;
+    assert.match(t, /Does this help the addiction continue, or move the person closer to recovery/);
+    assert.match(t, /Have I enabled the addiction in any way/);
+    assert.match(t, /Have I been harmed by the addiction in any way/);
+    assert.match(t, /If either answer is yes, the very next question must be “What do I have to change/);
+    assert.match(t, /lost sleep, poor nutrition, missed meals or neglected self-care/);
     assert.ok(t.includes(P.PLAYBOOK_RULES), `${name} carries the rules`);
     assert.match(t, /Never use the phrase "tough love": say "firm, healthy and realistic boundaries"/, name);
     assert.match(t, /Never say "relapse is part of recovery": relapse is part of addiction, not part of recovery/, name);

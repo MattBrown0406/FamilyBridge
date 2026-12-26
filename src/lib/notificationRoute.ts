@@ -80,6 +80,7 @@ export function routeForNotification(data: unknown, ctx: NotificationRouteContex
   // Email-only today, but if they ever come as a push: admins only, whichever side of the app they're in.
   if (event === 'listing_pending' || event === 'listing_changed') return ctx.isAdmin ? '/admin' : null;
 
+  if (event === 'support_update') return ctx.mode === 'practice' ? '/pro/support' : '/tools/support-center';
   if (ctx.mode === 'practice') {
     const p = ctx.practice ?? {};
     switch (event) {

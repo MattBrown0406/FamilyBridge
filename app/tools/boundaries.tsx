@@ -1,3 +1,4 @@
+import { BoundaryReflection } from '@/components/BoundaryReflection';
 import { Ionicons } from '@expo/vector-icons';
 import { Stack } from 'expo-router';
 import { useRef, useState } from 'react';
@@ -199,8 +200,20 @@ export default function Boundaries() {
       </Section>
 
       <Sheet visible={open} onClose={() => { if (!saving) { setOpen(false); setFailed(null); } }} title={t('propose')}>
+        {open && <BoundaryReflection />}
         <Label>{t('startFromTemplate')}</Label>
         <View style={{ gap: 8 }}>
+          {(['noFinancialHelp', 'noCash'] as const).map((key) => (
+            <Pressable key={key} accessibilityRole="button" onPress={() => {
+              setCat('money');
+              setIf(t('templates.money.if'));
+              setThen(t(key));
+            }}>
+              <Card style={{ padding: space(3) }}>
+                <Small style={{ color: colors.ink }}>{t('templateLine', { if: t('templates.money.if'), then: t(key) })}</Small>
+              </Card>
+            </Pressable>
+          ))}
           {TEMPLATES.map((c) => (
             <Pressable key={c} accessibilityRole="button" onPress={() => { setCat(c); setIf(t(`templates.${c}.if`)); setThen(t(`templates.${c}.then`)); }}>
               <Card style={{ padding: space(3) }}>

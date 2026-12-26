@@ -23,6 +23,7 @@ import { colors, space } from '@/theme';
  * section says what is there and opens its full editor (app/tools/*). Below: how the family works on it together.
  */
 export default function Plan() {
+  const support = useFeature('support_center');
   const programs = useFeature('family_programs');
   const { t } = useTranslation('together');
   const { t: th } = useTranslation('hubs');
@@ -83,6 +84,7 @@ export default function Plan() {
         <HubCard href="/tools/treatment-plan" icon="sunny" color={colors.sage} tint={colors.sageSoft} title={t('hub.window')} sub={t('hub.windowSub', { name: lovedName })} />
       ) : null}
 
+      {(mode === 'demo' || support) && <Button icon="notifications" kind="secondary" title={t('partners:support')} onPress={() => router.push('/tools/support-center')} />}
       {helper && (mode === 'demo' || programs) ? (
         <HubCard href="/tools/family-programs" icon="compass" color={colors.bridge} tint={colors.bridgeSoft}
           title={t('journey:title')} sub={t('journey:subtitle')} />

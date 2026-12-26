@@ -11,21 +11,22 @@ export interface LiveCue {
   /** The cue in the coach's voice (base64 mp3), sent only when the app asked for it; `spoken` is what it says. */
   audio?: string;
   spoken?: string;
+  voiceSource?: 'coach-v1';
 }
 
 export class LiveError extends Error {
-  constructor(readonly code: 'offline' | 'consent' | 'limit' | 'plus_required' | 'generic', message?: string) {
+  constructor(readonly code: 'offline' | 'consent' | 'limit' | 'plus_required' | 'agreements' | 'generic', message?: string) {
     super(message ?? code);
   }
 }
 
-export async function askLive(kind: 'cue' | 'help' | 'debrief', transcript: string, setting: 'phone' | 'in_person', talkingTo?: string, familyId?: string, plan?: string, voice?: boolean): Promise<LiveCue> {
+export async function askLive(kind: 'cue' | 'help' | 'debrief', transcript: string, setting: 'phone' | 'in_person', talkingTo?: string, familyId?: string, plan?: string, voice?: boolean, useAgreements = false): Promise<LiveCue> {
   if (!supabase) throw new Error('offline');
   const { data, error } = await supabase.functions.invoke('live-coach', {
     // Only the latest words go out for a cue, as the screen says; the summary at the end reads the conversation (up to
     // its last 40,000 characters, which is what the server reads; nothing is stored). `voice`: the cue also comes back
     // in the coach's voice, for the earbuds.
-    body: { kind, transcript: transcript.slice(kind === 'debrief' ? -40_000 : -4000), setting, talkingTo, familyId, plan: plan || undefined, language: i18n.language === 'es' ? 'es' : 'en', ...(voice && kind !== 'debrief' ? { voice: true } : {}) },
+    body: { kind, transcript: transcript.slice(kind === 'debrief' ? -40_000 : -4000), setting, talkingTo, familyId, useAgreements, plan: plan || undefined, language: i18n.language === 'es' ? 'es' : 'en', ...(voice && kind !== 'debrief' ? { voice: true } : {}) },
   });
   if (error) {
     // An HTTP error carries the Response; a network failure carries the fetch error instead.
@@ -33,8 +34,13 @@ export async function askLive(kind: 'cue' | 'help' | 'debrief', transcript: stri
     const b = isResponseLike(ctx) ? ((await ctx.json().catch(() => null)) as { error?: string; code?: string } | null) : null;
     const status = isResponseLike(ctx) ? ctx.status : 0;
     // Codes the screen translates; the Family Plus message already comes back in the person's language.
+    if (b?.error?.startsWith('agreements_')) throw new LiveError('agreements');
     if (b?.code === 'plus_required' && b.error) throw new LiveError('plus_required', b.error);
     throw new LiveError(!ctx || !isResponseLike(ctx) ? 'offline' : b?.error === 'ai_consent_required' ? 'consent' : status === 429 ? 'limit' : 'generic');
+  }
+  if (!data || typeof data.cue !== 'string' || !data.cue.trim()) throw new LiveError('generic');
+  if (kind !== 'cue' || !voice || data.voiceSource !== 'coach-v1') {
+    return { state: data.state, cue: data.cue, ear: data.ear };
   }
   return data as LiveCue;
 }
@@ -43,7 +49,7 @@ export async function askLive(kind: 'cue' | 'help' | 'debrief', transcript: stri
 export async function askTestVoice(): Promise<string | null> {
   if (!supabase) return null;
   try {
-    // A stalled network doesn't leave the button on "Testing…": after 8 s the iPhone's voice says the line instead.
+    // A stalled network doesn't leave the button on "Testing…": after 8 s the screen shows the voice is unavailable.
     const got = await Promise.race([
       supabase.functions.invoke('live-coach', { body: { kind: 'voice_test', language: i18n.language === 'es' ? 'es' : 'en' } }),
       new Promise<null>((done) => setTimeout(() => done(null), 8000)),
@@ -51,7 +57,7 @@ export async function askTestVoice(): Promise<string | null> {
     if (!got) return null;
     const { data, error } = got;
     const audio = (data as { audio?: unknown } | null)?.audio;
-    return !error && typeof audio === 'string' && audio ? audio : null;
+    return !error && data?.voiceSource === 'coach-v1' && typeof audio === 'string' && audio ? audio : null;
   } catch {
     return null;
   }

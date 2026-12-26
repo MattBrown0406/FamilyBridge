@@ -72,6 +72,7 @@ export default function FamilyFile() {
   const replyId = useRef<{ text: string; id: string } | null>(null);
   const { rows } = useCaseload();
   const { mode } = useFamily();
+  const support = useFeature('support_center');
   const programs = useFeature('organization_programs');
   const row = rows.find((r) => r.c.link.familyId === id);
   // An unknown ?tab= (an old or mistyped link) opens the overview rather than a blank file.
@@ -223,6 +224,7 @@ export default function FamilyFile() {
         </View>
       ) : null}
       {tab === 'notes' ? <Notes familyId={link.familyId} draft={draft(`note:${id}`)} /> : null}
+      {tab === 'overview' && link.kind !== 'crisis' && (support || mode === 'proDemo') && <Button icon="notifications" kind="secondary" title={t('partners:support')} onPress={() => router.push({pathname:'/pro/support',params:{family:link.familyId}})} />}
       {tab === 'overview' && link.kind !== 'crisis' && (programs || mode === 'proDemo') ?
         <Button kind="secondary" title={t('partners:manage')} icon="school"
           onPress={() => router.push({ pathname: '/pro/programs', params: { link: link.id } })} /> : null}

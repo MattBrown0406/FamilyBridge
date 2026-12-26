@@ -70,7 +70,7 @@
     "live": {
       "inPerson": "En persona",
       "phone": "Por teléfono",
-      "text": "Por mensaje",
+      "text": "Mensaje o correo",
       "blurbMine": "Ayuda en tiempo real en una llamada o charla"
     },
     "more_one": "Más para hablar ({{count}})",
