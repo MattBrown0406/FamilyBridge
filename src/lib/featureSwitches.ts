@@ -25,6 +25,8 @@ export const SWITCH_DEFAULTS = {
   family_progress: true,
   /** Enabled by the migration that installs helper_programs. */
   family_programs: false,
+  /** Enabled when the shared practice and family program API is installed. */
+  organization_programs: false,
   /** The practice report's outcome measures (alignment, lines held, treatment started). */
   practice_outcomes: true,
   /**

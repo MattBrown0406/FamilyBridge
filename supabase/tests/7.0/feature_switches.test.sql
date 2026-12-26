@@ -57,6 +57,7 @@ begin
   assert (r -> 'switches' ->> 'coach_front_door')::boolean = true, 'family beats stage';
   assert not (r -> 'switches' ? 'one_next_step'), 'another family''s row stays out';
   -- Members read global, stage and their own family's rows, never another family's.
+  assert (r -> 'switches' ->> 'organization_programs')::boolean is true, 'organization storage is installed';
   assert (r -> 'switches' ->> 'family_programs')::boolean is true, 'program storage is installed';
   assert (select count(*) from feature_switches where key in ('talk_tab','coach_front_door','one_next_step')) = 4, 'members see global + stage + own family rows';
   assert not exists (select 1 from feature_switches where family_id = '00000000-0000-0000-0000-00000000f102'), 'other family hidden';

@@ -32,6 +32,21 @@ const server = http.createServer((req, res) => {
         await page.getByText(role === 'family' ? 'As a family' : 'As a professional', { exact: true }).click();
       }
       if (role === 'family') {
+        const partner = (text) => page.getByText(text, {exact:true});
+        await page.goto(origin + '/tools/partner-programs');
+        await partner('Accept alumni invitation').click();
+        await partner('Invitation accepted').waitFor();
+        await partner('Academy').click();
+        await partner('Mark lesson complete').click();
+        await partner('Completed').waitFor();
+        await partner('Summit Treatment Center').first().click();
+        await partner('Alumni booking').click();
+        await partner('Book this time').click();
+        await partner('Book this time').click();
+        await partner('Cancel time').waitFor();
+        await partner('Cancel time').click();
+        await partner('Cancel time').click();
+        await partner('No upcoming times').waitFor();
         await page.goto(origin + '/tools/insights');
         const headline = /Jordan told Sam about stress/;
         await page.getByText(headline).first().waitFor();
@@ -167,11 +182,31 @@ const server = http.createServer((req, res) => {
 
         assert.deepEqual(errors, [], 'Family workflows must finish without uncaught errors');
       }
+      if (role === 'professional') {
+        const exact = text => page.getByText(text, {exact:true});
+        await page.goto(origin + '/pro/programs');
+        await exact('Meetings').click();
+        await exact('Host a workshop').waitFor();
+        await page.getByLabel('Title', {exact:true}).fill('Family weekend');
+        await page.getByLabel('Paste the meeting link', {exact:true}).fill('https://us02web.zoom.us/j/123456789');
+        await exact('Schedule').click();
+        await exact('Join via Zoom').waitFor();
+        const download = page.waitForEvent('download');
+        await exact('Download calendar invite').click();
+        const ics = fs.readFileSync(await (await download).path(),'utf8');
+        assert.match(ics,/SUMMARY:Appointment/);
+        assert.match(ics,/URL:https:\/\/us02web.zoom.us/);
+        assert.doesNotMatch(ics,/Family weekend/);
+        await exact('Alumni booking').click();
+        await exact('Rachel M. · Off').click();
+        await exact('Your availability').waitFor();
+        assert.deepEqual(errors, [], 'Professional programs');
+      }
       await page.waitForTimeout(500);
       const routes = role === 'family'
         ? ['/', '/chat', '/plan', '/life', '/talk', '/help', '/coach', '/tools',
             ...fs.readdirSync('app/tools').filter(name => name.endsWith('.tsx')).map(name => '/tools/' + name.slice(0, -4))]
-        : role === 'professional' ? ['/pro', '/pro/inbox', '/pro/assistant', '/pro/practice', '/pro/billing'] : ['/admin'];
+        : role === 'professional' ? ['/pro', '/pro/inbox', '/pro/assistant', '/pro/practice', '/pro/programs', '/pro/billing'] : ['/admin'];
       for (const route of routes) {
         const start = errors.length;
         await page.goto(origin + route);

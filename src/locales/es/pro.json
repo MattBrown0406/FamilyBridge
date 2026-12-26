@@ -393,7 +393,7 @@
     "familyApproves": "La familia recibe una notificación y debe aprobarla antes de que se comparta nada.",
     "send": "Enviar transferencia",
     "alreadyPending": "Ya hay una transferencia esperando para esta consulta.",
-    "completeBody": "Úsalo cuando la familia termine su etapa contigo: graduación, alta o paso a una vida independiente. Su historial se queda con la familia; Family Plus sigue activo 14 días y después pueden continuar con su propia suscripción.",
+    "completeBody": "Úsalo cuando la familia termine su etapa contigo: graduación, alta o paso a una vida independiente. La familia conserva su historial. Family Plus sigue activo 14 días o más con patrocinio de egresados aceptado. También pueden suscribirse por su cuenta.",
     "completeNote": "Un mensaje para la familia (opcional)",
     "completePlaceholder": "p. ej. Felicidades por 6 meses, estamos orgullosos de ustedes.",
     "completeConfirm": "Completar el cuidado",
@@ -412,7 +412,7 @@
     },
     "unlimited": "familias · ilimitadas",
     "ofLimit": "de {{limit}} familias",
-    "includesPlus": "Las familias con las que trabajas tienen Family Plus incluido, y lo conservan 14 días después de completar su cuidado.",
+    "includesPlus": "Las familias con las que trabajas tienen Family Plus incluido, y lo conservan 14 días tras el alta o más con patrocinio de egresados aceptado en el plan Organización.",
     "trialBody": "La prueba gratis cubre hasta 3 familias. Un plan de pago también incluye Family Plus para cada familia con la que trabajas.",
     "renews": {
       "monthly": "${{price}}/mes · hasta {{date}}",

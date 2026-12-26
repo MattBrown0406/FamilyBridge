@@ -21,6 +21,12 @@ create temp table perm_tables (name text primary key, area text not null
 -- area 'server': RLS on and NO policy, so only service_role / SECURITY DEFINER code reaches the rows.
 insert into perm_tables(name, area) values
   -- added by 20261128 (money_final, server_final) and 7.0 tracks B/C (20261201*)
+  ('program_enrollments','server'),
+  ('program_items','server'),
+  ('program_replies','server'),
+  ('program_pulses','server'),
+  ('program_slots','server'),
+  ('program_hosts','server'),
   ('helper_steps', 'server'),
   ('helper_decisions', 'server'),
   ('helper_breaks', 'server'),
@@ -193,6 +199,12 @@ insert into perm_functions(signature, access) values
   -- authenticated: any signed-in user may call these RPCs (each checks who is asking inside); never anon.
   ('active_labs()', 'authenticated'),
   ('ai_allowance(p_family uuid)', 'authenticated'),
+  ('program_session_time()', 'trigger'),
+  ('program_link_changed()', 'trigger'),
+  ('program_item_visible(p_item program_items, p_link uuid)', 'server'),
+  ('academy_video_access(p_path text, p_write boolean)', 'authenticated'),
+  ('organization_programs(p_org uuid, p_link uuid, p_member uuid, p_action jsonb)', 'authenticated'),
+  ('program_benchmarks(p_org uuid, p_period date, p_site text)', 'authenticated'),
   ('helper_programs(p_family uuid, p_member uuid, p_day date, p_command jsonb)', 'authenticated'),
   ('retire_helper_programs()', 'trigger'),
   ('alignment_map(p_family uuid)', 'authenticated'),
@@ -331,6 +343,7 @@ insert into perm_functions(signature, access) values
 
 create temp table perm_buckets (id text primary key, public boolean not null);
 insert into perm_buckets(id, public) values
+  ('academy-video', false),
   ('branding', true),    -- practice logos; public URLs. Write: the practice owner (folder = org id).
   ('documents', false),  -- family documents; read follows family_documents' audience rules. Write: a family member.
   ('receipts', false);   -- money proofs and receipts; read/write: any active member of the family (folder = family id).

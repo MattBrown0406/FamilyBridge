@@ -296,3 +296,17 @@ aggregate counts after I answer. A comparison in a small family can make another
 A request explicitly shares the requester, date, time of day, task and volunteer with active helpers.
 Neither practice links nor family membership alone grant access. The `retire_helper_programs` trigger
 clears personal data and assignments when a helper leaves or becomes ineligible.
+
+## Organization programs
+
+The six program tables are server-only. The authenticated `organization_programs` RPC checks
+the requesting member or active staff account against the requested connection. Only family
+approvers select a primary organization, share progress, accept alumni access, book appointments
+or opt into reporting. Current members of the family can see the same family support plan and
+confirmed appointments. Staff cannot see individual poll votes or self-ratings through the API.
+The server keeps the respondent ID to enforce one vote per person.
+
+An owner selects alumni hosts. Each host posts their own hours. A booking never grants clinical
+access. The private `academy-video` bucket checks the organization, plan and audience before
+playback. `program_benchmarks` returns only grouped results. See
+[rollout and limits](../ORGANIZATION_PROGRAMS.md) for thresholds and consent boundaries.

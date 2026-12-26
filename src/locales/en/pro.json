@@ -393,7 +393,7 @@
     "familyApproves": "The family gets a notification and must approve before anything is shared.",
     "send": "Send handoff",
     "alreadyPending": "There's already a handoff waiting for this practice.",
-    "completeBody": "Use this when the family steps down from your care — graduation, discharge or moving on to independent living. Their history stays with the family; Family Plus stays on for 14 days, then they can continue on their own subscription.",
+    "completeBody": "Use this when the family steps down from your care — graduation, discharge or moving on to independent living. Their history stays with them. Family Plus continues for 14 days or longer with accepted alumni sponsorship. They can also subscribe independently.",
     "completeNote": "A note to the family (optional)",
     "completePlaceholder": "e.g. Congratulations on 6 months — we're proud of you.",
     "completeConfirm": "Complete care",
@@ -412,7 +412,7 @@
     },
     "unlimited": "families · unlimited",
     "ofLimit": "of {{limit}} families",
-    "includesPlus": "Families you work with get Family Plus included — and keep it for 14 days after you complete their care.",
+    "includesPlus": "Families you work with get Family Plus included — and keep it for 14 days after care, or longer with accepted alumni sponsorship on the Organization plan.",
     "trialBody": "The free trial covers up to 3 families. A paid plan also includes Family Plus for every family you work with.",
     "renews": {
       "monthly": "${{price}}/month · through {{date}}",

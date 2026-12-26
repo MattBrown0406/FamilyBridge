@@ -1,3 +1,4 @@
+import { CalendarInvite } from '@/components/partners/CalendarInvite';
 import { Stack } from 'expo-router';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -190,6 +191,7 @@ export default function Appointments() {
         </Row>
         {previous ? <Small>{t('move.from', { date: fmtWhen(previous.at) })}</Small> : null}
         {following ? <Small>{t('move.to', { date: fmtWhen(following.at) })}</Small> : null}
+        {a.status === 'upcoming' && new Date(a.at) >= now ? <CalendarInvite id={a.id} at={a.at} /> : null}
         {mine && a.status === 'upcoming' ? (
           <Button small kind="secondary" icon="calendar-outline" title={t('move.button')} onPress={() => {
             moveId.current = null;
