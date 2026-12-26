@@ -61,6 +61,39 @@ begin
  if pg_temp.center(11,1,20)::text like '%Where to meet?%' then raise exception 'stale'; end if;
 end $$;
 reset role;
+-- Exercise release changes, opt-in, elapsed time, and withdrawal without sending a push.
+set local session_replication_role=replica;
+insert into chat_messages(id,family_id,member_id,posted_by,kind,text,at)
+ values(pg_temp.ident(501),pg_temp.ident(101),pg_temp.ident(201),pg_temp.ident(201),'message','@Provider test',now());
+insert into helper_breaks(id,family_id,member_id,day,slot,task)
+ select pg_temp.ident(510+n),pg_temp.ident(101),pg_temp.ident(201),current_date+n,'morning','calls' from generate_series(1,3) n;
+update family_links set created_at=now()-interval '10 days',connected_at=now()-interval '10 days' where id=pg_temp.ident(301);
+set local session_replication_role=origin;
+do $$
+declare a fb_support.events; c fb_support.cards;
+begin
+ perform fb_support.emit(pg_temp.ident(101),null,1,'chat',pg_temp.ident(501),now(),pg_temp.ident(1),pg_temp.ident(201),null,true);
+ select * into strict a from fb_support.events where ref=pg_temp.ident(501);
+ if fb_support.allowed(a,pg_temp.ident(11),pg_temp.ident(101),pg_temp.ident(20)) then raise exception 'missing release'; end if;
+ insert into chat_releases(member_id,org_id,family_id,answer,signed_name,answered_at)
+ values(pg_temp.ident(201),pg_temp.ident(20),pg_temp.ident(101),'signed','Testing',now()-interval '1 hour');
+ if not fb_support.allowed(a,pg_temp.ident(11),pg_temp.ident(101),pg_temp.ident(20)) then raise exception 'signed release'; end if;
+ update chat_releases set ended_at=now() where member_id=pg_temp.ident(201);
+ if fb_support.allowed(a,pg_temp.ident(11),pg_temp.ident(101),pg_temp.ident(20)) then raise exception 'ended release'; end if;
+ perform pg_temp.center(1,1,0,jsonb_build_object('op','create','kind','consent','org',pg_temp.ident(20),'title','Follow-up'));
+ update fb_support.cards set created=now()-interval '6 days' where kind='consent' and member_id=pg_temp.ident(201) returning * into strict c;
+ insert into fb_support.events(family_id,category,source,ref,at_time)
+ select pg_temp.ident(101),4,'break',pg_temp.ident(510+n),now()-n*interval '1 day' from generate_series(1,2) n;
+ if fb_support.signal(c) is not null then raise exception 'premature signal'; end if;
+ insert into fb_support.events(family_id,category,source,ref,at_time)
+ values(pg_temp.ident(101),4,'break',pg_temp.ident(513),now()-interval '3 days');
+ if fb_support.signal(c)->>'open' is distinct from '3' then raise exception 'missing opt-in signal'; end if;
+ perform fb_support.deliver();
+ select * into strict a from fb_support.events where ref=c.id and source='signal';
+ if not fb_support.allowed(a,pg_temp.ident(11),pg_temp.ident(101),pg_temp.ident(20)) then raise exception 'authorized signal'; end if;
+ perform pg_temp.center(1,1,0,jsonb_build_object('op','remove','id',c.id));
+ if fb_support.allowed(a,pg_temp.ident(11),pg_temp.ident(101),pg_temp.ident(20)) then raise exception 'withdrawal'; end if;
+end $$;
 do $$ begin
  if has_schema_privilege('authenticated','fb_support','usage') or has_function_privilege('anon','public.support_center(uuid,uuid,jsonb)','execute') then raise exception 'unexpected access'; end if;
  perform fb_support.deliver();

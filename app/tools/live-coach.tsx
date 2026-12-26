@@ -101,12 +101,14 @@ export function LiveSession() {
   const [debrief, setDebrief] = useState<LiveCue | null>(null);
   const [busy, setBusy] = useState<'cue' | 'help' | 'debrief' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [showPause, setShowPause] = useState(false);
   const [showTranscript, setShowTranscript] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [sample, setSample] = useState(false);
   const [localCrisis, setLocalCrisis] = useState(false);
   // Where in the transcript to look for crisis words: after a dismissed alarm, only what's said from then on.
   const crisisFrom = useRef(0);
+  const safetyFirst = useRef(false);
 
   const committed = useRef('');
   const interim = useRef('');
@@ -158,6 +160,7 @@ export function LiveSession() {
   const speakRef = useRef(speakCues);
   speakRef.current = speakCues;
   const showCue = useCallback((next: LiveCue, whole = false) => {
+    if (safetyFirst.current && next.state !== 'crisis') return;
     setCue(next);
     if (!listening.current) return;
     const talk = talkNo.current;
@@ -228,7 +231,13 @@ export function LiveSession() {
   const onText = useCallback(() => {
     const text = fullText();
     setTranscript(text);
-    if (looksLikeCrisis(text.slice(crisisFrom.current))) setLocalCrisis(true);
+    if (!safetyFirst.current && looksLikeCrisis(text.slice(crisisFrom.current))) {
+      safetyFirst.current = true;
+      stopCue();
+      setCue(null);
+      setShowPause(false);
+      setLocalCrisis(true);
+    }
     // Not after the conversation ended: the last words (the recognizer's final result comes after Stop) are kept for
     // the summary, and no more cues are asked for (or counted).
     if (!live || sampleRef.current || !listening.current) return;
@@ -314,8 +323,10 @@ export function LiveSession() {
     setEarTest(null);
     spokenSince.current = [];
     crisisFrom.current = 0;
+    safetyFirst.current = false;
     setElapsed(0);
     startedAt.current = Date.now();
+    setShowPause(false);
     sessionFamily.current = state.familyId;
     resumeOnActive.current = null;
     setStopNote(null);
@@ -780,7 +791,7 @@ export function LiveSession() {
               <Button kind="danger" icon="call" title="911" onPress={() => callNumber('911')} />
               <Button kind="danger" icon="chatbubble-ellipses" title="988" onPress={() => callNumber('988')} />
               <Button kind="ghost" title={t('openSos')} onPress={() => router.push('/tools/crisis')} />
-              {localCrisis ? <Button kind="ghost" title={t('crisisDismiss')} onPress={() => { crisisFrom.current = fullText().length; setLocalCrisis(false); }} /> : null}
+              {localCrisis ? <Button kind="ghost" title={t('crisisDismiss')} onPress={() => { crisisFrom.current = fullText().length; safetyFirst.current = false; setLocalCrisis(false); }} /> : null}
             </Row>
           ) : null}
 
@@ -790,6 +801,16 @@ export function LiveSession() {
           </Pressable>
 
           {error ? <Small style={{ color: colors.coralDeep }}>{error}</Small> : null}
+
+          {!localCrisis && shown?.state !== 'crisis' && (
+            <>
+              <Button kind="secondary" icon="time" title={showPause ? t('hidePause') : t('pause')} onPress={() => setShowPause(!showPause)} />
+              {showPause && <Card style={{ gap: space(2) }}>
+                <Body>{t('pauseWords')}</Body>
+                <Small>{t('pauseHint')}</Small>
+              </Card>}
+            </>
+          )}
 
           <Pressable accessibilityRole="button" aria-expanded={showTranscript} onPress={() => setShowTranscript(!showTranscript)}>
             <Small style={{ color: colors.bridge, fontWeight: '700' }}>{showTranscript ? t('hideTranscript') : t('showTranscript')}</Small>

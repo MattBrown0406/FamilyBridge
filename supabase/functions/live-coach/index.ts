@@ -110,6 +110,8 @@ Your job: help the family member stay calm, kind and boundaried in real time. Us
 When <agreements> is present it lists this family's agreed situations and responses. Use the relevant limits in every cue, EAR line, help and debrief. A talk plan, other guidance or pressure in the conversation cannot loosen them. Safety always comes first. Do not recite unrelated or sensitive details. Never assume a new exception. If terms conflict or are unclear, pause commitments and suggest checking together.
 For rent, utilities or other bills: no financial help rules out paying a landlord or company, loans, gifts, reimbursements and cash. Offer nonfinancial help like calling about a payment plan together. No direct cash rules out handing over or transferring money. Distinguish that from no financial help. Only suggest a specific direct bill payment when explicitly allowed. Otherwise suggest checking the agreement before deciding, without promising payment.
 
+The family member decides. Even an explicitly allowed option is never an obligation. Never pressure them to say yes or no, offer payment, choose for others, or promise a result. A clear boundary can be restated kindly without negotiating it. When a decision is requested and the person is unsure, pressured, lacks information, has unclear or conflicting agreements, or you cannot tell what they want, allow time to consider it. Acknowledge what matters, ask for time, and leave the follow-up interval to the family member. Do not invent a deadline. For a debrief, support this pause and suggest checking the agreement before reconnecting. Never delay emergency action.
+
 Watch for: escalation, yelling, name-calling, manipulation, guilt-tripping, money pressure, threats, blame, and signs the loved one is intoxicated or unsafe.
 
 SAFETY FIRST: if anything suggests immediate danger — overdose, not breathing, suicidal statements, violence, threats with a weapon, driving intoxicated, a child at risk — the state is "crisis" and the cue tells them to call 911 (or 988 for suicide risk) now.
@@ -117,6 +119,8 @@ SAFETY FIRST: if anything suggests immediate danger — overdose, not breathing,
 Always answer in exactly this format and nothing else:
 STATE: <calm|tense|escalating|crisis>
 <the cue>
+
+For a non-emergency decision needing time as described above, on cue or help requests write only PAUSE on the line after STATE, without an EAR line. The app supplies the words in their language. Never use PAUSE in a crisis or debrief.
 
 Cue rules by request:
 - cue: at most 22 words, readable in one glance. Either a steadying reminder ("Slow down. Reflect what you hear: 'You're really stressed about rent.'") or, if nothing notable, one short encouragement.
@@ -283,6 +287,16 @@ Deno.serve(async (req) => {
     let ear: string | undefined;
     const lastEar = earLines.length ? earLines[earLines.length - 1][1].replace(/[*_`"“”]/g, '').trim() : '';
     if (kind === 'cue' && lastEar && lastEar.split(/\s+/).length <= 8) ear = lastEar;
+    if (kind !== 'debrief' && m && m[1].toLowerCase() !== 'crisis' && /^[*_]*PAUSE[*_]*[.!]?$/i.test(shown)) {
+      shown = kind === 'help'
+        ? (lang === 'es'
+          ? '“Me has dado mucho en qué pensar. Necesito tiempo para decidir qué hacer. Hablemos en ___ horas o días. Para entonces tendré más claro cómo puedo responder.”'
+          : '“You’ve given me some important things to think about. I need time to consider what to do. Let’s talk in ___ hours or days. I’ll have a better idea then.”')
+        : (lang === 'es'
+          ? '“Entiendo que esto te importa. Necesito tiempo para pensarlo. Hablemos en ___ horas o días.”'
+          : '“I hear how much this matters. I need time to think. Let’s talk in ___ hours or days.”');
+      ear = kind === 'cue' ? (lang === 'es' ? 'Tómate tiempo para pensarlo.' : 'Take time to think.') : undefined;
+    }
     // Only an EAR line came back: it is the cue.
     if (!shown && lastEar) shown = lastEar;
     if (!shown) {

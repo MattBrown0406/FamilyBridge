@@ -3,7 +3,7 @@
   "intro": "Las funciones de orientación de FamilyBridge funcionan con Claude, una IA creada por Anthropic. Esto es exactamente lo que significa:",
   "what": {
     "title": "Qué se comparte",
-    "body": "Solo lo que cada función necesita: tu pregunta o conversación, un documento o foto que elijas y, para Family Insights si tu familia la activa, el chat reciente de la familia, los registros diarios, las notas y el plan."
+    "body": "Solo lo que cada función necesita: tu pregunta o conversación, un documento o foto que elijas y, para Family Insights si tu familia la activa, el chat reciente de la familia, los registros diarios, las notas y el plan. El coach en vivo también puede usar tu plan, las indicaciones del equipo y, si los activas, los límites acordados por tu familia."
   },
   "who": {
     "title": "Quién lo procesa",

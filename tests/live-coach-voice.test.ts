@@ -270,3 +270,21 @@ test('rent and utility questions use fresh agreements from exactly the selected 
   assert.equal((await s.call({ ...ask, useAgreements: false })).status, 200);
   assert.ok(!s.prompts.at(-1)!.includes('<agreements>'));
 });
+test('uncertainty lets the family choose when to reconnect, without delaying emergency action', async () => {
+  const s = server(VOICE);
+  s.set('STATE: tense\nPAUSE');
+  for (const language of ['en', 'es']) {
+    const body = { language, transcript: "I don't know. Can we wait?", voice: true };
+    for (const kind of ['cue', 'help']) {
+      const r = await s.call({ ...body, kind });
+      assert.match(r.body.cue, language === 'en' ? /___ hours or days/ : /___ horas o días/);
+      assert.doesNotMatch(r.body.cue, /PAUSE|\d/);
+      if (kind === 'cue') assert.equal(r.body.spoken, language === 'en' ? 'Take time to think.' : 'Tómate tiempo para pensarlo.');
+      else assert.equal(r.body.audio, undefined);
+    }
+  }
+  s.set('STATE: crisis\nCall 911 now.\nEAR: Call 911 now.');
+  const r = await s.call({ kind: 'cue', transcript: 'Not breathing.', voice: true });
+  assert.equal(r.body.spoken, 'Call 911 now.');
+  assert.equal(r.body.cue, 'Call 911 now.');
+});

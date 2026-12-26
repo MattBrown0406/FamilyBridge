@@ -93,6 +93,7 @@ function Workspace({
   sample?: Snapshot;
   practice: boolean;
 }) {
+  const labEnabled = useFeature('provider_lab_alerts');
   const [data, set] = useState(sample);
   const [page, select] = useState('home');
   const [busy, wait] = useState(false),
@@ -125,6 +126,7 @@ function Workspace({
         const d = res.data;
         set({
           ...d,
+          labs: labEnabled && d.labs === true,
           links: d.links ?? [],
           people: d.people ?? [],
           lessons: d.lessons ?? [],
@@ -146,7 +148,7 @@ function Workspace({
         }
       }
     },
-    [demo, family, org],
+    [demo, family, org, labEnabled],
   );
   useFocusEffect(
     useCallback(() => {

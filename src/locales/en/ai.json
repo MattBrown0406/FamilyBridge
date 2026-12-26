@@ -3,7 +3,7 @@
   "intro": "FamilyBridge's coaching features are powered by Claude, an AI made by Anthropic. Here's exactly what that means:",
   "what": {
     "title": "What's shared",
-    "body": "Only what a feature needs: your question or conversation, a document or photo you choose, and — for Family Insights, if your family turns it on — the family's recent chat, check-ins, notes and plan."
+    "body": "Only what a feature needs: your question or conversation, a document or photo you choose, and — for Family Insights, if your family turns it on — the family's recent chat, check-ins, notes and plan. Live Coaching can also use your talk plan, applicable provider guidance and, if enabled, your family’s agreed boundaries."
   },
   "who": {
     "title": "Who processes it",
