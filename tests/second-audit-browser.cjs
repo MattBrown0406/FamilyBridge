@@ -116,7 +116,12 @@ const server = http.createServer((req, res) => {
       for (const route of routes) {
         const start = errors.length;
         await page.goto(origin + route);
-        await page.waitForTimeout(400);
+        // On a busy runner the first render or the legacy Tools redirect can
+        // take longer than a fixed delay. Check layout after the fonts load.
+        const expected = route === '/tools' ? '/life' : route;
+        await page.waitForFunction(path => location.pathname === path && document.body.innerText.trim().length > 0,
+          expected, { timeout: 10000 });
+        await page.evaluate(() => document.fonts.ready.then(() => new Promise(resolve => requestAnimationFrame(() => resolve()))));
         results.push({ role, route, actual: new URL(page.url()).pathname, errors: errors.slice(start),
           overflow: await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
           body: (await page.locator('body').innerText()).slice(0, 100) });
