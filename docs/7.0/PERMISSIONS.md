@@ -310,3 +310,13 @@ An owner selects alumni hosts. Each host posts their own hours. A booking never 
 access. The private `academy-video` bucket checks the organization, plan and audience before
 playback. `program_benchmarks` returns only grouped results. See
 [rollout and limits](../ORGANIZATION_PROGRAMS.md) for thresholds and consent boundaries.
+
+## Verified private updates
+
+`clinical_clearances`, `clinical_bindings` and `clinical_audit` have RLS with no client policies
+or direct service-role grants. Operators record clearance and verification evidence. The Edge
+Function calls only `begin_clinical_check` and `finish_clinical_check` using the server role.
+Both check the exact release, recipient account, topic, organization and ongoing connection via
+`clinical_context`. Lifecycle triggers log evidence changes and retire bindings on withdrawal,
+a change of account or membership, and a change of care episode. No existing family role,
+practice role, document share or plan grants access. See [rollout and verification](../CLINICAL_UPDATES.md).

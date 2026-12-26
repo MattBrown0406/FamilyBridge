@@ -4,6 +4,8 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Platform, Share, Switch, View } from 'react-native';
 import { openWhenReady, shareText } from '@/lib/openLater';
+import { PrivateUpdates } from '@/components/PrivateUpdates';
+import { useFeature } from '@/lib/featureSwitches';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, MultiChips, Pill, Row, Screen, Section, Sheet, Small, TextCol } from '@/components/ui';
 import { addDays, dayKey, fmtDayYear, relTime } from '@/lib/dates';
@@ -33,6 +35,7 @@ export default function Documents() {
   const { t } = useTranslation('documents');
   const { state, me, member, mode, save } = useFamily();
   const demo = mode !== 'synced';
+  const privateUpdates = useFeature('clinical_updates');
   const manages = canManageFamily(me, state.members, mode === 'demo');
   const docs = visibleDocuments(state, me);
   const releases = visibleReleases(state, me);
@@ -331,6 +334,9 @@ export default function Documents() {
                 <Button small kind="secondary" icon="share-outline" title={t('release.share')} onPress={() => shareRelease(r)} />
                 {r.signerId === me.id && st === 'active' ? <ConfirmButton title={t('release.revoke')} message={t('release.revokeConfirm')} confirmTitle={t('release.revoke')} icon="close-circle-outline" onConfirm={() => revoke(r)} /> : null}
               </Row>
+              {privateUpdates && mode === 'synced' && st === 'active' && r.orgId && r.signerId !== me.id &&
+                r.recipients.includes(me.id) && state.care?.links.some(l => l.orgId === r.orgId && l.kind === 'ongoing' && isLinkLive(l)) ?
+                <PrivateUpdates key={me.id + '/' + r.id} release={r} /> : null}
               {onCard?.id === r.id ? <Small style={{ color: onCard.ok ? colors.sageDeep : colors.coralDeep }}>{onCard.text}</Small> : null}
             </Card>
           );

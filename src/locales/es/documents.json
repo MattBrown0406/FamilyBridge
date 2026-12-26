@@ -56,6 +56,20 @@
     "library": "Elegir una foto",
     "files": "Elegir un archivo"
   },
+  "privateUpdates": {
+    "title": "Novedades privadas",
+    "intro": "Elige un tema para comprobar tu permiso ahora. La novedad se cierra en 30 segundos o menos.",
+    "checking": "Verificando permiso…",
+    "closed": "No hay novedades verificadas disponibles. Si necesitas ayuda, consulta al proveedor.",
+    "attendance": "Se confirmó la asistencia.",
+    "progress": "Se completó una fase del tratamiento.",
+    "appointments": "Se programó una cita familiar.",
+    "discharge": "Se prevé el alta. Confirma los detalles con el proveedor.",
+    "tests": "Los resultados están listos. Consulta al proveedor para más detalles.",
+    "scope": "{{signer}} autorizó a {{provider}} a compartir «{{topic}}» contigo con este fin — {{purpose}}. La autorización termina a más tardar el {{end}} o antes si se revoca.",
+    "notice": "La parte 2 del título 42 del CFR prohíbe el uso o la divulgación no autorizados de estos registros.",
+    "hide": "Ocultar novedad"
+  },
   "release": {
     "title": "Autorizaciones para compartir información",
     "new": "Firmar una autorización",
