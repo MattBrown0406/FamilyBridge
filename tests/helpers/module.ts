@@ -22,6 +22,7 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
   }
   const exports: any = {};
   new Function('require', 'exports', ...Object.keys(globals), code)((name: string) => {
+    if (!(name in deps) && name === '@/components/partners/CalendarInvite') return { CalendarInvite: 'CalendarInvite' };
     if (!(name in deps) && name === '@/lib/visitDates') return loadModule('src/lib/visitDates.ts', {});
     if (!(name in deps) && name === '@/components/care/SharingPreview') return { SharingPreview: 'SharingPreview' };
     if (!(name in deps) && name === '@/components/MoneyTimeline') return { MoneyTimeline: 'MoneyTimeline' };

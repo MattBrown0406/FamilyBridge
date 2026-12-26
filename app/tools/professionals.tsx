@@ -1,3 +1,4 @@
+import { useFeature } from '@/lib/featureSwitches';
 import { Ionicons } from '@expo/vector-icons';
 import { isFamilyHelper } from '@/data/tools';
 import { cleanCode } from '@/lib/codes';
@@ -25,6 +26,7 @@ import type { Organization, Scopes } from '@/types';
 export default function Professionals() {
   const { t } = useTranslation('careTeam');
   const { care, canDecide, previewOrg, connect, defaultScopes } = useCare();
+  const programs = useFeature('organization_programs');
   const { mode, me } = useFamily();
   // The directory's entry shows once someone is listed (unknown, e.g. offline or the demo: shown, and the screen says).
   const [listed, setListed] = useState<boolean | null>(null);
@@ -154,6 +156,8 @@ export default function Professionals() {
         {t('intro')}
       </Intro>
 
+      {(programs || mode === 'demo') && care.links.some(l => l.kind !== 'crisis' && (l.status === 'active' || l.endedBy === 'practice')) ?
+        <Button icon="school" title={t('partners:title')} onPress={() => router.push('/tools/partner-programs')} /> : null}
       {familyPendingHandoffs(care.handoffs, care.links).map((h) => (
         <HandoffReview key={h.id} h={h} />
       ))}

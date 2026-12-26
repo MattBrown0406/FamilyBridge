@@ -1,3 +1,4 @@
+import { CalendarInvite } from '@/components/partners/CalendarInvite';
 import { Ionicons } from '@expo/vector-icons';
 import { isLinkLive, serverNowMs } from '@/store/careMap';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
@@ -217,6 +218,7 @@ export default function ProfessionalDetail() {
                 </TextCol>
                 <Pill text={t(`sessionStatus.${s.status}`)} color={s.status === 'attended' ? colors.sage : s.status === 'missed' ? colors.coral : colors.bridge} />
               </Row>
+              {s.status === 'upcoming' && new Date(s.at).getTime() > Date.now() ? <CalendarInvite id={s.id} at={s.at} /> : null}
               <Small>{t('with', { name: staffName(s.staffId) })}</Small>
               {s.summary ? (
                 <View style={{ backgroundColor: colors.bg, borderRadius: 10, padding: space(3) }}>

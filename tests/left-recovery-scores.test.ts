@@ -38,6 +38,7 @@ function overviewTiles(row: any) {
   const deps: Record<string, any> = {};
   for (const m of readFileSync(SRC, 'utf8').matchAll(/from '([^']+)'/g)) deps[m[1]] = names;
   Object.assign(deps, {
+    '@/lib/featureSwitches': { useFeature: () => false },
     '@/lib/tabDrafts': { useTabDrafts: () => ({ draft: () => ['', () => {}], dirty: false }) },
     '@/components/unsavedChanges': { useUnsavedGuard: () => {} },
     react: { useCallback: (f: any) => f, useEffect: () => {}, useMemo: (f: any) => f(), useRef: (current: any) => ({ current }), useState: (v: any) => [typeof v === 'function' ? v() : v, () => {}] },

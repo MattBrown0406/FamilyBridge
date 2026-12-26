@@ -1,3 +1,4 @@
+import { useFeature } from '@/lib/featureSwitches';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -60,6 +61,7 @@ export default function Practice() {
   const { t } = useTranslation('pro');
   const { mode, signOut, leaveDemo, isAdmin } = useFamily();
   const { pro, me, approveStaff, resetDemo, refresh } = usePro();
+  const programs = useFeature('organization_programs');
   const paidPlan = orgPaid(pro?.org);
   const { rows } = useCaseload();
   const brand = useBrand();
@@ -170,6 +172,8 @@ export default function Practice() {
 
       <Button kind="secondary" icon="bar-chart" title={t('report.open')} onPress={() => router.push('/pro/report')} />
 
+      {(programs || mode === 'proDemo') && !pro.org.isCrisisLine ?
+        <Button icon="school" title={t('partners:manage')} onPress={() => router.push('/pro/programs')} /> : null}
       {owner ? <PlanCard /> : null}
 
       {owner ? <BrandingCard /> : null}

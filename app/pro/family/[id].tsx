@@ -1,3 +1,5 @@
+import { CalendarInvite } from '@/components/partners/CalendarInvite';
+import { useFeature } from '@/lib/featureSwitches';
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState, useRef, type Dispatch, type SetStateAction } from 'react';
@@ -69,6 +71,8 @@ export default function FamilyFile() {
   const [replyPick, setReplyPick] = useState<{ value: ReplyAudience; latest: string } | null>(null);
   const replyId = useRef<{ text: string; id: string } | null>(null);
   const { rows } = useCaseload();
+  const { mode } = useFamily();
+  const programs = useFeature('organization_programs');
   const row = rows.find((r) => r.c.link.familyId === id);
   // An unknown ?tab= (an old or mistyped link) opens the overview rather than a blank file.
   const [chosenTab, setTab] = useState<Tab>(isTab(initialTab) ? initialTab : 'overview');
@@ -219,6 +223,9 @@ export default function FamilyFile() {
         </View>
       ) : null}
       {tab === 'notes' ? <Notes familyId={link.familyId} draft={draft(`note:${id}`)} /> : null}
+      {tab === 'overview' && link.kind !== 'crisis' && (programs || mode === 'proDemo') ?
+        <Button kind="secondary" title={t('partners:manage')} icon="school"
+          onPress={() => router.push({ pathname: '/pro/programs', params: { link: link.id } })} /> : null}
       {tab === 'sessions' ? <Sessions familyId={link.familyId} sessions={row.sessions} draftFor={(sid) => draft(`recap:${id}:${sid}`)} open={recapOpen} /> : null}
     </Screen>
   );
@@ -636,6 +643,7 @@ function Sessions({ familyId, sessions, draftFor, open }: { familyId: string; se
                 ))}
               </Row>
             ) : null}
+            {s.status === 'upcoming' && !past ? <CalendarInvite id={s.id} at={s.at} /> : null}
             {s.status === 'upcoming' && past ? (
               <Row style={{ flexWrap: 'wrap', gap: 8 }}>
                 <Button small kind="success" title={t('markAttended')} onPress={() => { setSession(s.id, { status: 'attended' }); setRecapFor(s.id); setRecapNotSaved(false); }} />
