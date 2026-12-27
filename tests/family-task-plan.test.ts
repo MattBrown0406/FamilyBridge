@@ -87,7 +87,7 @@ function mountTask() {
     form()
       .find((n) => n.props?.label === 'starter.plan.' + key)
       .props.onChangeText(value);
-  return { state: () => state, press, type, link };
+  return { state: () => state, press, type, link, form };
 }
 
 test('Task suggestions require family review and never complete the task', async () => {
@@ -105,7 +105,9 @@ test('Task suggestions require family review and never complete the task', async
   b.press('startBoundary');
   b.type('ifLabel', 'A new request comes in');
   b.type('thenLabel', 'Discuss it first');
+  b.form().find(n => n.type === 'Chips').props.onChange('money');
   b.press('saveBoundary');
+  assert.equal(b.state().boundaries[0].category, 'money');
   assert.deepEqual(b.state().boundaries[0].agreements, { m1: 'agree' });
   assert.deepEqual(b.state().boundaries[0].log, []);
   const lost = mountTask();

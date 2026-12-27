@@ -18,7 +18,7 @@ import { RateProfessionals } from '@/components/directory/RateProfessionals';
 import { licensedPractice } from '@/lib/chatRelease';
 import { TaskList } from '@/components/care/TaskList';
 import { Thread } from '@/components/care/Thread';
-import { Avatar, Body, Button, Card, Field, H2, Intro, Label, Pill, Row, Screen, Section, Small, TextCol } from '@/components/ui';
+import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Row, Screen, Section, Small, TextCol } from '@/components/ui';
 import { uid } from '@/lib/id';
 import { looksLikeCrisis } from '@/lib/coach';
 import { fmtWhen, relTime } from '@/lib/dates';
@@ -30,7 +30,7 @@ import { useFamily } from '@/store/FamilyStore';
 import { HandoffReview } from '@/components/care/HandoffReview';
 import { useCare } from '@/store/useCare';
 import { colors, space } from '@/theme';
-import type { CareTask, Scopes } from '@/types';
+import type { BoundaryCategory, CareTask, Scopes } from '@/types';
 
 const TABS = ['messages', 'tasks', 'sessions', 'privacy'] as const;
 type Tab = (typeof TABS)[number];
@@ -347,15 +347,18 @@ export default function ProfessionalDetail() {
 
 // These are family-authored records. Assigning or checking off a task cannot
 // create a goal, agree to a boundary, or complete a family member's work.
+const boundaryCategories: readonly BoundaryCategory[] = ['money', 'home', 'substances', 'communication', 'safety', 'treatment'];
 function TaskPlan({ task }: { task: CareTask }) {
   const { t } = useTranslation('pro');
   const { me, save } = useFamily();
   const [kind, choose] = useState<'goal'|'boundary'>();
+  const [category, setCategory] = useState<BoundaryCategory>('communication');
   const [first, write] = useState(''), [second, respond] = useState('');
   const [busy, wait] = useState(false), [problem, fail] = useState(''), [saved, done] = useState(false);
   const pending = useRef(false), id = useRef('');
   function start(value:'goal'|'boundary') {
     choose(value);
+    setCategory('communication');
     write(value==='goal' ? task.title : '');
     respond('');
     fail('');
@@ -375,7 +378,7 @@ function TaskPlan({ task }: { task: CareTask }) {
           return {...s,goals:[...s.goals,{id:key,title:first.trim(),why:'',ownerId:'family',steps:[{text:second.trim(),done:false}]}]};
         }
         if(s.boundaries.some(b=>b.id===key))return s;
-        return {...s,boundaries:[...s.boundaries,{id:key,ownerId:me.id,category:'communication' as const,
+        return {...s,boundaries:[...s.boundaries,{id:key,ownerId:me.id,category,
           ifText:first.trim(),thenText:second.trim(),agreements:{[me.id]:'agree' as const},log:[]}]};
       });
       if(refused) fail(friendlyError(refused));
@@ -390,8 +393,13 @@ function TaskPlan({ task }: { task: CareTask }) {
   </Row>;
   return <View style={{gap:space(2)}}>
     <Small>{t('starter.plan.disclosure')}</Small>
-    <Field label={t(kind==='goal'?'starter.plan.goalTitle':'starter.plan.ifLabel')} value={first} onChangeText={write}/>
-    <Field label={t(kind==='goal'?'starter.plan.step':'starter.plan.thenLabel')} value={second} onChangeText={respond}/>
+    {kind === 'boundary' && <>
+      <Label>{t('boundaries:category')}</Label>
+      <Chips options={boundaryCategories} value={category} disabled={busy} onChange={setCategory}
+        labels={Object.fromEntries(boundaryCategories.map(c => [c, t(`boundaries:categories.${c}`)]))} />
+    </>}
+    <Field label={t(kind==='goal'?'starter.plan.goalTitle':'starter.plan.ifLabel')} value={first} editable={!busy} onChangeText={write}/>
+    <Field label={t(kind==='goal'?'starter.plan.step':'starter.plan.thenLabel')} value={second} editable={!busy} onChangeText={respond}/>
     {!!problem&&<Small style={{color:colors.coralDeep}}>{problem}</Small>}
     <Button small title={t(kind==='goal'?'starter.plan.saveGoal':'starter.plan.saveBoundary')} disabled={busy||!first.trim()||!second.trim()} onPress={()=>void submit()}/>
     <Button small title={t('starter.plan.cancel')} kind="ghost" disabled={busy} onPress={()=>choose(undefined)}/>

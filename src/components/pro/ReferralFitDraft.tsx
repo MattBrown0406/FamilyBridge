@@ -37,6 +37,12 @@ export function ReferralFitDraft({
       if (timer.current) clearTimeout(timer.current);
     };
   }, []);
+  function refreshWhenIdle() {
+    if (!alive.current) return;
+    // A topic selection or dismissal can still be awaiting its server check.
+    if (lock.current) timer.current = setTimeout(refreshWhenIdle, 1000);
+    else void run('read');
+  }
   async function run(action: 'issue' | 'clear' | 'read') {
     if (!supabase || lock.current) return;
     lock.current = true;
@@ -58,11 +64,10 @@ export function ReferralFitDraft({
       // Recheck before the user moves a draft into the editable form. This is
       // a transient preview. Hide it if access cannot be verified again.
       if (action === 'issue' || data.expires)
-        timer.current = setTimeout(() => {
-          void run('read');
-        }, 30000);
+        timer.current = setTimeout(refreshWhenIdle, 30000);
     } catch {
       fail(true);
+      until('');
       setCode('');
       setTopics([]);
       hold(false);
