@@ -1,0 +1,35 @@
+// Dedicated transport credential, independent of both projects' database/API keys.
+import { createClient } from 'npm:@supabase/supabase-js@2';
+import { readJson } from '../_shared/body.ts';
+import { timingSafeEqual } from 'node:crypto';
+
+const reply = (status: number) =>
+  Response.json({ received: status === 200 }, { status, headers: { 'Cache-Control': 'no-store' } });
+Deno.serve(async (req) => {
+  if (req.method !== 'POST') return reply(405);
+  const secret = Deno.env.get('STARTER_TRANSFER_SECRET');
+  if (!secret || secret.length < 32) return reply(503);
+  const encoder = new TextEncoder();
+  const given = encoder.encode(req.headers.get('x-starter-secret') || '');
+  const expected = encoder.encode(secret);
+  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return reply(403);
+  try {
+    const parsed = await readJson(req, 2048);
+    if (!parsed.ok || parsed.value?.version !== 1) return reply(400);
+    const { code, topics } = parsed.value;
+    if (
+      typeof code !== 'string' ||
+      !/^[a-f0-9]{32}$/.test(code) ||
+      !Array.isArray(topics) ||
+      !topics.every((t) => typeof t === 'string')
+    )
+      return reply(400);
+    const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data, error } = await db.rpc('receive_family_starter', { p_code: code, p_topics: topics });
+    return reply(!error && data === true ? 200 : 409);
+  } catch {
+    return reply(503);
+  }
+});

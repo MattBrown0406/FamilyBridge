@@ -1,4 +1,26 @@
 {
+  "starter": {
+    "open": "Abrir borrador de ReferralFit",
+    "help": "Confirma que sea la familia correcta y que tengas permiso para recibir el borrador. Pega el código en la evaluación recibida en ReferralFit. El código es de un solo uso y dura 10 minutos.",
+    "error": "No se pudo confirmar el acceso. Revisa tu conexión y los permisos del plan. Luego actualiza.",
+    "pending": "Hay un código pendiente. Un código nuevo lo reemplazará.",
+    "review": "Elige una tarea para editarla abajo y confirma a quién asignarla y para cuándo. Solo tú ves este borrador. Vence en 24 horas.",
+    "existing": "Termina o borra la tarea actual antes de elegir otra.",
+    "issue": "Crear código de transferencia",
+    "replace": "Reemplazar código",
+    "refresh": "Buscar borrador",
+    "clear": "Descartar borrador o cancelar código",
+    "close": "Cerrar",
+    "tasks": {
+      "alignment": "Comparen una decisión y acuerden una respuesta.",
+      "boundaries": "Escribe un límite que puedas mantener y ensaya cómo comunicarlo.",
+      "money": "Acuerden qué ayuda económica pueden ofrecer y quién responderá.",
+      "support": "Elige una persona de apoyo y programa una conversación para ti.",
+      "home": "Hablen de la vivienda y acuerden un plan alternativo.",
+      "conversation": "Ensaya una invitación breve y respetuosa para hablar de ayuda.",
+      "continuity": "Revisa qué funcionó antes y elige un contacto para el seguimiento."
+    }
+  },
   "tabs": {
     "caseload": "Casos",
     "inbox": "Mensajes",

@@ -1,4 +1,26 @@
 {
+  "starter": {
+    "open": "Open ReferralFit draft",
+    "help": "Confirm this is the correct family and you have permission to receive a draft. Paste the code into the returned assessment in ReferralFit. Each code works once for 10 minutes.",
+    "error": "Unable to confirm access. Check your connection and plan sharing, then refresh.",
+    "pending": "A code is pending. Creating a new code replaces it.",
+    "review": "Choose a task to edit below, then confirm who should receive it and when. Only you can see this draft. It expires after 24 hours.",
+    "existing": "Finish or clear the current task before selecting another.",
+    "issue": "Create transfer code",
+    "replace": "Replace transfer code",
+    "refresh": "Check for draft",
+    "clear": "Discard draft or cancel code",
+    "close": "Close",
+    "tasks": {
+      "alignment": "Compare one decision together and agree on a response.",
+      "boundaries": "Write one boundary you can keep and practice saying it.",
+      "money": "Agree on what financial help you can offer and who will respond.",
+      "support": "Choose a support person and schedule a check-in for yourself.",
+      "home": "Discuss living arrangements and agree on a backup plan.",
+      "conversation": "Practice a short, respectful invitation to talk about help.",
+      "continuity": "Review what helped before and name one follow-up contact."
+    }
+  },
   "tabs": {
     "caseload": "Caseload",
     "inbox": "Messages",

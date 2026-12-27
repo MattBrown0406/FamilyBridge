@@ -1,0 +1,26 @@
+# Receive a ReferralFit draft
+
+This optional integration gives a professional a private list of suggested family tasks. It uses an existing ongoing family connection with plan sharing enabled. No family invitation, AI analysis, task assignment or notification occurs on receipt.
+
+## Professional workflow
+
+1. Open the connected family's Tasks tab and select **Open ReferralFit draft**. Confirm the family and permission to share. Choose **Create transfer code**.
+2. In ReferralFit's latest returned assessment, open the FamilyBridge handoff. Check the destination, select topics and enter the code. Whoever holds that code can target this draft through an authorized ReferralFit case. The apps do not match identities.
+3. Choose **Check for draft**. Review each suggestion. Selecting one fills an empty task title. Edit it, select the recipient and due date and assign it normally. An existing title is preserved.
+4. Discard the draft when finished. Closing the panel hides it. Clearing it cancels a pending code or removes the private draft. Any tasks already assigned follow their usual lifecycle.
+
+## Configuration
+
+Apply `supabase/migrations/20270101000000_referralfit_starter.sql`. Set a dedicated `STARTER_TRANSFER_SECRET` on both Supabase servers using the same randomly generated value for that environment, for example 32 random bytes encoded as hex. Keep it out of client settings and logs. Each project keeps its own database credentials.
+
+Deploy `referralfit-starter` with this repository's configuration. It verifies the dedicated secret and uses a local service-only RPC. Set `FAMILYBRIDGE_STARTER_URL` on ReferralFit to `https://<familybridge-project-ref>.supabase.co/functions/v1/referralfit-starter`. Deploy ReferralFit's `family-starter` sender and build both clients. The separate ReferralFit AI review requires its updated `ai-assist` function and a professional's Anthropic key. Manual transfers require no AI key.
+
+## Data and access
+
+The version 1 transfer includes a single-use code and a list of topic IDs. Seven fixed templates address family alignment, boundaries, money, support, home, conversation and continuity. The client renders localized text. Topic choices may be sensitive. The transfer contains no originating case identifier, assessment, insurance data or AI-generated text.
+
+The server stores a hash of the 10-minute code, scoped to the issuing staff member and family link. A replacement invalidates the previous code. Receipt consumes it atomically. The staff member can read the draft for 24 hours. Expiry blocks access immediately. Physical cleanup happens on the next authorized draft operation. Changes to access on the link or staff record invalidate the stored draft. The app rechecks before filling a task. A copied task title is then subject to the normal task form rules.
+
+## Check before rollout
+
+Run `npm run typecheck`, `npm run typecheck:edge`, `npm test` and `scripts/sql-tests.sh` with a throwaway database. The SQL fixture lives in `supabase/tests/starter/referralfit.test.sql`. In staging, use fictional cases to check wrong or expired codes, replay, revoked plan sharing, staff removal, an existing unsaved title, and a successful draft and assignment. Confirm nothing becomes visible to the family before assignment. Removing the shared secret stops further deliveries.

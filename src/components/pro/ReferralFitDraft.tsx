@@ -1,0 +1,152 @@
+import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Text } from 'react-native';
+import { Button, Card, Small } from '@/components/ui';
+import { readStarter, type StarterTopic } from '@/lib/starterTopics';
+import { supabase } from '@/lib/supabase';
+import { colors, space } from '@/theme';
+
+// Mounted only in a live professional's Tasks tab. The default task form remains
+// the sole write path. No automatic assignment, updates to family data or AI calls.
+export function ReferralFitDraft({
+  link,
+  hasDraft,
+  fill,
+}: {
+  link: string;
+  hasDraft: boolean;
+  fill: (title: string) => void;
+}) {
+  const { t } = useTranslation('pro');
+  const [open, show] = useState(false);
+  const [busy, wait] = useState(false);
+  const [error, fail] = useState(false);
+  const [code, setCode] = useState('');
+  const [pending, hold] = useState(false);
+  const [topics, setTopics] = useState<StarterTopic[]>([]);
+  const lock = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      if (timer.current) clearTimeout(timer.current);
+    };
+  }, []);
+  async function run(action: 'issue' | 'clear' | 'read') {
+    if (!supabase || lock.current) return;
+    lock.current = true;
+    wait(true);
+    fail(false);
+    try {
+      const { data, error } = await supabase.rpc('family_starter', { p_link: link, p_action: action });
+      if (!alive.current) return;
+      if (error || !data) throw Error();
+      const list = readStarter(data.topics);
+      if (timer.current) clearTimeout(timer.current);
+      setTopics(list);
+      const active = !!data.expires && !list.length;
+      hold(active);
+      if (action === 'issue') setCode(data.code);
+      else if (!active) setCode('');
+      // Recheck before the user moves a draft into the editable form. This is
+      // a transient preview. Hide it if access cannot be verified again.
+      if (action === 'issue' || data.expires)
+        timer.current = setTimeout(() => {
+          void run('read');
+        }, 30000);
+    } catch {
+      fail(true);
+      setCode('');
+      setTopics([]);
+      hold(false);
+    } finally {
+      lock.current = false;
+      wait(false);
+    }
+  }
+  async function choose(topic: StarterTopic) {
+    if (!supabase || lock.current || hasDraft) return;
+    lock.current = true;
+    wait(true);
+    try {
+      const { data, error } = await supabase.rpc('family_starter', { p_link: link, p_action: 'read' });
+      if (!alive.current) return;
+      if (error || !readStarter(data?.topics).includes(topic)) throw Error();
+      fill(t(`starter.tasks.${topic}`));
+    } catch {
+      fail(true);
+      setTopics([]);
+    } finally {
+      lock.current = false;
+      wait(false);
+    }
+  }
+  if (!open)
+    return (
+      <Button
+        small
+        kind="secondary"
+        title={t('starter.open')}
+        onPress={() => {
+          show(true);
+          void run('read');
+        }}
+      />
+    );
+  return (
+    <Card style={{ gap: space(3) }}>
+      <Small>{t('starter.help')}</Small>
+      {error && <Small style={{ color: colors.coralDeep }}>{t('starter.error')}</Small>}
+      {!!code && (
+        <Text selectable style={{ fontSize: 16, color: colors.ink }}>
+          {code}
+        </Text>
+      )}
+      {pending && !code && <Small>{t('starter.pending')}</Small>}
+      {topics.length ? (
+        <>
+          <Small>{t('starter.review')}</Small>
+          {hasDraft && <Small>{t('starter.existing')}</Small>}
+          {topics.map((topic) => (
+            <Button
+              key={topic}
+              small
+              kind="secondary"
+              disabled={busy || hasDraft}
+              title={t(`starter.tasks.${topic}`)}
+              onPress={() => void choose(topic)}
+            />
+          ))}
+        </>
+      ) : (
+        !error && (
+          <Button
+            small
+            disabled={busy}
+            title={t(code || pending ? 'starter.replace' : 'starter.issue')}
+            onPress={() => void run('issue')}
+          />
+        )
+      )}
+      <Button small kind="secondary" disabled={busy} title={t('starter.refresh')} onPress={() => void run('read')} />
+      {(pending || code || topics.length > 0) && (
+        <Button small kind="ghost" disabled={busy} title={t('starter.clear')} onPress={() => void run('clear')} />
+      )}
+      <Button
+        small
+        disabled={busy}
+        kind="ghost"
+        title={t('starter.close')}
+        onPress={() => {
+          if (timer.current) clearTimeout(timer.current);
+          show(false);
+          setTopics([]);
+          setCode('');
+          hold(false);
+        }}
+      />
+    </Card>
+  );
+}
