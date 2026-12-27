@@ -197,7 +197,7 @@ export default function FamilyFile() {
       {tab === 'documents' ? <ProDocuments row={row} /> : null}
       {tab === 'intake' ? <ProIntake row={row} /> : null}
       {tab === 'reports' ? <ProReports row={row} /> : null}
-      {tab === 'tasks' ? <Tasks row={row} draft={draft(`task:${id}`)} who={taskWho} due={taskDue} /> : null}
+      {tab === 'tasks' ? <Tasks row={row} draft={draft(`task:${id}`)} guidance={draft(`taskGuidance:${id}`)} who={taskWho} due={taskDue} /> : null}
       {tab === 'messages' ? (
         <View style={{ gap: space(3) }}>
           <Small>{(() => { const h = medianReplyHours(row.messages); return h === null ? t('replyNone') : t('replyStat', { hours: Math.max(1, Math.round(h)) }); })()}</Small>
@@ -484,7 +484,7 @@ function Plan({ row: r, guidanceDraft }: { row: CaseRow; guidanceDraft: Draft })
   );
 }
 
-function Tasks({ row: r, draft, who: whoState, due: dueState }: { row: CaseRow; draft: Draft; who: [string, Dispatch<SetStateAction<string>>]; due: [(typeof DUE)[number], Dispatch<SetStateAction<(typeof DUE)[number]>>] }) {
+function Tasks({ row: r, draft, guidance, who: whoState, due: dueState }: { row: CaseRow; draft: Draft; guidance: Draft; who: [string, Dispatch<SetStateAction<string>>]; due: [(typeof DUE)[number], Dispatch<SetStateAction<(typeof DUE)[number]>>] }) {
   const { t } = useTranslation('pro');
   const { mode } = useFamily();
   const { pro, update, staffName } = usePro();
@@ -494,6 +494,7 @@ function Tasks({ row: r, draft, who: whoState, due: dueState }: { row: CaseRow; 
   const ppl = people;
   const nameOf = memberName;
   const [title, setTitle] = draft;
+  const [detail, setDetail] = guidance;
   const [who, setWho] = whoState;
   const [due, setDue] = dueState;
   const [notSaved, setNotSaved] = useState(false);
@@ -502,12 +503,14 @@ function Tasks({ row: r, draft, who: whoState, due: dueState }: { row: CaseRow; 
     if (!typed) return;
     const off = DUE_OFFSET[due];
     setTitle('');
+    setDetail('');
     setNotSaved(false);
     const outcome = await update((s) => ({
       ...s,
-      tasks: [...s.tasks, { id: uid(), familyId: r.c.link.familyId, orgId: s.org.id, assignedMemberId: who === 'family' ? undefined : who, title: typed, dueDay: off === null ? undefined : dayKey(addDays(new Date(), off)), createdByStaffId: s.meId, createdAt: new Date().toISOString() }],
+      tasks: [...s.tasks, { id: uid(), familyId: r.c.link.familyId, orgId: s.org.id, assignedMemberId: who === 'family' ? undefined : who, title: typed, detail: detail.trim() || undefined, dueDay: off === null ? undefined : dayKey(addDays(new Date(), off)), createdByStaffId: s.meId, createdAt: new Date().toISOString() }],
     }));
     if (outcome === 'refused') {
+      setDetail((now) => restoreDraft(now, detail));
       setTitle((now) => restoreDraft(now, typed));
       setNotSaved(true);
     }
@@ -515,11 +518,19 @@ function Tasks({ row: r, draft, who: whoState, due: dueState }: { row: CaseRow; 
   return (
     <View style={{ gap: space(4) }}>
       {mode === 'pro' && r.c.link.kind !== 'crisis' && r.c.link.scopes.plan && (
-        <ReferralFitDraft key={r.c.link.id + pro?.meId} link={r.c.link.id} hasDraft={!!title.trim()}
-          fill={(text) => setTitle((current) => current.trim() ? current : text)} />
+        <ReferralFitDraft key={r.c.link.id + pro?.meId} link={r.c.link.id} hasDraft={!!title.trim() || !!detail.trim()}
+          fill={(text, advice, suggestedDue) => {
+            if (title.trim() || detail.trim()) return;
+            setTitle(current=>current.trim()?current:text);
+            if(advice) setDetail(current=>current.trim()?current:advice);
+            if(suggestedDue) setDue(suggestedDue);
+            setWho('family');
+          }} />
       )}
       <Card style={{ gap: space(3) }}>
         <Field label={t('newTask')} value={title} onChangeText={(v) => { setTitle(v); setNotSaved(false); }} placeholder={t('taskPlaceholder')} />
+        {!!detail && <Small>{t('starter.plan.confirm')}</Small>}
+        <Field label={t('starter.plan.guidance')} value={detail} onChangeText={setDetail} multiline />
         <Label>{t('assignTo')}</Label>
         <Chips options={['family', ...ppl.map((p) => p.id)]} value={who} onChange={setWho} labels={{ family: t('wholeFamily'), ...Object.fromEntries(ppl.map((p) => [p.id, p.name])) }} />
         <Label>{t('dueLabel')}</Label>

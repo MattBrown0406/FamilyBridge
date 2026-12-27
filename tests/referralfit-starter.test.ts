@@ -35,3 +35,20 @@ test('An import only fills an empty task draft, with no assignment or write', ()
     );
   }
 });
+
+test('Every approved topic has a bilingual plan step with editable guidance', async () => {
+  const {suggestedStep}=await import('../src/lib/starterTopics');
+  for(const topic of starterTopics) {
+    const kind=suggestedStep(topic);
+    for (const locale of [en,es]) assert.ok(locale.starter.plan[`${kind}Guide`].length>20);
+  }
+  assert.equal(suggestedStep('money'),'boundary');
+  assert.equal(suggestedStep('accountability'),'checkin');
+  assert.equal(suggestedStep('personal'),'goal');
+  const f=mountFile({params:{tab:'tasks'}});
+  const panel=()=>f.all().find(n=>n.type==='ReferralFitDraft')?.props;
+  panel().fill('First task','Private draft guidance','week');
+  assert.equal(f.all().find(n=>n.props?.label==='starter.plan.guidance').props.value,'Private draft guidance');
+  panel().fill('Second','Replacement','tomorrow');
+  assert.equal(f.all().find(n=>n.props?.label==='starter.plan.guidance').props.value,'Private draft guidance');
+});

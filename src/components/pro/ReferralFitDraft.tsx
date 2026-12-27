@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Text } from 'react-native';
 import { Button, Card, Small } from '@/components/ui';
-import { readStarter, type StarterTopic } from '@/lib/starterTopics';
+import { readStarter, suggestedStep, type PlanStep, type StarterTopic } from '@/lib/starterTopics';
 import { supabase } from '@/lib/supabase';
 import { colors, space } from '@/theme';
 
@@ -15,7 +15,7 @@ export function ReferralFitDraft({
 }: {
   link: string;
   hasDraft: boolean;
-  fill: (title: string) => void;
+  fill: (title: string, guidance: string, due: 'tomorrow' | 'in3' | 'week') => void;
 }) {
   const { t } = useTranslation('pro');
   const [confirmUnlink, askUnlink] = useState(false);
@@ -25,6 +25,7 @@ export function ReferralFitDraft({
   const [code, setCode] = useState('');
   const [pending, hold] = useState(false);
   const [expires, until] = useState('');
+  const [choices, select] = useState<Partial<Record<StarterTopic,PlanStep>>>({});
   const [topics, setTopics] = useState<StarterTopic[]>([]);
   const lock = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -47,6 +48,7 @@ export function ReferralFitDraft({
       if (error || !data) throw Error();
       const list = readStarter(data.topics);
       if (timer.current) clearTimeout(timer.current);
+      if (data.expires !== expires) select({});
       setTopics(list);
       until(data.expires || '');
       const active = !!data.expires && !list.length;
@@ -122,7 +124,8 @@ export function ReferralFitDraft({
       const { data, error } = await supabase.rpc('family_starter', { p_link: link, p_action: 'read' });
       if (!alive.current) return;
       if (error || data?.expires !== expires || !readStarter(data?.topics).includes(topic)) throw Error();
-      fill(t(`starter.tasks.${topic}`));
+      const kind = choices[topic] ?? suggestedStep(topic);
+      fill(t(`starter.tasks.${topic}`),t(`starter.plan.${kind}Guide`),kind==='checkin'?'week':kind==='boundary'?'tomorrow':'in3');
     } catch {
       fail(true);
       setTopics([]);
@@ -155,6 +158,8 @@ export function ReferralFitDraft({
       {pending && !code && <Small>{t('starter.pending')}</Small>}
       {topics.length ? (
         <>
+          <Small>{t('starter.plan.heading')}</Small>
+          <Small>{t('starter.plan.intro')}</Small>
           <Small>{t('starter.review')}</Small>
           {hasDraft && <Small>{t('starter.existing')}</Small>}
           {topics.map((topic, index) => (
@@ -162,6 +167,12 @@ export function ReferralFitDraft({
               <Small>
                 {index + 1} / {topics.length}
               </Small>
+              {(['goal','boundary','checkin'] as const).map(kind=>(
+                <Button key={kind} small disabled={busy||hasDraft}
+                  kind={(choices[topic]??suggestedStep(topic))===kind?'primary':'secondary'}
+                  title={t(`starter.plan.${kind}`)} onPress={()=>select(old=>({...old,[topic]:kind}))} />
+              ))}
+              <Small>{t(`starter.plan.${choices[topic]??suggestedStep(topic)}Guide`)}</Small>
               <Button
                 small
                 kind="secondary"

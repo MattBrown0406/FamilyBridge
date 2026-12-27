@@ -10,7 +10,8 @@ import type { CareTask } from '@/types';
 import { ChoicePressable } from '@/components/ChoicePressable';
 
 /** Tasks a professional assigned. `canToggle` decides who may check a task off. */
-export function TaskList({ tasks, assigneeName, doneByName, canToggle, onToggle, onDelete, empty }: {
+export function TaskList({ tasks, assigneeName, doneByName, canToggle, onToggle, onDelete, plan, empty }: {
+  plan?: (x: CareTask) => React.ReactNode;
   tasks: CareTask[];
   assigneeName: (t: CareTask) => string;
   doneByName: (t: CareTask) => string;
@@ -38,6 +39,7 @@ export function TaskList({ tasks, assigneeName, doneByName, canToggle, onToggle,
         <View style={{ flex: 1, gap: 4 }}>
           <Body style={[{ fontWeight: '700' }, x.doneAt ? { color: colors.muted, textDecorationLine: 'line-through' } : null]}>{x.title}</Body>
           {x.detail ? <Small>{x.detail}</Small> : null}
+          {toggle && !x.doneAt && plan?.(x)}
           <Row style={{ flexWrap: 'wrap', gap: 6 }}>
             <Pill text={assigneeName(x)} color={colors.bridge} icon="person" />
             {x.doneAt ? (
