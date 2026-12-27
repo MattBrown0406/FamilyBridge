@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useFeature } from '@/lib/featureSwitches';
 import { useAiConsent } from '@/components/AiConsent';
 import { PlusUpsell, usePlus } from '@/components/PlusUpsell';
 import { router, Stack } from 'expo-router';
@@ -31,6 +32,8 @@ function CheckRow({ on, onPress, title, sub }: { on: boolean; onPress: () => voi
 
 export default function Aftercare() {
   const ai = useAiConsent();
+  const tracking = useFeature('aftercare_progress');
+  const programs = useFeature('organization_programs');
   const plus = usePlus();
   const { t } = useTranslation('aftercare');
   const { state, me, mode, save } = useFamily();
@@ -117,6 +120,13 @@ export default function Aftercare() {
   return (
     <Screen>
       <Stack.Screen options={{ title: t('title') }} />
+      {live && tracking && programs ? (
+        <Card style={{ gap: space(2) }} tint={colors.bridgeSoft}>
+          <H2>{t('partners:tracking.title')}</H2>
+          <Small>{t('partners:tracking.redirect')}</Small>
+          <Button title={t('partners:tracking.open')} onPress={() => router.push('/tools/partner-programs')} />
+        </Card>
+      ) : null}
       <Intro icon="document-text" color={colors.bridge}>
         {t('intro')}
       </Intro>

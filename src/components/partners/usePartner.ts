@@ -7,6 +7,7 @@ import { demoAction, type Action, type Snapshot } from '@/lib/partnerPrograms';
 export interface Panel {
   data: Snapshot;
   org: string;
+  link: string | null;
   busy: boolean;
   send: (cmd: Action) => Promise<boolean>;
   demo: boolean;
@@ -59,5 +60,5 @@ export function usePartner(org: string, link: string | null, member: string | nu
       if (!demo) void send({ op: 'read' });
     }, [send, demo]),
   );
-  return { data, busy, send, error, demo, org };
+  return { data, busy, send, error, demo, org, link };
 }

@@ -46,6 +46,7 @@ function mount(path: string, store: any, given: Record<string, any> = {}, mode =
     useMemo: (f: any) => f(),
   };
   const baseDeps: Record<string, any> = {
+    '@/lib/featureSwitches': { useFeature: () => false },
     react,
     'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'Fragment' },
     'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },

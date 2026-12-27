@@ -6,13 +6,14 @@ import { pickFiles, pickPhotos, type DocFile } from '@/lib/docAi';
 import { colors, space } from '@/theme';
 
 /** Photo / library / PDF / paste — the ways a family can hand a document to the AI. */
-export function DocSource({ onFiles, onText, busy, allowText = true, pastePlaceholder }: { onFiles: (f: DocFile[]) => void; onText?: (t: string) => void; busy: boolean; allowText?: boolean; pastePlaceholder?: string }) {
+export function DocSource({ onFiles, onText, busy, allowText = true, pastePlaceholder, onPicking }: { onPicking?: (picking: boolean) => void; onFiles: (f: DocFile[]) => void; onText?: (t: string) => void; busy: boolean; allowText?: boolean; pastePlaceholder?: string }) {
   const { t } = useTranslation('aftercare');
   const [pasting, setPasting] = useState(false);
   const [text, setText] = useState('');
   const [err, setErr] = useState('');
   const run = async (fn: () => Promise<DocFile[]>) => {
     setErr('');
+    onPicking?.(true);
     try {
       const f = await fn();
       if (f.length) onFiles(f);
@@ -21,6 +22,8 @@ export function DocSource({ onFiles, onText, busy, allowText = true, pastePlaceh
       // or the camera not allowed.
       const m = e instanceof Error ? e.message : '';
       setErr(m === 'camera-denied' ? t('source.cameraDenied') : m === 'too-big' ? t('source.tooBig') : m === 'too-many' ? t('common:errors.docTooLong') : m === 'unsupported' ? t('common:errors.docUnreadable') : t('source.failed'));
+    } finally {
+      onPicking?.(false);
     }
   };
   if (busy)

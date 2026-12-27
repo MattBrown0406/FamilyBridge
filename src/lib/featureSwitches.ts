@@ -29,6 +29,7 @@ export const SWITCH_DEFAULTS = {
   organization_programs: false,
   /** Requires a verified source, current organization clearance and a recipient binding. */
   clinical_updates: false,
+  aftercare_progress: false,
   support_center: false,
   provider_lab_alerts: false,
   /** The practice report's outcome measures (alignment, lines held, treatment started). */

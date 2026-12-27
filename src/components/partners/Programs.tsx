@@ -7,6 +7,8 @@ import { Body, Button, Card, Chips, Field, H2, Label, Progress, Section, Small }
 import { addDays, dayKey, fmtDayYear, parseDay } from '@/lib/dates';
 import { stageDates, type Pulse } from '@/lib/partnerPrograms';
 import { colors, space } from '@/theme';
+import { useFeature } from '@/lib/featureSwitches';
+import { Aftercare } from './Aftercare';
 import type { Panel } from './usePartner';
 
 const gap = { gap: space(2) };
@@ -17,6 +19,7 @@ export function EnrollmentPanel({ panel, staff }: { panel: Panel; staff: boolean
   const { data, send, busy } = panel;
   const { t } = useTranslation('partners');
   const { enrollment: e, manager, eligible, live, academy } = data;
+  const tracking = useFeature('aftercare_progress');
   const [site, setSite] = useState(e.site ?? '');
   const [day, setDay] = useState(e.discharge ?? dayKey(addDays(new Date(), 7)));
   const [guidance, setGuidance] = useState(e.guidance ?? '');
@@ -55,11 +58,19 @@ export function EnrollmentPanel({ panel, staff }: { panel: Panel; staff: boolean
                   onChangeText={setGuidance}
                   maxLength={1000}
                 />
-                <Button
+                {tracking && !panel.demo && e.discharge && day !== e.discharge ? (
+                  <ConfirmButton
+                    kind="secondary"
+                    title={t('savePlan')}
+                    message={t('tracking.dateChange')}
+                    disabled={!validDay || busy}
+                    onConfirm={() => send({ op: 'discharge', day, guidance })}
+                  />
+                ) : <Button
                   title={t('savePlan')}
                   disabled={!validDay || busy}
                   onPress={() => send({ op: 'discharge', day, guidance })}
-                />
+                />}
               </>
             ) : null}
             {e.discharge ? (
@@ -88,6 +99,9 @@ export function EnrollmentPanel({ panel, staff }: { panel: Panel; staff: boolean
               </>
             ) : null}
           </Card>
+          {!panel.demo && panel.link && live && e.primary && e.discharge ? (
+            <Aftercare key={panel.link + e.discharge} link={panel.link} staff={staff} />
+          ) : null}
           {milestones.map(({ step, date }) => {
             const done = !!e.milestones?.[step];
             return (

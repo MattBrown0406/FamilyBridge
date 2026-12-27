@@ -485,3 +485,7 @@ verify_jwt = false
 # notifications use the same server-only hook convention as notify.
 [functions.clinical-updates]
 verify_jwt = false
+
+# Verifies the bearer session and a current provider authorization before processing.
+[functions.aftercare-extract]
+verify_jwt = false
