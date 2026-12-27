@@ -18,6 +18,7 @@ export function ReferralFitDraft({
   fill: (title: string) => void;
 }) {
   const { t } = useTranslation('pro');
+  const [confirmUnlink, askUnlink] = useState(false);
   const [open, show] = useState(false);
   const [busy, wait] = useState(false);
   const [error, fail] = useState(false);
@@ -65,6 +66,28 @@ export function ReferralFitDraft({
       hold(false);
     } finally {
       lock.current = false;
+      wait(false);
+    }
+  }
+  async function unlink() {
+    if (!supabase || lock.current || !confirmUnlink) return;
+    lock.current = true;
+    wait(true);
+    if (timer.current) clearTimeout(timer.current);
+    try {
+      const { data, error } = await supabase.rpc('unlink_referralfit');
+      if (!alive.current) return;
+      if (error || data !== true) throw Error();
+      setTopics([]);
+      setCode('');
+      until('');
+      hold(false);
+      show(false);
+    } catch {
+      fail(true);
+    } finally {
+      lock.current = false;
+      askUnlink(false);
       wait(false);
     }
   }
@@ -167,6 +190,21 @@ export function ReferralFitDraft({
         )
       )}
       <ProgressPermission link={link} />
+      {confirmUnlink ? (
+        <>
+          <Small>{t('starter.unlinkWarning')}</Small>
+          <Button
+            small
+            kind="secondary"
+            disabled={busy}
+            title={t('starter.unlinkConfirm')}
+            onPress={() => void unlink()}
+          />
+          <Button small kind="ghost" disabled={busy} title={t('starter.cancel')} onPress={() => askUnlink(false)} />
+        </>
+      ) : (
+        <Button small kind="ghost" disabled={busy} title={t('starter.unlink')} onPress={() => askUnlink(true)} />
+      )}
       <Button small kind="secondary" disabled={busy} title={t('starter.refresh')} onPress={() => void run('read')} />
       {(pending || code || topics.length > 0) && (
         <Button small kind="ghost" disabled={busy} title={t('starter.clear')} onPress={() => void run('clear')} />
@@ -179,6 +217,7 @@ export function ReferralFitDraft({
         onPress={() => {
           if (timer.current) clearTimeout(timer.current);
           show(false);
+          askUnlink(false);
           setTopics([]);
           setCode('');
           hold(false);
@@ -232,7 +271,7 @@ function ProgressPermission({ link }: { link: string }) {
       {status && !status.expires && (
         <Button small disabled={busy} title={t('starter.authorize')} onPress={() => void run('issue')} />
       )}
-      {status?.expires && (
+      {(status?.expires || error) && (
         <Button small kind="secondary" disabled={busy} title={t('starter.revoke')} onPress={() => void run('stop')} />
       )}
       <Button small kind="secondary" disabled={busy} title={t('starter.progress')} onPress={() => void run('read')} />

@@ -1,8 +1,8 @@
 {
   "starter": {
     "open": "Open ReferralFit draft",
-    "help": "Confirm this is the correct family and you have permission to receive a draft. Paste the code into the returned assessment in ReferralFit. Each code works once for 10 minutes.",
-    "error": "Unable to confirm access. Check your connection and plan sharing, then refresh.",
+    "help": "Use your own active Provider account and the same verified email in both apps. Your first successful transfer or progress connection links these accounts. Confirm the family and permission before using the one-time code in ReferralFit within 10 minutes.",
+    "error": "Check your connection, verified email, active Provider plan, staff access and family plan sharing. Then refresh.",
     "pending": "A code is pending. Creating a new code replaces it.",
     "review": "Choose a task to edit below, then confirm who should receive it and when. Only you can see this draft. It expires after 24 hours.",
     "existing": "Finish or clear the current task before selecting another.",
@@ -32,7 +32,11 @@
       "discharge": "Before discharge, confirm the next appointment, transportation and a backup contact.",
       "personal": "Each family member can choose one personal recovery goal and a date to review it.",
       "accountability": "Set a weekly review of one agreement. Decide who will check in and what to do if it is missed."
-    }
+    },
+    "unlink": "Unlink my ReferralFit account",
+    "unlinkWarning": "This will clear your ReferralFit drafts and codes and stop your progress sharing for all families. Assigned tasks will stay in place.",
+    "unlinkConfirm": "Unlink accounts",
+    "cancel": "Cancel"
   },
   "tabs": {
     "caseload": "Caseload",

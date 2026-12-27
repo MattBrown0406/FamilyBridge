@@ -5,9 +5,15 @@ This optional integration gives a professional a private list of suggested famil
 ## Professional workflow
 
 1. Open the connected family's Tasks tab and select **Open ReferralFit draft**. Confirm the family and permission to share. Choose **Create transfer code**.
-2. In ReferralFit's latest returned assessment, open the FamilyBridge handoff. Check the destination, select topics and enter the code. Whoever holds that code can target this draft through an authorized ReferralFit case. The apps do not match identities.
+2. In ReferralFit's latest returned assessment, open the FamilyBridge handoff. Check the destination, select topics and enter the code. Use the same personal email in both apps. Verify the address in ReferralFit using the separate eight-digit email code before the first connection.
 3. Choose **Check for draft**. Review each suggestion and remove unwanted items. Selecting one fills an empty task title. Edit it, select the recipient and due date and assign it normally. An existing title is preserved.
 4. Discard the draft when finished. Closing the panel hides it. Clearing it cancels a pending code or removes the private draft. Any tasks already assigned follow their usual lifecycle.
+
+## Provider access
+
+FamilyBridge requires active staff membership and checks the practice plan using `org_plan_active`, including the established three-day renewal grace period. A family subscription alone cannot qualify a provider. The first accepted draft or progress pairing links one ReferralFit account to one FamilyBridge login. The one-time code still determines which family receives the draft. Verify the family in both apps before sending.
+
+The server validates the verified address against the issuing staff member and the bound account on subsequent transfers and progress reads. New codes and access to drafts and progress stop when eligibility expires. To change accounts, use **Unlink my ReferralFit account** in the Tasks panel. Confirming clears that professional's private drafts and progress permissions across all families. It preserves assigned tasks. Unlinking and stopping progress remain available after plan expiry.
 
 ## Optional progress counts
 
@@ -17,17 +23,17 @@ For 30 days after pairing, the authorized ReferralFit professional can request t
 
 ## Configuration
 
-Apply `supabase/migrations/20270101000000_referralfit_starter.sql` followed by `20270101010000_plan_progress.sql`. ReferralFit requires its program consent and progress connection migrations in order. Set a dedicated `STARTER_TRANSFER_SECRET` on both Supabase servers using the same randomly generated value for that environment, for example 32 random bytes encoded as hex. Keep it out of client settings and logs. Each project keeps its own database credentials.
+Apply `supabase/migrations/20270101000000_referralfit_starter.sql` followed by `20270101010000_plan_progress.sql` and `20270101020000_verified_provider.sql`. The last migration retires old drafts and progress grants. ReferralFit needs the program consent, progress connection and provider mailbox migrations in order, plus its server-side mail sender. Coordinate both updates. Older clients cannot send without mailbox verification. Set a dedicated `STARTER_TRANSFER_SECRET` on both Supabase servers using the same randomly generated value for that environment, for example 32 random bytes encoded as hex. Keep it out of client settings and logs. Each project keeps its own database credentials.
 
 Deploy `referralfit-starter` with this repository's configuration. It verifies the dedicated secret and uses a local service-only RPC. Set `FAMILYBRIDGE_STARTER_URL` on ReferralFit to `https://<familybridge-project-ref>.supabase.co/functions/v1/referralfit-starter`. Deploy ReferralFit's `family-starter` sender and build both clients. The separate ReferralFit AI review requires its updated `ai-assist` function and a professional's Anthropic key. Manual transfers require no AI key.
 
 ## Data and access
 
-The version 1 transfer includes a single-use code and a list of topic IDs. Fourteen templates cover family alignment, boundaries, money, support, home, conversation, continuity, enabling, communication, intervention preparation, treatment expectations, discharge, personal recovery and accountability. The client renders localized text. Topic choices may be sensitive. The transfer contains no originating case identifier, assessment, insurance data or AI-generated text.
+The version 3 transfer includes a single-use code and topic IDs. Both channels send a pseudonymous account identifier and an address proof specific to the code or progress credential. Neither the raw sign-in address nor the ReferralFit user ID is forwarded. Treat the proof and identifier as sensitive. Fourteen templates cover family alignment, boundaries, money, support, home, conversation, continuity, enabling, communication, intervention preparation, treatment expectations, discharge, personal recovery and accountability. The client renders localized text. Topic choices may be sensitive. The transfer contains no originating case identifier, assessment, insurance data or AI-generated text.
 
 The server stores a hash of the 10-minute code, scoped to the issuing staff member and family link. A replacement invalidates the previous code. Receipt consumes it atomically. The staff member can read the draft for 24 hours. Expiry blocks access immediately. Physical cleanup happens on the next authorized draft operation. Changes to access on the link or staff record invalidate the stored draft. The app rechecks before filling a task. A copied task title is then subject to the normal task form rules.
 
-The separate version 2 progress channel exchanges a single-use code for a server-only credential. FamilyBridge stores a hash. ReferralFit binds its credential to the case, organization and professional. Both sides check access on each request.
+The separate version 4 progress channel exchanges a single-use code for a server-only credential. FamilyBridge stores a hash. ReferralFit binds its credential to the case, organization and professional. Both sides check access on each request.
 
 ## Check before rollout
 

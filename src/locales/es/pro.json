@@ -1,8 +1,8 @@
 {
   "starter": {
     "open": "Abrir borrador de ReferralFit",
-    "help": "Confirma que sea la familia correcta y que tengas permiso para recibir el borrador. Pega el código en la evaluación recibida en ReferralFit. El código es de un solo uso y dura 10 minutos.",
-    "error": "No se pudo confirmar el acceso. Revisa tu conexión y los permisos del plan. Luego actualiza.",
+    "help": "Usa tu propia cuenta activa de proveedor y el mismo correo verificado en ambas aplicaciones. La primera transferencia o conexión de progreso correcta vincula las cuentas. Confirma la familia y el permiso antes de usar el código en ReferralFit. Es de un solo uso y dura 10 minutos.",
+    "error": "Revisa la conexión, el correo verificado, el plan activo de proveedor, tu acceso como profesional y el permiso de la familia para compartir el plan. Luego actualiza.",
     "pending": "Hay un código pendiente. Un código nuevo lo reemplazará.",
     "review": "Elige una tarea para editarla abajo y confirma a quién asignarla y para cuándo. Solo tú ves este borrador. Vence en 24 horas.",
     "existing": "Termina o borra la tarea actual antes de elegir otra.",
@@ -32,7 +32,11 @@
       "discharge": "Antes del alta, confirmen la próxima cita, el transporte y un contacto alternativo.",
       "personal": "Cada familiar puede elegir una meta personal de recuperación y una fecha para revisarla.",
       "accountability": "Revisen un acuerdo cada semana. Decidan quién hará el seguimiento y qué hacer si no se cumple."
-    }
+    },
+    "unlink": "Desvincular mi cuenta de ReferralFit",
+    "unlinkWarning": "Se borrarán tus borradores y códigos de ReferralFit y dejarás de compartir el progreso de todas las familias. Se conservarán las tareas asignadas.",
+    "unlinkConfirm": "Desvincular cuentas",
+    "cancel": "Cancelar"
   },
   "tabs": {
     "caseload": "Casos",

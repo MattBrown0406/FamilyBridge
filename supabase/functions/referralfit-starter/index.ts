@@ -16,7 +16,16 @@ Deno.serve(async (req) => {
   try {
     const parsed = await readJson(req, 2048);
     if (!parsed.ok) return reply(400);
-    if (parsed.value?.version === 2) {
+    const { subject, proof, version } = parsed.value ?? {};
+    if (
+      typeof subject !== 'string' ||
+      !/^[0-9a-f]{64}$/.test(subject) ||
+      typeof proof !== 'string' ||
+      !/^[0-9a-f]{64}$/.test(proof)
+    )
+      return reply(403);
+    const provider = { p_subject: subject, p_proof: proof };
+    if (version === 4) {
       const { progress, token } = parsed.value;
       if (
         typeof token !== 'string' ||
@@ -28,12 +37,12 @@ Deno.serve(async (req) => {
       const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
         auth: { persistSession: false, autoRefreshToken: false },
       });
-      const { data, error } = await db.rpc('exchange_rf_progress', { p_action: progress, p_token: token });
+      const { data, error } = await db.rpc('exchange_rf_progress', { p_action: progress, p_token: token, ...provider });
       if (error) return reply(503);
       if (!data) return reply(410);
       return Response.json(data, { headers: { 'Cache-Control': 'no-store' } });
     }
-    if (parsed.value?.version !== 1) return reply(400);
+    if (version !== 3) return reply(400);
     const { code, topics } = parsed.value;
     if (
       typeof code !== 'string' ||
@@ -45,8 +54,9 @@ Deno.serve(async (req) => {
     const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
-    const { data, error } = await db.rpc('receive_family_starter', { p_code: code, p_topics: topics });
-    return reply(!error && data === true ? 200 : 409);
+    const { data, error } = await db.rpc('receive_family_starter', { p_code: code, p_topics: topics, ...provider });
+    if (error) return reply(503);
+    return reply(data === true ? 200 : 409);
   } catch {
     return reply(503);
   }
