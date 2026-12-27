@@ -147,18 +147,21 @@ create function report(org uuid, cid uuid, q date) returns jsonb language sql st
        and concat_ws(':',t.id,x.due,x.revision)=r.ref)))
  ), measures as (
   select family_id,'postDischarge' as metric,case when day<30 then '1-30' when day<60 then '31-60' else '61-90' end as category,
-   p.key as dimension,avg(p.value::numeric) as score
+   p.key as dimension,avg(p.value::numeric) as score,null::uuid as workshop_id
   from (select * from facts where kind='assessment' and day between 0 and 89) f
   cross join lateral jsonb_each_text(f.payload) p group by 1,2,3,4
   union all
-  select distinct family_id,d,payload->>d,'families',null::numeric from facts cross join (values('reason'),('commitment')) v(d)
+  select distinct family_id,d,payload->>d,'families',null::numeric,null::uuid from facts cross join (values('reason'),('commitment')) v(d)
    where kind='barrier'
   union all
-  select f.family_id,'workshop',i.title,'helpful',avg((payload->>'helpful')::numeric)
+  -- A recurring title can have several separate events. Apply the minimum
+  -- family count to each event before discarding its internal identifier.
+  select f.family_id,'workshop',i.title||' · '||to_char(i.starts_at at time zone 'UTC','YYYY-MM-DD HH24:MI "UTC"'),
+    'helpful',avg((payload->>'helpful')::numeric),i.id
    from facts f join public.program_items i on i.org_id=org and i.id::text=f.ref
-   where f.kind='workshop' and i.target is null and not i.archived group by 1,2,3,4
+   where f.kind='workshop' and i.target is null and not i.archived group by 1,2,3,4,6
   union all
-  select distinct a.family_id,'alumni',to_char(r.changed_at at time zone 'UTC','YYYY-MM'),'lessonOrRSVP',null::numeric
+  select distinct a.family_id,'alumni',to_char(r.changed_at at time zone 'UTC','YYYY-MM'),'lessonOrRSVP',null::numeric,null::uuid
    from eligible a join public.program_replies r on r.link_id=a.id
    join public.program_items i on i.id=r.item_id and i.org_id=org and i.target is null
    join public.family_links l on l.id=a.id
@@ -172,7 +175,7 @@ create function report(org uuid, cid uuid, q date) returns jsonb language sql st
      and r.changed_at<(q+interval '3 months') at time zone 'UTC'
  ), summary as (
   select metric,category,dimension,count(distinct family_id) as families,round(avg(score),1) as rating
-   from measures group by 1,2,3 having count(distinct family_id)>=10
+   from measures group by 1,2,3,workshop_id having count(distinct family_id)>=10
  )
  select coalesce(jsonb_agg(to_jsonb(s) order by metric,category,dimension),'[]') from summary s
 $$;
@@ -241,12 +244,12 @@ begin
     select coalesce(jsonb_agg(jsonb_build_object('id',x->>'when'||' → '||(x->>'response'),
       'name',x->>'when'||' → '||(x->>'response'))),'[]') into options from jsonb_array_elements(live_agreements(l.family_id)) x;
   elsif k='session' then
-    select coalesce(jsonb_agg(jsonb_build_object('id',a.id,'name',a.at,'staff',a.staff_id) order by a.at),'[]') into options
+    select coalesce(jsonb_agg(jsonb_build_object('id',a.id,'name',a.at,'staff',a.staff_id) order by a.at,a.id),'[]') into options
       from care_sessions a join org_staff b on b.id=a.staff_id and b.org_id=o.id and b.status='active'
       where a.org_id=o.id and a.family_id=l.family_id and a.status='upcoming' and a.kind='family_session'
         and a.at>clock_timestamp() and (not staff or a.staff_id=s.id);
   elsif k='workshop' then
-    select coalesce(jsonb_agg(jsonb_build_object('id',i.id,'name',i.title) order by i.starts_at desc),'[]') into options
+    select coalesce(jsonb_agg(jsonb_build_object('id',i.id,'name',i.title,'at',i.starts_at) order by i.starts_at desc,i.id),'[]') into options
       from program_items i where i.org_id=o.id and i.kind='workshop' and i.target is null
       and i.starts_at<=clock_timestamp() and program_item_visible(i,l.id);
   end if;
@@ -298,8 +301,9 @@ begin
  elsif op='reply' and staff and k='liaison' then
     reply_text:=btrim(p_action->>'reply');
     if coalesce(length(reply_text),0) not between 1 and 600 then raise exception 'invalid reply'; end if;
-    update responses set reply=reply_text where id=prior and link_id=l.id and recipient=s.id and staff_account=u
-     and kind=k and clearance=cid and reply is null;
+    -- A reply is a new version. An older device must refresh before replacing it.
+    update responses set id=gen_random_uuid(),reply=reply_text where id=prior and link_id=l.id and recipient=s.id and staff_account=u
+     and kind=k and clearance=cid and reply is null returning id into current_id;
     if not found then raise exception 'refresh required'; end if;
  elsif op not in ('read','ai','recheck') then return null;
  end if;

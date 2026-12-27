@@ -12,7 +12,7 @@ declare
  day date:=(clock_timestamp() at time zone 'UTC')::date;
  q date:=(date_trunc('quarter',now() at time zone 'UTC')-interval '3 months')::date;
  cmd jsonb; row_id uuid; other_link uuid; other_f uuid; other_m uuid; other_account uuid;
- appt uuid:=gen_random_uuid(); feedback uuid:=gen_random_uuid(); ratings jsonb:='{"avoidEnabling":"2","boundaries":"4","sleep":"3","emotionalHealth":"4","communication":"1","financialStability":"5","independence":"2"}';
+ appt uuid:=gen_random_uuid(); feedback uuid:=gen_random_uuid(); repeat_workshop uuid:=gen_random_uuid(); ratings jsonb:='{"avoidEnabling":"2","boundaries":"4","sleep":"3","emotionalHealth":"4","communication":"1","financialStability":"5","independence":"2"}';
 begin
  assert not has_table_privilege('authenticated','fb_guides.responses','SELECT');
  assert not has_function_privilege('anon','public.program_guide(uuid,uuid,jsonb)','EXECUTE');
@@ -35,6 +35,8 @@ begin
  values(f,mom,'money','Rent','No cash',jsonb_build_object(mom,'agree',child,'agree'));
  insert into program_items(id,org_id,audience,kind,title,starts_at,join_url)
  values(feedback,o,'both','workshop','Practice',now()-interval '1 day','https://zoom.us/j/123');
+ insert into program_items(id,org_id,audience,kind,title,starts_at,join_url)
+ values(repeat_workshop,o,'both','workshop','Practice',now()-interval '3 days','https://zoom.us/j/456');
  perform set_config('request.jwt.claim.sub',parent_user::text,true);
  cmd:='{"op":"read","kind":"rehearsal"}';
  assert program_guide(o,l,cmd) is null;
@@ -67,6 +69,11 @@ begin
  perform program_guide(o,l,jsonb_build_object('op','reply','kind','liaison','staff',true,'prior',row_id,'reply','Monday'));
  perform set_config('request.jwt.claim.sub',parent_user::text,true);
  assert program_guide(o,l,'{"op":"read","kind":"liaison"}')#>>'{items,0,reply}'='Monday';
+ -- A device still showing an unanswered question cannot discard a newer reply.
+ begin
+   perform program_guide(o,l,jsonb_build_object('op','delete','kind','liaison','prior',row_id));
+   raise exception 'unseen reply deleted';
+ exception when raise_exception then if sqlerrm<>'refresh required' then raise; end if; end;
  v:=program_guide(o,l,jsonb_build_object('op','save','kind','assessment','ai',true,'aggregate',true,
   'ref',date_trunc('week',day::timestamp)::date,'payload',ratings));
  assert v#>>'{items,0,data,sleep}'='3';
@@ -128,6 +135,10 @@ begin
     values(clearance,other_link,other_m,other_account,'assessment',q,ratings,true,q+5);
    insert into fb_guides.responses(clearance,link_id,author,account,kind,ref,payload,aggregate_ok,saved)
     values(clearance,other_link,other_m,other_account,'workshop',feedback,'{"helpful":"4"}',true,q+6);
+   if i<=5 then
+     insert into fb_guides.responses(clearance,link_id,author,account,kind,ref,payload,aggregate_ok,saved)
+       values(clearance,other_link,other_m,other_account,'workshop',repeat_workshop,'{"helpful":"1"}',true,q+6);
+   end if;
    if i=9 then assert program_guide(o,null,cmd)->'items'='[]'; end if;
  end loop;
  v:=program_guide(o,null,cmd);

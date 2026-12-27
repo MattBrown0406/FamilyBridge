@@ -9,6 +9,8 @@ import { Body, Button, Card, Chips, Field, H2, Label, Small } from '@/components
 import { useFeature } from '@/lib/featureSwitches';
 import { supabase } from '@/lib/supabase';
 import {
+  editAnswer,
+  selectedOption,
   forms,
   choices,
   copy,
@@ -132,6 +134,7 @@ type Write = (cmd: Command) => Promise<void>;
 function Session(props: Page) {
   const { org, link, staff, kind, quarter } = props;
   const { l } = useCopy();
+  const [selection, select] = useState('');
   const [state, set] = useState<{ view: Snapshot | null; version: number }>();
   const [busy, wait] = useState(false);
   const [failed, fail] = useState(false);
@@ -159,6 +162,7 @@ function Session(props: Page) {
         if (!result || result.error || remaining <= 0) throw Error();
         const view = result.data as Snapshot | null;
         clearTimeout(expiry.current);
+        select((previous) => selectedOption(view?.options ?? [], previous));
         fail(false);
         set((prev) =>
           !write && prev && JSON.stringify(view) === JSON.stringify(prev.view)
@@ -211,16 +215,25 @@ function Session(props: Page) {
         {l('Unavailable for this program, date or permission.', 'No disponible para este programa, fecha o permiso.')}
       </Small>
     );
-  return <Guide key={state.version} {...props} view={state.view} write={load} busy={busy} />;
+  return (
+    <Guide
+      key={state.version}
+      selection={selection}
+      select={select}
+      {...props}
+      view={state.view}
+      write={load}
+      busy={busy}
+    />
+  );
 }
 type Loaded = Page & { view: Snapshot; write: Write; busy: boolean };
-function Guide(props: Loaded) {
+function Guide(props: Loaded & { selection: string; select: (id: string) => void }) {
   const { view, kind, staff, write, busy } = props;
   const { labels, l } = useCopy();
-  const [selection, select] = useState('');
   const scoped = ['session', 'barrier', 'workshop'].includes(kind);
   const ref = scoped
-    ? selection || view.options[0]?.id
+    ? selectedOption(view.options, props.selection)
     : kind === 'rehearsal' || kind === 'assessment'
       ? view.period
       : '';
@@ -258,10 +271,17 @@ function Guide(props: Loaded) {
         <Chips
           options={view.options.map((x) => x.id)}
           labels={Object.fromEntries(
-            view.options.map((x) => [x.id, kind === 'session' ? new Date(x.name).toLocaleString() : x.name]),
+            view.options.map((x) => [
+              x.id,
+              kind === 'session'
+                ? new Date(x.name).toLocaleString()
+                : x.at
+                  ? x.name + ' · ' + new Date(x.at).toLocaleString()
+                  : x.name,
+            ]),
           )}
           value={ref}
-          onChange={select}
+          onChange={props.select}
         />
       )}
       {kind === 'assessment' && (
@@ -292,7 +312,7 @@ function Guide(props: Loaded) {
       {staff && !rows.length && (
         <Small>{l('No responses shared with you here.', 'No hay respuestas compartidas contigo aquí.')}</Small>
       )}
-      {kind !== 'liaison' && view.ai && rows.some((x) => x.ai) && (
+      {staff && kind !== 'liaison' && view.ai && rows.some((x) => x.ai) && (
         <Assistant key={'ai' + ref} {...props} input={{ ref }} />
       )}
       {rows.map((row) => (
@@ -375,6 +395,7 @@ function Editor(props: Loaded & { selected: string; current?: Submission }) {
       (kind !== 'session' || view.options.find((o) => o.id === selected)?.staff === x.id),
   );
   const named = team.find((x) => x.id === recipient);
+  const edited = forms[kind].some((f) => values[f] !== (current?.data[f] ?? ''));
   const assessment = kind === 'assessment';
   const liaison = kind === 'liaison';
   const save = () =>
@@ -433,12 +454,7 @@ function Editor(props: Loaded & { selected: string; current?: Submission }) {
         if (f === 'change' && !needsChange(values)) return null;
         const options = f === 'agreement' ? view.options.map((x) => x.id) : choices(kind, f);
         const label = kind === 'rehearsal' && f === 'transport' ? labels.ride : labels[f];
-        const update = (value: string) =>
-          edit((a) => {
-            const next = { ...a, [f]: value };
-            if (kind === 'boundary' && !needsChange(next)) next.change = '';
-            return next;
-          });
+        const update = (value: string) => edit((a) => editAnswer(kind, a, f, value));
         return options ? (
           <View key={f} style={gap}>
             <Label>{label}</Label>
@@ -539,6 +555,19 @@ function Editor(props: Loaded & { selected: string; current?: Submission }) {
         }
         onConfirm={save}
       />
+      {view.ai &&
+        !liaison &&
+        view.items.some((row) => row.ai && (assessment || row.ref === selected)) &&
+        (edited ? (
+          <Small>
+            {l(
+              'Save your changes before requesting a new AI draft.',
+              'Guarda los cambios antes de pedir otro borrador de IA.',
+            )}
+          </Small>
+        ) : (
+          <Assistant {...props} input={{ ref: selected }} />
+        ))}
     </View>
   );
 }
@@ -632,6 +661,7 @@ function Library({ view, org, write, busy, picking }: Loaded) {
   const [failed, fail] = useState(false);
   const [title, name] = useState('');
   const [body, set] = useState('');
+  const duplicate = view.sources.some((source) => source.title === title.trim());
   return (
     <View style={gap}>
       <Small>
@@ -682,11 +712,19 @@ function Library({ view, org, write, busy, picking }: Loaded) {
         </Small>
       )}
       <Field label={labels.title} maxLength={100} value={title} onChangeText={name} />
+      {duplicate && (
+        <Small>
+          {l(
+            'Choose a different title or withdraw the existing source first.',
+            'Elige otro título o retira primero la fuente existente.',
+          )}
+        </Small>
+      )}
       <Field multiline editable={!reading} label={labels.body} maxLength={12000} value={body} onChangeText={set} />
       <ConfirmButton
         kind="secondary"
         title={l('Approve and publish', 'Aprobar y publicar')}
-        disabled={reading || busy || view.sources.length >= 10 || !complete('library', { title, body })}
+        disabled={duplicate || reading || busy || view.sources.length >= 10 || !complete('library', { title, body })}
         message={l(
           'I checked the full text against the original and approve it for families.',
           'He comprobado el texto completo con el original y lo apruebo para las familias.',

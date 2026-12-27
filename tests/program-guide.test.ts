@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { complete, forms, trends, type Submission } from '../src/lib/programGuide';
+import { complete, editAnswer, selectedOption, forms, trends, type Submission } from '../src/lib/programGuide';
 import { loadModule } from './helpers/module';
 
 test('boundaries require an agreed example, effectiveness and a change for either kind of harm', () => {
@@ -13,6 +13,24 @@ test('boundaries require an agreed example, effectiveness and a change for eithe
   assert.equal(complete('boundary', { ...base, effect: '' }), false);
   assert.equal(complete('assessment', Object.fromEntries(forms.assessment.map((k) => [k, '6']))), false);
 });
+test('switching agreements clears the other boundary’s answers and proposed change', () => {
+  const first = { agreement: 'Rent → No cash', effect: 'mixed', enabled: 'yes', harmed: 'no', change: 'Call first' };
+  assert.deepEqual(editAnswer('boundary', first, 'agreement', first.agreement), first);
+  const next = editAnswer('boundary', first, 'agreement', 'Sleep → No late calls');
+  assert.deepEqual(next, { agreement: 'Sleep → No late calls', effect: '', enabled: '', harmed: '', change: '' });
+  assert.equal(complete('boundary', next), false);
+  assert.equal(editAnswer('boundary', first, 'enabled', 'no').change, '');
+});
+
+test('the selected occurrence survives reordered results until the server withdraws it', () => {
+  const a = { id: 'a', name: 'First' },
+    b = { id: 'b', name: 'Later' };
+  assert.equal(selectedOption([a, b], 'b'), 'b');
+  assert.equal(selectedOption([b, a], 'a'), 'a');
+  assert.equal(selectedOption([a], 'b'), 'a');
+  assert.equal(selectedOption([], 'a'), '');
+});
+
 test('personal trends compare submitted weeks for the same person, including gaps', () => {
   const row = (author: string, ref: string, sleep: string): Submission => ({
     id: ref,

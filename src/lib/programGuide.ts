@@ -19,7 +19,7 @@ export const forms = {
 };
 export type Kind = keyof typeof forms;
 export type Answers = Record<string, string>;
-export type Option = { id: string; name: string; staff?: string; task?: string };
+export type Option = { id: string; name: string; at?: string; staff?: string; task?: string };
 export type Submission = {
   id: string;
   ref: string;
@@ -52,6 +52,21 @@ export function choices(kind: Kind, field: string) {
 export function needsChange(a: Answers) {
   return a.enabled === 'yes' || a.harmed === 'yes';
 }
+// Keep the chosen occurrence across refreshes and saves, but never use a
+// stale reference when a task has been corrected or a session canceled.
+export function selectedOption(options: Option[], selection: string) {
+  return options.some((item) => item.id === selection) ? selection : (options[0]?.id ?? '');
+}
+
+export function editAnswer(kind: Kind, answers: Answers, field: string, value: string): Answers {
+  if (kind === 'boundary' && field === 'agreement' && answers.agreement !== value) {
+    return { agreement: value, effect: '', enabled: '', harmed: '', change: '' };
+  }
+  const next = { ...answers, [field]: value };
+  if (kind === 'boundary' && !needsChange(next)) next.change = '';
+  return next;
+}
+
 export function complete(kind: Kind, a: Answers) {
   return forms[kind].every(
     (f) =>
