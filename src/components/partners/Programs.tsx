@@ -9,6 +9,7 @@ import { stageDates, type Pulse } from '@/lib/partnerPrograms';
 import { colors, space } from '@/theme';
 import { useFeature } from '@/lib/featureSwitches';
 import { Aftercare } from './Aftercare';
+import { BarrierHelp, ProgramGuide } from './ProgramGuide';
 import type { Panel } from './usePartner';
 
 const gap = { gap: space(2) };
@@ -35,6 +36,15 @@ export function EnrollmentPanel({ panel, staff }: { panel: Panel; staff: boolean
     live || e.alumni || (e.share && e.discharge && dayKey(addDays(parseDay(e.discharge), 100)) >= today);
   return (
     <>
+      {!panel.demo && panel.link && (live || e.alumni) ? (
+        <ProgramGuide
+          org={panel.org}
+          link={panel.link}
+          staff={staff}
+          alumni={!live}
+          primary={eligible && e.primary && !!e.discharge}
+        />
+      ) : null}
       {eligible && (live || e.discharge) ? (
         <Section title={t('continuity')}>
           <Card style={gap} tint={colors.bridgeSoft}>
@@ -100,7 +110,12 @@ export function EnrollmentPanel({ panel, staff }: { panel: Panel; staff: boolean
             ) : null}
           </Card>
           {!panel.demo && panel.link && live && e.primary && e.discharge ? (
-            <Aftercare key={panel.link + e.discharge} link={panel.link} staff={staff} />
+            <Aftercare
+              key={panel.link + e.discharge}
+              link={panel.link}
+              staff={staff}
+              barrierHelp={<BarrierHelp org={panel.org} link={panel.link} />}
+            />
           ) : null}
           {milestones.map(({ step, date }) => {
             const done = !!e.milestones?.[step];

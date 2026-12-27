@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Activity, Composer } from '@/components/partners/Activities';
 import { Benchmarks } from '@/components/partners/Benchmarks';
 import { Booking } from '@/components/partners/Booking';
+import { ProgramGuide } from '@/components/partners/ProgramGuide';
 import { EnrollmentPanel } from '@/components/partners/Programs';
 import { usePartner } from '@/components/partners/usePartner';
 import { Body, Button, Card, Chips, Field, H2, Screen, Small } from '@/components/ui';
@@ -97,6 +98,7 @@ function Manage({ org, link, sample }: { org: string; link: string | null; sampl
           />
           {tab === 'families' && !link ? (
             <>
+              {!sample && data.owner ? <ProgramGuide org={org} link={null} staff /> : null}
               <Field label={t('find')} value={search} onChangeText={filter} />
               {!data.roster.length ? <Small>{t('empty')}</Small> : null}
               {data.roster

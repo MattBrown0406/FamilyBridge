@@ -25,9 +25,9 @@ test('one model for the AI: Sonnet 5.6, named only in _shared/model.ts', () => {
       assert.match(src, /model: MODEL\b/, `${d.name} sends MODEL`);
     }
   }
-  assert.deepEqual(callers.sort(), ['aftercare-extract', 'coach', 'crisis-close', 'doc-ai', 'insights', 'live-coach', 'money-proof', 'outreach', 'pro-assistant', 'rehearse']);
+  assert.deepEqual(callers.sort(), ['aftercare-extract', 'coach', 'crisis-close', 'doc-ai', 'insights', 'live-coach', 'money-proof', 'outreach', 'pro-assistant', 'program-guide', 'rehearse']);
   // Every function that asks for JSON by schema handles the schema failure.
-  for (const f of ['aftercare-extract', 'doc-ai', 'insights', 'money-proof', 'outreach', 'rehearse']) {
+  for (const f of ['aftercare-extract', 'doc-ai', 'insights', 'money-proof', 'outreach', 'program-guide', 'rehearse']) {
     assert.match(readFileSync(`supabase/functions/${f}/index.ts`, 'utf8'), /schemaFailed\(/, `${f} checks for a schema failure`);
   }
   // The crisis safety check keeps its own fast model.
