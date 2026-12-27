@@ -206,7 +206,7 @@ export function ReferralFitDraft({
         <Button small kind="ghost" disabled={busy} title={t('starter.unlink')} onPress={() => askUnlink(true)} />
       )}
       <Button small kind="secondary" disabled={busy} title={t('starter.refresh')} onPress={() => void run('read')} />
-      {(pending || code || topics.length > 0) && (
+      {(error || pending || code || topics.length > 0) && (
         <Button small kind="ghost" disabled={busy} title={t('starter.clear')} onPress={() => void run('clear')} />
       )}
       <Button
@@ -233,6 +233,14 @@ function ProgressPermission({ link }: { link: string }) {
     [busy, wait] = useState(false),
     [error, fail] = useState(false);
   const lock = useRef(false);
+  // A pairing code is valid for ten minutes. A paired grant lasts longer
+  // than the native timer limit, so only schedule the short code expiry.
+  useEffect(() => {
+    if (!status?.code || !status.expires) return;
+    const timer = setTimeout(() => set(current => current === status ? undefined : current),
+      Math.max(0, Date.parse(status.expires) - Date.now()));
+    return () => clearTimeout(timer);
+  }, [status]);
   async function run(action: 'read' | 'issue' | 'stop') {
     if (lock.current || !supabase) return;
     lock.current = true;

@@ -39,7 +39,7 @@ begin
   select l.org_id into org from public.family_links l
     join public.org_staff s on s.org_id=l.org_id
    where l.id=p_link and s.user_id=uid and s.status='active' for share of l,s;
-  if not found or not public.org_plan_active(org) or fb_starter.verified_address(uid) is null then
+  if not found or public.org_plan_active(org) is not true or fb_starter.verified_address(uid) is null then
     raise exception 'Verify your email, active staff membership and Provider plan.' using errcode='42501';
   end if;
 end $$;
