@@ -27,7 +27,9 @@ const useCopy = () => useTranslation('partners', { keyPrefix: 'tracking' }).t;
 type Action = Record<string, unknown>;
 type Panel = { plan: CarePlan; send: (action: Action) => Promise<void>; busy: boolean };
 
-export function Aftercare({ link, staff }: { link: string; staff: boolean }) {
+type AftercareProps = { link: string; staff: boolean; barrierHelp?: React.ReactNode };
+
+export function Aftercare({ link, staff, barrierHelp }: AftercareProps) {
   const enabled = useFeature('aftercare_progress');
   const t = useCopy();
   const [open, setOpen] = useState(false);
@@ -38,14 +40,14 @@ export function Aftercare({ link, staff }: { link: string; staff: boolean }) {
       <H2>{t('title')}</H2>
       <Small>{t('private')}</Small>
       <Button kind="secondary" title={t(open ? 'close' : 'open')} onPress={() => setOpen(!open)} />
-      {open && <Session link={link} staff={staff} />}
+      {open && <Session link={link} staff={staff} barrierHelp={barrierHelp} />}
     </Card>
   );
 }
 
 // Only in mounted component state. Hide on failed revalidation, expiry, background,
 // account/episode change or navigation. No query cache, offline writes or exports.
-function Session({ link, staff }: { link: string; staff: boolean }) {
+function Session({ link, staff, barrierHelp }: AftercareProps) {
   const t = useCopy();
   const [plan, set] = useState<CarePlan>();
   const [busy, wait] = useState(false);
@@ -151,7 +153,7 @@ function Session({ link, staff }: { link: string; staff: boolean }) {
       ) : !plan.tasks.length ? (
         <Body>{t(plan.published ? 'noShares' : 'notPublished')}</Body>
       ) : (
-        <Dashboard {...panel} />
+        <Dashboard {...panel} barrierHelp={barrierHelp} />
       )}
       <Small>{t('notice')}</Small>
     </View>
@@ -310,7 +312,7 @@ function Review({ plan, link, send, busy, onPicking }: Panel & { link: string; o
   );
 }
 
-function Dashboard(panel: Panel) {
+function Dashboard(panel: Panel & Pick<AftercareProps, 'barrierHelp'>) {
   const { plan, busy, send } = panel;
   const t = useCopy();
   const [tab, select] = useState('progress');
@@ -338,6 +340,7 @@ function Dashboard(panel: Panel) {
           onChange={select}
         />
       )}
+      {self && tab !== 'sharing' && r.recent.length > 0 ? panel.barrierHelp : null}
       {tab === 'progress' && (
         <>
           {!!r.recent.length && (
