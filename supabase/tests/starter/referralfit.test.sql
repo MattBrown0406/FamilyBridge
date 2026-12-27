@@ -12,6 +12,8 @@ begin
   insert into public.family_links(id,org_id,family_id,scopes) values(link,org,link,'{"plan":true}');
   assert to_regprocedure('public.receive_family_starter(text,text[])') is null;
   assert to_regprocedure('public.exchange_rf_progress(text,text)') is null;
+  assert has_function_privilege('service_role','public.receive_family_starter(text,text[],text,text)','execute');
+  assert has_function_privilege('service_role','public.exchange_rf_progress(text,text,text,text)','execute');
   assert not has_function_privilege('authenticated','public.receive_family_starter(text,text[],text,text)','execute');
   assert not has_function_privilege('service_role','fb_starter.receive_family_starter(text,text[])','execute');
   assert not has_function_privilege('authenticated','public.exchange_rf_progress(text,text,text,text)','execute');
