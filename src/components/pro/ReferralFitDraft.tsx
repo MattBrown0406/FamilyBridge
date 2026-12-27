@@ -23,6 +23,7 @@ export function ReferralFitDraft({
   const [error, fail] = useState(false);
   const [code, setCode] = useState('');
   const [pending, hold] = useState(false);
+  const [expires, until] = useState('');
   const [topics, setTopics] = useState<StarterTopic[]>([]);
   const lock = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -46,6 +47,7 @@ export function ReferralFitDraft({
       const list = readStarter(data.topics);
       if (timer.current) clearTimeout(timer.current);
       setTopics(list);
+      until(data.expires || '');
       const active = !!data.expires && !list.length;
       hold(active);
       if (action === 'issue') setCode(data.code);
@@ -66,6 +68,29 @@ export function ReferralFitDraft({
       wait(false);
     }
   }
+  async function dismiss(topic: StarterTopic) {
+    if (!supabase || lock.current || !expires) return;
+    lock.current = true;
+    wait(true);
+    fail(false);
+    try {
+      const { data, error } = await supabase.rpc('dismiss_rf_task', {
+        p_link: link,
+        p_topic: topic,
+        p_expires: expires,
+      });
+      if (!alive.current) return;
+      if (error || !data) throw Error();
+      setTopics(readStarter(data.topics));
+      until(data.expires || '');
+    } catch {
+      setTopics([]);
+      fail(true);
+    } finally {
+      lock.current = false;
+      wait(false);
+    }
+  }
   async function choose(topic: StarterTopic) {
     if (!supabase || lock.current || hasDraft) return;
     lock.current = true;
@@ -73,7 +98,7 @@ export function ReferralFitDraft({
     try {
       const { data, error } = await supabase.rpc('family_starter', { p_link: link, p_action: 'read' });
       if (!alive.current) return;
-      if (error || !readStarter(data?.topics).includes(topic)) throw Error();
+      if (error || data?.expires !== expires || !readStarter(data?.topics).includes(topic)) throw Error();
       fill(t(`starter.tasks.${topic}`));
     } catch {
       fail(true);
@@ -109,15 +134,26 @@ export function ReferralFitDraft({
         <>
           <Small>{t('starter.review')}</Small>
           {hasDraft && <Small>{t('starter.existing')}</Small>}
-          {topics.map((topic) => (
-            <Button
-              key={topic}
-              small
-              kind="secondary"
-              disabled={busy || hasDraft}
-              title={t(`starter.tasks.${topic}`)}
-              onPress={() => void choose(topic)}
-            />
+          {topics.map((topic, index) => (
+            <Card key={topic} style={{ gap: space(2) }}>
+              <Small>
+                {index + 1} / {topics.length}
+              </Small>
+              <Button
+                small
+                kind="secondary"
+                disabled={busy || hasDraft}
+                title={t(`starter.tasks.${topic}`)}
+                onPress={() => void choose(topic)}
+              />
+              <Button
+                small
+                kind="ghost"
+                disabled={busy}
+                title={t('starter.skip')}
+                onPress={() => void dismiss(topic)}
+              />
+            </Card>
           ))}
         </>
       ) : (
@@ -130,6 +166,7 @@ export function ReferralFitDraft({
           />
         )
       )}
+      <ProgressPermission link={link} />
       <Button small kind="secondary" disabled={busy} title={t('starter.refresh')} onPress={() => void run('read')} />
       {(pending || code || topics.length > 0) && (
         <Button small kind="ghost" disabled={busy} title={t('starter.clear')} onPress={() => void run('clear')} />
@@ -147,6 +184,58 @@ export function ReferralFitDraft({
           hold(false);
         }}
       />
+    </Card>
+  );
+}
+
+function ProgressPermission({ link }: { link: string }) {
+  const { t } = useTranslation('pro');
+  const [status, set] = useState<{ code?: string; expires?: string; paired?: boolean }>(),
+    [busy, wait] = useState(false),
+    [error, fail] = useState(false);
+  const lock = useRef(false);
+  async function run(action: 'read' | 'issue' | 'stop') {
+    if (lock.current || !supabase) return;
+    lock.current = true;
+    wait(true);
+    fail(false);
+    try {
+      const { data, error } = await supabase.rpc('manage_rf_progress', {
+        p_link: link,
+        p_action: action,
+        p_authorized: action === 'issue',
+      });
+      if (error || !data) throw Error();
+      set(data);
+    } catch {
+      set(undefined);
+      fail(true);
+    } finally {
+      lock.current = false;
+      wait(false);
+    }
+  }
+  return (
+    <Card style={{ gap: space(2) }}>
+      <Small>{t('starter.progressHelp')}</Small>
+      {error && <Small>{t('starter.error')}</Small>}
+      {status?.code && (
+        <Text selectable style={{ color: colors.ink }}>
+          {status.code}
+        </Text>
+      )}
+      {status?.expires && (
+        <Small>
+          {t(status.paired ? 'starter.paired' : 'starter.pending')} · {new Date(status.expires).toLocaleString()}
+        </Small>
+      )}
+      {status && !status.expires && (
+        <Button small disabled={busy} title={t('starter.authorize')} onPress={() => void run('issue')} />
+      )}
+      {status?.expires && (
+        <Button small kind="secondary" disabled={busy} title={t('starter.revoke')} onPress={() => void run('stop')} />
+      )}
+      <Button small kind="secondary" disabled={busy} title={t('starter.progress')} onPress={() => void run('read')} />
     </Card>
   );
 }

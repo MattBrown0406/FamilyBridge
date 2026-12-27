@@ -6,6 +6,13 @@ export const starterTopics = [
   'home',
   'conversation',
   'continuity',
+  'enabling',
+  'communication',
+  'preparation',
+  'expectations',
+  'discharge',
+  'personal',
+  'accountability',
 ] as const;
 export type StarterTopic = (typeof starterTopics)[number];
 export function readStarter(value: unknown): StarterTopic[] {

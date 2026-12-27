@@ -11,6 +11,12 @@
     "refresh": "Buscar borrador",
     "clear": "Descartar borrador o cancelar código",
     "close": "Cerrar",
+    "progress": "Consultar el acceso al progreso",
+    "progressHelp": "Esta opción es independiente del borrador. Comparte solo el número de tareas que crees para esta familia desde ahora, incluidas las completadas y vencidas. No incluye nombres, texto ni notas. El profesional podrá actualizar durante 30 días. Usa el código independiente en diez minutos.",
+    "authorize": "Tengo permiso documentado · Crear código de progreso",
+    "revoke": "Dejar de compartir el progreso",
+    "paired": "Progreso conectado hasta",
+    "skip": "Descartar esta sugerencia",
     "tasks": {
       "alignment": "Comparen una decisión y acuerden una respuesta.",
       "boundaries": "Escribe un límite que puedas mantener y ensaya cómo comunicarlo.",
@@ -18,7 +24,14 @@
       "support": "Elige una persona de apoyo y programa una conversación para ti.",
       "home": "Hablen de la vivienda y acuerden un plan alternativo.",
       "conversation": "Ensaya una invitación breve y respetuosa para hablar de ayuda.",
-      "continuity": "Revisa qué funcionó antes y elige un contacto para el seguimiento."
+      "continuity": "Revisa qué funcionó antes y elige un contacto para el seguimiento.",
+      "enabling": "Identifiquen una responsabilidad que puedan devolver a su ser querido y acuerden cómo ofrecer apoyo.",
+      "communication": "Elijan un portavoz y acuerden cuándo comparar lo que escuchó cada persona.",
+      "preparation": "Ensayen la invitación con el profesional, definan los roles y preparen una respuesta si se rechaza la ayuda.",
+      "expectations": "Pregunten al programa cómo participar, qué información pueden recibir y quién coordinará la atención.",
+      "discharge": "Antes del alta, confirmen la próxima cita, el transporte y un contacto alternativo.",
+      "personal": "Cada familiar puede elegir una meta personal de recuperación y una fecha para revisarla.",
+      "accountability": "Revisen un acuerdo cada semana. Decidan quién hará el seguimiento y qué hacer si no se cumple."
     }
   },
   "tabs": {

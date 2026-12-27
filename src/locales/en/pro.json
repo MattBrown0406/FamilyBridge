@@ -11,6 +11,12 @@
     "refresh": "Check for draft",
     "clear": "Discard draft or cancel code",
     "close": "Close",
+    "progress": "Check progress sharing",
+    "progressHelp": "Optional and separate from this draft. Share only counts of tasks you create for this family from now on, including completed and overdue counts. No names, task text or notes. The professional can refresh for 30 days. Use a separate one-time code within 10 minutes.",
+    "authorize": "I have documented permission · Create progress code",
+    "revoke": "Stop progress sharing",
+    "paired": "Progress connected until",
+    "skip": "Dismiss this suggestion",
     "tasks": {
       "alignment": "Compare one decision together and agree on a response.",
       "boundaries": "Write one boundary you can keep and practice saying it.",
@@ -18,7 +24,14 @@
       "support": "Choose a support person and schedule a check-in for yourself.",
       "home": "Discuss living arrangements and agree on a backup plan.",
       "conversation": "Practice a short, respectful invitation to talk about help.",
-      "continuity": "Review what helped before and name one follow-up contact."
+      "continuity": "Review what helped before and name one follow-up contact.",
+      "enabling": "Identify one responsibility to return to your loved one and agree on a supportive response.",
+      "communication": "Choose a family spokesperson and schedule a short check-in to compare what each person heard.",
+      "preparation": "Meet with the professional to rehearse the invitation, clarify roles and plan for a refusal.",
+      "expectations": "Ask the program about family participation, authorized updates and who will coordinate care.",
+      "discharge": "Before discharge, confirm the next appointment, transportation and a backup contact.",
+      "personal": "Each family member can choose one personal recovery goal and a date to review it.",
+      "accountability": "Set a weekly review of one agreement. Decide who will check in and what to do if it is missed."
     }
   },
   "tabs": {

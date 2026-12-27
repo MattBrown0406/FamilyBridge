@@ -15,7 +15,25 @@ Deno.serve(async (req) => {
   if (given.length !== expected.length || !timingSafeEqual(given, expected)) return reply(403);
   try {
     const parsed = await readJson(req, 2048);
-    if (!parsed.ok || parsed.value?.version !== 1) return reply(400);
+    if (!parsed.ok) return reply(400);
+    if (parsed.value?.version === 2) {
+      const { progress, token } = parsed.value;
+      if (
+        typeof token !== 'string' ||
+        !/^[a-f0-9]{32}$/.test(token) ||
+        typeof progress !== 'string' ||
+        !['pair', 'read', 'stop'].includes(progress)
+      )
+        return reply(400);
+      const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      const { data, error } = await db.rpc('exchange_rf_progress', { p_action: progress, p_token: token });
+      if (error) return reply(503);
+      if (!data) return reply(410);
+      return Response.json(data, { headers: { 'Cache-Control': 'no-store' } });
+    }
+    if (parsed.value?.version !== 1) return reply(400);
     const { code, topics } = parsed.value;
     if (
       typeof code !== 'string' ||
