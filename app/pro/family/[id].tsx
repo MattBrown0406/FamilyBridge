@@ -1,3 +1,4 @@
+import { ReferralFitDraft } from '@/components/pro/ReferralFitDraft';
 import { CalendarInvite } from '@/components/partners/CalendarInvite';
 import { useFeature } from '@/lib/featureSwitches';
 import { Ionicons } from '@expo/vector-icons';
@@ -485,6 +486,7 @@ function Plan({ row: r, guidanceDraft }: { row: CaseRow; guidanceDraft: Draft })
 
 function Tasks({ row: r, draft, who: whoState, due: dueState }: { row: CaseRow; draft: Draft; who: [string, Dispatch<SetStateAction<string>>]; due: [(typeof DUE)[number], Dispatch<SetStateAction<(typeof DUE)[number]>>] }) {
   const { t } = useTranslation('pro');
+  const { mode } = useFamily();
   const { pro, update, staffName } = usePro();
   const f = r.c.family;
   const people = familyMembers(f);
@@ -512,6 +514,10 @@ function Tasks({ row: r, draft, who: whoState, due: dueState }: { row: CaseRow; 
   };
   return (
     <View style={{ gap: space(4) }}>
+      {mode === 'pro' && r.c.link.kind !== 'crisis' && r.c.link.scopes.plan && (
+        <ReferralFitDraft key={r.c.link.id + pro?.meId} link={r.c.link.id} hasDraft={!!title.trim()}
+          fill={(text) => setTitle((current) => current.trim() ? current : text)} />
+      )}
       <Card style={{ gap: space(3) }}>
         <Field label={t('newTask')} value={title} onChangeText={(v) => { setTitle(v); setNotSaved(false); }} placeholder={t('taskPlaceholder')} />
         <Label>{t('assignTo')}</Label>

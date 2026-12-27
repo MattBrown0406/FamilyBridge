@@ -135,6 +135,13 @@ create temp table perm_functions (signature text primary key, access text not nu
   check (access in ('server', 'authenticated', 'anon', 'trigger')));
 -- Every SECURITY DEFINER function in public, by who may EXECUTE it.
 insert into perm_functions(signature, access) values
+  -- ReferralFit. Only server callers may receive a draft or exchange progress.
+  ('dismiss_rf_task(p_link uuid, p_topic text, p_expires timestamp with time zone)', 'authenticated'),
+  ('exchange_rf_progress(p_action text, p_token text, p_subject text, p_proof text)', 'server'),
+  ('family_starter(p_link uuid, p_action text)', 'authenticated'),
+  ('manage_rf_progress(p_link uuid, p_action text, p_authorized boolean)', 'authenticated'),
+  ('receive_family_starter(p_code text, p_topics text[], p_subject text, p_proof text)', 'server'),
+  ('unlink_referralfit()', 'authenticated'),
   -- added by 20261128 (money_final, server_final) and 7.0 tracks B/C (20261201*)
   ('bump_ai_attempt(p_user uuid, p_kind text)', 'server'),
   ('claim_push(p_event text, p_key text)', 'server'),

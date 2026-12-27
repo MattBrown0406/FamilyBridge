@@ -493,3 +493,7 @@ verify_jwt = false
 # Verifies the session and rechecks the authorized projection after inference.
 [functions.program-guide]
 verify_jwt = false
+
+# Server-to-server only. Checks the dedicated transfer secret and a single-use grant.
+[functions.referralfit-starter]
+verify_jwt = false

@@ -36,6 +36,7 @@ export function mountFile(o: { link?: any; family?: any; update?: (fn: any) => a
     '@/components/pro/GuidanceCard': { GuidanceCard: 'GuidanceCard' }, '@/components/pro/ProErrorBanner': { ProErrorBanner: 'ProErrorBanner' },
     '@/store/FamilyStore': { useFamily: () => ({ mode: o.mode ?? 'pro' }) },
     '@/store/ProStore': { usePro: () => ({ pro, me: { role: 'owner' }, update, staffName: () => 'Kim', logView: (_f: string, a: string) => logged.push(a), loading: false, error: null }) },
+    '@/components/pro/ReferralFitDraft': { ReferralFitDraft: 'ReferralFitDraft' },
     '@/components/pro/TogetherSummary': { TogetherSummary: 'TogetherSummary' }, '@/store/useCaseload': { useCaseload: () => ({ rows: [row] }) },
     '@/theme': { colors: {}, radius: {}, space: () => 0 }, '@/types': { SCOPES: Object.keys(ALL_ON) },
     '@/components/care/signalText': { signalText: () => '' },
