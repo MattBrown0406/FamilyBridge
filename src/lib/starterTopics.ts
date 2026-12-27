@@ -13,12 +13,16 @@ export const starterTopics = [
   'discharge',
   'personal',
   'accountability',
+  'acceptance',
+  'admission',
+  'transition',
+  'aftercare',
 ] as const;
 export type StarterTopic = (typeof starterTopics)[number];
 export type PlanStep = 'goal' | 'boundary' | 'checkin';
 export function suggestedStep(topic: StarterTopic): PlanStep {
   if (['boundaries', 'money', 'home', 'enabling'].includes(topic)) return 'boundary';
-  if (['accountability', 'support', 'communication', 'continuity', 'discharge'].includes(topic)) return 'checkin';
+  if (['accountability', 'support', 'communication', 'continuity', 'discharge', 'admission', 'transition', 'aftercare'].includes(topic)) return 'checkin';
   return 'goal';
 }
 export function readStarter(value: unknown): StarterTopic[] {

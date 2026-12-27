@@ -25,6 +25,26 @@ Deno.serve(async (req) => {
     )
       return reply(403);
     const provider = { p_subject: subject, p_proof: proof };
+    if (version === 5) {
+      const { nonce, practice } = parsed.value;
+      if (
+        typeof nonce !== 'string' ||
+        !/^[0-9a-f]{32}$/.test(nonce) ||
+        (practice != null && (typeof practice !== 'string' || !/^[A-Z0-9]{8}$/.test(practice)))
+      )
+        return reply(400);
+      const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      const { data, error } = await db.rpc('rf_invitation', {
+        p_nonce: nonce,
+        p_practice: practice ?? null,
+        ...provider,
+      });
+      if (error) return reply(503);
+      if (!data) return reply(403);
+      return Response.json({ code: data.code }, { headers: { 'Cache-Control': 'no-store' } });
+    }
     if (version === 4) {
       const { progress, token } = parsed.value;
       if (

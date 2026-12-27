@@ -22,6 +22,10 @@ begin
   perform set_config('request.jwt.claim.sub',u::text,true);
   code:=public.family_starter(link,'issue')->>'code';
   assert length(code)=32;
+  assert not has_function_privilege('authenticated','public.rf_invitation(text,text,text,text)','execute');
+  assert public.rf_invitation(code,subject,fb_starter.email_tag(email,code))->>'code'=(select connect_code from public.organizations where id=org);
+  assert public.rf_invitation(code,subject,fb_starter.email_tag('wrong@example.invalid',code)) is null;
+  assert not public.receive_family_starter(code,array['aftercare','admission'],subject,fb_starter.email_tag(email,code));
   assert not public.receive_family_starter(code,array['home'],subject,null);
   assert not public.receive_family_starter(code,array['home'],subject,fb_starter.email_tag('other@example.invalid',code));
   assert not exists(select from fb_starter.accounts where user_id=u);

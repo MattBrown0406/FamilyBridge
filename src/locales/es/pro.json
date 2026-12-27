@@ -55,7 +55,11 @@
       "expectations": "Pregunten al programa cómo participar, qué información pueden recibir y quién coordinará la atención.",
       "discharge": "Antes del alta, confirmen la próxima cita, el transporte y un contacto alternativo.",
       "personal": "Cada familiar puede elegir una meta personal de recuperación y una fecha para revisarla.",
-      "accountability": "Revisen un acuerdo cada semana. Decidan quién hará el seguimiento y qué hacer si no se cumple."
+      "accountability": "Revisen un acuerdo cada semana. Decidan quién hará el seguimiento y qué hacer si no se cumple.",
+      "acceptance": "Confirmen con el programa la fecha de ingreso, la disponibilidad y el plan de viaje.",
+      "admission": "Confirmen quién hablará con el equipo de tratamiento y programen una reunión familiar.",
+      "transition": "Revisen el plan de alta, el transporte y la primera cita de seguimiento.",
+      "aftercare": "Revisen la asistencia al cuidado posterior, los límites familiares y la próxima reunión de apoyo."
     },
     "unlink": "Desvincular mi cuenta de ReferralFit",
     "unlinkWarning": "Se borrarán tus borradores y códigos de ReferralFit y dejarás de compartir el progreso de todas las familias. Se conservarán las tareas asignadas.",
