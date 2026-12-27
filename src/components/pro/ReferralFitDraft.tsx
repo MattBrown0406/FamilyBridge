@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Text } from 'react-native';
 import { Button, Card, Small } from '@/components/ui';
-import { readStarter, type StarterTopic } from '@/lib/starterTopics';
+import { readStarter, suggestedStep, type PlanStep, type StarterTopic } from '@/lib/starterTopics';
 import { supabase } from '@/lib/supabase';
 import { colors, space } from '@/theme';
 
@@ -15,7 +15,7 @@ export function ReferralFitDraft({
 }: {
   link: string;
   hasDraft: boolean;
-  fill: (title: string) => void;
+  fill: (title: string, guidance: string, due: 'tomorrow' | 'in3' | 'week') => void;
 }) {
   const { t } = useTranslation('pro');
   const [confirmUnlink, askUnlink] = useState(false);
@@ -25,6 +25,7 @@ export function ReferralFitDraft({
   const [code, setCode] = useState('');
   const [pending, hold] = useState(false);
   const [expires, until] = useState('');
+  const [choices, select] = useState<Partial<Record<StarterTopic, PlanStep>>>({});
   const [topics, setTopics] = useState<StarterTopic[]>([]);
   const lock = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -36,6 +37,12 @@ export function ReferralFitDraft({
       if (timer.current) clearTimeout(timer.current);
     };
   }, []);
+  function refreshWhenIdle() {
+    if (!alive.current) return;
+    // A topic selection or dismissal can still be awaiting its server check.
+    if (lock.current) timer.current = setTimeout(refreshWhenIdle, 1000);
+    else void run('read');
+  }
   async function run(action: 'issue' | 'clear' | 'read') {
     if (!supabase || lock.current) return;
     lock.current = true;
@@ -47,6 +54,7 @@ export function ReferralFitDraft({
       if (error || !data) throw Error();
       const list = readStarter(data.topics);
       if (timer.current) clearTimeout(timer.current);
+      if (!list.length) select({});
       setTopics(list);
       until(data.expires || '');
       const active = !!data.expires && !list.length;
@@ -56,11 +64,10 @@ export function ReferralFitDraft({
       // Recheck before the user moves a draft into the editable form. This is
       // a transient preview. Hide it if access cannot be verified again.
       if (action === 'issue' || data.expires)
-        timer.current = setTimeout(() => {
-          void run('read');
-        }, 30000);
+        timer.current = setTimeout(refreshWhenIdle, 30000);
     } catch {
       fail(true);
+      until('');
       setCode('');
       setTopics([]);
       hold(false);
@@ -122,7 +129,12 @@ export function ReferralFitDraft({
       const { data, error } = await supabase.rpc('family_starter', { p_link: link, p_action: 'read' });
       if (!alive.current) return;
       if (error || data?.expires !== expires || !readStarter(data?.topics).includes(topic)) throw Error();
-      fill(t(`starter.tasks.${topic}`));
+      const kind = choices[topic] ?? suggestedStep(topic);
+      fill(
+        t(`starter.tasks.${topic}`),
+        t(`starter.plan.${kind}Guide`),
+        kind === 'checkin' ? 'week' : kind === 'boundary' ? 'tomorrow' : 'in3',
+      );
     } catch {
       fail(true);
       setTopics([]);
@@ -155,6 +167,8 @@ export function ReferralFitDraft({
       {pending && !code && <Small>{t('starter.pending')}</Small>}
       {topics.length ? (
         <>
+          <Small>{t('starter.plan.heading')}</Small>
+          <Small>{t('starter.plan.intro')}</Small>
           <Small>{t('starter.review')}</Small>
           {hasDraft && <Small>{t('starter.existing')}</Small>}
           {topics.map((topic, index) => (
@@ -162,6 +176,17 @@ export function ReferralFitDraft({
               <Small>
                 {index + 1} / {topics.length}
               </Small>
+              {(['goal', 'boundary', 'checkin'] as const).map((kind) => (
+                <Button
+                  key={kind}
+                  small
+                  disabled={busy || hasDraft}
+                  kind={(choices[topic] ?? suggestedStep(topic)) === kind ? 'primary' : 'secondary'}
+                  title={t(`starter.plan.${kind}`)}
+                  onPress={() => select((old) => ({ ...old, [topic]: kind }))}
+                />
+              ))}
+              <Small>{t(`starter.plan.${choices[topic] ?? suggestedStep(topic)}Guide`)}</Small>
               <Button
                 small
                 kind="secondary"
@@ -237,8 +262,10 @@ function ProgressPermission({ link }: { link: string }) {
   // than the native timer limit, so only schedule the short code expiry.
   useEffect(() => {
     if (!status?.code || !status.expires) return;
-    const timer = setTimeout(() => set(current => current === status ? undefined : current),
-      Math.max(0, Date.parse(status.expires) - Date.now()));
+    const timer = setTimeout(
+      () => set((current) => (current === status ? undefined : current)),
+      Math.max(0, Date.parse(status.expires) - Date.now()),
+    );
     return () => clearTimeout(timer);
   }, [status]);
   async function run(action: 'read' | 'issue' | 'stop') {

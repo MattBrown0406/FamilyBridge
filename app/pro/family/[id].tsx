@@ -83,6 +83,7 @@ export default function FamilyFile() {
   // With the link gone there is nothing to go back to the text for.
   useUnsavedGuard(dirty && !!row);
   const recapOpen = useState<string | null>(null);
+  const taskEdit = useTaskEdit();
   const taskWho = useState<string>('family');
   const taskDue = useState<(typeof DUE)[number]>('in3');
   const chatReply = useState<ChatMessage | null>(null);
@@ -197,7 +198,7 @@ export default function FamilyFile() {
       {tab === 'documents' ? <ProDocuments row={row} /> : null}
       {tab === 'intake' ? <ProIntake row={row} /> : null}
       {tab === 'reports' ? <ProReports row={row} /> : null}
-      {tab === 'tasks' ? <Tasks row={row} draft={draft(`task:${id}`)} who={taskWho} due={taskDue} /> : null}
+      {tab === 'tasks' ? <Tasks edit={taskEdit} row={row} draft={draft(`task:${id}`)} guidance={draft(`taskGuidance:${id}`)} who={taskWho} due={taskDue} /> : null}
       {tab === 'messages' ? (
         <View style={{ gap: space(3) }}>
           <Small>{(() => { const h = medianReplyHours(row.messages); return h === null ? t('replyNone') : t('replyStat', { hours: Math.max(1, Math.round(h)) }); })()}</Small>
@@ -484,7 +485,17 @@ function Plan({ row: r, guidanceDraft }: { row: CaseRow; guidanceDraft: Draft })
   );
 }
 
-function Tasks({ row: r, draft, who: whoState, due: dueState }: { row: CaseRow; draft: Draft; who: [string, Dispatch<SetStateAction<string>>]; due: [(typeof DUE)[number], Dispatch<SetStateAction<(typeof DUE)[number]>>] }) {
+// Keep the lock above the tabs. A delayed topic check must not change
+// the audience, deadline or guidance of an intervening manual edit.
+function useTaskEdit() {
+  const [saving, setSaving] = useState(false);
+  const [notSaved, setNotSaved] = useState(false);
+  const lock = useRef(false);
+  const version = useRef(0);
+  return { saving, setSaving, notSaved, setNotSaved, lock, version };
+}
+
+function Tasks({ edit, row: r, draft, guidance, who: whoState, due: dueState }: { edit: ReturnType<typeof useTaskEdit>; row: CaseRow; draft: Draft; guidance: Draft; who: [string, Dispatch<SetStateAction<string>>]; due: [(typeof DUE)[number], Dispatch<SetStateAction<(typeof DUE)[number]>>] }) {
   const { t } = useTranslation('pro');
   const { mode } = useFamily();
   const { pro, update, staffName } = usePro();
@@ -494,38 +505,66 @@ function Tasks({ row: r, draft, who: whoState, due: dueState }: { row: CaseRow; 
   const ppl = people;
   const nameOf = memberName;
   const [title, setTitle] = draft;
+  const [detail, setDetail] = guidance;
   const [who, setWho] = whoState;
   const [due, setDue] = dueState;
-  const [notSaved, setNotSaved] = useState(false);
+  const { saving, setSaving, notSaved, setNotSaved, lock, version } = edit;
+  const revision = version.current;
+  function change(action: () => void) {
+    if (lock.current) return;
+    version.current++;
+    setNotSaved(false);
+    action();
+  }
   const add = async () => {
     const typed = title.trim();
-    if (!typed) return;
-    const off = DUE_OFFSET[due];
-    setTitle('');
+    if (!typed || lock.current || revision !== version.current) return;
+    lock.current = true;
+    version.current++;
+    setSaving(true);
     setNotSaved(false);
-    const outcome = await update((s) => ({
-      ...s,
-      tasks: [...s.tasks, { id: uid(), familyId: r.c.link.familyId, orgId: s.org.id, assignedMemberId: who === 'family' ? undefined : who, title: typed, dueDay: off === null ? undefined : dayKey(addDays(new Date(), off)), createdByStaffId: s.meId, createdAt: new Date().toISOString() }],
-    }));
-    if (outcome === 'refused') {
-      setTitle((now) => restoreDraft(now, typed));
+    const off = DUE_OFFSET[due];
+    try {
+      const outcome = await update((s) => ({
+        ...s,
+        tasks: [...s.tasks, { id: uid(), familyId: r.c.link.familyId, orgId: s.org.id, assignedMemberId: who === 'family' ? undefined : who, title: typed, detail: detail.trim() || undefined, dueDay: off === null ? undefined : dayKey(addDays(new Date(), off)), createdByStaffId: s.meId, createdAt: new Date().toISOString() }],
+      }));
+      if (outcome === 'refused') setNotSaved(true);
+      else {
+        setTitle('');
+        setDetail('');
+      }
+    } catch {
       setNotSaved(true);
+    } finally {
+      lock.current = false;
+      setSaving(false);
     }
   };
   return (
     <View style={{ gap: space(4) }}>
       {mode === 'pro' && r.c.link.kind !== 'crisis' && r.c.link.scopes.plan && (
-        <ReferralFitDraft key={r.c.link.id + pro?.meId} link={r.c.link.id} hasDraft={!!title.trim()}
-          fill={(text) => setTitle((current) => current.trim() ? current : text)} />
+        <ReferralFitDraft key={r.c.link.id + pro?.meId} link={r.c.link.id} hasDraft={!!title.trim() || !!detail.trim()}
+          fill={(text, advice, suggestedDue) => {
+            if (title.trim() || detail.trim() || lock.current || revision !== version.current) return;
+            version.current++;
+            setNotSaved(false);
+            setTitle(current=>current.trim()?current:text);
+            if(advice) setDetail(current=>current.trim()?current:advice);
+            if(suggestedDue) setDue(suggestedDue);
+            setWho('family');
+          }} />
       )}
       <Card style={{ gap: space(3) }}>
-        <Field label={t('newTask')} value={title} onChangeText={(v) => { setTitle(v); setNotSaved(false); }} placeholder={t('taskPlaceholder')} />
+        <Field label={t('newTask')} value={title} editable={!saving} onChangeText={(v) => change(() => setTitle(v))} placeholder={t('taskPlaceholder')} />
+        {!!detail && <Small>{t('starter.plan.confirm')}</Small>}
+        <Field label={t('starter.plan.guidance')} value={detail} editable={!saving} onChangeText={(v) => change(() => setDetail(v))} multiline />
         <Label>{t('assignTo')}</Label>
-        <Chips options={['family', ...ppl.map((p) => p.id)]} value={who} onChange={setWho} labels={{ family: t('wholeFamily'), ...Object.fromEntries(ppl.map((p) => [p.id, p.name])) }} />
+        <Chips options={['family', ...ppl.map((p) => p.id)]} value={who} disabled={saving} onChange={(v) => change(() => setWho(v))} labels={{ family: t('wholeFamily'), ...Object.fromEntries(ppl.map((p) => [p.id, p.name])) }} />
         <Label>{t('dueLabel')}</Label>
-        <Chips options={DUE} value={due} onChange={setDue} labels={Object.fromEntries(DUE.map((d) => [d, t(`dueOptions.${d}`)])) as Record<(typeof DUE)[number], string>} />
+        <Chips options={DUE} value={due} disabled={saving} onChange={(v) => change(() => setDue(v))} labels={Object.fromEntries(DUE.map((d) => [d, t(`dueOptions.${d}`)])) as Record<(typeof DUE)[number], string>} />
         {notSaved ? <Small style={{ color: colors.coralDeep }}>{t('notSavedKept')}</Small> : null}
-        <Button title={t('assign')} icon="add" disabled={!title.trim()} onPress={add} />
+        <Button title={t('assign')} icon="add" disabled={saving || !title.trim()} onPress={add} />
       </Card>
       <TaskList
         tasks={r.tasks}

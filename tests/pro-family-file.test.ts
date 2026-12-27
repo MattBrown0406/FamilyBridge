@@ -6,12 +6,12 @@ import { ALL_OFF, ALL_ON, mountFile } from './helpers/familyFile';
 
 const later = () => { let resolve!: (v: any) => void; const promise = new Promise((r) => { resolve = r; }); return { promise, resolve }; };
 
-test('Tasks: a refused task puts the title back and says so', async () => {
+test('Tasks: a refused task keeps the title and says so', async () => {
   const save = later();
   const f = mountFile({ update: () => save.promise, params: { tab: 'tasks' } });
   f.all().find((n) => n.props?.label === 'newTask').props.onChangeText('Call the program');
   const adding = f.press('assign');
-  assert.equal(f.all().find((n) => n.props?.label === 'newTask').props.value, '');
+  assert.equal(f.all().find((n) => n.props?.label === 'newTask').props.editable, false);
   save.resolve('refused'); await adding;
   assert.equal(f.all().find((n) => n.props?.label === 'newTask').props.value, 'Call the program');
   assert.ok(f.says('notSavedKept'));

@@ -38,3 +38,9 @@ The separate version 4 progress channel exchanges a single-use code for a server
 ## Check before rollout
 
 Run `npm run typecheck`, `npm run typecheck:edge`, `npm test` and `scripts/sql-tests.sh` with a throwaway database. The SQL fixture lives in `supabase/tests/starter/referralfit.test.sql`. In staging, use fictional cases to check wrong or expired codes, replay, revoked plan sharing, staff removal, an existing unsaved title, and a successful draft and assignment. Confirm nothing becomes visible to the family before assignment. Removing the shared secret stops further deliveries.
+
+## First-week planning
+
+Open the draft manually in Tasks. Each approved topic suggests a goal, boundary or check-in. Choose a plan type, then select the task to fill the editable form. Confirm guidance, recipient and due date before assigning. The suggested dates are three days for a goal, tomorrow for a boundary and one week for a check-in. The author can change them. Assignment uses the existing care task and never saves a family agreement.
+
+From an active professional connection with plan sharing, a family member who can act on the open task can write a family goal with one step or propose an if/then boundary. Only the author initially agrees to their proposal. Completing the task is separate. None of the goal, boundary or guidance text is returned to ReferralFit.
