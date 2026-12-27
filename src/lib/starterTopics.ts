@@ -17,8 +17,8 @@ export const starterTopics = [
 export type StarterTopic = (typeof starterTopics)[number];
 export type PlanStep = 'goal' | 'boundary' | 'checkin';
 export function suggestedStep(topic: StarterTopic): PlanStep {
-  if (['boundaries','money','home','enabling'].includes(topic)) return 'boundary';
-  if (['accountability','support','communication','continuity','discharge'].includes(topic)) return 'checkin';
+  if (['boundaries', 'money', 'home', 'enabling'].includes(topic)) return 'boundary';
+  if (['accountability', 'support', 'communication', 'continuity', 'discharge'].includes(topic)) return 'checkin';
   return 'goal';
 }
 export function readStarter(value: unknown): StarterTopic[] {

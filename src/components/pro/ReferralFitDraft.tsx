@@ -25,7 +25,7 @@ export function ReferralFitDraft({
   const [code, setCode] = useState('');
   const [pending, hold] = useState(false);
   const [expires, until] = useState('');
-  const [choices, select] = useState<Partial<Record<StarterTopic,PlanStep>>>({});
+  const [choices, select] = useState<Partial<Record<StarterTopic, PlanStep>>>({});
   const [topics, setTopics] = useState<StarterTopic[]>([]);
   const lock = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -48,7 +48,7 @@ export function ReferralFitDraft({
       if (error || !data) throw Error();
       const list = readStarter(data.topics);
       if (timer.current) clearTimeout(timer.current);
-      if (data.expires !== expires) select({});
+      if (!list.length) select({});
       setTopics(list);
       until(data.expires || '');
       const active = !!data.expires && !list.length;
@@ -125,7 +125,11 @@ export function ReferralFitDraft({
       if (!alive.current) return;
       if (error || data?.expires !== expires || !readStarter(data?.topics).includes(topic)) throw Error();
       const kind = choices[topic] ?? suggestedStep(topic);
-      fill(t(`starter.tasks.${topic}`),t(`starter.plan.${kind}Guide`),kind==='checkin'?'week':kind==='boundary'?'tomorrow':'in3');
+      fill(
+        t(`starter.tasks.${topic}`),
+        t(`starter.plan.${kind}Guide`),
+        kind === 'checkin' ? 'week' : kind === 'boundary' ? 'tomorrow' : 'in3',
+      );
     } catch {
       fail(true);
       setTopics([]);
@@ -167,12 +171,17 @@ export function ReferralFitDraft({
               <Small>
                 {index + 1} / {topics.length}
               </Small>
-              {(['goal','boundary','checkin'] as const).map(kind=>(
-                <Button key={kind} small disabled={busy||hasDraft}
-                  kind={(choices[topic]??suggestedStep(topic))===kind?'primary':'secondary'}
-                  title={t(`starter.plan.${kind}`)} onPress={()=>select(old=>({...old,[topic]:kind}))} />
+              {(['goal', 'boundary', 'checkin'] as const).map((kind) => (
+                <Button
+                  key={kind}
+                  small
+                  disabled={busy || hasDraft}
+                  kind={(choices[topic] ?? suggestedStep(topic)) === kind ? 'primary' : 'secondary'}
+                  title={t(`starter.plan.${kind}`)}
+                  onPress={() => select((old) => ({ ...old, [topic]: kind }))}
+                />
               ))}
-              <Small>{t(`starter.plan.${choices[topic]??suggestedStep(topic)}Guide`)}</Small>
+              <Small>{t(`starter.plan.${choices[topic] ?? suggestedStep(topic)}Guide`)}</Small>
               <Button
                 small
                 kind="secondary"
@@ -248,8 +257,10 @@ function ProgressPermission({ link }: { link: string }) {
   // than the native timer limit, so only schedule the short code expiry.
   useEffect(() => {
     if (!status?.code || !status.expires) return;
-    const timer = setTimeout(() => set(current => current === status ? undefined : current),
-      Math.max(0, Date.parse(status.expires) - Date.now()));
+    const timer = setTimeout(
+      () => set((current) => (current === status ? undefined : current)),
+      Math.max(0, Date.parse(status.expires) - Date.now()),
+    );
     return () => clearTimeout(timer);
   }, [status]);
   async function run(action: 'read' | 'issue' | 'stop') {

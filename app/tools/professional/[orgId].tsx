@@ -367,9 +367,9 @@ function TaskPlan({ task }: { task: CareTask }) {
     const key=id.current;
     try {
       const refused=await save(s=>{
-        const live=s.care?.links.some(l=>l.orgId===task.orgId && l.familyId===task.familyId && l.kind==='ongoing' && l.scopes.plan && isLinkLive(l,serverNowMs()));
+        const live=s.care?.links.some(l=>l.orgId===task.orgId && l.familyId===task.familyId && l.kind==='ongoing' && l.scopes.plan && isLinkLive(l));
         const current=s.care?.tasks.find(x=>x.id===task.id && x.orgId===task.orgId && x.familyId===task.familyId && !x.doneAt);
-        if(!live || !current || current.assignedMemberId!==task.assignedMemberId) throw Error('Task unavailable');
+        if(!live || !current || current.assignedMemberId!==task.assignedMemberId || (s.familyId && s.familyId!==task.familyId)) throw Error('Task unavailable');
         if(kind==='goal'){
           if(s.goals.some(g=>g.id===key))return s;
           return {...s,goals:[...s.goals,{id:key,title:first.trim(),why:'',ownerId:'family',steps:[{text:second.trim(),done:false}]}]};
