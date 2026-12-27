@@ -11,6 +11,11 @@ declare
  v jsonb; a jsonb; record_cmd jsonb; first_id uuid; read_cmd jsonb:='{"op":"read"}';
  day date:=(clock_timestamp() at time zone 'UTC')::date;
 begin
+ assert not exists (
+   select from pg_constraint c where c.connamespace='fb_aftercare'::regnamespace and c.contype='f'
+   and not exists (select from pg_index i where i.indrelid=c.conrelid and i.indkey[0]=c.conkey[1]
+       and i.indisvalid and i.indpred is null)
+ ), 'all historical as well as current references are indexed';
  assert not has_table_privilege('authenticated','fb_aftercare.entries','SELECT');
  assert not has_function_privilege('anon','public.aftercare_progress(uuid,jsonb)','EXECUTE');
  insert into auth.users(id) values(patient),(clinician),(parent_user),(other_user);
@@ -63,7 +68,7 @@ begin
  v:=aftercare_progress(l,read_cmd);
  assert jsonb_array_length(v->'people')=2 and jsonb_array_length(v->'tasks')=2;
  first_id:=(v#>>'{tasks,0,id}')::uuid;
- a:=a||jsonb_build_object('task',first_id);
+ a:=a||jsonb_build_object('task',first_id,'sharingVersion',0);
  record_cmd:=a||jsonb_build_object('op','record','revision',0,'due',day,'missed',1,'done',1,'confirmed',true);
  for v in select * from (values(record_cmd-'confirmed'),(record_cmd||jsonb_build_object('due',day+7)),
    (record_cmd||'{"missed":3}'::jsonb)) tests(cmd) loop
@@ -82,6 +87,8 @@ begin
  v:=aftercare_progress(l,read_cmd);
  assert jsonb_array_length(v->'tasks')=1 and v::text not like '%Private session%';
  assert v#>>array['tasks','0','entries',day::text,'missed']='1';
+ assert v#>>array['tasks','0','entries',day::text,'missedOn']=day::text;
+ assert v->>'sharingVersion' is null;
  assert aftercare_progress(l,record_cmd) is null;
  perform set_config('request.jwt.claim.sub',clinician::text,true);
  assert aftercare_progress(l,read_cmd)->'tasks'='[]'::jsonb;
@@ -95,15 +102,23 @@ begin
  perform set_config('request.jwt.claim.sub',clinician::text,true);
  assert aftercare_progress(l,read_cmd)->'tasks'='[]'::jsonb;
  perform set_config('request.jwt.claim.sub',patient::text,true);
- perform aftercare_progress(l,a||jsonb_build_object('op','share','on',true,'person',pro));
+ -- A second device is still holding a grant confirmation from before withdrawal.
+ assert aftercare_progress(l,a||jsonb_build_object('op','share','on',true,'person',pro)) is null,
+   'a delayed grant must not restore permission after withdrawal';
+ v:=aftercare_progress(l,read_cmd);
+ a:=a||jsonb_build_object('sharingVersion',v->'sharingVersion');
+ assert aftercare_progress(l,a||jsonb_build_object('op','share','on',true,'person',pro)) is not null;
  v:=aftercare_progress(l,record_cmd||jsonb_build_object('revision',1,'missed',0,'done',3));
  assert v#>>array['tasks','0','entries',day::text,'done']='3';
+ assert v#>>array['tasks','0','entries',day::text,'missedOn'] is null;
  reset role;
  update info_releases set revoked_at=clock_timestamp() where id=release;
  perform set_config('request.jwt.claim.sub',parent_user::text,true);
  assert aftercare_progress(l,read_cmd) is null;
  perform set_config('request.jwt.claim.sub',patient::text,true);
  perform aftercare_progress(l,a||'{"op":"stop"}'::jsonb);
+ assert aftercare_progress(l,a||jsonb_build_object('op','share','on',true,'person',pro)) is null,
+   'stop-all invalidates pending grant confirmations';
  perform set_config('request.jwt.claim.sub',clinician::text,true);
  assert aftercare_progress(l,read_cmd)->'tasks'='[]'::jsonb;
  update program_enrollments set primary_care=false where link_id=l;

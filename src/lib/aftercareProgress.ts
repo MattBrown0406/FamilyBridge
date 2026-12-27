@@ -10,6 +10,7 @@ export interface Commitment {
 export interface CheckIn {
   done: number;
   missed: number;
+  missedOn?: string | null;
   revision: number;
 }
 export interface Tracked extends Commitment {
@@ -26,6 +27,7 @@ export interface CarePlan {
   role: 'self' | 'family' | 'provider';
   publish: boolean;
   published: boolean;
+  sharingVersion: number | null;
   ai: boolean;
   ttl: number;
   tasks: Tracked[];
@@ -74,8 +76,17 @@ export function totals(rows: Occurrence[]) {
     unknown += r.unknown;
   }
   const known = done + missed;
-  return { done, missed, unknown, due: known + unknown, known, rate: known ? Math.round((100 * done) / known) : null };
+  const percent = known ? (100 * done) / known : null;
+  // Preserve partial completion at the extremes even for large plans.
+  const rate = percent !== null && percent >= 1 && percent <= 99 ? Math.round(percent) : percent;
+  return { done, missed, unknown, due: known + unknown, known, rate };
 }
+export function rateLabel(rate: number) {
+  if (rate > 0 && rate < 1) return '<1';
+  if (rate > 99 && rate < 100) return '>99';
+  return String(rate);
+}
+
 export interface Period {
   start: string;
   end: string;
@@ -129,7 +140,10 @@ export function reports(plan: CarePlan) {
     latest.byTask.every((row, i) => row.due === prior.byTask[i].due)
   );
   const open = due.filter((r) => r.due === today && r.unknown);
-  const recent = due.filter((r) => r.due >= move(today, -6) && r.missed);
+  const since = move(today, -6);
+  const recent = due
+    .filter((r) => r.missed && (r.missedOn ?? r.due) >= since)
+    .sort((a, b) => (b.missedOn ?? b.due).localeCompare(a.missedOn ?? a.due));
   const gaps = due.filter((r) => r.due < today && r.unknown);
   return {
     weeks,

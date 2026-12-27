@@ -130,8 +130,10 @@ Deno.serve(async (req) => {
       items: items.map(({ label, source, first, last, interval, target }) => ({
         label,
         source,
-        first,
-        last,
+        // Single occurrences only expose one date in the editor. Conflicting
+        // dates need human input rather than an arbitrary choice.
+        first: interval === 0 && last && first !== last ? '' : first,
+        last: interval === 0 ? first : last,
         interval,
         target,
       })),

@@ -20,6 +20,7 @@ create table fb_aftercare.episodes (
  verified timestamptz not null default clock_timestamp(),
  expires timestamptz not null check(isfinite(expires) and expires>verified),
  retired timestamptz,
+ sharing_version integer not null default 0,
  published timestamptz,
  reviewer uuid
 );
@@ -59,9 +60,20 @@ create table fb_aftercare.entries (
  due date not null,
  done int not null check(done>=0),
  missed int not null check(missed>=0),
+ missed_on date,
+ check((missed>0)=(missed_on is not null)),
  revision int not null default 1,
  primary key(task,due)
 );
+-- Revocation and deletion must be fast even with many historical episodes.
+-- The unique indexes above cover only current authorizations.
+create index aftercare_by_link on fb_aftercare.episodes(link_id);
+create index aftercare_by_clearance on fb_aftercare.episodes(clearance_id);
+create index aftercare_by_member on fb_aftercare.episodes(member_id);
+create index aftercare_by_episode on fb_aftercare.people(episode);
+create index aftercare_by_staff on fb_aftercare.people(staff);
+create index aftercare_by_binding on fb_aftercare.people(binding);
+create index aftercare_by_person on fb_aftercare.shares(person);
 alter table fb_aftercare.episodes enable row level security;
 alter table fb_aftercare.people enable row level security;
 alter table fb_aftercare.tasks enable row level security;
@@ -185,13 +197,18 @@ begin
    select * into t from tasks where id=(p_action->>'task')::uuid and episode=e.id;
    if not found then return null; end if;
    if p_action->'on'='true'::jsonb then
-     if not exists(select from recipients(e,l) where id=recipient) then return null; end if;
+     -- Serialize against withdrawal on the locked episode. A stale confirmation
+     -- must never recreate a revoked grant, even after a lost network response.
+     if (p_action->>'sharingVersion')::integer is distinct from e.sharing_version
+        or not exists(select from recipients(e,l) where id=recipient) then return null; end if;
      insert into shares values(t.id,recipient) on conflict do nothing;
    elsif p_action->'on'='false'::jsonb then
      delete from shares where task=t.id and person=recipient;
+     update episodes set sharing_version=sharing_version+1 where id=e.id returning * into e;
    else return null; end if;
  elsif op='stop' and mine then
    delete from shares where task in (select id from tasks where episode=e.id);
+   update episodes set sharing_version=sharing_version+1 where id=e.id returning * into e;
  elsif op='record' and mine then
    select * into t from tasks where id=(p_action->>'task')::uuid and episode=e.id;
    if not found then return null; end if;
@@ -201,8 +218,13 @@ begin
      or (m>0 and (p_action->'confirmed') is distinct from 'true'::jsonb) then raise exception 'invalid check-in'; end if;
    if (p_action->>'revision')::int is distinct from coalesce((select revision from entries where task=t.id and due=d),0)
      then raise exception 'refresh required'; end if;
-   insert into entries(task,due,done,missed) values(t.id,d,n,m)
-     on conflict(task,due) do update set done=excluded.done,missed=excluded.missed,revision=entries.revision+1;
+   -- Historical reports group by due date. The attention list groups by
+   -- confirmation date, without resurfacing a miss on unrelated corrections.
+   insert into entries(task,due,done,missed,missed_on) values(t.id,d,n,m,case when m>0 then today end)
+     on conflict(task,due) do update set done=excluded.done,missed=excluded.missed,
+       missed_on=case when excluded.missed=0 then null
+         when excluded.missed>entries.missed then today else entries.missed_on end,
+       revision=entries.revision+1;
  elsif op is distinct from 'read' then return null;
  end if;
 
@@ -214,14 +236,14 @@ begin
    'role',case when mine then 'self' when sid is not null then 'provider' else 'family' end,
    'publish',review and e.published is null and today<=e.discharge,
    'ai',review and e.published is null and e.ai_evidence is not null and today<=e.discharge,
-   'published',e.published is not null,
+   'published',e.published is not null,'sharingVersion',case when mine then e.sharing_version end,
    'subject',case when mine or review then (select name from family_members where id=e.member_id) end,
    'people',case when mine then coalesce((select jsonb_agg(jsonb_build_object('id',p.id,'name',p.name,
       'provider',p.staff is not null,'until',least(cap,p.until_at)) order by p.name) from recipients(e,l) p),'[]') end,
    'tasks',coalesce((select jsonb_agg(jsonb_build_object('id',a.id,'label',a.label,'first',a.first_due,
      'last',a.last_due,'interval',a.every_days,'target',a.target,
      'shared',case when mine then coalesce((select jsonb_agg(h.person) from shares h where h.task=a.id),'[]') end,
-     'entries',coalesce((select jsonb_object_agg(v.due,jsonb_build_object('done',v.done,'missed',v.missed,'revision',v.revision))
+     'entries',coalesce((select jsonb_object_agg(v.due,jsonb_build_object('done',v.done,'missed',v.missed,'missedOn',v.missed_on,'revision',v.revision))
        from entries v where v.task=a.id),'{}')) order by a.first_due,a.label)
      from tasks a where a.id=any(allowed)),'[]')) into result;
  if cap<=clock_timestamp() then raise exception 'authorization expired'; end if;

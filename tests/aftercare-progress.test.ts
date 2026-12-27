@@ -1,6 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { move, occurrences, reports, validItem, type Tracked, type CarePlan } from '../src/lib/aftercareProgress';
+import {
+  move,
+  occurrences,
+  reports,
+  rateLabel,
+  validItem,
+  type Tracked,
+  type CarePlan,
+} from '../src/lib/aftercareProgress';
 import { loadModule } from './helpers/module';
 
 const start = '2028-02-25';
@@ -26,6 +34,7 @@ function plan(days: number, item = task()): CarePlan {
     role: 'provider',
     publish: false,
     published: true,
+    sharingVersion: null,
     subject: null,
     ai: false,
     ttl: 30,
@@ -217,4 +226,40 @@ test('AI rejects invalid uploads, unapproved access, revocation during extractio
     assert.equal(calls.length, count);
     assert.equal((await response.text()).includes('sponsor'), false);
   }
+});
+
+test('long plans with mixed outcomes never show 100% or 0% by rounding', () => {
+  const t = task();
+  for (let i = 0; i < 365; i++) t.entries[date(i)] = entry(1, 0);
+  t.entries[date(12)] = entry(0, 1);
+  const almostAll = reports(plan(365, t)).current;
+  assert.equal(rateLabel(almostAll.rate!), '>99');
+  assert.ok(almostAll.rate! < 100 && almostAll.rate! > 99);
+  for (let i = 0; i < 365; i++) t.entries[date(i)] = entry(0, 1);
+  t.entries[date(12)] = entry(1, 0);
+  const almostNone = reports(plan(365, t)).current;
+  assert.equal(rateLabel(almostNone.rate!), '<1');
+  assert.ok(almostNone.rate! > 0 && almostNone.rate! < 1);
+});
+
+test('a late confirmation surfaces promptly and a correction clears it', () => {
+  const t = task(0);
+  t.entries[start] = { ...entry(0, 1), missedOn: date(10) };
+  assert.equal(reports(plan(10, t)).recent.length, 1);
+  assert.equal(reports(plan(17, t)).recent.length, 0);
+  t.entries[start] = entry(0, 0);
+  assert.equal(reports(plan(10, t)).recent.length, 0);
+  assert.equal(reports(plan(10, t)).current.unknown, 1);
+});
+
+test('a single deadline can be reviewed when the AI left its redundant end date blank', async () => {
+  const item = { label: 'Contact sponsor', first: start, last: '', interval: 0, target: 1, source: 'once' };
+  const { run } = runEdge({ items: [item] });
+  const result = await (await run()).json();
+  assert.equal(result.items[0].last, start);
+  assert.equal(validItem(result.items[0], start), true);
+  const conflict = runEdge({ items: [{ ...item, last: date(1) }] });
+  const needsReview = await (await conflict.run()).json();
+  assert.equal(needsReview.items[0].first, '');
+  assert.equal(validItem(needsReview.items[0], start), false);
 });

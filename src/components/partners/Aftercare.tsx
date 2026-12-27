@@ -8,6 +8,7 @@ import { DocSource } from '@/components/docs/DocSource';
 import { Body, Button, Card, Chips, Field, H2, Label, Progress, Small } from '@/components/ui';
 import {
   intervals,
+  rateLabel,
   move,
   reports,
   validItem,
@@ -220,23 +221,38 @@ function Review({ plan, link, send, busy, onPicking }: Panel & { link: string; o
           <Card key={i} tint={colors.bridgeSoft} style={gap}>
             <Label>{t('item', { n: i + 1 })}</Label>
             {d.source && <Small>{t('source', { phrase: d.source })}</Small>}
-            <Field label={t('action')} maxLength={120} value={d.label} onChangeText={(label) => edit({ label })} />
+            <Field
+              editable={!busy}
+              label={t('action')}
+              maxLength={120}
+              value={d.label}
+              onChangeText={(label) => edit({ label })}
+            />
             <Chips
+              disabled={busy}
               options={intervals.map(String)}
               value={String(d.interval)}
               labels={Object.fromEntries(intervals.map((n) => [n, t('repeat.' + n)]))}
               onChange={(n) => edit({ interval: +n, last: +n ? (d.last === d.first ? '' : d.last) : d.first })}
             />
             <Field
+              editable={!busy}
               label={t('first')}
               value={d.first}
               maxLength={10}
               onChangeText={(first) => edit({ first, ...(!d.interval ? { last: first } : {}) })}
             />
             {!!d.interval && (
-              <Field label={t('last')} value={d.last} maxLength={10} onChangeText={(last) => edit({ last })} />
+              <Field
+                editable={!busy}
+                label={t('last')}
+                value={d.last}
+                maxLength={10}
+                onChangeText={(last) => edit({ last })}
+              />
             )}
             <Field
+              editable={!busy}
               label={t('target')}
               keyboardType="number-pad"
               value={String(d.target || '')}
@@ -376,7 +392,7 @@ function Dashboard(panel: Panel) {
             </Small>
           )}
           <Card style={gap} tint={colors.bridgeSoft}>
-            <H2>{stats.rate == null ? t('notEnough') : t('rate', { n: stats.rate })}</H2>
+            <H2>{stats.rate == null ? t('notEnough') : t('rate', { n: rateLabel(stats.rate) })}</H2>
             {stats.rate != null && <Progress value={stats.rate / 100} />}
             <Body>{counts(stats)}</Body>
             <Small>{t('coverage', { known: stats.known, due: stats.due })}</Small>
@@ -387,7 +403,7 @@ function Dashboard(panel: Panel) {
             <View key={row.task.id} style={gap}>
               <Schedule task={row.task} />
               <Body>{row.due ? counts(row) : t('notDue')}</Body>
-              {row.rate !== null && <Small>{t('rate', { n: row.rate })}</Small>}
+              {row.rate !== null && <Small>{t('rate', { n: rateLabel(row.rate) })}</Small>}
             </View>
           ))}
         </>
@@ -422,16 +438,20 @@ function Dashboard(panel: Panel) {
                 const on = !!task.shared?.includes(p.id);
                 return (
                   <View key={task.id} style={gap}>
-                    <Body>
-                      {task.label} · {t(on ? 'shared' : 'hidden')}
-                    </Body>
+                    <Schedule task={task} />
+                    <Body>{t(on ? 'shared' : 'hidden')}</Body>
                     <ConfirmButton
-                      key={String(on)}
+                      key={String(on) + '/' + plan.sharingVersion}
                       kind="secondary"
                       disabled={busy}
                       title={t(on ? 'revoke' : 'share')}
-                      message={t(on ? 'revokeConfirm' : 'shareConfirm', { name: p.name, label: task.label })}
-                      onConfirm={() => send({ op: 'share', task: task.id, person: p.id, on: !on })}
+                      message={t(on ? 'revokeConfirm' : 'shareConfirm', {
+                        name: p.name,
+                        label: task.label + ' · ' + fmtDayYear(task.first),
+                      })}
+                      onConfirm={() =>
+                        send({ op: 'share', task: task.id, person: p.id, on: !on, sharingVersion: plan.sharingVersion })
+                      }
                     />
                   </View>
                 );
