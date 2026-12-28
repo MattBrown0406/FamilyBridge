@@ -32,9 +32,16 @@ begin
  assert public.rf_care(n,sub,proof,tag,'invite',inv) is null;
  perform set_config('request.jwt.claim.sub',par::text,true);
  assert public.rf_member_plan(f,'allow',g)->>'ok'='true';
- ticket:=public.rf_care(n,sub,proof,tag,'invite',inv)->>'code';
+ entry:=public.rf_care(n,sub,proof,tag,'invite',inv);
+ assert public.rf_care(n,sub,proof,tag,'invite',inv) is null;
+ inv:=inv||jsonb_build_object('revision',entry->>'revision');
+ entry:=public.rf_care(n,sub,proof,tag,'invite',inv);
+ assert public.rf_care(n,sub,proof,tag,'cancel',inv) is null;
+ assert public.rf_care(n,sub,proof,tag,'sent',inv) is null;
+ inv:=inv||jsonb_build_object('revision',entry->>'revision');
+ ticket:=entry->>'code';
  assert length(ticket)=12;
- assert public.rf_care(n,sub,proof,tag,'sent',inv||jsonb_build_object('code',ticket))->>'ok'='true';
+ assert public.rf_care(n,sub,proof,tag,'sent',inv)->>'ok'='true';
  perform set_config('request.jwt.claim.sub',guest::text,true);
  assert public.join_family(ticket,'Example','sibling','')=f;
  select id into mid from public.family_members where user_id=guest and status='pending';

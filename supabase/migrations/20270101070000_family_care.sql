@@ -11,7 +11,7 @@ create table fb_starter.plans (
 );
 create table fb_starter.invitations (
  plan uuid references fb_starter.plans on delete cascade, slot text not null, job text not null,
- code_hash bytea unique, issued timestamptz not null default now(), sent timestamptz, expires timestamptz not null,
+ revision uuid not null default gen_random_uuid(), code_hash bytea unique, issued timestamptz not null default now(), sent timestamptz, expires timestamptz not null,
  member uuid references public.family_members on delete cascade, primary key(plan,slot), unique(plan,member)
 );
 create table fb_starter.reflections (
@@ -278,29 +278,33 @@ begin
       from fb_starter.steps s where s.plan=p.id and s.approved is not null
        and s.stage in ('scheduled','refusal','acceptance','admission','transition','aftercare')),'[]'),
     'waiting',(select count(*) from fb_starter.pending_steps(p.id)),
-    'invitations',coalesce((select jsonb_agg(jsonb_build_object('slot',i.slot,'job',i.job,'sent',i.sent,'expires',i.expires,
+    'invitations',coalesce((select jsonb_agg(jsonb_build_object('slot',i.slot,'revision',i.revision,'job',i.job,'sent',i.sent,'expires',i.expires,
        'state',case when m.status='active' then 'joined' when m.id is not null then 'approval'
         when i.expires<=now() then 'expired' when i.sent is not null then 'sent' else 'prepared' end))
       from fb_starter.invitations i left join public.family_members m on m.id=i.member where i.plan=p.id),'[]'));
  end if;
  if p_action in ('invite','sent','cancel') and slot_id ~ '^[0-9a-f]{64}$' then
+   -- Compare the version the professional saw. A stale device must never cancel,
+   -- confirm or replace a newer link, and a link is never returned a second time.
+   if (select revision::text from fb_starter.invitations where plan=p.id and slot=slot_id for update)
+      is distinct from (p_input->>'revision') then return null; end if;
    if p_action='cancel' then
      delete from fb_starter.invitations where plan=p.id and slot=slot_id and member is null;
      return jsonb_build_object('ok',found);
    end if;
    if not p.invitations then return null; end if;
    if p_action='sent' then
-     update fb_starter.invitations set sent=now() where plan=p.id and slot=slot_id and member is null
-       and expires>now() and code_hash=sha256(convert_to(p_input->>'code','UTF8'));
+     update fb_starter.invitations set sent=coalesce(sent,now()) where plan=p.id and slot=slot_id and member is null
+       and expires>now();
      return jsonb_build_object('ok',found);
    end if;
    if p_input->>'job' in ('coordinator','support','transport','boundaries','participant') then
      code:=upper(left(replace(gen_random_uuid()::text,'-',''),12));
      insert into fb_starter.invitations(plan,slot,job,code_hash,expires)
       values(p.id,slot_id,p_input->>'job',sha256(convert_to(code,'UTF8')),now()+interval '7 days')
-      on conflict(plan,slot) do update set job=excluded.job,issued=now(),code_hash=excluded.code_hash,
+      on conflict(plan,slot) do update set revision=excluded.revision,job=excluded.job,issued=now(),code_hash=excluded.code_hash,
        sent=null,expires=excluded.expires where fb_starter.invitations.member is null;
-     if found then return jsonb_build_object('code',code); end if;
+     if found then return jsonb_build_object('code',code,'revision',(select revision from fb_starter.invitations where plan=p.id and slot=slot_id)); end if;
    end if;
    return null;
  end if;
