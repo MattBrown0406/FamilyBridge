@@ -137,6 +137,7 @@ create temp table perm_functions (signature text primary key, access text not nu
 insert into perm_functions(signature, access) values
   -- ReferralFit. Only server callers may receive a draft or exchange progress.
   ('dismiss_rf_task(p_link uuid, p_topic text, p_expires timestamp with time zone)', 'authenticated'),
+  ('rf_invitation(p_nonce text, p_subject text, p_proof text, p_practice text)', 'server'),
   ('exchange_rf_progress(p_action text, p_token text, p_subject text, p_proof text)', 'server'),
   ('family_starter(p_link uuid, p_action text)', 'authenticated'),
   ('manage_rf_progress(p_link uuid, p_action text, p_authorized boolean)', 'authenticated'),
