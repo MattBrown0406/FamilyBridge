@@ -56,3 +56,11 @@ For an active family with plan sharing, open **Tasks → Open ReferralFit draft*
 Use two nonproduction projects. Run the ordered repository migrations on a clean database and run `scripts/connected-care-check.sql` before connecting the two test functions. A failed hosted branch replay may list the whole-app and year-end audits as applied while missing `pro_has_ongoing_link` and `family_links.connected_at`. Restore their actual definitions on the disposable project and verify the later migrations, row policies and authenticated grants. The server-only invitation lookup belongs in the permission matrix.
 
 The hosted exercise used fictional provider and family sign-ins, a separate local test inbox, the existing family connection flow, a one-use draft, a goal, a boundary and task counts before and after completion. A staff column called `digest` conflicted with a progress variable. The follow-up migration disambiguates the name. The hosted test passed after that change, including disconnect. Both disposable branches were removed.
+
+## Intervention groups before admission
+
+After 20270101060000, a verified professional can manually start a private group from an open ReferralFit case before an assessment or placement. A seven-day reference identifies the group in the Provider Inbox. Repeating the request for the same case and provider returns the same pending group and preserves its original topics. Discard it to change the starting topics.
+
+Share the practice invitation separately if needed. The family creates or selects its own family space, approves the ongoing connection and permits plan sharing. In that family's Tasks, open the ReferralFit draft, select the group by reference and confirm the family. This consumes the pending group and creates a private 24-hour draft. Review each task before assignment. Existing drafts and outstanding transfer codes block replacement. Later updates can use the individual transfer code and care milestones.
+
+The service receives an opaque case tag and a bounded list of topic identifiers. No answers or contact information are transferred. Revoking staff membership or unlinking the provider removes pending groups. Progress access requires separate authorization.

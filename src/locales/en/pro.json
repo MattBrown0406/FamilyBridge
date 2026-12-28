@@ -1,4 +1,17 @@
 {
+  "groups": {
+    "open": "ReferralFit intervention groups",
+    "close": "Hide groups",
+    "help": "Match the reference in the ReferralFit case. Open the connected family’s Tasks and ReferralFit draft to attach it. Only you can review these topics until you assign a task.",
+    "empty": "No pending intervention groups.",
+    "ref": "Group {{ref}} · expires {{date}}",
+    "attach": "Use with this family",
+    "check": "Confirm that this family matches the case reference and has agreed to planning. No invitations or assignments will be sent.",
+    "confirm": "Confirm family and open draft",
+    "discard": "Discard group",
+    "discardCheck": "Remove this private draft? Existing family connections and assigned tasks will stay in place.",
+    "error": "Refresh and check your Provider plan, the family’s plan sharing and any existing draft or transfer code."
+  },
   "starter": {
     "plan": {
       "heading": "Build a first-week plan",

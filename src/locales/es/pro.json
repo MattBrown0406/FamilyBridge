@@ -1,4 +1,17 @@
 {
+  "groups": {
+    "open": "Grupos de intervención de ReferralFit",
+    "close": "Ocultar grupos",
+    "help": "Verifica la referencia del caso en ReferralFit. Abre Tareas y el borrador de ReferralFit de la familia conectada para vincularlo. Solo tú puedes revisar estos temas hasta asignar una tarea.",
+    "empty": "No hay grupos pendientes.",
+    "ref": "Grupo {{ref}} · vence el {{date}}",
+    "attach": "Usar con esta familia",
+    "check": "Confirma que la familia corresponde al caso y ha aceptado la planificación. No se enviarán invitaciones ni se asignarán tareas.",
+    "confirm": "Confirmar familia y abrir borrador",
+    "discard": "Descartar grupo",
+    "discardCheck": "¿Eliminar este borrador privado? Se conservan las conexiones y tareas asignadas.",
+    "error": "Actualiza y revisa el plan profesional, los permisos de la familia y cualquier borrador o código existente."
+  },
   "starter": {
     "plan": {
       "heading": "Plan para la primera semana",
