@@ -55,7 +55,11 @@
       "expectations": "Ask the program about family participation, authorized updates and who will coordinate care.",
       "discharge": "Before discharge, confirm the next appointment, transportation and a backup contact.",
       "personal": "Each family member can choose one personal recovery goal and a date to review it.",
-      "accountability": "Set a weekly review of one agreement. Decide who will check in and what to do if it is missed."
+      "accountability": "Set a weekly review of one agreement. Decide who will check in and what to do if it is missed.",
+      "acceptance": "Confirm the admission date, availability and travel plan with the accepting program.",
+      "admission": "Confirm who will speak with the treatment team and schedule a family check-in.",
+      "transition": "Review discharge arrangements, transportation and the first follow-up appointment.",
+      "aftercare": "Check in about aftercare attendance, family boundaries and the next support meeting."
     },
     "unlink": "Unlink my ReferralFit account",
     "unlinkWarning": "This will clear your ReferralFit drafts and codes and stop your progress sharing for all families. Assigned tasks will stay in place.",

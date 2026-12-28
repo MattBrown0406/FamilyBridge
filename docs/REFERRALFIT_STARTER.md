@@ -44,3 +44,15 @@ Run `npm run typecheck`, `npm run typecheck:edge`, `npm test` and `scripts/sql-t
 Open the draft manually in Tasks. Each approved topic suggests a goal, boundary or check-in. Choose a plan type, then select the task to fill the editable form. Confirm guidance, recipient and due date before assigning. The suggested dates are three days for a goal, tomorrow for a boundary and one week for a check-in. The author can change them. Assignment uses the existing care task and never saves a family agreement.
 
 From an active professional connection with plan sharing, a family member who can act on the open task can write a family goal with one step or propose an if/then boundary. Only the author initially agrees to their proposal. Completing the task is separate. None of the goal, boundary or guidance text is returned to ReferralFit.
+
+## Family invitations and care updates
+
+A professional opens the optional handoff from the latest returned assessment in ReferralFit. After mailbox verification, **Prepare FamilyBridge invitation** checks active staff membership, a matching verified account, practice capacity, plan status and existing account binding. Multiple eligible practices require the intended practice's family connect code. The invitation returns only the public practice code and opens the existing family connection flow. The family signs in or creates a family, then decides whether to connect and which scopes to allow. This action does not create a draft or grant progress access.
+
+For an active family with plan sharing, open **Tasks → Open ReferralFit draft** and create a transfer code. The provider may include one current treatment milestone and selected family topics. Acceptance, admission, discharge planning and aftercare each have editable English and Spanish tasks. The provider reviews the draft before assigning anything. A family sharing task counts grants that access separately.
+
+## Staging
+
+Use two nonproduction projects. Run the ordered repository migrations on a clean database and run `scripts/connected-care-check.sql` before connecting the two test functions. A failed hosted branch replay may list the whole-app and year-end audits as applied while missing `pro_has_ongoing_link` and `family_links.connected_at`. Restore their actual definitions on the disposable project and verify the later migrations, row policies and authenticated grants. The server-only invitation lookup belongs in the permission matrix.
+
+The hosted exercise used fictional provider and family sign-ins, a separate local test inbox, the existing family connection flow, a one-use draft, a goal, a boundary and task counts before and after completion. A staff column called `digest` conflicted with a progress variable. The follow-up migration disambiguates the name. The hosted test passed after that change, including disconnect. Both disposable branches were removed.

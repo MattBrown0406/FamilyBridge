@@ -27,7 +27,17 @@ export function ReferralFitDraft({
   const [expires, until] = useState('');
   const [choices, select] = useState<Partial<Record<StarterTopic, PlanStep>>>({});
   const [topics, setTopics] = useState<StarterTopic[]>([]);
+  const previewExpires = useRef('');
   const lock = useRef(false);
+  function resetPreview() {
+    if (timer.current) clearTimeout(timer.current);
+    previewExpires.current = '';
+    select({});
+    setTopics([]);
+    setCode('');
+    until('');
+    hold(false);
+  }
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const alive = useRef(true);
   useEffect(() => {
@@ -54,23 +64,22 @@ export function ReferralFitDraft({
       if (error || !data) throw Error();
       const list = readStarter(data.topics);
       if (timer.current) clearTimeout(timer.current);
-      if (!list.length) select({});
+      const changed = previewExpires.current !== data.expires;
+      if (!list.length || changed) select({});
+      previewExpires.current = data.expires || '';
       setTopics(list);
       until(data.expires || '');
       const active = !!data.expires && !list.length;
       hold(active);
       if (action === 'issue') setCode(data.code);
-      else if (!active) setCode('');
+      else if (!active || changed) setCode('');
       // Recheck before the user moves a draft into the editable form. This is
       // a transient preview. Hide it if access cannot be verified again.
       if (action === 'issue' || data.expires)
         timer.current = setTimeout(refreshWhenIdle, 30000);
     } catch {
       fail(true);
-      until('');
-      setCode('');
-      setTopics([]);
-      hold(false);
+      resetPreview();
     } finally {
       lock.current = false;
       wait(false);
@@ -80,15 +89,12 @@ export function ReferralFitDraft({
     if (!supabase || lock.current || !confirmUnlink) return;
     lock.current = true;
     wait(true);
-    if (timer.current) clearTimeout(timer.current);
+    // A lost response can mean the account was already unlinked.
+    resetPreview();
     try {
       const { data, error } = await supabase.rpc('unlink_referralfit');
       if (!alive.current) return;
       if (error || data !== true) throw Error();
-      setTopics([]);
-      setCode('');
-      until('');
-      hold(false);
       show(false);
     } catch {
       fail(true);
@@ -114,7 +120,7 @@ export function ReferralFitDraft({
       setTopics(readStarter(data.topics));
       until(data.expires || '');
     } catch {
-      setTopics([]);
+      resetPreview();
       fail(true);
     } finally {
       lock.current = false;
@@ -137,7 +143,7 @@ export function ReferralFitDraft({
       );
     } catch {
       fail(true);
-      setTopics([]);
+      resetPreview();
     } finally {
       lock.current = false;
       wait(false);
@@ -214,7 +220,7 @@ export function ReferralFitDraft({
           />
         )
       )}
-      <ProgressPermission link={link} />
+      {!error && <ProgressPermission link={link} />}
       {confirmUnlink ? (
         <>
           <Small>{t('starter.unlinkWarning')}</Small>
@@ -240,12 +246,9 @@ export function ReferralFitDraft({
         kind="ghost"
         title={t('starter.close')}
         onPress={() => {
-          if (timer.current) clearTimeout(timer.current);
+          resetPreview();
           show(false);
           askUnlink(false);
-          setTopics([]);
-          setCode('');
-          hold(false);
         }}
       />
     </Card>
