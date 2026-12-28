@@ -143,6 +143,8 @@ insert into perm_functions(signature, access) values
   ('rf_member_plan(p_link uuid, p_action text, p_plan uuid, p_input jsonb)', 'authenticated'),
   ('rf_plan_review(p_link uuid, p_action text, p_step uuid, p_input jsonb)', 'authenticated'),
   ('rf_plan_notices(p_org uuid)', 'authenticated'),
+  ('preparation_room(p_action text, p_link uuid, p_input jsonb)', 'authenticated'),
+  ('create_invited_family(p_name text, p_member_name text, p_role text, p_relation text)', 'authenticated'),
   ('rf_groups(p_org uuid, p_action text, p_group uuid, p_link uuid)', 'authenticated'),
   ('rf_invitation(p_nonce text, p_subject text, p_proof text, p_practice text)', 'server'),
   ('exchange_rf_progress(p_action text, p_token text, p_subject text, p_proof text)', 'server'),

@@ -1,3 +1,4 @@
+import { PracticeBrief } from '@/components/care/Preparation';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -45,6 +46,7 @@ export default function Caseload() {
         <Text style={styles.greeting}>{greeting}</Text>
       </View>
 
+      <PracticeBrief org={pro.org.id} key={pro.org.id + pro.meId} />
       <PracticePlanNotices pro={pro} />
       <NeedsYouToday rows={rows} pro={pro} />
 

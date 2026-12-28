@@ -186,7 +186,7 @@ export default function Onboarding() {
     // the store would start the count today. No family name typed: "<their name>'s family" (it can be renamed later).
     const helperStart = familyStart(situation);
     const focus = situation ? SITUATION_START[situation].focus ?? null : null;
-    const made = path === 'create' ? await createFamily(familyName.trim() || tf('defaultFamilyName', { name: name.trim() }), you, start, helper ? helperStart : undefined) : null;
+    const made = path === 'create' ? await createFamily(familyName.trim() || tf('defaultFamilyName', { name: name.trim() }), typed && helper ? { ...you, practiceInvite: true } : you, start, helper ? helperStart : undefined) : null;
     const e =
       made ? made.error
       : path === 'join' ? await joinFamily(code, you)

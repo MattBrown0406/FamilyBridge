@@ -39,6 +39,7 @@ export interface CreateFamilyResult {
 }
 
 export interface JoinInfo {
+  practiceInvite?: boolean;
   name: string;
   role: Role;
   relation: string;
@@ -82,7 +83,7 @@ export async function createFamilyIn(ctx: OnboardingCtx, familyName: string, you
   const keepStart = (message: string, familyId?: string) => {
     if (attempts.length) unsavedStart.current = { uid, familyName: familyName.trim(), familyId, attempts, error: friendlyError(message) };
   };
-  const { data: fid, error } = await sb.rpc('create_family', { p_name: familyName.trim(), p_member_name: you.name.trim(), p_role: you.role, p_relation: you.relation.trim() });
+  const { data: fid, error } = await sb.rpc(you.practiceInvite ? 'create_invited_family' : 'create_family', { p_name: familyName.trim(), p_member_name: you.name.trim(), p_role: you.role, p_relation: you.relation.trim() });
   if (error && alreadySetUp(error.message)) {
     // A retry after the first attempt went through (e.g. a dropped response): open the family that exists.
     // Its start (date, stage, focus) was never saved. Keep it, so the read below (or, if that one can't reach the
