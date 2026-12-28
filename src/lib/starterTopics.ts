@@ -28,7 +28,8 @@ export function suggestedStep(topic: StarterTopic): PlanStep {
 export function readStarter(value: unknown): StarterTopic[] {
   if (
     !Array.isArray(value) ||
-    value.length > starterTopics.length ||
+    value.length > 15 ||
+    value.filter((item) => ['acceptance', 'admission', 'transition', 'aftercare'].includes(item)).length > 1 ||
     new Set(value).size !== value.length ||
     !value.every((item) => starterTopics.includes(item))
   )

@@ -12,6 +12,13 @@ test('Only recognized topics become task text in either language', () => {
   for (const bad of [['home', 'home'], ['names'], ['support', null], {}, null]) assert.deepEqual(readStarter(bad), []);
 });
 
+test('A draft accepts only one current care stage, including at the 15 item limit', () => {
+  const full = [...starterTopics.slice(0, 14), 'aftercare'];
+  assert.deepEqual(readStarter(full), full);
+  assert.deepEqual(readStarter(['transition', 'admission']), []);
+  assert.deepEqual(readStarter([...full, 'acceptance']), []);
+});
+
 test('An import only fills an empty task draft, with no assignment or write', () => {
   let writes = 0;
   const f = mountFile({
