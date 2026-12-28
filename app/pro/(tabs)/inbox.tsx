@@ -1,3 +1,4 @@
+import { InterventionGroups } from '@/components/pro/InterventionGroups';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
@@ -32,6 +33,7 @@ export default function Inbox() {
       <ProErrorBanner />
       {/* Families who found the practice in "Find a professional" and asked for help (they aren't connected yet). */}
       <DirectoryRequests />
+      <InterventionGroups />
       {threads.length === 0 ? <Empty icon="mail-outline" title={t('inboxEmptyTitle')} body={t('inboxEmptyBody')} /> : null}
       {threads.map(({ r, last }) => {
         const waiting = r.awaitingSince !== null;

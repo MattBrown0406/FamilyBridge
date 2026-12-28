@@ -1,3 +1,4 @@
+import { InterventionGroups } from '@/components/pro/InterventionGroups';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Text } from 'react-native';
@@ -164,6 +165,9 @@ export function ReferralFitDraft({
   return (
     <Card style={{ gap: space(3) }}>
       <Small>{t('starter.help')}</Small>
+      {!topics.length && !pending && !code && !busy && !error && (
+        <InterventionGroups link={link} onAttached={() => void run('read')} />
+      )}
       {error && <Small style={{ color: colors.coralDeep }}>{t('starter.error')}</Small>}
       {!!code && (
         <Text selectable style={{ fontSize: 16, color: colors.ink }}>
