@@ -231,6 +231,18 @@ returns jsonb language sql stable set search_path='' as $$
        from work w where w.assigned_member_id=r.member),'[]')) order by r.at desc) from signals r where r.rn=1),'[]'))
 $$;
 
+-- Personal drafts cannot outlast the permission that made them possible.
+-- Use the same cutoff for review, the case status and the provider inbox.
+create function fb_starter.pending_steps(plan_id uuid)
+returns table(step_id uuid,until_at timestamptz) language sql stable set search_path='' as $$
+ select x.id,least(x.proposed+interval '7 days',case when x.person is not null then g.expires end)
+ from fb_starter.steps x join fb_starter.plans p on p.id=x.plan
+ left join fb_starter.progress g on g.link_id=p.link_id and g.staff_id=p.staff_id and g.paired_at is not null
+ where x.plan=plan_id and x.approved is null and x.proposed>now()-interval '7 days'
+  and (x.person is null or (g.expires>now() and exists(
+   select from fb_starter.reflections r where r.plan=x.plan and r.member=x.person and r.grant_hash=g.key_hash)))
+$$;
+
 -- Server-only bridge. The progress token must belong to this exact attached case.
 create function public.rf_care(p_nonce text,p_subject text,p_proof text,p_tag text,p_action text,p_input jsonb)
 returns jsonb language plpgsql security definer set search_path='' as $$
@@ -265,7 +277,7 @@ begin
     'milestones',coalesce((select jsonb_agg(jsonb_build_object('stage',s.stage,'at',s.approved) order by s.approved desc)
       from fb_starter.steps s where s.plan=p.id and s.approved is not null
        and s.stage in ('scheduled','refusal','acceptance','admission','transition','aftercare')),'[]'),
-    'waiting',(select count(*) from fb_starter.steps where plan=p.id and approved is null and proposed>now()-interval '7 days'),
+    'waiting',(select count(*) from fb_starter.pending_steps(p.id)),
     'invitations',coalesce((select jsonb_agg(jsonb_build_object('slot',i.slot,'job',i.job,'sent',i.sent,'expires',i.expires,
        'state',case when m.status='active' then 'joined' when m.id is not null then 'approval'
         when i.expires<=now() then 'expired' when i.sent is not null then 'sent' else 'prepared' end))
@@ -335,8 +347,9 @@ begin
  if p_action='read' then
    return jsonb_build_object('attached',true,'reference',upper(left(p.id::text,8)),
    'steps',coalesce((select jsonb_agg(jsonb_build_object('id',x.id,'title',x.title,'detail',x.detail,
-      'days',x.days,'stage',x.stage,'recipient',m.name,'expires',x.proposed+interval '7 days') order by x.proposed)
-      from fb_starter.steps x left join public.family_members m on m.id=x.person
+      'days',x.days,'stage',x.stage,'recipient',m.name,'expires',pending.until_at) order by x.proposed)
+      from fb_starter.pending_steps(p.id) pending join fb_starter.steps x on x.id=pending.step_id
+      left join public.family_members m on m.id=x.person
       where x.plan=p.id and x.approved is null),'[]'));
  end if;
  select * into w from fb_starter.steps where id=p_step and plan=p.id and approved is null for update;
@@ -363,7 +376,7 @@ end $$;
 create function public.rf_plan_notices(p_org uuid)
 returns jsonb language sql stable security definer set search_path='' as $$
  select coalesce(jsonb_agg(jsonb_build_object('reference',upper(left(p.id::text,8)),
- 'waiting',(select count(*) from fb_starter.steps x where x.plan=p.id and x.approved is null and x.proposed>now()-interval '7 days'),
+ 'waiting',(select count(*) from fb_starter.pending_steps(p.id)),
  'expires',g.expires,
  'completed',(select max(t.done_at) from fb_starter.steps x join public.care_tasks t on t.id=x.task
      where x.plan=p.id and t.family_id=l.family_id and t.org_id=l.org_id and x.approved>=g.requested_at),

@@ -9,6 +9,9 @@ declare
  step_id uuid:=gen_random_uuid(); answers jsonb; req jsonb; entry jsonb; t uuid;
 begin
  assert not has_function_privilege('authenticated','public.rf_care(text,text,text,text,text,jsonb)','execute');
+ assert not has_function_privilege('authenticated','public.rf_bound_progress(text,text,text,text,text)','execute');
+ assert has_function_privilege('service_role','public.rf_bound_progress(text,text,text,text,text)','execute');
+ assert has_function_privilege('service_role','public.rf_care(text,text,text,text,text,jsonb)','execute');
  assert not has_function_privilege('anon','public.rf_member_plan(uuid,text,uuid,jsonb)','execute');
  assert not has_table_privilege('authenticated','fb_starter.reflections','select');
  insert into auth.users(id,email,email_confirmed_at) values(u,addr,now()),(par,'a'||addr,now()),(guest,'b'||addr,now()),(other_user,'c'||addr,now());
@@ -43,7 +46,7 @@ begin
    raise exception 'replayed invitation';
  exception when others then if sqlerrm='replayed invitation' then raise; end if; end;
  perform set_config('request.jwt.claim.sub',par::text,true);
- update public.family_members set status='active' where id=mid;
+ perform public.approve_member(mid,true);
  assert public.rf_care(n,sub,proof,tag,'status','{}')->'invitations'->0->>'state'='joined';
  perform set_config('request.jwt.claim.sub',u::text,true);
  ticket:=public.manage_rf_progress(f,'issue',true)->>'code';
@@ -81,15 +84,33 @@ begin
  update public.care_tasks set done_at=now(),done_by_member_id=mid where id=t;
  assert public.rf_care(n,sub,proof,tag,'report',v)->'stages'->0->>'done'='1';
  assert public.rf_care(n,sub,proof,tag,'status','{}')->'milestones'->0->>'stage'='scheduled';
- update public.family_links set ai_allowed=true where id=f;
+ perform set_config('request.jwt.claim.sub',par::text,true);
+ perform public.set_link_ai(f,true);
+ perform set_config('request.jwt.claim.sub',guest::text,true);
  assert public.rf_member_plan(f,'checkin',g,answers||'{"consent":true}') ->>'ok'='true';
  assert public.rf_care(n,sub,proof,tag,'propose',req||v) is null;
  entry:=public.rf_care(n,sub,proof,tag,'report',v)->'people'->0;
  assert entry->>'ai'='true' and entry->'history'->1->>'ai'='false';
- update public.family_links set ai_allowed=false where id=f;
- update public.family_links set ai_allowed=true where id=f;
+ perform set_config('request.jwt.claim.sub',par::text,true);
+ perform public.set_link_ai(f,false);
+ perform public.set_link_ai(f,true);
+ perform set_config('request.jwt.claim.sub',guest::text,true);
  assert public.rf_care(n,sub,proof,tag,'report',v)->'people'->0->>'ai'='false';
+ -- A personal proposal expires with the grant even when the seven-day review window is still open.
+ step_id:=gen_random_uuid();
+ req:=req||jsonb_build_object('request',step_id,'at',entry->>'at');
+ assert public.rf_care(n,sub,proof,tag,'propose',req||v)->>'ok'='true';
+ perform set_config('request.jwt.claim.sub',u::text,true);
+ assert jsonb_array_length(public.rf_plan_review(f,'read')->'steps')=1;
+ update fb_starter.progress set expires=now()-interval '1 minute' where link_id=f;
+ assert public.rf_care(n,sub,proof,tag,'report',v) is null;
+ assert public.rf_care(n,sub,proof,tag,'status','{}')->>'waiting'='0';
+ assert public.rf_plan_notices(o)->0->>'waiting'='0';
+ assert jsonb_array_length(public.rf_plan_review(f,'read')->'steps')=0;
+ assert public.rf_plan_review(f,'approve',step_id,req||'{"confirmed":true}') is null;
+ perform set_config('request.jwt.claim.sub',guest::text,true);
  assert public.rf_member_plan(f,'withdraw',g)->>'ok'='true';
+ update fb_starter.progress set expires=now()+interval '1 day' where link_id=f;
  assert public.rf_care(n,sub,proof,tag,'report',v)->'people'='[]'::jsonb;
  update public.family_links set scopes='{"plan":false}' where id=f;
  assert public.rf_care(n,sub,proof,tag,'report',v) is null;

@@ -410,7 +410,8 @@ export function PlanReview({ link }: { link: string }) {
   }
   useEffect(() => {
     if (data) {
-      const timer = setTimeout(() => set(undefined), 300000);
+      const remaining = data.steps?.map((step) => Date.parse(step.expires) - Date.now()) ?? [];
+      const timer = setTimeout(() => set(undefined), Math.max(0, Math.min(300000, ...remaining)));
       return () => clearTimeout(timer);
     }
   }, [data]);
