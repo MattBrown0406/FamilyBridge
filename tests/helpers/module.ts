@@ -159,6 +159,7 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     // Signing out with edits waiting asks first (7.0); screens' tests of other things go straight on.
     if (!(name in deps) && name === '@/components/signOutGuard') return { confirmSignOut: async () => true };
     // The directory's practice-side pieces have their own tests (directory-pro.test.ts).
+    if (!(name in deps) && name === '@/components/care/Preparation') return { Preparation: 'Preparation', PracticeBrief: 'PracticeBrief' };
     if (!(name in deps) && name === '@/components/care/FamilyPlan') return { FamilyPlan: 'FamilyPlan', PlanReview: 'PlanReview', PlanNotices: 'PlanNotices' };
     if (!(name in deps) && name === '@/components/pro/InterventionGroups') return { InterventionGroups: 'InterventionGroups' };
     if (!(name in deps) && name === '@/components/pro/DirectoryRequests') return { DirectoryRequests: 'DirectoryRequests' };

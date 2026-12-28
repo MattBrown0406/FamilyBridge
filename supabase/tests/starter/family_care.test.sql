@@ -27,6 +27,10 @@ begin
  assert public.rf_groups(o,'attach',g,f)->>'ok'='true';
  assert public.rf_care(n,sub,proof,tag,'status','{}')->>'state'='attached';
  assert public.rf_care(n,sub,repeat('0',64),tag,'status','{}') is null;
+ assert public.rf_care(n,sub,repeat('0',64),tag,'prepare','{"checks":{}}') is null;
+ assert public.rf_care(n,sub,proof,tag,'prepare','{"checks":{},"answers":{"x":"secret"}}') is null;
+ assert public.rf_care(n,sub,proof,tag,'prepare','{"checks":{"alignment":"review"},"credibility":true}') ->>'state'='saved';
+ assert public.preparation_room('read',f)#>>'{transfer,summary,credibility}'='true';
  assert public.start_rf_group(n,sub,proof,null,tag,array['preparation']) is null;
  inv:=jsonb_build_object('slot',repeat('7',64),'job','transport');
  assert public.rf_care(n,sub,proof,tag,'invite',inv) is null;

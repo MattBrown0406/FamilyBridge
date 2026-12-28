@@ -1,3 +1,4 @@
+import { Preparation } from '@/components/care/Preparation';
 import { router } from 'expo-router';
 import { useFeature } from '@/lib/featureSwitches';
 import { Ionicons } from '@expo/vector-icons';
@@ -191,6 +192,7 @@ export function Today() {
       </View>
 
       {/* Until this person answers the release of the practice that pays for the family. */}
+      {mode === 'synced' && helper && <Preparation key={me.id} />}
       <ChatReleasePrompt />
       <IntakePrompt />
       <AuthorizationPrompt />

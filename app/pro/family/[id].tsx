@@ -1,3 +1,4 @@
+import { Preparation } from '@/components/care/Preparation';
 import { PlanReview } from '@/components/care/FamilyPlan';
 import { ReferralFitDraft } from '@/components/pro/ReferralFitDraft';
 import { CalendarInvite } from '@/components/partners/CalendarInvite';
@@ -546,7 +547,8 @@ function Tasks({ edit, row: r, draft, guidance, who: whoState, due: dueState }: 
     <View style={{ gap: space(4) }}>
       {mode === 'pro' && r.c.link.kind !== 'crisis' && r.c.link.scopes.plan && (
         <>
-        <PlanReview key={'plan-' + r.c.link.id + pro?.meId} link={r.c.link.id} />
+        <Preparation link={r.c.link.id} key={'prepare-'+r.c.link.id + pro?.meId} />
+      <PlanReview key={'plan-' + r.c.link.id + pro?.meId} link={r.c.link.id} />
         <ReferralFitDraft key={r.c.link.id + pro?.meId} link={r.c.link.id} hasDraft={!!title.trim() || !!detail.trim()}
           fill={(text, advice, suggestedDue) => {
             if (title.trim() || detail.trim() || lock.current || revision !== version.current) return;

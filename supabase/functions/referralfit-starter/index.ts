@@ -32,7 +32,7 @@ Deno.serve(async (req) => {
         !/^[a-f0-9]{32}$/.test(nonce) ||
         typeof tag !== 'string' ||
         !/^[a-f0-9]{64}$/.test(tag) ||
-        !['status', 'shared', 'invite', 'sent', 'cancel', 'report', 'propose'].includes(action) ||
+        !['status', 'shared', 'invite', 'sent', 'cancel', 'report', 'propose', 'prepare'].includes(action) ||
         !payload ||
         typeof payload !== 'object' ||
         Array.isArray(payload)
