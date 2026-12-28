@@ -49,7 +49,7 @@
     "clear": "Descartar borrador o cancelar código",
     "close": "Cerrar",
     "progress": "Consultar el acceso al progreso",
-    "progressHelp": "Esta opción es independiente del borrador. Comparte solo el número de tareas que crees para esta familia desde ahora, incluidas las completadas y vencidas. No incluye nombres, texto ni notas. El profesional podrá actualizar durante 30 días. Usa el código independiente en diez minutos.",
+    "progressHelp": "Obtén permiso documentado para compartir el progreso durante 30 días. Los planes vinculados comparten temas, fechas y recuentos de tareas aprobadas. Las conexiones anteriores comparten recuentos de tareas que crees para esta familia. Cada persona debe autorizar sus respuestas y apodo por separado. Usa el código una sola vez en 10 minutos.",
     "authorize": "Tengo permiso documentado · Crear código de progreso",
     "revoke": "Dejar de compartir el progreso",
     "paired": "Progreso conectado hasta",
@@ -75,7 +75,7 @@
       "aftercare": "Revisen la asistencia al cuidado posterior, los límites familiares y la próxima reunión de apoyo."
     },
     "unlink": "Desvincular mi cuenta de ReferralFit",
-    "unlinkWarning": "Se borrarán tus borradores y códigos de ReferralFit y dejarás de compartir el progreso de todas las familias. Se conservarán las tareas asignadas.",
+    "unlinkWarning": "¿Desvincular todos tus planes de ReferralFit y borrar sus respuestas, invitaciones pendientes, borradores y conexiones de progreso? Se conservan las tareas asignadas.",
     "unlinkConfirm": "Desvincular cuentas",
     "cancel": "Cancelar"
   },

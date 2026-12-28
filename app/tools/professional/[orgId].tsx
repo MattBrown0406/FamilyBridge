@@ -1,3 +1,4 @@
+import { FamilyPlan } from '@/components/care/FamilyPlan';
 import { CalendarInvite } from '@/components/partners/CalendarInvite';
 import { Ionicons } from '@expo/vector-icons';
 import { isLinkLive, serverNowMs } from '@/store/careMap';
@@ -40,7 +41,7 @@ const CRISIS_TABS: readonly Tab[] = ['messages', 'privacy'];
 export default function ProfessionalDetail() {
   const { t } = useTranslation('careTeam');
   const { orgId, tab: initialTab } = useLocalSearchParams<{ orgId: string; tab?: string }>();
-  const { member, me, state } = useFamily();
+  const { member, me, state, mode } = useFamily();
   const urgentIds = useRef(new Map<string, string>());
   const { care, canDecide, sendMessage, sendUrgent, toggleTask, canToggleTask, setScopes, setLinkAi, disconnect } = useCare();
   const [chosenTab, setTab] = useState<Tab>(initialTab === 'tasks' ? 'tasks' : 'messages');
@@ -197,6 +198,8 @@ export default function ProfessionalDetail() {
       ) : null}
 
       {tab === 'tasks' ? (
+        <>
+        {mode==='synced'&&link.kind==='ongoing' && link.scopes.plan && !expired && <FamilyPlan key={link.id+me.id} link={link.id} manager={canDecide}/>}
         <TaskList
           tasks={tasks}
           assigneeName={(x) => (x.assignedMemberId ? (x.assignedMemberId === me.id ? t('common:you') : member(x.assignedMemberId)?.name ?? '') : t('wholeFamily'))}
@@ -206,7 +209,7 @@ export default function ProfessionalDetail() {
           plan={link.kind==='ongoing' && link.scopes.plan && !expired
             ? task=><TaskPlan key={task.id+me.id} task={task}/> : undefined}
           empty={t('noTasks')}
-        />
+        /></>
       ) : null}
 
       {tab === 'sessions' ? (

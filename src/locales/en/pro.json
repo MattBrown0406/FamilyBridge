@@ -49,7 +49,7 @@
     "clear": "Discard draft or cancel code",
     "close": "Close",
     "progress": "Check progress sharing",
-    "progressHelp": "Optional and separate from this draft. Share only counts of tasks you create for this family from now on, including completed and overdue counts. No names, task text or notes. The professional can refresh for 30 days. Use a separate one-time code within 10 minutes.",
+    "progressHelp": "Get documented permission for 30 days of task progress. Attached plans share topics, dates and counts for approved plan tasks. Older connections share counts for tasks you create for this family. Personal check-ins and nicknames require each member’s separate opt-in. Use this one-time code within 10 minutes.",
     "authorize": "I have documented permission · Create progress code",
     "revoke": "Stop progress sharing",
     "paired": "Progress connected until",
@@ -75,7 +75,7 @@
       "aftercare": "Check in about aftercare attendance, family boundaries and the next support meeting."
     },
     "unlink": "Unlink my ReferralFit account",
-    "unlinkWarning": "This will clear your ReferralFit drafts and codes and stop your progress sharing for all families. Assigned tasks will stay in place.",
+    "unlinkWarning": "Disconnect all your ReferralFit plans and delete their check-ins, pending invitations, drafts and progress connections? Assigned tasks remain.",
     "unlinkConfirm": "Unlink accounts",
     "cancel": "Cancel"
   },

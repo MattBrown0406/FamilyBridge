@@ -29,6 +29,7 @@ test('An import only fills an empty task draft, with no assignment or write', ()
   });
   const panel = () => f.all().find((n) => n.type === 'ReferralFitDraft')?.props;
   assert.equal(panel().link, 'l1');
+  assert.equal(f.all().find(n => n.type === 'PlanReview')?.props.link, 'l1');
   panel().fill('Test draft');
   assert.equal(panel().hasDraft, true);
   panel().fill('Should not replace');
@@ -37,7 +38,7 @@ test('An import only fills an empty task draft, with no assignment or write', ()
   for (const props of [{ mode: 'proDemo' }, { link: { scopes: ALL_OFF } }, { link: { kind: 'crisis' } }]) {
     const file = mountFile({ ...props, params: { tab: 'tasks' } });
     assert.equal(
-      file.all().some((n) => n.type === 'ReferralFitDraft'),
+      file.all().some((n) => n.type === 'ReferralFitDraft' || n.type === 'PlanReview'),
       false,
     );
   }

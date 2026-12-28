@@ -138,6 +138,11 @@ insert into perm_functions(signature, access) values
   -- ReferralFit. Only server callers may receive a draft or exchange progress.
   ('dismiss_rf_task(p_link uuid, p_topic text, p_expires timestamp with time zone)', 'authenticated'),
   ('start_rf_group(p_nonce text, p_subject text, p_proof text, p_practice text, p_tag text, p_topics text[])', 'server'),
+  ('rf_care(p_nonce text, p_subject text, p_proof text, p_tag text, p_action text, p_input jsonb)', 'server'),
+  ('rf_bound_progress(p_action text, p_token text, p_subject text, p_proof text, p_tag text)', 'server'),
+  ('rf_member_plan(p_link uuid, p_action text, p_plan uuid, p_input jsonb)', 'authenticated'),
+  ('rf_plan_review(p_link uuid, p_action text, p_step uuid, p_input jsonb)', 'authenticated'),
+  ('rf_plan_notices(p_org uuid)', 'authenticated'),
   ('rf_groups(p_org uuid, p_action text, p_group uuid, p_link uuid)', 'authenticated'),
   ('rf_invitation(p_nonce text, p_subject text, p_proof text, p_practice text)', 'server'),
   ('exchange_rf_progress(p_action text, p_token text, p_subject text, p_proof text)', 'server'),

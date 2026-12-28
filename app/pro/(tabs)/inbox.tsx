@@ -1,3 +1,4 @@
+import { PlanNotices } from '@/components/care/FamilyPlan';
 import { InterventionGroups } from '@/components/pro/InterventionGroups';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -34,6 +35,7 @@ export default function Inbox() {
       {/* Families who found the practice in "Find a professional" and asked for help (they aren't connected yet). */}
       <DirectoryRequests />
       <InterventionGroups />
+      {pro.org?.id && pro.meId && <PlanNotices key={pro.org.id + pro.meId} org={pro.org.id} />}
       {threads.length === 0 ? <Empty icon="mail-outline" title={t('inboxEmptyTitle')} body={t('inboxEmptyBody')} /> : null}
       {threads.map(({ r, last }) => {
         const waiting = r.awaitingSince !== null;
