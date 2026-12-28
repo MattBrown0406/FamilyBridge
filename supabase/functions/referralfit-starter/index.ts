@@ -14,7 +14,7 @@ Deno.serve(async (req) => {
   const expected = encoder.encode(secret);
   if (given.length !== expected.length || !timingSafeEqual(given, expected)) return reply(403);
   try {
-    const parsed = await readJson(req, 2048);
+    const parsed = await readJson(req, 8192);
     if (!parsed.ok) return reply(400);
     const { subject, proof, version } = parsed.value ?? {};
     if (
@@ -25,6 +25,32 @@ Deno.serve(async (req) => {
     )
       return reply(403);
     const provider = { p_subject: subject, p_proof: proof };
+    if (version === 7) {
+      const { nonce, tag, action, payload } = parsed.value;
+      if (
+        typeof nonce !== 'string' ||
+        !/^[a-f0-9]{32}$/.test(nonce) ||
+        typeof tag !== 'string' ||
+        !/^[a-f0-9]{64}$/.test(tag) ||
+        !['status', 'shared', 'invite', 'sent', 'cancel', 'report', 'propose'].includes(action) ||
+        !payload ||
+        typeof payload !== 'object' ||
+        Array.isArray(payload)
+      )
+        return reply(400);
+      const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      const { data, error } = await db.rpc('rf_care', {
+        ...provider,
+        p_nonce: nonce,
+        p_tag: tag,
+        p_action: action,
+        p_input: payload,
+      });
+      if (error || !data) return reply(error ? 503 : 403);
+      return Response.json(data, { headers: { 'Cache-Control': 'no-store' } });
+    }
     if (version === 5 || version === 6) {
       const { nonce, practice } = parsed.value;
       if (
@@ -38,10 +64,19 @@ Deno.serve(async (req) => {
       });
       if (version === 6) {
         const { tag, topics } = parsed.value;
-        if (typeof tag !== 'string' || !/^[a-f0-9]{64}$/.test(tag) || !Array.isArray(topics) ||
-            topics.some(t => typeof t !== 'string')) return reply(400);
+        if (
+          typeof tag !== 'string' ||
+          !/^[a-f0-9]{64}$/.test(tag) ||
+          !Array.isArray(topics) ||
+          topics.some((t) => typeof t !== 'string')
+        )
+          return reply(400);
         const { data, error } = await db.rpc('start_rf_group', {
-          ...provider, p_nonce: nonce, p_practice: practice ?? null, p_tag: tag, p_topics: topics,
+          ...provider,
+          p_nonce: nonce,
+          p_practice: practice ?? null,
+          p_tag: tag,
+          p_topics: topics,
         });
         if (error || !data) return reply(error ? 503 : 403);
         return Response.json(data, { headers: { 'Cache-Control': 'no-store' } });
@@ -56,7 +91,7 @@ Deno.serve(async (req) => {
       return Response.json({ code: data.code }, { headers: { 'Cache-Control': 'no-store' } });
     }
     if (version === 4) {
-      const { progress, token } = parsed.value;
+      const { progress, token, tag } = parsed.value;
       if (
         typeof token !== 'string' ||
         !/^[a-f0-9]{32}$/.test(token) ||
@@ -67,7 +102,12 @@ Deno.serve(async (req) => {
       const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
         auth: { persistSession: false, autoRefreshToken: false },
       });
-      const { data, error } = await db.rpc('exchange_rf_progress', { p_action: progress, p_token: token, ...provider });
+      const { data, error } = await db.rpc('rf_bound_progress', {
+        p_tag: tag ?? null,
+        p_action: progress,
+        p_token: token,
+        ...provider,
+      });
       if (error) return reply(503);
       if (!data) return reply(410);
       return Response.json(data, { headers: { 'Cache-Control': 'no-store' } });

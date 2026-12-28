@@ -1,3 +1,4 @@
+import { PlanReview } from '@/components/care/FamilyPlan';
 import { ReferralFitDraft } from '@/components/pro/ReferralFitDraft';
 import { CalendarInvite } from '@/components/partners/CalendarInvite';
 import { useFeature } from '@/lib/featureSwitches';
@@ -544,6 +545,8 @@ function Tasks({ edit, row: r, draft, guidance, who: whoState, due: dueState }: 
   return (
     <View style={{ gap: space(4) }}>
       {mode === 'pro' && r.c.link.kind !== 'crisis' && r.c.link.scopes.plan && (
+        <>
+        <PlanReview key={'plan-' + r.c.link.id + pro?.meId} link={r.c.link.id} />
         <ReferralFitDraft key={r.c.link.id + pro?.meId} link={r.c.link.id} hasDraft={!!title.trim() || !!detail.trim()}
           fill={(text, advice, suggestedDue) => {
             if (title.trim() || detail.trim() || lock.current || revision !== version.current) return;
@@ -554,6 +557,7 @@ function Tasks({ edit, row: r, draft, guidance, who: whoState, due: dueState }: 
             if(suggestedDue) setDue(suggestedDue);
             setWho('family');
           }} />
+        </>
       )}
       <Card style={{ gap: space(3) }}>
         <Field label={t('newTask')} value={title} editable={!saving} onChangeText={(v) => change(() => setTitle(v))} placeholder={t('taskPlaceholder')} />
