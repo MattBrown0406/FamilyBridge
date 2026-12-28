@@ -36,6 +36,13 @@ begin
   assert not public.receive_family_starter(code,array['alignment'],subject,fb_starter.email_tag(email,code));
   draft:=public.family_starter(link,'read');
   assert draft->'topics'='["money","support"]'::jsonb;
+  code:=public.manage_rf_progress(link,'issue',true)->>'code';
+  draft:=public.exchange_rf_progress('pair',code,subject,fb_starter.email_tag(email,code));
+  assert draft->>'key' is not null;
+  code:=draft->>'key';
+  assert public.exchange_rf_progress('read',code,subject,fb_starter.email_tag(email,code))->>'total'='0';
+  assert public.exchange_rf_progress('stop',code,subject,fb_starter.email_tag(email,code))->>'stopped'='true';
+  assert public.exchange_rf_progress('read',code,subject,fb_starter.email_tag(email,code)) is null;
   perform set_config('request.jwt.claim.sub',gen_random_uuid()::text,true);
   begin
     perform public.family_starter(link,'read');
