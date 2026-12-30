@@ -13,6 +13,7 @@
     "export:web": "expo export --platform web",
     "android": "expo run:android",
     "android:links": "node scripts/android-links.cjs",
+    "android:catalog": "node scripts/check-play-catalog.cjs",
     "android:check": "python3 scripts/check-android.py",
     "android:compile": "python3 scripts/check-android.py --compile",
     "export:android": "expo export --platform android --output-dir dist/android"

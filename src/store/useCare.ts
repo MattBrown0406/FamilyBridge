@@ -295,6 +295,7 @@ export function useCare() {
   };
 
   const crisisStatus = useCallback(async (): Promise<CrisisLineStatus> => {
+    if (androidStoreLocked && !synced && mode !== 'demo') throw new Error('SOS status unavailable');
     if (synced && (!supabase || !state.familyId)) throw new Error('SOS status unavailable');
     if (!synced || !supabase || !state.familyId) {
       const a = state.care?.demoAllowance ?? { includedUsed: false, credits: 0 };
@@ -312,13 +313,14 @@ export function useCare() {
     }
     const d = data as { configured?: boolean; requires_plus?: boolean; premium?: boolean; included_remaining?: number; credits?: number; cycle_ends_at?: string };
     return { configured: !!d.configured, requiresPlus: !!d.requires_plus, premium: !!d.premium, includedRemaining: d.included_remaining ?? 0, credits: d.credits ?? 0, cycleEndsAt: d.cycle_ends_at };
-  }, [synced, state.familyId, state.premium, state.care?.demoAllowance]);
+  }, [mode, synced, state.familyId, state.premium, state.care?.demoAllowance]);
 
   /**
    * Start (or reopen) a 24-hour messaging session with the crisis line. Returns the crisis org id, or `started` when the
    * session started but its org couldn't be read back (the connection dropped): it opens once the link is read.
    */
   const startCrisis = useCallback(async (): Promise<{ orgId?: string; error?: string; started?: boolean }> => {
+    if (androidStoreLocked && mode !== 'demo' && (!synced || !supabase || !state.familyId)) return { error: 'error' };
     if (synced && supabase && state.familyId) {
       const { data: linkId, error } = await supabase.rpc('start_crisis_session', { p_family: state.familyId });
       if (error) {
@@ -365,7 +367,7 @@ export function useCare() {
     });
     if (blocked) return { error: 'purchase-required' };
     return { orgId: DEMO_CRISIS_ORG.id };
-  }, [synced, state.familyId, poll, update]);
+  }, [mode, synced, state.familyId, poll, update]);
 
   /** A purchase from this device whose credit hasn't reached the server yet (so don't offer to buy again). */
   const creditPending = useCallback(() => {

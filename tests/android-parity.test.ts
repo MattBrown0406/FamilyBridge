@@ -194,6 +194,7 @@ test('Android store adapter has no SDK dependency even across restarts and simul
 test('Android SOS store action rejects before reading or changing a payment marker or tagging an identity', async () => {
   const effects: string[] = [];
   const store = loadModule('src/lib/purchases.android.ts', {});
+  let mode = 'synced';
   const { useCare } = loadModule('src/store/useCare.ts', {
     'react': { useCallback: (fn: any) => fn },
     '@react-native-async-storage/async-storage': new Proxy({ __esModule: true, default: {} }, {
@@ -202,11 +203,16 @@ test('Android SOS store action rejects before reading or changing a payment mark
     '@/i18n': {}, '@/lib/chatRelease': {}, '@/lib/codes': {}, '@/lib/errors': {}, '@/lib/id': {},
     '@/lib/scores': { canManageFamily: () => false }, '@/lib/supabase': { supabase: {} },
     '@/store/careMap': {}, '@/lib/purchases': { ...store, getCrisisPackage: async () => effects.push('package') },
-    '@/store/FamilyStore': { useFamily: () => ({ mode: 'synced', state: { familyId: 'fixture', members: [] } }) },
+    '@/store/FamilyStore': { useFamily: () => ({ mode, me: { id: 'm1', role: 'parent' }, state: { familyId: 'fixture', members: [] } }) },
   });
   const care = useCare();
   assert.equal(await care.buyExtraSession(), 'unavailable');
   care.creditArrived();
+  mode = 'offline';
+  const offline = useCare();
+  assert.equal(await offline.buyExtraSession(), 'unavailable');
+  await assert.rejects(offline.crisisStatus(), /unavailable/);
+  assert.deepEqual(await offline.startCrisis(), { error: 'error' });
   assert.deepEqual(effects, []);
 });
 
@@ -217,4 +223,37 @@ test('Android distinguishes muted local reminders from permitted alerts', async 
   const channels = loadModule('src/lib/androidChannel.ts', deps);
   assert.equal(await channels.androidNotificationStatus(), 'allowed');
   assert.equal(await channels.remindersBlocked(), true);
+});
+
+test('Android clears obsolete detailed alarms when the reminder channel has been muted', async () => {
+  const { deps, events, alarms } = device(false, true);
+  const reminders = loadModule('src/lib/reminders.ts', {
+    ...deps, '@/lib/dates': {}, '@/lib/safety': {}, '@/lib/medTimes': {}, '@/lib/todayReminders': {},
+  });
+  await reminders.syncReminders({ familyId: 'f', members: [], medications: [], appointments: [] }, 'a', {});
+  assert.deepEqual(events, ['clear', 'familybridge-reminders']);
+  assert.equal(alarms.length, 0);
+});
+
+test('Android local privacy changes work offline, but never hide an outstanding remote token', async () => {
+  for (const prior of [null, 'old-fixture']) {
+    const { api, deps, events } = device(false);
+    Object.assign(deps['@react-native-async-storage/async-storage'], {
+      getItem: async (key: string) => key.endsWith(':token') ? prior : '0',
+    });
+    Object.assign(api, { dismissAllNotificationsAsync: async () => { events.push('dismiss'); } });
+    api.getPermissionsAsync = async () => ({ granted: true });
+    const push = loadModule('src/lib/push.ts', deps);
+    const privacy = loadModule('src/lib/notificationPrivacy.ts', {
+      ...deps, '@/lib/push': push, react: { useEffect: (fn: any) => fn(), useSyncExternalStore: (_: any, read: any) => read() },
+    });
+    privacy.useNotificationPrivacy();
+    await new Promise(done => setImmediate(done));
+    await privacy.changePrivacy(true, 'a');
+    const state = privacy.useNotificationPrivacy();
+    assert.equal(state.enabled, true);
+    assert.equal(state.failed, !!prior);
+    assert.equal(events.includes('dismiss'), true);
+    assert.equal(events.includes('token'), false);
+  }
 });

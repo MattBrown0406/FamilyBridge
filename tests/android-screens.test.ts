@@ -188,7 +188,10 @@ test('Android practice billing shows owner status with refresh and no store or c
     assert.ok(texts(view()).includes(owner ? 'billing.android.info' : 'billing.ownerOnly'));
     assert.ok(!texts(view()).some(v => ['billing.checkout', 'billing.restore'].includes(v)));
     assert.deepEqual(h.events, owner ? ['status:fixture'] : []);
-    if (owner) await press('billing.android.refresh');
+    if (owner) {
+      const refresh = nodes(view()).find(n => n.props?.title === 'billing.android.refresh').props.onPress;
+      await Promise.all([refresh(), refresh()]);
+    }
     assert.deepEqual(h.events, owner ? ['status:fixture', 'status:fixture', 'refresh'] : []);
   }
 });

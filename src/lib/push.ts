@@ -41,6 +41,12 @@ let generation = 0;
 // The token this device claimed for the person signed in now, and the locale it was claimed with (none after sign-out).
 let claimed: { token: string; locale: 'en' | 'es' } | null = null;
 const localeOf = (lng: string | undefined): 'en' | 'es' => (lng === 'es' ? 'es' : 'en');
+// A local-only install has no remote preference to update. An old token
+// after an upgrade must still surface a registration problem.
+export async function onlyLocalReminders(): Promise<boolean> {
+  if (Platform.OS !== 'android' || Constants.expoConfig?.extra?.androidPushConfigured === true) return false;
+  return !claimed && !(await AsyncStorage.getItem(TOKEN_KEY));
+}
 let pending: Promise<unknown> = Promise.resolve();
 function enqueue<T>(task: () => Promise<T>): Promise<T> {
   const result = pending.then(task);

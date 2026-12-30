@@ -1,0 +1,1 @@
+Consulta el acceso a Family Plus y las sesiones SOS disponibles. Configura avisos y recordatorios por separado. La orientación en vivo muestra sugerencias en pantalla y pausa el micrófono al salir de la app. Si se interrumpe una práctica, las respuestas tardías se muestran sin reproducir audio.
