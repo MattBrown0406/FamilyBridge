@@ -18,6 +18,9 @@
     "body": "Everything else in FamilyBridge works without AI. You can turn AI features off anytime in Family Members, under Privacy & account."
   },
   "safety": "In an emergency, call 911. For a mental-health crisis, call or text 988.",
+  "dataSafety": "Read our Data Safety disclosure",
+  "dataSafetyAccessibility": "Read our Data Safety disclosure, opens the FamilyBridge website",
+  "dataSafetyOpenError": "We couldn't open the Data Safety page. Visit familybridgeapp.com/privacy.",
   "privacy": "Read our privacy policy",
   "agree": "I agree — turn on AI features",
   "notNow": "Not now"
