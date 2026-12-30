@@ -5,6 +5,7 @@
     "body": "El Coach, Live Coaching, la lectura de documentos, los comentarios sobre cartas y Family Insights usan Claude de Anthropic. Si está desactivado, no se envía nada a la IA."
   },
   "privacy": "Política de privacidad",
+  "dataSafety": "Seguridad de los datos",
   "terms": "Términos del servicio",
   "delete": {
     "button": "Eliminar mi cuenta",
