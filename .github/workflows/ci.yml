@@ -56,6 +56,12 @@ jobs:
         run: |
           npm run export:android -- --max-workers 2 --source-maps
           node scripts/check-android-bundle.cjs
+      - name: Verify the Android tester bundle with synthetic flags only
+        run: |
+          node_modules/.bin/expo export --platform android --dev --no-bytecode --max-workers 2 --source-maps --output-dir dist/phone-test
+          node scripts/check-android-bundle.cjs --tester
+        env:
+          EXPO_PUBLIC_FB_PHONE_TEST: '1'
       - name: Generate from the installed Expo template
         run: |
           test ! -e android
