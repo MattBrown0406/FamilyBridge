@@ -1,5 +1,5 @@
 import { Platform } from 'react-native';
-import Purchases, { PRODUCT_CATEGORY, type PurchasesPackage, type PurchasesStoreProduct } from 'react-native-purchases';
+import Purchases, { INTRO_ELIGIBILITY_STATUS, PRODUCT_CATEGORY, type PurchasesPackage, type PurchasesStoreProduct } from 'react-native-purchases';
 import type { BillingPeriod, PracticePlan } from '@/types';
 import { track } from '@/lib/usage';
 
@@ -53,6 +53,32 @@ export async function getPackages(): Promise<PurchasesPackage[] | null> {
     );
   } catch {
     return null;
+  }
+}
+
+// Intro offers belong to the store subscription group. Never grant a trial
+// from an install timestamp, a restore, a sponsor date or a local flag.
+export async function eligibleFamilyTrials(packages: PurchasesPackage[], user: string): Promise<string[]> {
+  if (Platform.OS !== 'ios' || !user || configuredFor !== user) return [];
+  const candidates = packages.filter(pkg => {
+    const product = pkg.product;
+    const intro = product.introPrice;
+    const period = pkg.packageType === 'MONTHLY' ? 'P1M' : pkg.packageType === 'ANNUAL' ? 'P1Y' : null;
+    return period && product.subscriptionPeriod === period &&
+      pkg.presentedOfferingContext?.offeringIdentifier === FAMILY_OFFERING &&
+      product.productCategory === 'SUBSCRIPTION' && product.price > 0 && !!product.priceString &&
+      !PRACTICE_PRODUCTS.some(p => p.id === product.identifier) &&
+      intro?.price === 0 && intro.cycles === 1 && (intro.period === 'P1W' || intro.period === 'P7D');
+  });
+  if (!candidates.length) return [];
+  try {
+    if (await Purchases.getAppUserID() !== user) return [];
+    const info = await Purchases.checkTrialOrIntroductoryPriceEligibility(candidates.map(p => p.product.identifier));
+    if (configuredFor !== user || await Purchases.getAppUserID() !== user || configuredFor !== user) return [];
+    return candidates.filter(p => info[p.product.identifier]?.status ===
+      INTRO_ELIGIBILITY_STATUS.INTRO_ELIGIBILITY_STATUS_ELIGIBLE).map(p => p.product.identifier);
+  } catch {
+    return [];
   }
 }
 

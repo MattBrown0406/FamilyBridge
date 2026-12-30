@@ -13,6 +13,7 @@ export const PRACTICE_PRODUCTS: { id: string; plan: Exclude<PracticePlan, 'none'
 
 export async function configurePurchases(_userId: string | null) { return false; }
 export async function logOutPurchases(): Promise<void> {}
+export async function eligibleFamilyTrials(_packages: PurchasesPackage[], _user: string): Promise<string[]> { return []; }
 export async function getPackages(): Promise<PurchasesPackage[]> { return []; }
 export async function getPracticeProducts(): Promise<PurchasesStoreProduct[]> { return []; }
 export async function getCrisisPackage(): Promise<PurchasesPackage | null> { return null; }

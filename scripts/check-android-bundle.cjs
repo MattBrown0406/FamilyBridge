@@ -14,7 +14,7 @@ for (const module of ['src/lib/purchases.android.ts', 'modules/audio-route/index
   if (![...sources].some(source => source.endsWith(module))) throw Error('Missing Android guard ' + module);
 }
 for (const source of sources) {
-  if (source.endsWith('src/lib/purchases.ts') || source.endsWith('modules/audio-route/index.ts') ||
+  if (source.includes('phone-test/') || source.endsWith('src/lib/purchases.ts') || source.endsWith('modules/audio-route/index.ts') ||
       source.includes('node_modules/react-native-purchases/')) throw Error('Unexpected Android store or audio dependency ' + source);
 }
 console.log('Android Metro graph uses the locked billing and audio adapters.');

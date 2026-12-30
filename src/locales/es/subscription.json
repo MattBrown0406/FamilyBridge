@@ -25,6 +25,9 @@
       "body": "Todas las herramientas de responsabilidad y planificación, y las tres primeras lecciones, siguen gratis para todas las familias."
     }
   },
+  "trialReview": "Revisar prueba gratis de 7 días",
+  "trialTerms": "Gratis por 7 días para nuevos suscriptores elegibles. Después, {{price}}. Se renueva automáticamente a menos que canceles al menos 24 horas antes del fin de la prueba. Confirma la oferta en App Store.",
+  "trialChanged": "No pudimos confirmar la prueba de 7 días. No se inició ninguna compra. Revisa el precio actual antes de continuar.",
   "subscribe": "Suscribirme",
   "restore": "Restaurar compras",
   "safety": {
