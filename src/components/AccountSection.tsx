@@ -87,7 +87,19 @@ export function AccountSection() {
         <Small>{t('dataSafetyDescription', { defaultValue: 'Learn what information FamilyBridge collects, how it is used and who may receive it.' })}</Small>
         <Row style={{ flexWrap: 'wrap', gap: 4 }}>
           <Button small kind="ghost" icon="shield-checkmark-outline" title={t('privacy')} onPress={() => Linking.openURL(PRIVACY_URL)} />
-          <Button small kind="ghost" icon="shield-checkmark-outline" title={t('dataSafety', { defaultValue: 'Data Safety' })} onPress={() => Linking.openURL(DATA_SAFETY_URL)} />
+          <Button
+            small
+            kind="ghost"
+            icon="open-outline"
+            title={t('dataSafety')}
+            accessibilityLabel={t('dataSafetyAccessibility')}
+            onPress={() => {
+              setErr(null);
+              void Linking.openURL(DATA_SAFETY_URL).catch(() => {
+                setErr(t('dataSafetyOpenError'));
+              });
+            }}
+          />
           <Button small kind="ghost" icon="document-text-outline" title={t('terms')} onPress={() => Linking.openURL(TERMS_URL)} />
         </Row>
         {live ? <Button small kind="danger" icon="trash-outline" title={t('delete.button')} onPress={() => { setTyped(''); setErr(null); setOpen(true); }} /> : null}
