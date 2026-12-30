@@ -18,6 +18,9 @@
     "body": "Todo lo demás en FamilyBridge funciona sin IA. Puedes desactivar las funciones de IA cuando quieras en Miembros de la familia, en Privacidad y cuenta."
   },
   "safety": "En una emergencia, llama al 911. En una crisis de salud mental, llama o escribe al 988.",
+  "dataSafety": "Lee nuestra declaración sobre seguridad de los datos",
+  "dataSafetyAccessibility": "Lee nuestra declaración sobre seguridad de los datos; abre el sitio web de FamilyBridge",
+  "dataSafetyOpenError": "No pudimos abrir la página de seguridad de los datos. Visita familybridgeapp.com/privacy.",
   "privacy": "Lee nuestra política de privacidad",
   "agree": "Acepto: activar funciones de IA",
   "notNow": "Ahora no"
