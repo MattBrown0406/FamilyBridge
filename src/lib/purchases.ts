@@ -7,7 +7,8 @@ const IOS_KEY = process.env.EXPO_PUBLIC_REVENUECAT_IOS_KEY;
 // Android has no verified account-transition/settlement authority yet. A public
 // SDK key or a family tag cannot authorize a charge or a receipt transfer.
 // Keep the SDK idle even across sign-out, delayed callbacks and process restart.
-const KEY = Platform.select({ ios: IOS_KEY, default: undefined });
+export const androidStoreLocked = Platform.OS === 'android';
+const KEY = androidStoreLocked ? undefined : Platform.select({ ios: IOS_KEY, default: undefined });
 function requireStore() {
   if (Platform.OS === 'android') throw new Error('Android billing is unavailable');
 }

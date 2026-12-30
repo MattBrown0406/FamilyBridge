@@ -34,7 +34,9 @@ jobs:
           grep -qx '# fail 0' test-output.txt
       - run: npm run typecheck
       - name: Bundle Android JavaScript and assets without signing
-        run: npm run export:android -- --max-workers 2
+        run: |
+          npm run export:android -- --max-workers 2 --source-maps
+          node scripts/check-android-bundle.cjs
         env:
           EXPO_NO_TELEMETRY: '1'
           EXPO_NO_DOTENV: '1'

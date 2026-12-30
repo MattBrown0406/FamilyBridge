@@ -19,6 +19,7 @@ export default function Device() {
   const client = useQueryClient();
   const privacy = useNotificationPrivacy();
   const [androidStatus, setAndroidStatus] = useState<'off' | 'local' | 'allowed' | 'unknown'>('unknown');
+  const [reminderOff, setReminderOff] = useState(false);
   const [settingsFailed, setSettingsFailed] = useState(false);
   useEffect(() => {
     if (Platform.OS !== 'android' || mode === 'demo') return;
@@ -26,11 +27,17 @@ export default function Device() {
     const check = async () => {
       const read = ++revision;
       try {
-        const { androidNotificationStatus } = await import('@/lib/androidChannel');
-        const next = await androidNotificationStatus();
-        if (read === revision) setAndroidStatus(next);
+        const { androidNotificationStatus, remindersBlocked } = await import('@/lib/androidChannel');
+        const [next, blocked] = await Promise.all([androidNotificationStatus(), remindersBlocked()]);
+        if (read === revision) {
+          setAndroidStatus(next);
+          setReminderOff(blocked);
+        }
       } catch {
-        if (read === revision) setAndroidStatus('unknown');
+        if (read === revision) {
+          setAndroidStatus('unknown');
+          setReminderOff(false);
+        }
       }
     };
     void check();
@@ -109,6 +116,7 @@ export default function Device() {
       {Platform.OS === 'android' && mode !== 'demo' ? (
         <Card style={{ gap: space(2) }}>
           <Small>{t(`android.${androidStatus}`)}</Small>
+          {reminderOff ? <Small>{t('android.reminderOff')}</Small> : null}
           <Button kind="secondary" title={t('android.settings')} onPress={() => {
             setSettingsFailed(false);
             void Linking.openSettings().catch(() => setSettingsFailed(true));

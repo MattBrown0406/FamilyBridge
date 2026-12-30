@@ -115,6 +115,7 @@
   },
   "device": {
     "android": {
+      "reminderOff": "Los recordatorios locales están desactivados. En los ajustes de Android, abre Notificaciones y activa el canal Recordatorios.",
       "settings": "Abrir los ajustes de Android",
       "manual": "Abre Ajustes, selecciona Aplicaciones, FamilyBridge y luego Notificaciones.",
       "off": "Los avisos están desactivados. Revisa el permiso y los canales de notificación en Android.",

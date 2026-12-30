@@ -22,6 +22,8 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
   }
   const exports: any = {};
   new Function('require', 'exports', ...Object.keys(globals), code)((name: string) => {
+    // Existing Live Coaching voice fixtures exercise the iPhone request contract.
+    if (!(name in deps) && name === 'react-native' && path === 'src/lib/liveCoach.ts') return { Platform: { OS: 'ios' } };
     if (!(name in deps) && name === '@/lib/androidChannel') return loadModule('src/lib/androidChannel.ts', deps, globals);
     if (!(name in deps) && name === '@/components/partners/CalendarInvite') return { CalendarInvite: 'CalendarInvite' };
     if (!(name in deps) && name === '@/lib/visitDates') return loadModule('src/lib/visitDates.ts', {});

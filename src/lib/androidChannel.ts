@@ -17,6 +17,13 @@ export async function ensureChannel(id: typeof ALERTS | typeof REMINDERS): Promi
   return !!channel && channel.importance !== Notifications.AndroidImportance.NONE;
 }
 
+/** Existing local reminders can be disabled independently of remote alerts. */
+export async function remindersBlocked(): Promise<boolean> {
+  if (Platform.OS !== 'android' || Number(Platform.Version) < 26) return false;
+  const channel = await Notifications.getNotificationChannelAsync(REMINDERS);
+  return channel?.importance === Notifications.AndroidImportance.NONE;
+}
+
 /** Device settings only. Permission does not prove push registration or delivery. */
 export async function androidNotificationStatus() {
   if (!(await Notifications.getPermissionsAsync()).granted) return 'off' as const;

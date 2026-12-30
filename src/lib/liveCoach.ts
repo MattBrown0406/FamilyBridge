@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import i18n from '@/i18n';
 import { supabase } from '@/lib/supabase';
 import { isResponseLike } from '@/lib/responseLike';
@@ -22,11 +23,14 @@ export class LiveError extends Error {
 
 export async function askLive(kind: 'cue' | 'help' | 'debrief', transcript: string, setting: 'phone' | 'in_person', talkingTo?: string, familyId?: string, plan?: string, voice?: boolean, useAgreements = false): Promise<LiveCue> {
   if (!supabase) throw new Error('offline');
+  // Enforce visual-only Android at the request and response boundary, even if
+  // a caller retained an old preference or the server sends unexpected audio.
+  const allowVoice = Platform.OS !== 'android' && !!voice;
   const { data, error } = await supabase.functions.invoke('live-coach', {
     // Only the latest words go out for a cue, as the screen says; the summary at the end reads the conversation (up to
     // its last 40,000 characters, which is what the server reads; nothing is stored). `voice`: the cue also comes back
     // in the coach's voice, for the earbuds.
-    body: { kind, transcript: transcript.slice(kind === 'debrief' ? -40_000 : -4000), setting, talkingTo, familyId, useAgreements, plan: plan || undefined, language: i18n.language === 'es' ? 'es' : 'en', ...(voice && kind !== 'debrief' ? { voice: true } : {}) },
+    body: { kind, transcript: transcript.slice(kind === 'debrief' ? -40_000 : -4000), setting, talkingTo, familyId, useAgreements, plan: plan || undefined, language: i18n.language === 'es' ? 'es' : 'en', ...(allowVoice && kind !== 'debrief' ? { voice: true } : {}) },
   });
   if (error) {
     // An HTTP error carries the Response; a network failure carries the fetch error instead.
@@ -39,7 +43,7 @@ export async function askLive(kind: 'cue' | 'help' | 'debrief', transcript: stri
     throw new LiveError(!ctx || !isResponseLike(ctx) ? 'offline' : b?.error === 'ai_consent_required' ? 'consent' : status === 429 ? 'limit' : 'generic');
   }
   if (!data || typeof data.cue !== 'string' || !data.cue.trim()) throw new LiveError('generic');
-  if (kind !== 'cue' || !voice || data.voiceSource !== 'coach-v1') {
+  if (kind !== 'cue' || !allowVoice || data.voiceSource !== 'coach-v1') {
     return { state: data.state, cue: data.cue, ear: data.ear };
   }
   return data as LiveCue;
@@ -47,7 +51,7 @@ export async function askLive(kind: 'cue' | 'help' | 'debrief', transcript: stri
 
 /** "Test my earbuds": the test line in the coach's voice, or null (no voice set up, no Plus or AI consent, offline). */
 export async function askTestVoice(): Promise<string | null> {
-  if (!supabase) return null;
+  if (Platform.OS === 'android' || !supabase) return null;
   try {
     // A stalled network doesn't leave the button on "Testing…": after 8 s the screen shows the voice is unavailable.
     const got = await Promise.race([

@@ -154,3 +154,67 @@ test('Android keeps Live Coaching visual even if a route claims to be private, i
   ear.stopCue();
   assert.deepEqual(effects, ['escalating', 'crisis']);
 });
+
+test('Visual-only Android rejects voice requests and unsolicited playback data while iOS keeps the verified clone', async () => {
+  for (const os of ['android', 'ios']) {
+    const calls: any[] = [];
+    const api = loadModule('src/lib/liveCoach.ts', {
+      'react-native': { Platform: { OS: os } }, '@/i18n': { language: 'es' },
+      '@/lib/supabase': { supabase: { functions: { invoke: async (_: string, { body }: any) => {
+        calls.push(body);
+        return { data: { cue: 'fixture', state: 'crisis', voiceSource: 'coach-v1', spoken: 'test', audio: 'fixture' } };
+      } } } },
+    }, { setTimeout: () => 0 });
+    const cue = await api.askLive('cue', 'synthetic', 'phone', 'test', 'family', 'plan', true, true);
+    assert.equal(cue.state, 'crisis');
+    assert.equal(calls[0].useAgreements, true);
+    assert.equal(calls[0].voice, os === 'ios' ? true : undefined);
+    assert.equal(cue.audio, os === 'ios' ? 'fixture' : undefined);
+    assert.equal(cue.spoken, os === 'ios' ? 'test' : undefined);
+    assert.equal(await api.askTestVoice(), os === 'ios' ? 'fixture' : null);
+    assert.equal(calls.length, os === 'ios' ? 2 : 1);
+  }
+});
+
+test('Android store adapter has no SDK dependency even across restarts and simultaneous operations', async () => {
+  for (let boot = 0; boot < 2; boot++) {
+    const store = loadModule('src/lib/purchases.android.ts', {});
+    assert.equal(store.purchasesAvailable, false);
+    for (const id of ['A', null, 'B']) assert.equal(await store.configurePurchases(id), false);
+    assert.deepEqual(await store.getPackages(), []);
+    assert.deepEqual(await store.getPracticeProducts(), []);
+    assert.equal(await store.getCrisisPackage(), null);
+    await Promise.all([store.buy({}), store.restore(), store.buyCrisisSession({}, 'a'),
+      store.buyCrisisSession({}, 'b'), store.buyStoreProduct({}), store.restorePracticePlan()]
+      .map(p => assert.rejects(p, /Android billing is unavailable/)));
+    await store.logOutPurchases();
+  }
+});
+
+test('Android SOS store action rejects before reading or changing a payment marker or tagging an identity', async () => {
+  const effects: string[] = [];
+  const store = loadModule('src/lib/purchases.android.ts', {});
+  const { useCare } = loadModule('src/store/useCare.ts', {
+    'react': { useCallback: (fn: any) => fn },
+    '@react-native-async-storage/async-storage': new Proxy({ __esModule: true, default: {} }, {
+      get: (target: any, key) => { if (key === 'default') effects.push('storage'); return target[key]; },
+    }),
+    '@/i18n': {}, '@/lib/chatRelease': {}, '@/lib/codes': {}, '@/lib/errors': {}, '@/lib/id': {},
+    '@/lib/scores': { canManageFamily: () => false }, '@/lib/supabase': { supabase: {} },
+    '@/store/careMap': {}, '@/lib/purchases': { ...store, getCrisisPackage: async () => effects.push('package') },
+    '@/store/FamilyStore': { useFamily: () => ({ mode: 'synced', state: { familyId: 'fixture', members: [] } }) },
+  });
+  const care = useCare();
+  assert.equal(await care.buyExtraSession(), 'unavailable');
+  care.creditArrived();
+  assert.deepEqual(effects, []);
+});
+
+test('Android distinguishes muted local reminders from permitted alerts', async () => {
+  const { api, deps } = device();
+  api.getPermissionsAsync = async () => ({ granted: true });
+  Object.assign(api, { getNotificationChannelAsync: async (id: string) => ({ importance: id === 'familybridge-reminders' ? 0 : 4 }) });
+  const channels = loadModule('src/lib/androidChannel.ts', deps);
+  assert.equal(await channels.androidNotificationStatus(), 'allowed');
+  assert.equal(await channels.remindersBlocked(), true);
+});

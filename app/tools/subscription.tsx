@@ -51,7 +51,34 @@ export default function Subscription() {
   // The wait for the server ended without the family's own Plus showing: say so, and what to do, rather than "it can
   // take a minute" for good (a restore the server had nothing on file for sat there until the next renewal).
   const [notYet, setNotYet] = useState(false);
-  const [showPlayHelp, setShowPlayHelp] = useState(false);
+  // Bind status to this screen and identity generation. A -> B -> A must
+  // invalidate the first A's pending callbacks too. Refresh only reads access.
+  const viewer = JSON.stringify([mode, session?.user.id, state.familyId]);
+  const owner = useRef({ viewer, reading: false });
+  if (owner.current.viewer !== viewer) owner.current = { viewer, reading: false };
+  const scope = owner.current;
+  const [playHelp, setPlayHelp] = useState<typeof scope | null>(null);
+  const [access, setAccess] = useState<{ scope: typeof scope; state: 'reading' | 'failed' } | null>(null);
+  const checkAccess = async () => {
+    if (!android || !active.current || owner.current !== scope || scope.reading ||
+        mode !== 'synced' || !session?.user.id || !state.familyId) return;
+    scope.reading = true;
+    setAccess({ scope, state: 'reading' });
+    try {
+      await refresh();
+      if (active.current && owner.current === scope) setAccess(null);
+    } catch {
+      if (active.current && owner.current === scope) setAccess({ scope, state: 'failed' });
+    } finally {
+      scope.reading = false;
+    }
+  };
+  const openPlay = async () => {
+    if (!android || !active.current || owner.current !== scope) return;
+    setPlayHelp(null);
+    try { await Linking.openURL('https://play.google.com/store/account/subscriptions'); }
+    catch { if (active.current && owner.current === scope) setPlayHelp(scope); }
+  };
   const inFlight = useRef(false);
   const active = useRef(true);
   useEffect(() => {
@@ -164,7 +191,7 @@ export default function Subscription() {
             ? t('sponsored', { org: state.plan?.sponsorOrg })
             : monthly
             ? t('sponsoredEndingPrice', { org: state.plan?.sponsorOrg, date: fmtDay(dayKey(new Date(state.plan!.sponsorUntil!))), price: `${monthly.product.priceString}${per(monthly)}` })
-            : t('sponsoredEnding', { org: state.plan?.sponsorOrg, date: fmtDay(dayKey(new Date(state.plan!.sponsorUntil!))) })}
+            : t(android ? 'androidEnding' : 'sponsoredEnding', { org: state.plan?.sponsorOrg, date: fmtDay(dayKey(new Date(state.plan!.sponsorUntil!))) })}
         </Intro>
       ) : null}
 
@@ -221,17 +248,19 @@ export default function Subscription() {
 
       {storeReady ? <Button kind="ghost" title={busy === 'restore' ? t('common:actions.oneMoment') : t('restore')} onPress={() => transact()} disabled={!!busy} /> : null}
       {android && mode === 'synced' && session?.user.id && state.familyId ? (
-        <Button kind="ghost" icon="refresh" title={t('androidRefresh')} onPress={() => void refresh()} />
+        <>
+          <Button kind="ghost" icon="refresh" title={t('androidRefresh')} disabled={access?.scope === scope && access.state === 'reading'} onPress={checkAccess} />
+          {access?.scope === scope && access.state === 'reading' ? <ActivityIndicator color={colors.bridge} /> : null}
+          {access?.scope === scope && access.state === 'failed' ? <Small>{t('androidRefreshError')}</Small> : null}
+        </>
       ) : null}
       <Small style={{ textAlign: 'center' }}>{t(android ? 'androidLegal' : 'legal')}</Small>
-      {android && showPlayHelp ? <Small>{t('androidPlayHelp')}</Small> : null}
+      {android && playHelp === scope ? <Small>{t('androidPlayHelp')}</Small> : null}
       <Row style={{ justifyContent: 'center', gap: space(2), flexWrap: 'wrap' }}>
         <Button small kind="ghost" title={t('terms')} onPress={() => Linking.openURL(TERMS_URL)} />
         <Button small kind="ghost" title={t('privacy')} onPress={() => Linking.openURL(PRIVACY_URL)} />
         {android ? (
-          <Button small kind="ghost" title={t('androidManage')} onPress={() => {
-            void Linking.openURL('https://play.google.com/store/account/subscriptions').catch(() => setShowPlayHelp(true));
-          }} />
+          <Button small kind="ghost" title={t('androidManage')} onPress={openPlay} />
         ) : <Button small kind="ghost" title={t('eula')} onPress={() => Linking.openURL('https://www.apple.com/legal/internet-services/itunes/dev/stdeula/')} />}
         {Platform.OS === 'ios' ? <Button small kind="ghost" title={t('manage')} onPress={() => Linking.openURL('https://apps.apple.com/account/subscriptions')} /> : null}
       </Row>

@@ -115,6 +115,7 @@
   },
   "device": {
     "android": {
+      "reminderOff": "Local reminders are turned off. In Android settings, open Notifications and enable the Reminders channel.",
       "settings": "Open Android app settings",
       "manual": "Open Settings, choose Apps, then FamilyBridge and Notifications.",
       "off": "Alerts are off. Check notification permission and individual channels in Android settings.",
