@@ -84,6 +84,7 @@ export function AccountSection() {
           </View>
           <Switch value={ai.granted} onValueChange={toggleAi} accessibilityLabel={t('ai.title')} disabled={!live} />
         </Row>
+        <Small>{t('dataSafetyDescription', { defaultValue: 'Learn what information FamilyBridge collects, how it is used and who may receive it.' })}</Small>
         <Row style={{ flexWrap: 'wrap', gap: 4 }}>
           <Button small kind="ghost" icon="shield-checkmark-outline" title={t('privacy')} onPress={() => Linking.openURL(PRIVACY_URL)} />
           <Button small kind="ghost" icon="shield-checkmark-outline" title={t('dataSafety', { defaultValue: 'Data Safety' })} onPress={() => Linking.openURL(DATA_SAFETY_URL)} />
