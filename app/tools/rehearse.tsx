@@ -157,7 +157,7 @@ export default function Rehearse() {
 
   // Replies in an ElevenLabs voice for their age and gender; the phone's own voice if that isn't available.
   const say = async (text: string, id: string | null) => {
-    if (!speak || !visible.current) return;
+    if (!speak || !visible.current || (Platform.OS === 'android' && AppState.currentState !== 'active')) return;
     const gen = ++voiceGen.current;
     const lang = i18n.language === 'es' ? 'es' : 'en';
     if (id && id !== 'demo') {
@@ -226,6 +226,9 @@ export default function Rehearse() {
     if (!text || !sessionId || busy) return;
     stopListening();
     silence();
+    // A reply from before a background or navigation interruption stays text-only on Android.
+    const replyGeneration = voiceGen.current;
+    const canReplyAloud = () => Platform.OS !== 'android' || voiceGen.current === replyGeneration;
     setDraft('');
     dictated.current = '';
     setErr(null);
@@ -240,7 +243,7 @@ export default function Rehearse() {
         await new Promise((r) => setTimeout(r, 700));
         setLines((l) => [...l, { role: 'partner', text: reply }]);
         setTurnsLeft((x) => x - 1);
-        say(reply, null);
+        if (canReplyAloud()) say(reply, null);
       } else {
         const r = await sendLine(sessionId, text);
         setLines((l) => [...l, { role: 'partner', text: r.reply, coach: r.breakCharacter }]);
@@ -248,7 +251,7 @@ export default function Rehearse() {
         if (r.breakCharacter) {
           setCrisis(true);
           setEnded(true);
-        } else say(r.reply, sessionId);
+        } else if (canReplyAloud()) say(r.reply, sessionId);
       }
     } catch (e) {
       showError(e);

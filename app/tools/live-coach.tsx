@@ -293,7 +293,8 @@ export function LiveSession() {
     // summary can still be asked for, and listening can go on from where it stopped.
     // Only with this screen in front: stopped underneath another screen, nothing starts by itself later, whenever she
     // comes back to this one ("Keep listening" is still there).
-    resumeOnActive.current = !android && next.resume && focused.current ? Date.now() : null;
+    if (android) resumeOnActive.current = null;
+    else resumeOnActive.current = next.resume && focused.current ? Date.now() : null;
     setStopNote(msg);
     setSaved(false);
     setLogged(false);
