@@ -1,12 +1,12 @@
 {
   "optOut": {
     "title": "Help improve FamilyBridge",
-    "label": "Send anonymous usage counts",
-    "body": "Only which steps were used (like \"first check-in\"), the app version and the day. Never your name, your family, or anything you write, and not linked to your account."
+    "label": "Send usage data",
+    "body": "When usage reporting is on, the request body includes each event type (like \"first check-in\") and its date, the app version, the platform, and a random ID saved and reused for this installation. The request body excludes names, account IDs, family IDs, and anything you write. Turning this off does not delete reports already sent."
   },
   "admin": {
-    "title": "Usage (anonymous)",
-    "body": "Counts of installs, not people: no names, families or content. Each install is a random id.",
+    "title": "Usage counts",
+    "body": "Counts are based on random IDs saved and reused for each installation. The usage request body includes event types, dates, app version and platform. It excludes names, account IDs, family IDs and written content.",
     "funnel": "Funnel",
     "funnelRow": "{{step}}. {{name}}: {{installs}} ({{installs30}} in the last 30 days)",
     "weekly": "Week by week",
