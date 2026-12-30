@@ -62,7 +62,9 @@ export function CrisisReach() {
   useEffect(() => {
     let live = true;
     const read = ++statusRead.current;
-    crisisStatus().then((st) => live && read === statusRead.current && setStatus(st)).catch(() => {});
+    crisisStatus().then((st) => live && read === statusRead.current && setStatus(st)).catch(() => {
+      if (android && live && read === statusRead.current) setStatus(null);
+    });
     // Android can use server-confirmed credits. A legacy device marker cannot
     // identify a payer and must not be shown as proof of payment.
     if (android) return () => { live = false; };
@@ -83,7 +85,11 @@ export function CrisisReach() {
   useOnReturn(() => {
     if (working.current) return;
     const mine = ++statusRead.current;
-    crisisStatus().then((st) => { if (mine === statusRead.current && !working.current) setStatus(st); }).catch(() => {});
+    crisisStatus().then((st) => {
+      if (mounted.current && mine === statusRead.current && !working.current) setStatus(st);
+    }).catch(() => {
+      if (android && mounted.current && mine === statusRead.current && !working.current) setStatus(null);
+    });
     if (!android && creditPending()) setAwaitingCredit(true);
   });
 
@@ -236,7 +242,7 @@ export function CrisisReach() {
 
   // 3) No professional: the founder's 24-hour crisis messaging session.
   const begin = async () => {
-    if (!mounted.current || starting.current) return;
+    if (!mounted.current || starting.current || (android && working.current)) return;
     starting.current = true;
     statusRead.current++;
     setBusy(true);
@@ -245,6 +251,11 @@ export function CrisisReach() {
       const st = await crisisStatus();
       if (!mounted.current) return;
       setStatus(st);
+      if (android && (!st || !st.configured || !(st.includedRemaining > 0 || st.credits > 0))) {
+        // An allowance can disappear between initial display and a tap.
+        // Refresh the card without initiating anything on stale authority.
+        return;
+      }
       if (!st.configured) {
         setNote('notConfigured');
       } else if (st.requiresPlus && !st.premium && st.includedRemaining < 1 && st.credits < 1) {
@@ -329,9 +340,9 @@ export function CrisisReach() {
       </Row>
       <Body>{t('sos.founderBody')}</Body>
       {me?.role === 'recovery' ? <Small style={{ color: colors.ink }}>{t('sos.familyCanRead')}</Small> : null}
-      {needsPurchase && android ? (
+      {android && (!status?.configured || needsPurchase) ? (
         <View style={{ gap: space(2) }}>
-          <Small>{t('sos.androidUnavailable')}</Small>
+          <Small>{t(!status ? 'sos.androidUnknown' : !status.configured ? 'sos.notConfigured' : 'sos.androidUnavailable')}</Small>
           <Button small kind="secondary" icon="refresh" title={t('sos.androidRefresh')} disabled={busy} onPress={() => {
             if (!mounted.current || working.current) return;
             working.current = true;
@@ -340,7 +351,7 @@ export function CrisisReach() {
             setNote(null);
             void crisisStatus()
               .then((st) => { if (mounted.current && read === statusRead.current) setStatus(st); })
-              .catch(() => { if (mounted.current && read === statusRead.current) setNote('error'); })
+              .catch(() => { if (mounted.current && read === statusRead.current) { setStatus(null); setNote('error'); } })
               .finally(() => { working.current = false; setBusy(false); });
           }} />
         </View>

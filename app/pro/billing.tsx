@@ -59,6 +59,7 @@ function PracticeBilling() {
   const seeded = useRef(PAID.includes(params.plan as PaidPlan));
   // Left the screen: stop waiting for the App Store's change to reach the plan.
   const left = useRef(false);
+  const checkingAndroid = useRef(false);
   useEffect(() => {
     left.current = false;
     return () => {
@@ -71,6 +72,7 @@ function PracticeBilling() {
     if (!orgId || demo || !owner) return null;
     try {
       const read = await billingStatus(orgId);
+      if (Platform.OS === 'android' && left.current) return null;
       setStatus(read);
       setLoadFailed(false);
       return read;
@@ -347,9 +349,15 @@ function PracticeBilling() {
           {loadFailed && status ? <Small>{t('billing.loadFailed')}</Small> : null}
           {status ? <Button kind="secondary" icon="refresh" title={t('billing.android.refresh')} disabled={!!busy}
             onPress={async () => {
+              if (left.current || checkingAndroid.current) return;
+              checkingAndroid.current = true;
               setBusy('read');
-              try { if (await load()) await refresh().catch(() => {}); }
-              finally { setBusy(null); }
+              try {
+                if (await load() && !left.current) await refresh().catch(() => { if (!left.current) setLoadFailed(true); });
+              } finally {
+                checkingAndroid.current = false;
+                if (!left.current) setBusy(null);
+              }
             }} /> : null}
         </View>
       )}

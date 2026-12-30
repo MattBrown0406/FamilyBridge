@@ -92,13 +92,15 @@ export async function syncReminders(state: FamilyState, memberId: string, text: 
       outreachDays, outreachDays.length ? [text.outreachTitle(), text.outreachBody()] : [],
     ]);
     if (signature === lastSignature) return;
-    // Remove old detailed alarms even if native notification permission has since been revoked.
-    if (privacy) {
+    // A changed Android schedule must remove obsolete alarms even if a muted
+    // channel prevents the replacement. Otherwise old details may reappear on unmute.
+    const android = Platform.OS === 'android';
+    if (privacy || android) {
       lastSignature = '';
       cleanupPending = true;
       await cancelPendingCleanup();
     }
-    const android = Platform.OS === 'android';
+    if (started !== generation) return;
     if (android && (!(await ensureChannel(REMINDERS)) || started !== generation)) return;
     const channel = android && Number(Platform.Version) >= 26 ? { channelId: REMINDERS } : {};
     const perm = await Notifications.getPermissionsAsync();
@@ -106,7 +108,7 @@ export async function syncReminders(state: FamilyState, memberId: string, text: 
     if (!perm.granted || started !== generation) return;
     // A partial replacement must not keep the old signature and suppress a retry.
     lastSignature = '';
-    if (!privacy) {
+    if (!privacy && !android) {
       cleanupPending = true;
       await cancelPendingCleanup();
     }

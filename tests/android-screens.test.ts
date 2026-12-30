@@ -188,7 +188,83 @@ test('Android practice billing shows owner status with refresh and no store or c
     assert.ok(texts(view()).includes(owner ? 'billing.android.info' : 'billing.ownerOnly'));
     assert.ok(!texts(view()).some(v => ['billing.checkout', 'billing.restore'].includes(v)));
     assert.deepEqual(h.events, owner ? ['status:fixture'] : []);
-    if (owner) await press('billing.android.refresh');
+    if (owner) {
+      const refresh = nodes(view()).find(n => n.props?.title === 'billing.android.refresh').props.onPress;
+      await Promise.all([refresh(), refresh()]);
+    }
     assert.deepEqual(h.events, owner ? ['status:fixture', 'status:fixture', 'refresh'] : []);
   }
+});
+
+test('Android Plus ignores stale refreshes, rejects overlap, and shows a failure only to the current viewer', async () => {
+  const h = screens();
+  const first = deferred(), second = deferred();
+  let account = 'A';
+  h.deps['@/lib/purchases'] = loadModule('src/lib/purchases.android.ts', {});
+  h.deps['@/lib/serverClock'] = { serverNowMs: () => 1 };
+  h.deps['@/lib/legal'] = {};
+  h.deps['@/lib/chatRelease'] = { licensedPractice: () => false };
+  h.deps['@/store/FamilyStore'] = { useFamily: () => ({
+    mode: 'synced', session: { user: { id: account } }, state: { familyId: 'family-' + account },
+    refresh: async () => {
+      h.events.push(account);
+      const failure = await (h.events.length === 1 ? first : second).promise;
+      if (failure) throw Error('fixture');
+    },
+  }) };
+  const { view, press } = h.open('app/tools/subscription.tsx');
+  const stale = nodes(view()).find(n => n.props?.title === 'androidRefresh').props.onPress;
+  const pending = stale();
+  await stale();
+  account = 'B';
+  view();
+  account = 'A';
+  view();
+  await stale();
+  const current = press('androidRefresh');
+  first.resolve(true);
+  await pending;
+  assert.ok(!texts(view()).includes('androidRefreshError'));
+  assert.ok(nodes(view()).find(n => n.props?.title === 'androidRefresh').props.disabled);
+  second.resolve(true);
+  await current;
+  assert.ok(texts(view()).includes('androidRefreshError'));
+  assert.deepEqual(h.events, ['A', 'A']);
+});
+
+test('Android SOS requires a confirmed credit, retries unknown status and rechecks before using it', async () => {
+  const h = screens();
+  const valid = { configured: true, premium: false, credits: 1, includedRemaining: 0 };
+  let status: any = null;
+  const crisisStatus = async () => status;
+  h.deps['@/lib/purchases'] = { getCrisisPackage: () => { throw Error('no packages'); } };
+  h.deps['@/lib/useNow'] = { useNow: () => 0 };
+  h.deps['@/lib/errors'] = {};
+  h.deps['@/components/care/HandoffReview'] = {};
+  h.deps['@/store/careMap'] = {};
+  h.deps['expo-router'].router = { push: (href: any) => h.events.push(href.params.orgId) };
+  h.deps['@/store/useCare'] = { useCare: () => ({
+    care: { links: [], orgs: [], staff: [] }, crisisStatus,
+    startCrisis: async () => { h.events.push('start'); return { orgId: 'test-org' }; },
+    creditArrived() {}, buyExtraSession: async () => h.events.push('purchase'),
+  }) };
+  const { view, press } = h.open('src/components/care/CrisisReach.tsx', 'CrisisReach');
+  await tick();
+  assert.ok(texts(view()).includes('sos.androidUnknown'));
+  assert.ok(!texts(view()).includes('sos.founderButton'));
+  status = valid;
+  press('sos.androidRefresh');
+  await tick();
+  assert.ok(texts(view()).includes('sos.usesCredit'));
+  assert.deepEqual(h.events, []);
+  status = { ...valid, credits: 0 };
+  await press('sos.founderButton');
+  assert.ok(texts(view()).includes('sos.androidUnavailable'));
+  assert.deepEqual(h.events, []);
+  status = valid;
+  press('sos.androidRefresh');
+  await tick();
+  assert.deepEqual(h.events, []);
+  await press('sos.founderButton');
+  assert.deepEqual(h.events, ['start', 'test-org']);
 });

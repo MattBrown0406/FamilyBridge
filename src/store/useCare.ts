@@ -9,7 +9,7 @@ import { uid } from '@/lib/id';
 import { canManageFamily } from '@/lib/scores';
 import { supabase } from '@/lib/supabase';
 import { DEFAULT_SCOPES, isLinkLive, messageTo, serverNowMs } from '@/store/careMap';
-import { buyCrisisSession, getCrisisPackage, isPaymentPending } from '@/lib/purchases';
+import { androidStoreLocked, buyCrisisSession, getCrisisPackage, isPaymentPending } from '@/lib/purchases';
 import { useFamily } from '@/store/FamilyStore';
 import type { CareHandoff, CareTask, FamilyCare, Organization, Scopes } from '@/types';
 
@@ -295,6 +295,7 @@ export function useCare() {
   };
 
   const crisisStatus = useCallback(async (): Promise<CrisisLineStatus> => {
+    if (androidStoreLocked && !synced && mode !== 'demo') throw new Error('SOS status unavailable');
     if (synced && (!supabase || !state.familyId)) throw new Error('SOS status unavailable');
     if (!synced || !supabase || !state.familyId) {
       const a = state.care?.demoAllowance ?? { includedUsed: false, credits: 0 };
@@ -312,20 +313,21 @@ export function useCare() {
     }
     const d = data as { configured?: boolean; requires_plus?: boolean; premium?: boolean; included_remaining?: number; credits?: number; cycle_ends_at?: string };
     return { configured: !!d.configured, requiresPlus: !!d.requires_plus, premium: !!d.premium, includedRemaining: d.included_remaining ?? 0, credits: d.credits ?? 0, cycleEndsAt: d.cycle_ends_at };
-  }, [synced, state.familyId, state.premium, state.care?.demoAllowance]);
+  }, [mode, synced, state.familyId, state.premium, state.care?.demoAllowance]);
 
   /**
    * Start (or reopen) a 24-hour messaging session with the crisis line. Returns the crisis org id, or `started` when the
    * session started but its org couldn't be read back (the connection dropped): it opens once the link is read.
    */
   const startCrisis = useCallback(async (): Promise<{ orgId?: string; error?: string; started?: boolean }> => {
+    if (androidStoreLocked && mode !== 'demo' && (!synced || !supabase || !state.familyId)) return { error: 'error' };
     if (synced && supabase && state.familyId) {
       const { data: linkId, error } = await supabase.rpc('start_crisis_session', { p_family: state.familyId });
       if (error) {
         const m = error.message;
         return { error: m.includes('purchase required') ? 'purchase-required' : m.includes('plus required') ? 'plus-required' : m.includes('not configured') ? 'not-configured' : 'error' };
       }
-      clearBought(state.familyId);
+      if (!androidStoreLocked) clearBought(state.familyId);
       // The session has started: a failed read now must not swap the SOS screen for the offline one (the caller opens
       // the conversation from the link read below). A quiet read keeps the screen, and one that starts after this write
       // (not a read already running from before it); the live change event and the reconnect catch-up read bring the
@@ -365,14 +367,16 @@ export function useCare() {
     });
     if (blocked) return { error: 'purchase-required' };
     return { orgId: DEMO_CRISIS_ORG.id };
-  }, [synced, state.familyId, poll, update]);
+  }, [mode, synced, state.familyId, poll, update]);
 
   /** A purchase from this device whose credit hasn't reached the server yet (so don't offer to buy again). */
   const creditPending = useCallback(() => {
     const until = bought.get(state.familyId ?? 'demo');
     return !!until && Date.now() < until;
   }, [state.familyId]);
-  const creditArrived = useCallback(() => clearBought(state.familyId ?? 'demo'), [state.familyId]);
+  const creditArrived = useCallback(() => {
+    if (!androidStoreLocked) clearBought(state.familyId ?? 'demo');
+  }, [state.familyId]);
 
   /**
    * Buy one extra 24-hour session, then wait for the server to record the credit
@@ -380,6 +384,9 @@ export function useCare() {
    * when the family has a session to use already and nothing was bought.
    */
   const buyExtraSession = useCallback(async (): Promise<'ok' | 'cancelled' | 'pending' | 'unavailable' | 'error' | 'held' | 'covered'> => {
+    // Never touch an Android marker or open a billing sheet, including calls
+    // outside the SOS screen. Only an explicit demo can grant simulated credit.
+    if (androidStoreLocked && mode !== 'demo') return 'unavailable';
     if (!synced) {
       update((s) => {
         const c = s.care ?? EMPTY;
@@ -433,7 +440,7 @@ export function useCare() {
       if (((await crisisStatus().catch(() => null))?.credits ?? 0) > before) return 'ok';
     }
     return 'pending';
-  }, [synced, update, crisisStatus, creditPending, state.familyId]);
+  }, [mode, synced, update, crisisStatus, creditPending, state.familyId]);
 
   /**
    * An urgent message to the family's professional. Resolves true once the server has it (and the practice was alerted).

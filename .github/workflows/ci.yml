@@ -27,19 +27,42 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run typecheck
       - name: npm test (must report "# fail 0")
         run: |
           set -o pipefail
           npm test 2>&1 | tee test-output.txt
           grep -qx '# fail 0' test-output.txt
-      - run: npm run typecheck
+
+  android-project:
+    name: Android generated project (no signing)
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_NO_DOTENV: '1'
+      EXPO_OFFLINE: '1'
+      EXPO_PUBLIC_DEMO_ONLY: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
       - name: Bundle Android JavaScript and assets without signing
-        run: npm run export:android -- --max-workers 2
+        run: |
+          npm run export:android -- --max-workers 2 --source-maps
+          node scripts/check-android-bundle.cjs
+      - name: Generate from the installed Expo template
+        run: |
+          test ! -e android
+          node_modules/.bin/expo prebuild --platform android --no-install
         env:
-          EXPO_NO_TELEMETRY: '1'
-          EXPO_NO_DOTENV: '1'
-          EXPO_OFFLINE: '1'
-          EXPO_PUBLIC_DEMO_ONLY: '1'
+          npm_config_offline: 'true'
+      - run: npm run android:check
 
   edge:
     name: typecheck:edge (Deno)

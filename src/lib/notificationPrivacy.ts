@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useSyncExternalStore } from 'react';
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
-import { PRIVACY_KEY, registerForPush } from '@/lib/push';
+import { PRIVACY_KEY, registerForPush, onlyLocalReminders } from '@/lib/push';
 
 type Snapshot = { enabled: boolean | null; busy: boolean; failed: boolean; scheduleFailed: boolean; revision: number };
 let snapshot: Snapshot = { enabled: null, busy: false, failed: false, scheduleFailed: false, revision: 0 };
@@ -36,7 +36,9 @@ export async function changePrivacy(enabled: boolean, uid?: string) {
     if (uid && Platform.OS !== 'web') {
       // A failure dismissing old banners must not leave future remote notices unprotected.
       const dismissed = !enabled || await Notifications.dismissAllNotificationsAsync().then(() => true, () => false);
-      const registered = !(await Notifications.getPermissionsAsync()).granted || await registerForPush(uid, { ask: false });
+      const registered = !(await Notifications.getPermissionsAsync()).granted ||
+        (Platform.OS === 'android' && await onlyLocalReminders()) ||
+        await registerForPush(uid, { ask: false });
       if (!dismissed || !registered) {
         publish({ failed: true });
         return;
