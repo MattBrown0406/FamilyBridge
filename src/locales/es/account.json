@@ -2,7 +2,7 @@
   "title": "Privacidad y cuenta",
   "ai": {
     "title": "Funciones de IA",
-    "body": "El Coach, Live Coaching, la lectura de documentos, los comentarios sobre cartas y Family Insights usan Claude de Anthropic. Si está desactivado, no se envía nada a la IA."
+    "body": "El Coach, Live Coaching, la lectura de documentos, los comentarios sobre cartas y Family Insights usan Claude de Anthropic. Controla tus funciones personales de IA. Family Insights y el acceso profesional a la IA también pueden depender de configuraciones de uso compartido y autorizaciones familiares independientes."
   },
   "privacy": "Política de privacidad",
   "dataSafety": "Seguridad de los datos",
