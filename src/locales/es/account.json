@@ -7,6 +7,8 @@
   "privacy": "Política de privacidad",
   "dataSafety": "Seguridad de los datos",
   "dataSafetyDescription": "Conoce qué información recopila FamilyBridge, cómo se utiliza y quién puede recibirla.",
+  "dataSafetyAccessibility": "Seguridad de los datos, abre el sitio web de FamilyBridge",
+  "dataSafetyOpenError": "No pudimos abrir la página de seguridad de los datos. Visita familybridgeapp.com/privacy.",
   "terms": "Términos del servicio",
   "delete": {
     "button": "Eliminar mi cuenta",
