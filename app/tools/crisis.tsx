@@ -32,7 +32,7 @@ const NARCAN_STEPS = ['check', 'call', 'naloxone', 'breathing', 'secondDose', 's
  */
 export default function Crisis({ inTab = false, quick }: { inTab?: boolean; quick?: ReactNode } = {}) {
   const { t } = useTranslation('crisis');
-  const { mode, state } = useFamily();
+  const { mode, state, session } = useFamily();
   // While this is in front, a late AI crisis verdict from the Coach doesn't open a second crisis screen on top.
   useFocusEffect(
     useCallback(() => {
@@ -74,7 +74,7 @@ export default function Crisis({ inTab = false, quick }: { inTab?: boolean; quic
 
       {/* Other screens: not offline (the Gate keeps the rest of the app on /offline) nor before there's a family. */}
       {offline || noFamily ? null : quick}
-      {noFamily ? null : <CrisisReach />}
+      {noFamily ? null : <CrisisReach key={Platform.OS === 'android' ? JSON.stringify([mode, session?.user.id, state.familyId]) : undefined} />}
       {offline || noFamily ? null : <CoachingAfterSosOffer />}
 
       <Section title={t('overdose.title')}>

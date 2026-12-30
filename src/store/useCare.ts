@@ -304,7 +304,12 @@ export function useCare() {
     // A failed lookup must not look like "not set up" or "nothing left" (callers retry or show an error).
     const { data, error } = await supabase.rpc('crisis_line_status', { p_family: state.familyId });
     if (error) throw error;
-    const d = (data ?? {}) as { configured?: boolean; requires_plus?: boolean; premium?: boolean; included_remaining?: number; credits?: number; cycle_ends_at?: string };
+    // The status RPC returns null for a nonmember. Never turn an unknown allowance into zero.
+    if (!data || typeof data.configured !== 'boolean' || !Number.isSafeInteger(data.included_remaining) ||
+        data.included_remaining < 0 || !Number.isSafeInteger(data.credits) || data.credits < 0) {
+      throw new Error('SOS status unavailable');
+    }
+    const d = data as { configured?: boolean; requires_plus?: boolean; premium?: boolean; included_remaining?: number; credits?: number; cycle_ends_at?: string };
     return { configured: !!d.configured, requiresPlus: !!d.requires_plus, premium: !!d.premium, includedRemaining: d.included_remaining ?? 0, credits: d.credits ?? 0, cycleEndsAt: d.cycle_ends_at };
   }, [synced, state.familyId, state.premium, state.care?.demoAllowance]);
 
@@ -382,6 +387,7 @@ export function useCare() {
       });
       return 'ok';
     }
+    if (!supabase || !state.familyId) return 'error';
     const pkg = await getCrisisPackage();
     if (!pkg) return 'unavailable';
     const family = state.familyId ?? 'demo';
@@ -394,7 +400,9 @@ export function useCare() {
     } catch {
       return 'error';
     }
+    if (!now.configured) return 'unavailable';
     if (now.includedRemaining >= 1 || now.credits >= 1) return 'covered';
+    if (now.requiresPlus && !now.premium) return 'unavailable';
     // A purchase from this phone is still settling: another one now would charge twice.
     await readBought();
     if (creditPending()) return 'pending';

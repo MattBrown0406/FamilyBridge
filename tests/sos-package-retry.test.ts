@@ -29,6 +29,18 @@ function reach(os: string, packages: (() => any)[], buy: () => Promise<string> =
   return { view, calls: () => calls, says: (s: string) => texts(view()).includes(s), button: (title: string) => nodes(view()).find((n) => n.props?.title === title) };
 }
 
+test('Android SOS cannot offer an extra purchase even if the SDK has a price', async () => {
+  const r = reach('android', [() => ({ product: { priceString: 'fixture' } })]);
+  r.view(); await flush();
+  assert.ok(r.says('sos.androidUnavailable'));
+  assert.equal(r.calls(), 0);
+  assert.ok(!r.button('sos.buyButton'));
+  assert.ok(!r.says('sos.buyFine'));
+  assert.ok(!r.says('sos.purchasePending'));
+  r.button('sos.androidRefresh').props.onPress(); await flush();
+  assert.equal(r.calls(), 0);
+});
+
 test('iPhone: the package didn\'t load: an honest message and Try again, which loads it', async () => {
   const r = reach('ios', [() => null, () => ({ product: { priceString: '$399' } })]);
   r.view(); await flush();
@@ -75,7 +87,8 @@ test('the copy names 911 and 988 in both languages, and the screen\'s call butto
     assert.match(body, /988/);
   }
   const screen = readFileSync('app/tools/crisis.tsx', 'utf8');
-  assert.ok(screen.indexOf("LINES.map") < screen.indexOf('<CrisisReach />'));
+  const phoneLines = screen.indexOf('LINES.map');
+  assert.ok(phoneLines >= 0 && phoneLines < screen.indexOf('<CrisisReach '));
   assert.match(screen, /tel:911/);
   assert.match(screen, /tel:988/);
 });

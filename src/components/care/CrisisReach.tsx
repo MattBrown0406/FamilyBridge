@@ -45,7 +45,13 @@ export function CrisisReach() {
   // The store's own price: no buy button until it has loaded ('none' = not sold here, e.g. on the web).
   const [price, setPrice] = useState<string | null | 'none'>(null);
   // Paid, but the credit hasn't reached the server yet: offer to start the session, never a second purchase.
-  const [awaitingCredit, setAwaitingCredit] = useState(creditPending);
+  const android = Platform.OS === 'android' && mode !== 'demo';
+  const [awaitingCredit, setAwaitingCredit] = useState(() => !android && creditPending());
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const [held, setHeld] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const now = useNow();
@@ -54,13 +60,16 @@ export function CrisisReach() {
   useEffect(() => {
     let live = true;
     crisisStatus().then((st) => live && setStatus(st)).catch(() => {});
+    // Android can use server-confirmed credits. A legacy device marker cannot
+    // identify a payer and must not be shown as proof of payment.
+    if (android) return () => { live = false; };
     // A purchase from before the app was last closed.
     void whenCreditKnown().then(() => { if (live && creditPending()) setAwaitingCredit(true); });
     getCrisisPackage().then((p) => live && setPrice(p ? p.product.priceString : 'none')).catch(() => live && setPrice('none'));
     return () => {
       live = false;
     };
-  }, [crisisStatus]);
+  }, [crisisStatus, android]);
 
   // The Help tab stays open behind the others for as long as the app runs, so what was read when it first showed can be
   // days old: the subscription has renewed since (a new included session), or a free session was given. Read again each
@@ -73,7 +82,7 @@ export function CrisisReach() {
     if (working.current) return;
     const mine = ++statusRead.current;
     crisisStatus().then((st) => { if (mine === statusRead.current && !working.current) setStatus(st); }).catch(() => {});
-    if (creditPending()) setAwaitingCredit(true);
+    if (!android && creditPending()) setAwaitingCredit(true);
   });
 
   // While a purchase is on its way, keep checking until the credit shows up.
@@ -229,6 +238,7 @@ export function CrisisReach() {
     setNote(null);
     try {
       const st = await crisisStatus();
+      if (!mounted.current) return;
       setStatus(st);
       if (!st.configured) {
         setNote('notConfigured');
@@ -237,6 +247,7 @@ export function CrisisReach() {
         setNote('plus');
       } else {
         const r = await startCrisis();
+        if (!mounted.current) return;
         if (r.orgId) {
           creditArrived();
           setAwaitingCredit(false);
@@ -249,7 +260,7 @@ export function CrisisReach() {
         } else if (r.error === 'purchase-required') {
           setStatus({ ...st, includedRemaining: 0, credits: 0 });
           // Paid a moment ago: the credit is still on its way, and buying again would charge twice.
-          if (creditPending()) {
+          if (!android && creditPending()) {
             setAwaitingCredit(true);
             setNote('pending');
           }
@@ -263,9 +274,11 @@ export function CrisisReach() {
   };
 
   const buyAndStart = async () => {
+    if (android || !mounted.current) return;
     setBusy(true);
     setNote(null);
     const r = await buyExtraSession();
+    if (!mounted.current) return;
     if (r === 'covered') {
       // The family has a session to use after all (this screen's count was out of date): nothing was bought. Start
       // it, which reads the count again.
@@ -310,7 +323,16 @@ export function CrisisReach() {
       </Row>
       <Body>{t('sos.founderBody')}</Body>
       {me?.role === 'recovery' ? <Small style={{ color: colors.ink }}>{t('sos.familyCanRead')}</Small> : null}
-      {needsPurchase && awaitingCredit ? (
+      {needsPurchase && android ? (
+        <View style={{ gap: space(2) }}>
+          <Small>{t('sos.androidUnavailable')}</Small>
+          <Button small kind="secondary" icon="refresh" title={t('sos.androidRefresh')} disabled={busy} onPress={() => {
+            setBusy(true);
+            setNote(null);
+            void crisisStatus().then(setStatus).catch(() => setNote('error')).finally(() => setBusy(false));
+          }} />
+        </View>
+      ) : needsPurchase && awaitingCredit ? (
         <View style={{ gap: space(2) }}>
           <Button icon="chatbubbles" title={busy ? t('common:actions.oneMoment') : t('sos.founderButton')} disabled={busy} onPress={begin} />
           <Small style={{ color: colors.ink }}>{t(held ? 'sos.purchaseHeld' : 'sos.purchasePending')}</Small>
@@ -360,7 +382,7 @@ export function CrisisReach() {
       ) : null}
       {note === 'notConfigured' ? <Small style={{ color: colors.coralDeep }}>{t('sos.notConfigured')}</Small> : null}
       {note === 'unavailable' ? <Small style={{ color: colors.coralDeep }}>{native ? t('sos.packageFailed') : t('sos.purchaseUnavailable')}</Small> : null}
-      {note === 'pending' && !(needsPurchase && awaitingCredit) ? <Small style={{ color: colors.ink }}>{t(held ? 'sos.purchaseHeld' : 'sos.purchasePending')}</Small> : null}
+      {!android && note === 'pending' && !(needsPurchase && awaitingCredit) ? <Small style={{ color: colors.ink }}>{t(held ? 'sos.purchaseHeld' : 'sos.purchasePending')}</Small> : null}
       {note === 'started' ? <Small style={{ color: colors.ink }}>{t('sos.startedOffline')}</Small> : null}
       {note === 'error' ? <Small style={{ color: colors.coralDeep }}>{t('sos.error')}</Small> : null}
       <Small>{t('sos.founderFine')}</Small>

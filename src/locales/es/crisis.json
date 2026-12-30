@@ -71,6 +71,8 @@
     "usedIncluded": "Ya usaste la sesión incluida de este ciclo de facturación. Se renueva el {{date}}.",
     "usedIncludedNoDate": "Ya usaste la sesión incluida de este ciclo de facturación.",
     "buyButton": "Comprar otra sesión de 24 horas — {{price}}",
+    "androidUnavailable": "Las compras nuevas de SOS están en pausa en Android. Si ya pagaste, comprueba si hay una sesión disponible. Si falta, contacta con soporte antes de volver a pagar. Los números de emergencia siguen disponibles arriba.",
+    "androidRefresh": "Comprobar sesiones disponibles",
     "buyFine": "Compra única a través del App Store. La sesión empieza en cuanto se confirma el pago.",
     "purchaseUnavailable": "Las sesiones adicionales se pueden comprar en la app de FamilyBridge para iPhone.",
     "packageFailed": "No pudimos cargar la compra de la sesión en este momento. Inténtalo de nuevo o usa las líneas de arriba. Si alguien está en peligro, llama al 911, o llama o envía un mensaje de texto al 988.",
