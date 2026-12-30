@@ -1,12 +1,12 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef, useState } from 'react';
 import * as Linking from 'expo-linking';
-import { Image, Platform, Linking as RNLinking, StyleSheet, Text, View } from 'react-native';
+import { Alert, Image, Platform, Linking as RNLinking, StyleSheet, Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { Button, Card, Field, Row, Small } from '@/components/ui';
-import { PRIVACY_URL, TERMS_URL } from '@/lib/legal';
+import { DATA_SAFETY_URL, PRIVACY_URL, TERMS_URL } from '@/lib/legal';
 import { APP_STORE_URL, APP_WEB_URL } from '@/lib/links';
 import { readPendingConnect, readPendingInvite } from '@/lib/pendingConnect';
 import { CONFIRM_EMAIL, friendlyAuthError } from '@/lib/authErrors';
@@ -26,6 +26,7 @@ const legalLink = (url: string) =>
 
 export default function Welcome() {
   const { t } = useTranslation('auth');
+  const openDataSafety = async () => { try { await RNLinking.openURL(DATA_SAFETY_URL); } catch { Alert.alert(t('welcome.dataSafety'), t('welcome.dataSafetyOpenError')); } };
   const { signIn, signUp, startDemo } = useFamily();
   const [tab, setTab] = useState<'signup' | 'signin'>('signup');
   const [email, setEmail] = useState('');
@@ -139,6 +140,19 @@ export default function Welcome() {
               <Text role="link" style={styles.link} {...legalLink(TERMS_URL)}>{t('welcome.terms')}</Text>
               {' · '}
               <Text role="link" style={styles.link} {...legalLink(PRIVACY_URL)}>{t('welcome.privacy')}</Text>
+              <Text accessible={false} aria-hidden={true}>
+                {' · '}
+              </Text>
+              <Text
+                role="link"
+                accessibilityLabel={t('welcome.dataSafetyAccessibility')}
+                style={styles.link}
+                {...(Platform.OS === 'web'
+                  ? legalLink(DATA_SAFETY_URL)
+                  : { onPress: openDataSafety })}
+              >
+                {t('welcome.dataSafety')}
+              </Text>
             </Small>
           </Card>
           ) : null}
