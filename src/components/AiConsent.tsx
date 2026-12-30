@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Linking, Modal, Platform, ScrollView, View } from 'react-native';
 import { Body, Button, Card, H2, Row, Small } from '@/components/ui';
 import { friendlyAuthError } from '@/lib/authErrors';
-import { DATA_SAFETY_URL, PRIVACY_URL } from '@/lib/legal';
+import { dataSafetyUrl, PRIVACY_URL } from '@/lib/legal';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
@@ -31,7 +31,7 @@ const DEMO_KEY = 'familybridge:aiConsentDemo';
 const DISMISS_FALLBACK_MS = 700;
 
 export function AiConsentProvider({ children }: { children: ReactNode }) {
-  const { t } = useTranslation('ai');
+  const { t, i18n } = useTranslation('ai');
   const { mode, session } = useFamily();
   const live = LIVE_MODES.has(mode);
   const [granted, setGranted] = useState(false);
@@ -143,7 +143,7 @@ export function AiConsentProvider({ children }: { children: ReactNode }) {
               </Card>
               <Small>{t('safety')}</Small>
               <Button small kind="ghost" icon="open-outline" title={t('privacy')} onPress={() => Linking.openURL(PRIVACY_URL)} />
-              <Button small kind="ghost" icon="open-outline" title={t('dataSafety')} accessibilityLabel={t('dataSafetyAccessibility')} onPress={() => { setDataSafetyError(false); void Linking.openURL(DATA_SAFETY_URL).catch(() => setDataSafetyError(true)); }} />
+              <Button small kind="ghost" icon="open-outline" title={t('dataSafety')} accessibilityLabel={t('dataSafetyAccessibility')} onPress={() => { setDataSafetyError(false); void Linking.openURL(dataSafetyUrl(i18n.resolvedLanguage || i18n.language)).catch(() => setDataSafetyError(true)); }} />
               {dataSafetyError ? <Small style={{ color: colors.coralDeep }}>{t('dataSafetyOpenError')}</Small> : null}
               {saveErr ? <Small style={{ color: colors.coralDeep }}>{saveErr}</Small> : null}
               <Button icon="checkmark" title={t('agree')} disabled={saving} onPress={() => finish(true)} />
