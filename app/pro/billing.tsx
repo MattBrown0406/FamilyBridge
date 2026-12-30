@@ -26,7 +26,16 @@ const CONTACT = 'matt@freedominterventions.com';
  *   prices or contact details for web-only plans here (App Store guidelines 3.1.1 / 3.1.3).
  * - Web: every plan through Square, auto-renewing.
  */
-export default function PracticeBilling() {
+// Recreate the status reader on Android when the owner or organization changes.
+function AndroidBilling() {
+  const { pro, me } = usePro();
+  const { session } = useFamily();
+  return <PracticeBilling key={JSON.stringify([pro?.org.id, session?.user.id, me?.role])} />;
+}
+
+export default Platform.OS === 'android' ? AndroidBilling : PracticeBilling;
+
+function PracticeBilling() {
   const { t } = useTranslation('pro');
   const { mode } = useFamily();
   const { pro, me, refresh } = usePro();
@@ -164,6 +173,7 @@ export default function PracticeBilling() {
   };
 
   const checkout = async () => {
+    if (!web) return;
     if (demo) return setMsg(t('billing.demo'));
     if (!orgId) return;
     setBusy('checkout');
@@ -182,6 +192,7 @@ export default function PracticeBilling() {
   };
 
   const stopRenewing = async () => {
+    if (!web) return;
     if (!orgId) return;
     setBusy('cancel');
     setMsg(null);
@@ -250,7 +261,7 @@ export default function PracticeBilling() {
           <>
             <Body>{endedPlan ? t('billing.lapsed', { plan: t(`plan.names.${endedPlan}`) }) : t('billing.trial')}</Body>
             {/* The plan is over but its Square subscription isn't: say so, since a payment would turn it back on. */}
-            {renewingOnSquare ? <Small style={{ color: colors.ink }}>{t(web ? 'billing.stillRenewing' : 'billing.stillRenewingApp')}</Small> : null}
+            {renewingOnSquare ? <Small style={{ color: colors.ink }}>{t(web ? 'billing.stillRenewing' : ios ? 'billing.stillRenewingApp' : 'billing.android.renewing')}</Small> : null}
           </>
         )}
       </Card>
@@ -331,7 +342,16 @@ export default function PracticeBilling() {
           </Card>
         )
       ) : (
-        <Intro icon="information-circle">{t('billing.contact', { email: CONTACT })}</Intro>
+        <View style={{ gap: space(2) }}>
+          <Intro icon="information-circle">{t('billing.android.info')}</Intro>
+          {loadFailed && status ? <Small>{t('billing.loadFailed')}</Small> : null}
+          {status ? <Button kind="secondary" icon="refresh" title={t('billing.android.refresh')} disabled={!!busy}
+            onPress={async () => {
+              setBusy('read');
+              try { if (await load()) await refresh().catch(() => {}); }
+              finally { setBusy(null); }
+            }} /> : null}
+        </View>
       )}
 
       {web && renewingOnSquare ? (

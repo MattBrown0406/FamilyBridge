@@ -5,7 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, AppState, KeyboardAvoidingView, Platform, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useAiConsent } from '@/components/AiConsent';
 import { PlusUpsell, usePlus } from '@/components/PlusUpsell';
 import { Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, Progress, Row, Screen, Small } from '@/components/ui';
@@ -75,6 +75,22 @@ export default function Rehearse() {
   // Each spoken reply gets a number; audio that arrives after you've moved on (or left) is dropped.
   const voiceGen = useRef(0);
   const visible = useRef(true);
+  const micRequest = useRef(0);
+  const micActive = useRef(false);
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const sub = AppState.addEventListener('change', next => {
+      if (next === 'active') return;
+      micRequest.current++;
+      voiceGen.current++;
+      stopVoice();
+      if (!micActive.current) return;
+      micActive.current = false;
+      setListening(false);
+      try { ExpoSpeechRecognitionModule.abort(); } catch { /* already stopped */ }
+    });
+    return () => sub.remove();
+  }, []);
   const silence = () => {
     voiceGen.current++;
     stopVoice();
@@ -85,6 +101,8 @@ export default function Rehearse() {
       visible.current = true;
       return () => {
         visible.current = false;
+        micRequest.current++;
+        micActive.current = false;
         voiceGen.current++;
         stopVoice();
         try {
@@ -115,12 +133,15 @@ export default function Rehearse() {
 
   // Dictation: the user can answer out loud (on-device where available); words land in the text box to review.
   useSpeechRecognitionEvent('result', (e) => {
+    if (Platform.OS === 'android' && (!micActive.current || !visible.current)) return;
     const best = e.results[0]?.transcript ?? '';
     setDraft(`${dictated.current} ${best}`.trim());
     if (e.isFinal) dictated.current = `${dictated.current} ${best}`.trim();
   });
-  useSpeechRecognitionEvent('end', () => setListening(false));
+  useSpeechRecognitionEvent('end', () => { micActive.current = false; setListening(false); });
   useSpeechRecognitionEvent('error', (e) => {
+    if (Platform.OS === 'android' && !micActive.current) return;
+    micActive.current = false;
     setListening(false);
     if (e.error !== 'no-speech' && e.error !== 'aborted') setErr(e.error === 'not-allowed' ? t('errors.mic') : t('errors.micUnavailable'));
   });
@@ -136,7 +157,7 @@ export default function Rehearse() {
 
   // Replies in an ElevenLabs voice for their age and gender; the phone's own voice if that isn't available.
   const say = async (text: string, id: string | null) => {
-    if (!speak || !visible.current) return;
+    if (!speak || !visible.current || (Platform.OS === 'android' && AppState.currentState !== 'active')) return;
     const gen = ++voiceGen.current;
     const lang = i18n.language === 'es' ? 'es' : 'en';
     if (id && id !== 'demo') {
@@ -205,6 +226,9 @@ export default function Rehearse() {
     if (!text || !sessionId || busy) return;
     stopListening();
     silence();
+    // A reply from before a background or navigation interruption stays text-only on Android.
+    const replyGeneration = voiceGen.current;
+    const canReplyAloud = () => Platform.OS !== 'android' || voiceGen.current === replyGeneration;
     setDraft('');
     dictated.current = '';
     setErr(null);
@@ -219,7 +243,7 @@ export default function Rehearse() {
         await new Promise((r) => setTimeout(r, 700));
         setLines((l) => [...l, { role: 'partner', text: reply }]);
         setTurnsLeft((x) => x - 1);
-        say(reply, null);
+        if (canReplyAloud()) say(reply, null);
       } else {
         const r = await sendLine(sessionId, text);
         setLines((l) => [...l, { role: 'partner', text: r.reply, coach: r.breakCharacter }]);
@@ -227,7 +251,7 @@ export default function Rehearse() {
         if (r.breakCharacter) {
           setCrisis(true);
           setEnded(true);
-        } else say(r.reply, sessionId);
+        } else if (canReplyAloud()) say(r.reply, sessionId);
       }
     } catch (e) {
       showError(e);
@@ -265,24 +289,36 @@ export default function Rehearse() {
 
   const toggleMic = async () => {
     setErr(null);
-    if (listening) return stopListening();
-    const perm = await ExpoSpeechRecognitionModule.requestPermissionsAsync().catch(() => null);
-    // Left (or crisis help opened on top) while the mic prompt was open: don't start a microphone no screen can stop.
-    if (!visible.current) return;
-    if (!perm?.granted) return setErr(t('errors.mic'));
-    if (!ExpoSpeechRecognitionModule.isRecognitionAvailable()) return setErr(t('errors.micUnavailable'));
-    silence(); // including a reply that's still loading, so it can't play into the microphone
-    dictated.current = draft.trim();
-    setListening(true);
-    ExpoSpeechRecognitionModule.start({
-      lang: i18n.language === 'es' ? 'es-US' : 'en-US',
-      interimResults: true,
-      addsPunctuation: true,
-      requiresOnDeviceRecognition: Platform.OS !== 'web' && ExpoSpeechRecognitionModule.supportsOnDeviceRecognition(),
-    });
+    if (listening || micActive.current) return stopListening();
+    const request = ++micRequest.current;
+    const current = () => visible.current && request === micRequest.current &&
+      (Platform.OS !== 'android' || AppState.currentState === 'active');
+    try {
+      const perm = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+      if (!current()) return;
+      if (!perm?.granted) return setErr(t('errors.mic'));
+      if (!ExpoSpeechRecognitionModule.isRecognitionAvailable()) return setErr(t('errors.micUnavailable'));
+      silence();
+      dictated.current = draft.trim();
+      micActive.current = true;
+      setListening(true);
+      ExpoSpeechRecognitionModule.start({
+        lang: i18n.language === 'es' ? 'es-US' : 'en-US',
+        interimResults: true,
+        addsPunctuation: true,
+        requiresOnDeviceRecognition: Platform.OS !== 'web' && ExpoSpeechRecognitionModule.supportsOnDeviceRecognition(),
+      });
+    } catch {
+      if (!current()) return;
+      micActive.current = false;
+      setListening(false);
+      setErr(t('errors.micUnavailable'));
+    }
   };
   function stopListening() {
-    if (!listening) return;
+    micRequest.current++;
+    if (!listening && !micActive.current) return;
+    micActive.current = false;
     try {
       ExpoSpeechRecognitionModule.stop();
     } catch {

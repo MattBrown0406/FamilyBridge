@@ -1,4 +1,10 @@
 {
+  "android": {
+    "visual": "En Android, lee las sugerencias en pantalla. El teléfono puede vibrar si son urgentes. Por privacidad, las indicaciones de voz están desactivadas.",
+    "phone": "Usa el altavoz de otro teléfono o de un fijo. Acerca este dispositivo Android al altavoz. Protege la privacidad de la conversación y pide permiso a todos.",
+    "permission": "Permite el acceso al micrófono en Ajustes → Aplicaciones → FamilyBridge → Permisos y vuelve a intentarlo.",
+    "micBusy": "Otra aplicación o una llamada puede estar usando el micrófono. Usa otro teléfono para la llamada y vuelve a intentarlo."
+  },
   "title": "Coach en vivo",
   "intro": "Recibe sugerencias en tiempo real durante una conversación difícil. Pon tu teléfono donde pueda escuchar y míralo cuando necesites ayuda. Toca \"Ayúdame a responder\" cuando quieras.",
   "useAgreements": "Usar nuestros límites acordados",

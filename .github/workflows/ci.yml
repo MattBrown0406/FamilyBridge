@@ -33,6 +33,13 @@ jobs:
           npm test 2>&1 | tee test-output.txt
           grep -qx '# fail 0' test-output.txt
       - run: npm run typecheck
+      - name: Bundle Android JavaScript and assets without signing
+        run: npm run export:android -- --max-workers 2
+        env:
+          EXPO_NO_TELEMETRY: '1'
+          EXPO_NO_DOTENV: '1'
+          EXPO_OFFLINE: '1'
+          EXPO_PUBLIC_DEMO_ONLY: '1'
 
   edge:
     name: typecheck:edge (Deno)

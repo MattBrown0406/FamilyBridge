@@ -9,3 +9,7 @@ android/
 !.env.example
 .DS_Store
 supabase/.temp/
+google-services*.json
+*.keystore
+*.jks
+credentials.json

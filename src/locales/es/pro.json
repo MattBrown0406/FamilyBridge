@@ -534,6 +534,11 @@
     "blocked": "Ese mensaje sería bloqueado por el filtro de respeto de la familia. Intenta reformularlo."
   },
   "billing": {
+    "android": {
+      "info": "Aquí se muestra el plan de tu organización. Las compras y los cambios de plan no están disponibles en Android. Consultar el plan no inicia ni renueva la suscripción.",
+      "refresh": "Consultar el plan de la organización",
+      "renewing": "La renovación sigue programada. Tu plan se reactivará si se procesa el pago."
+    },
     "open": "Plan y facturación",
     "title": "Plan y facturación",
     "ownerOnly": "Solo el dueño de la consulta puede ver y cambiar el plan.",

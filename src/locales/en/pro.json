@@ -534,6 +534,11 @@
     "blocked": "That message would be blocked by the family respect filter. Try rewording it."
   },
   "billing": {
+    "android": {
+      "info": "Your organization’s current plan is shown here. Purchases and plan changes are unavailable on Android. Checking the plan won’t start or renew a subscription.",
+      "refresh": "Check organization plan",
+      "renewing": "Renewal is still scheduled. Your plan will resume if the payment goes through."
+    },
     "open": "Plan & billing",
     "title": "Plan & billing",
     "ownerOnly": "Only the practice owner can see and change the plan.",

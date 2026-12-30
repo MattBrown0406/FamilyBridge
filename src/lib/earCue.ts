@@ -50,7 +50,7 @@ export type Route = { state: 'private' } | { state: 'ask'; output: Output } | { 
 
 /** Whether sound would reach only the listener now: every output is wired headphones or confirmed earbuds. */
 export function routeNow(answers: EarbudAnswers, outputs: Output[] = currentOutputs()): Route {
-  if (!outputs.length) return { state: 'not_private' };
+  if (Platform.OS === 'android' || !outputs.length) return { state: 'not_private' };
   for (const o of outputs) {
     if (o.kind === 'wired') continue;
     if (o.kind === 'bluetooth' && answers[o.uid] === true) continue;
@@ -96,6 +96,10 @@ export async function deliverCue(
   opts: { speak: boolean; coachOnly?: boolean; language: 'en' | 'es'; whole?: boolean; answers: EarbudAnswers; stillWanted: () => boolean },
 ): Promise<Delivered> {
   const urgent = cue.state === 'crisis' || cue.state === 'escalating';
+  if (Platform.OS === 'android') {
+    if (urgent && opts.stillWanted()) void tapFor(cue.state);
+    return { how: 'shown' };
+  }
   if (!canSpeakCues || !opts.speak) {
     // The setting is off: as before, the cue only shows. A crisis still taps, so it isn't missed on a phone lying flat.
     if (canSpeakCues && cue.state === 'crisis') void tapFor(cue.state);
@@ -148,6 +152,7 @@ export function stopCue() {
  * lookup (the screen left, listening started, the earbuds came out, or another test began): then nothing plays.
  */
 export async function playTest(line: string, language: 'en' | 'es', clip?: string | null, stillWanted: () => boolean = () => true, coachOnly = false): Promise<'unavailable' | 'coach' | 'iphone' | 'skipped'> {
+  if (Platform.OS === 'android') return 'unavailable';
   stopCue();
   if (!stillWanted()) return 'skipped';
   if (clip && canPlayClips() && playClip(clip, true)) return 'coach';

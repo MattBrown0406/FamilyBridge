@@ -1,4 +1,5 @@
 import * as Notifications from 'expo-notifications';
+import { ensureChannel, REMINDERS } from '@/lib/androidChannel';
 import { Platform } from 'react-native';
 import { dayKey, parseDay } from '@/lib/dates';
 import { medTimes } from '@/lib/medTimes';
@@ -97,6 +98,9 @@ export async function syncReminders(state: FamilyState, memberId: string, text: 
       cleanupPending = true;
       await cancelPendingCleanup();
     }
+    const android = Platform.OS === 'android';
+    if (android && (!(await ensureChannel(REMINDERS)) || started !== generation)) return;
+    const channel = android && Number(Platform.Version) >= 26 ? { channelId: REMINDERS } : {};
     const perm = await Notifications.getPermissionsAsync();
     // Not allowed yet (e.g. the permission prompt is still showing): try again on the next sync.
     if (!perm.granted || started !== generation) return;
@@ -114,7 +118,7 @@ export async function syncReminders(state: FamilyState, memberId: string, text: 
         const [hour, minute] = t.split(':').map(Number);
         await Notifications.scheduleNotificationAsync({
           content: { ...preview(text.doseTitle(med.name, whose(med.memberId)), whose(med.memberId) !== undefined ? text.forSomeoneBody() : text.doseBody(med.dose)), data: { route: '/tools/medications' } },
-          trigger: { type: Notifications.SchedulableTriggerInputTypes.DAILY, hour, minute },
+          trigger: { ...channel, type: Notifications.SchedulableTriggerInputTypes.DAILY, hour, minute },
         });
       }
     }
@@ -122,14 +126,14 @@ export async function syncReminders(state: FamilyState, memberId: string, text: 
       if (started !== generation) return;
       await Notifications.scheduleNotificationAsync({
         content: { ...preview(text.apptTitle(a.title, a.kind, whose(a.memberId)), whose(a.memberId) !== undefined ? text.forSomeoneBody() : text.apptBody(a.provider)), data: { route: '/tools/appointments' } },
-        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(new Date(a.at).getTime() - 3600e3) },
+        trigger: { ...channel, type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(new Date(a.at).getTime() - 3600e3) },
       });
     }
     for (const k of kitAlerts) {
       if (started !== generation) return;
       await Notifications.scheduleNotificationAsync({
         content: { ...preview(text.kitTitle(), k.body), data: { route: '/tools/naloxone' } },
-        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: k.at },
+        trigger: { ...channel, type: Notifications.SchedulableTriggerInputTypes.DATE, date: k.at },
       });
     }
     for (const d of outreachDays) {
@@ -137,7 +141,7 @@ export async function syncReminders(state: FamilyState, memberId: string, text: 
       // Expo weekdays run 1 (Sunday) to 7 (Saturday); the rotation stores 0 (Sunday) to 6.
       await Notifications.scheduleNotificationAsync({
         content: { ...preview(text.outreachTitle(), text.outreachBody()), data: { route: '/tools/outreach' } },
-        trigger: { type: Notifications.SchedulableTriggerInputTypes.WEEKLY, weekday: d + 1, hour: 18, minute: 0 },
+        trigger: { ...channel, type: Notifications.SchedulableTriggerInputTypes.WEEKLY, weekday: d + 1, hour: 18, minute: 0 },
       });
     }
     if (started === generation) lastSignature = signature;
