@@ -5,6 +5,7 @@
     "body": "Coach, Live Coaching, document reading, letter feedback and Family Insights use Claude by Anthropic. Off means nothing is sent to AI."
   },
   "privacy": "Privacy policy",
+  "dataSafety": "Data Safety",
   "terms": "Terms of service",
   "delete": {
     "button": "Delete my account",
