@@ -4,8 +4,13 @@ import type { BillingPeriod, PracticePlan } from '@/types';
 import { track } from '@/lib/usage';
 
 const IOS_KEY = process.env.EXPO_PUBLIC_REVENUECAT_IOS_KEY;
-const ANDROID_KEY = process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_KEY;
-const KEY = Platform.select({ ios: IOS_KEY, android: ANDROID_KEY, default: undefined });
+// Android has no verified account-transition/settlement authority yet. A public
+// SDK key or a family tag cannot authorize a charge or a receipt transfer.
+// Keep the SDK idle even across sign-out, delayed callbacks and process restart.
+const KEY = Platform.select({ ios: IOS_KEY, default: undefined });
+function requireStore() {
+  if (Platform.OS === 'android') throw new Error('Android billing is unavailable');
+}
 
 /** Entitlement id configured in RevenueCat (the existing App Store app's project). */
 export const ENTITLEMENT = 'fiis_support';
@@ -51,6 +56,7 @@ export async function getPackages(): Promise<PurchasesPackage[] | null> {
 }
 
 export async function buy(pkg: PurchasesPackage): Promise<boolean> {
+  requireStore();
   const { customerInfo } = await Purchases.purchasePackage(pkg);
   const active = !!customerInfo.entitlements.active[ENTITLEMENT];
   if (active) track('subscription_started');
@@ -58,6 +64,7 @@ export async function buy(pkg: PurchasesPackage): Promise<boolean> {
 }
 
 export async function restore(): Promise<boolean> {
+  requireStore();
   const info = await Purchases.restorePurchases();
   return !!info.entitlements.active[ENTITLEMENT];
 }
@@ -92,6 +99,7 @@ export async function getCrisisPackage(): Promise<PurchasesPackage | null> {
  * the buyer is an active member of it. If the attribute can't be set, the purchase still goes ahead.
  */
 export async function buyCrisisSession(pkg: PurchasesPackage, familyId?: string): Promise<boolean> {
+  requireStore();
   if (familyId) {
     try {
       await Purchases.setAttributes({ crisis_family: familyId });
@@ -136,12 +144,14 @@ export async function getPracticeProducts(): Promise<PurchasesStoreProduct[]> {
 export const isPaymentPending = (e: unknown) => String((e as { code?: unknown })?.code) === '20';
 
 export async function restorePracticePlan(): Promise<boolean> {
+  requireStore();
   const info = await Purchases.restorePurchases();
   return PRACTICE_PRODUCTS.some((p) => info.activeSubscriptions.includes(p.id));
 }
 
 /** Resolves true once the App Store transaction completes (the server sets the plan via webhook), false if cancelled. */
 export async function buyStoreProduct(product: PurchasesStoreProduct): Promise<boolean> {
+  requireStore();
   try {
     await Purchases.purchaseStoreProduct(product);
     return true;

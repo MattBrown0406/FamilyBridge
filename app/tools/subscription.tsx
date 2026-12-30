@@ -25,7 +25,8 @@ const PERIODS: Partial<Record<string, string>> = { WEEKLY: 'week', MONTHLY: 'mon
 export default function Subscription() {
   const { t } = useTranslation('subscription');
   const { from, why } = useLocalSearchParams<{ from?: string; why?: string }>();
-  const { state, mode, refresh } = useFamily();
+  const { state, mode, refresh, session } = useFamily();
+  const android = Platform.OS === 'android';
   // Plan dates are the server's, so they are read against its clock (serverClock.ts), as the store does.
   const future = (v?: string) => !!v && new Date(v).getTime() > serverNowMs();
   // Family Plus is either the family's own subscription or included by a practice they work with.
@@ -50,6 +51,7 @@ export default function Subscription() {
   // The wait for the server ended without the family's own Plus showing: say so, and what to do, rather than "it can
   // take a minute" for good (a restore the server had nothing on file for sat there until the next renewal).
   const [notYet, setNotYet] = useState(false);
+  const [showPlayHelp, setShowPlayHelp] = useState(false);
   const inFlight = useRef(false);
   const active = useRef(true);
   useEffect(() => {
@@ -60,7 +62,7 @@ export default function Subscription() {
   // whether the purchase has reached the server yet.
   const ownPlus = useRef(ownActive);
   ownPlus.current = ownActive;
-  const storeReady = purchasesAvailable && Platform.OS !== 'web' && mode === 'synced';
+  const storeReady = purchasesAvailable && Platform.OS === 'ios' && mode === 'synced';
   const per = (p: PurchasesPackage) => (PERIODS[p.packageType] ? t(`per.${PERIODS[p.packageType]}`) : '');
   const monthly = pkgs?.find((p) => p.packageType === 'MONTHLY') ?? pkgs?.[0];
 
@@ -97,7 +99,7 @@ export default function Subscription() {
   // A second tap can land before React disables the buttons. Keep both actions
   // locked through the family refresh, including the wait for the webhook.
   const transact = async (pkg?: PurchasesPackage) => {
-    if (inFlight.current) return;
+    if (!storeReady || inFlight.current) return;
     inFlight.current = true;
     setBusy(pkg?.identifier ?? 'restore');
     setMsg(null);
@@ -181,6 +183,8 @@ export default function Subscription() {
       {!done && !ownActive && (!sponsored || sponsorEndsSoon) ? (
         mode === 'demo' ? (
           <Intro icon="information-circle">{t(process.env.EXPO_PUBLIC_DEMO_SITE === '1' ? 'demoSite' : 'demo')}</Intro>
+        ) : android ? (
+          <Intro icon="information-circle">{t('androidUnavailable')}</Intro>
         ) : !storeReady ? (
           <View style={{ gap: space(2) }}>
             <Intro icon="information-circle">{Platform.OS === 'web' ? t('webOnly') : t('comingSoon')}</Intro>
@@ -216,11 +220,19 @@ export default function Subscription() {
       {msg ? <Body style={{ textAlign: 'center' }}>{msg}</Body> : null}
 
       {storeReady ? <Button kind="ghost" title={busy === 'restore' ? t('common:actions.oneMoment') : t('restore')} onPress={() => transact()} disabled={!!busy} /> : null}
-      <Small style={{ textAlign: 'center' }}>{t('legal')}</Small>
+      {android && mode === 'synced' && session?.user.id && state.familyId ? (
+        <Button kind="ghost" icon="refresh" title={t('androidRefresh')} onPress={() => void refresh()} />
+      ) : null}
+      <Small style={{ textAlign: 'center' }}>{t(android ? 'androidLegal' : 'legal')}</Small>
+      {android && showPlayHelp ? <Small>{t('androidPlayHelp')}</Small> : null}
       <Row style={{ justifyContent: 'center', gap: space(2), flexWrap: 'wrap' }}>
         <Button small kind="ghost" title={t('terms')} onPress={() => Linking.openURL(TERMS_URL)} />
         <Button small kind="ghost" title={t('privacy')} onPress={() => Linking.openURL(PRIVACY_URL)} />
-        <Button small kind="ghost" title={t('eula')} onPress={() => Linking.openURL('https://www.apple.com/legal/internet-services/itunes/dev/stdeula/')} />
+        {android ? (
+          <Button small kind="ghost" title={t('androidManage')} onPress={() => {
+            void Linking.openURL('https://play.google.com/store/account/subscriptions').catch(() => setShowPlayHelp(true));
+          }} />
+        ) : <Button small kind="ghost" title={t('eula')} onPress={() => Linking.openURL('https://www.apple.com/legal/internet-services/itunes/dev/stdeula/')} />}
         {Platform.OS === 'ios' ? <Button small kind="ghost" title={t('manage')} onPress={() => Linking.openURL('https://apps.apple.com/account/subscriptions')} /> : null}
       </Row>
     </Screen>

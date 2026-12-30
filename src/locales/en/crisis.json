@@ -71,6 +71,8 @@
     "usedIncluded": "You've used this billing cycle's included session. It renews {{date}}.",
     "usedIncludedNoDate": "You've used this billing cycle's included session.",
     "buyButton": "Buy another 24-hour session — {{price}}",
+    "androidUnavailable": "New SOS purchases are paused on Android. If you already paid, check for a session here. If it’s missing, contact support before paying again. Emergency numbers are available above.",
+    "androidRefresh": "Check available sessions",
     "buyFine": "One-time purchase through the App Store. The session starts as soon as payment goes through.",
     "purchaseUnavailable": "Extra sessions can be purchased in the FamilyBridge iPhone app.",
     "packageFailed": "We couldn't load the session purchase just now. Try again, or use the lines above. If anyone is in danger, call 911, or call or text 988.",

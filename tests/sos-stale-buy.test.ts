@@ -14,7 +14,7 @@ type Status = { configured: boolean; requires_plus?: boolean; premium?: boolean;
 const NONE: Status = { configured: true, premium: true, included_remaining: 0, credits: 0 };
 
 /** The real store hook over a faked server, store and phone storage. `kept` is the phone's storage: it outlives the app. */
-function store(o: { status: () => Status; buy: () => Promise<boolean>; kept?: Map<string, string>; now?: () => number }) {
+function store(o: { status: () => Status | null; buy: () => Promise<boolean>; kept?: Map<string, string>; now?: () => number }) {
   const kept = o.kept ?? new Map<string, string>();
   const buys: unknown[][] = [];
   let reads = 0;
@@ -33,6 +33,16 @@ function store(o: { status: () => Status; buy: () => Promise<boolean>; kept?: Ma
   return { care, buys, kept, reads: () => reads };
 }
 const marked = (kept: Map<string, string>) => (JSON.parse(kept.get('fb.sosBought') ?? '[]') as [string, number][]).map(([f]) => f);
+
+test('An unknown, closed or ineligible SOS allowance never authorizes a charge', async () => {
+  for (const status of [null, { ...NONE, credits: -1 }, { ...NONE, included_remaining: NaN },
+    { ...NONE, configured: false }, { ...NONE, requires_plus: true, premium: false }]) {
+    const s = store({ status: () => status, buy: async () => true });
+    assert.equal(await s.care.buyExtraSession(), status && (!status.configured || status.requires_plus) ? 'unavailable' : 'error');
+    assert.deepEqual(s.buys, []);
+    assert.deepEqual(marked(s.kept), []);
+  }
+});
 
 test('SOS buy: a credit or an included session on the server means nothing is bought', async () => {
   for (const status of [{ ...NONE, credits: 1 }, { ...NONE, included_remaining: 1 }]) {

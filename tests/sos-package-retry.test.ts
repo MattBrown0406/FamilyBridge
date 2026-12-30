@@ -12,9 +12,11 @@ const flush = async () => { for (let i = 0; i < 5; i++) await new Promise((r) =>
 function reach(os: string, packages: (() => any)[], buy: () => Promise<string> = async () => 'cancelled') {
   const m = miniReact();
   let calls = 0;
+  let credits = 0;
+  let starts = 0;
   const care = { links: [], orgs: [], staff: [], tasks: [], messages: [], sessions: [], access: [], handoffs: [] };
   // As in the store, stable between renders (the screen's load effect depends on it).
-  const crisisStatus = async () => ({ configured: true, requiresPlus: false, premium: true, includedRemaining: 0, credits: 0 });
+  const crisisStatus = async () => ({ configured: true, requiresPlus: false, premium: true, includedRemaining: 0, credits });
   const { CrisisReach } = loadModule('src/components/care/CrisisReach.tsx', {
     '@expo/vector-icons': { Ionicons: 'I' }, 'expo-router': { router: { push: () => {} } }, react: m.react, 'react/jsx-runtime': { jsx: m.jsx, jsxs: m.jsx, Fragment: 'F' },
     'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) }, 'react-native': { ActivityIndicator: 'AI', Platform: { OS: os }, StyleSheet: { create: (s: any) => s }, Text: 'Text', View: 'View' },
@@ -22,12 +24,31 @@ function reach(os: string, packages: (() => any)[], buy: () => Promise<string> =
     '@/lib/limits': { LIMITS: { message: 4000 }, limitTyped: (_a: string, b: string) => b, overLimit: () => false },
     '@/lib/purchases': { getCrisisPackage: async () => packages[Math.min(calls++, packages.length - 1)]() }, '@/lib/useNow': { useNow: () => Date.now() },
     '@/components/care/HandoffReview': { HandoffReview: 'HR' }, '@/store/careMap': careMap, '@/store/FamilyStore': { useFamily: () => ({ mode: 'synced' }) },
-    '@/store/useCare': { useCare: () => ({ care, crisisStatus, sendUrgent: async () => true, startCrisis: async () => ({}), buyExtraSession: buy, creditPending: () => false, creditArrived: () => {}, whenCreditKnown: async () => {} }) },
+    '@/store/useCare': { useCare: () => ({ care, crisisStatus, sendUrgent: async () => true, startCrisis: async () => { starts++; return { started: true }; }, buyExtraSession: buy, creditPending: () => false, creditArrived: () => {}, whenCreditKnown: async () => {} }) },
     '@/theme': { colors: {}, space: () => 0 },
   });
   const view = () => m.render(() => CrisisReach());
-  return { view, calls: () => calls, says: (s: string) => texts(view()).includes(s), button: (title: string) => nodes(view()).find((n) => n.props?.title === title) };
+  return { view, grant: () => { credits++; }, starts: () => starts, calls: () => calls, says: (s: string) => texts(view()).includes(s), button: (title: string) => nodes(view()).find((n) => n.props?.title === title) };
 }
+
+test('Android SOS cannot offer an extra purchase even if the SDK has a price', async () => {
+  const r = reach('android', [() => ({ product: { priceString: 'fixture' } })]);
+  r.view(); await flush();
+  assert.ok(r.says('sos.androidUnavailable'));
+  assert.equal(r.calls(), 0);
+  assert.ok(!r.button('sos.buyButton'));
+  assert.ok(!r.says('sos.buyFine'));
+  assert.ok(!r.says('sos.purchasePending'));
+  r.grant();
+  r.button('sos.androidRefresh').props.onPress(); await flush();
+  assert.equal(r.calls(), 0);
+  assert.ok(r.says('sos.usesCredit'));
+  assert.equal(r.starts(), 0, 'a credit is not consent to open a session');
+  const start = r.button('sos.founderButton').props.onPress;
+  await Promise.all([start(), start()]);
+  assert.equal(r.starts(), 1);
+  assert.equal(r.calls(), 0);
+});
 
 test('iPhone: the package didn\'t load: an honest message and Try again, which loads it', async () => {
   const r = reach('ios', [() => null, () => ({ product: { priceString: '$399' } })]);
@@ -75,7 +96,8 @@ test('the copy names 911 and 988 in both languages, and the screen\'s call butto
     assert.match(body, /988/);
   }
   const screen = readFileSync('app/tools/crisis.tsx', 'utf8');
-  assert.ok(screen.indexOf("LINES.map") < screen.indexOf('<CrisisReach />'));
+  const phoneLines = screen.indexOf('LINES.map');
+  assert.ok(phoneLines >= 0 && phoneLines < screen.indexOf('<CrisisReach '));
   assert.match(screen, /tel:911/);
   assert.match(screen, /tel:988/);
 });
