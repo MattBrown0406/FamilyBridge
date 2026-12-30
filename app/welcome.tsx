@@ -6,7 +6,7 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { Button, Card, Field, Row, Small } from '@/components/ui';
-import { DATA_SAFETY_URL, PRIVACY_URL, TERMS_URL } from '@/lib/legal';
+import { dataSafetyUrl, PRIVACY_URL, TERMS_URL } from '@/lib/legal';
 import { APP_STORE_URL, APP_WEB_URL } from '@/lib/links';
 import { readPendingConnect, readPendingInvite } from '@/lib/pendingConnect';
 import { CONFIRM_EMAIL, friendlyAuthError } from '@/lib/authErrors';
@@ -25,8 +25,22 @@ const legalLink = (url: string) =>
   Platform.OS === 'web' ? ({ href: url, hrefAttrs: { target: '_blank', rel: 'noopener noreferrer' } } as object) : { onPress: () => void RNLinking.openURL(url) };
 
 export default function Welcome() {
-  const { t } = useTranslation('auth');
-  const openDataSafety = async () => { try { await RNLinking.openURL(DATA_SAFETY_URL); } catch { Alert.alert(t('welcome.dataSafety'), t('welcome.dataSafetyOpenError')); } };
+  const { t, i18n } = useTranslation('auth');
+
+  const disclosureUrl = dataSafetyUrl(
+    i18n.resolvedLanguage || i18n.language
+  );
+
+  const openDataSafety = async () => {
+    try {
+      await RNLinking.openURL(disclosureUrl);
+    } catch {
+      Alert.alert(
+        t('welcome.dataSafety'),
+        t('welcome.dataSafetyOpenError'),
+      );
+    }
+  };
   const { signIn, signUp, startDemo } = useFamily();
   const [tab, setTab] = useState<'signup' | 'signin'>('signup');
   const [email, setEmail] = useState('');
@@ -148,7 +162,7 @@ export default function Welcome() {
                 accessibilityLabel={t('welcome.dataSafetyAccessibility')}
                 style={styles.link}
                 {...(Platform.OS === 'web'
-                  ? legalLink(DATA_SAFETY_URL)
+                  ? legalLink(disclosureUrl)
                   : { onPress: openDataSafety })}
               >
                 {t('welcome.dataSafety')}
