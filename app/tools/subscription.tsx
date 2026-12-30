@@ -8,11 +8,15 @@ import { Body, Button, Card, H1, H2, Intro, Row, Screen, Small } from '@/compone
 import { dayKey, fmtDay } from '@/lib/dates';
 import { PRIVACY_URL, TERMS_URL } from '@/lib/legal';
 import { APP_STORE_URL } from '@/lib/links';
-import { buy, getPackages, purchasesAvailable, restore, isPaymentPending } from '@/lib/purchases';
+import { buy, getPackages, eligibleFamilyTrials, purchasesAvailable, restore, isPaymentPending } from '@/lib/purchases';
 import { serverNowMs } from '@/lib/serverClock';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 import { licensedPractice } from '@/lib/chatRelease';
+
+// Metro can resolve the tester module only in explicitly opted-in local Android development.
+const PhoneChecks = typeof __DEV__ !== 'undefined' && __DEV__ && Platform.OS === 'android' &&
+  process.env.EXPO_PUBLIC_FB_PHONE_TEST === '1' ? require('../../phone-test/Panel').PhoneChecks : null;
 
 const BENEFITS = ['coach', 'program', 'sos', 'family', 'support'] as const;
 /** What sent someone here, said first: a tool's own button lands on this page. */
@@ -57,6 +61,8 @@ export default function Subscription() {
   const owner = useRef({ viewer, reading: false });
   if (owner.current.viewer !== viewer) owner.current = { viewer, reading: false };
   const scope = owner.current;
+  const [trials, setTrials] = useState<{ scope: typeof scope; ids: string[] } | null>(null);
+  const hasTrial = (pkg: PurchasesPackage) => trials?.scope === scope && trials.ids.includes(pkg.product.identifier);
   const [playHelp, setPlayHelp] = useState<typeof scope | null>(null);
   const [access, setAccess] = useState<{ scope: typeof scope; state: 'reading' | 'failed' } | null>(null);
   const checkAccess = async () => {
@@ -98,10 +104,16 @@ export default function Subscription() {
     const seq = ++loadSeq.current;
     setLoadFailed(false);
     setPkgs(null);
+    setTrials(null);
     const found = await getPackages().catch(() => null);
     if (seq !== loadSeq.current) return;
-    if (found) setPkgs(found);
-    else setLoadFailed(true);
+    if (found) {
+      setPkgs(found);
+      if (session?.user.id && found.length && eligibleFamilyTrials) {
+        const ids = await eligibleFamilyTrials(found, session.user.id);
+        if (active.current && seq === loadSeq.current && owner.current === scope) setTrials({ scope, ids });
+      }
+    } else setLoadFailed(true);
   };
 
   useEffect(() => {
@@ -111,7 +123,7 @@ export default function Subscription() {
       setLoadFailed(false);
       setPkgs([]);
     }
-  }, [storeReady]);
+  }, [storeReady, viewer]);
 
   // App Store → RevenueCat → our server takes a moment: reload the family until Plus shows. About half a minute; then
   // the screen stops saying it is on its way and says what to do (SETTLE_TRIES reads, 3 s apart).
@@ -126,7 +138,7 @@ export default function Subscription() {
   // A second tap can land before React disables the buttons. Keep both actions
   // locked through the family refresh, including the wait for the webhook.
   const transact = async (pkg?: PurchasesPackage) => {
-    if (!storeReady || inFlight.current) return;
+    if (!storeReady || inFlight.current || owner.current !== scope || !active.current) return;
     inFlight.current = true;
     setBusy(pkg?.identifier ?? 'restore');
     setMsg(null);
@@ -136,6 +148,15 @@ export default function Subscription() {
       if (pkg) {
         // A completed store transaction can reach our server before the SDK
         // reports the entitlement. In either case the family's plan decides.
+        if (hasTrial(pkg)) {
+          const ids = await eligibleFamilyTrials([pkg], session?.user.id ?? '');
+          if (!active.current || owner.current !== scope) return;
+          if (!ids.includes(pkg.product.identifier)) {
+            setTrials(null);
+            setMsg(t('trialChanged'));
+            return;
+          }
+        }
         const confirmed = await buy(pkg);
         setDone(confirmed ? 'bought' : 'pending');
       } else {
@@ -237,7 +258,8 @@ export default function Subscription() {
                 </H2>
               </Row>
               {p.product.description ? <Small>{p.product.description}</Small> : null}
-              <Button title={busy === p.identifier ? t('common:actions.oneMoment') : t('subscribe')} disabled={!!busy} onPress={() => transact(p)} />
+              {hasTrial(p) ? <Body>{t('trialTerms', { price: p.product.priceString + per(p) })}</Body> : null}
+              <Button title={busy === p.identifier ? t('common:actions.oneMoment') : t(hasTrial(p) ? 'trialReview' : 'subscribe')} disabled={!!busy} onPress={() => transact(p)} />
             </Card>
           ))
         )
@@ -247,6 +269,8 @@ export default function Subscription() {
       {msg ? <Body style={{ textAlign: 'center' }}>{msg}</Body> : null}
 
       {storeReady ? <Button kind="ghost" title={busy === 'restore' ? t('common:actions.oneMoment') : t('restore')} onPress={() => transact()} disabled={!!busy} /> : null}
+      {PhoneChecks && mode === 'synced' && session?.user.id && state.familyId ?
+        <PhoneChecks key={viewer} user={session.user.id} family={state.familyId} /> : null}
       {android && mode === 'synced' && session?.user.id && state.familyId ? (
         <>
           <Button kind="ghost" icon="refresh" title={t('androidRefresh')} disabled={access?.scope === scope && access.state === 'reading'} onPress={checkAccess} />

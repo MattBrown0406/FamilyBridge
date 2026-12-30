@@ -25,6 +25,9 @@
       "body": "Every accountability and planning tool, and the first three lessons, stay free for every family."
     }
   },
+  "trialReview": "Review 7-day free trial",
+  "trialTerms": "Free for 7 days for eligible new subscribers, then {{price}}. Renews automatically unless canceled at least 24 hours before the trial ends. Confirm the offer in the App Store.",
+  "trialChanged": "The 7-day trial could not be confirmed. No purchase was started. Review the current price before continuing.",
   "subscribe": "Subscribe",
   "restore": "Restore purchases",
   "safety": {
