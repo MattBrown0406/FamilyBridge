@@ -295,6 +295,7 @@ export function useCare() {
   };
 
   const crisisStatus = useCallback(async (): Promise<CrisisLineStatus> => {
+    if (synced && (!supabase || !state.familyId)) throw new Error('SOS status unavailable');
     if (!synced || !supabase || !state.familyId) {
       const a = state.care?.demoAllowance ?? { includedUsed: false, credits: 0 };
       const end = new Date();

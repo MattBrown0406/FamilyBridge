@@ -22,12 +22,30 @@ test('Android production requires an explicit valid code, preview stays separate
   assert.equal(app.android.versionCode, 123456);
   assert.equal(app.android.package, 'com.familybridgeapp.app');
   assert.deepEqual(configure(undefined, 'ios').ios, original.ios);
+  assert.deepEqual(configure('irrelevant', 'ios').ios, original.ios);
   assert.equal(original.android.versionCode, undefined);
   assert.deepEqual(app.android.intentFilters[0].data.map((x: any) => x.pathPrefix).sort(), ['/connect/', '/join/']);
   const { build } = json('eas.json');
   assert.equal(build.preview.environment, 'preview');
   assert.equal(build.preview.android.buildType, 'apk');
   assert.equal(build.production.android.buildType, 'app-bundle');
+});
+
+test('Prebuild adds the native Android code check once and refuses unknown script formats', () => {
+  const mod = { exports: null as any };
+  const plugin = readFileSync('plugins/withAndroidReleaseGuard.js', 'utf8');
+  const plugins = { withAppBuildGradle: (config: any, apply: (c: any) => any) => apply(config) };
+  new Function('module', 'require', plugin)(mod, (name: string) => {
+    assert.equal(name, 'expo/config-plugins');
+    return plugins;
+  });
+  const config = { modResults: { language: 'groovy', contents: 'android {}' } };
+  mod.exports(config);
+  mod.exports(config);
+  assert.equal(config.modResults.contents.split('preReleaseBuild').length, 2);
+  assert.match(config.modResults.contents, /familyBridgeGeneratedCode/);
+  assert.match(config.modResults.contents, /ANDROID_VERSION_CODE/);
+  assert.throws(() => mod.exports({ modResults: { language: 'kotlin' } }), /Unsupported/);
 });
 
 test('Android refuses SDK identity changes and all purchase/restore calls, including after restart', async () => {

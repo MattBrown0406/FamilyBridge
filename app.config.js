@@ -1,7 +1,7 @@
 // EAS uses local versioning. Supply a verified, unused Google Play code at build time.
 // Reading config for iOS, web and local Android debug must not allocate a Play version.
 module.exports = ({ config }) => {
-  const raw = process.env.ANDROID_VERSION_CODE;
+  const raw = process.env.EAS_BUILD_PLATFORM === 'ios' ? undefined : process.env.ANDROID_VERSION_CODE;
   const storeBuild = process.env.EAS_BUILD_PLATFORM === 'android' &&
     process.env.EAS_BUILD_PROFILE === 'production';
   if (storeBuild || raw !== undefined) {

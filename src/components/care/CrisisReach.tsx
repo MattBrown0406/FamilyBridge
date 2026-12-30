@@ -55,11 +55,14 @@ export function CrisisReach() {
   const [held, setHeld] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const now = useNow();
+  const starting = useRef(false);
+  const statusRead = useRef(0);
 
   // Know up front whether this family has its included session (or a purchased one) left.
   useEffect(() => {
     let live = true;
-    crisisStatus().then((st) => live && setStatus(st)).catch(() => {});
+    const read = ++statusRead.current;
+    crisisStatus().then((st) => live && read === statusRead.current && setStatus(st)).catch(() => {});
     // Android can use server-confirmed credits. A legacy device marker cannot
     // identify a payer and must not be shown as proof of payment.
     if (android) return () => { live = false; };
@@ -77,7 +80,6 @@ export function CrisisReach() {
   // session is being started or bought (that sets the status itself), and only the latest read lands.
   const working = useRef(false);
   working.current = busy;
-  const statusRead = useRef(0);
   useOnReturn(() => {
     if (working.current) return;
     const mine = ++statusRead.current;
@@ -234,6 +236,9 @@ export function CrisisReach() {
 
   // 3) No professional: the founder's 24-hour crisis messaging session.
   const begin = async () => {
+    if (!mounted.current || starting.current) return;
+    starting.current = true;
+    statusRead.current++;
     setBusy(true);
     setNote(null);
     try {
@@ -269,6 +274,7 @@ export function CrisisReach() {
     } catch {
       setNote('error');
     } finally {
+      starting.current = false;
       setBusy(false);
     }
   };
@@ -327,9 +333,15 @@ export function CrisisReach() {
         <View style={{ gap: space(2) }}>
           <Small>{t('sos.androidUnavailable')}</Small>
           <Button small kind="secondary" icon="refresh" title={t('sos.androidRefresh')} disabled={busy} onPress={() => {
+            if (!mounted.current || working.current) return;
+            working.current = true;
+            const read = ++statusRead.current;
             setBusy(true);
             setNote(null);
-            void crisisStatus().then(setStatus).catch(() => setNote('error')).finally(() => setBusy(false));
+            void crisisStatus()
+              .then((st) => { if (mounted.current && read === statusRead.current) setStatus(st); })
+              .catch(() => { if (mounted.current && read === statusRead.current) setNote('error'); })
+              .finally(() => { working.current = false; setBusy(false); });
           }} />
         </View>
       ) : needsPurchase && awaitingCredit ? (
