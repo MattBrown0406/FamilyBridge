@@ -27,7 +27,6 @@ export default function Subscription() {
   const { from, why } = useLocalSearchParams<{ from?: string; why?: string }>();
   const { state, mode, refresh, session } = useFamily();
   const android = Platform.OS === 'android';
-  const [showPlayHelp, setShowPlayHelp] = useState(false);
   // Plan dates are the server's, so they are read against its clock (serverClock.ts), as the store does.
   const future = (v?: string) => !!v && new Date(v).getTime() > serverNowMs();
   // Family Plus is either the family's own subscription or included by a practice they work with.
@@ -52,6 +51,7 @@ export default function Subscription() {
   // The wait for the server ended without the family's own Plus showing: say so, and what to do, rather than "it can
   // take a minute" for good (a restore the server had nothing on file for sat there until the next renewal).
   const [notYet, setNotYet] = useState(false);
+  const [showPlayHelp, setShowPlayHelp] = useState(false);
   const inFlight = useRef(false);
   const active = useRef(true);
   useEffect(() => {
