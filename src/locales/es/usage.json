@@ -1,12 +1,12 @@
 {
   "optOut": {
     "title": "Ayuda a mejorar FamilyBridge",
-    "label": "Enviar conteos de uso anónimos",
-    "body": "Solo qué pasos se usaron (como \"primer check-in\"), la versión de la app y el día. Nunca tu nombre, tu familia ni nada que escribas, y no se vincula con tu cuenta."
+    "label": "Enviar datos de uso",
+    "body": "Cuando el envío de datos de uso está activado, el cuerpo de la solicitud incluye cada tipo de evento (como \"primer check-in\") y su fecha, la versión de la app, la plataforma y un identificador aleatorio que se guarda y reutiliza para esta instalación. El cuerpo de la solicitud no incluye nombres, identificadores de cuenta o familia ni nada que escribas. Desactivar esta opción no elimina los informes ya enviados."
   },
   "admin": {
-    "title": "Uso (anónimo)",
-    "body": "Conteos de instalaciones, no de personas: sin nombres, familias ni contenido. Cada instalación es un identificador al azar.",
+    "title": "Conteos de uso",
+    "body": "Los conteos se basan en identificadores aleatorios que se guardan y reutilizan para cada instalación. El cuerpo de la solicitud de datos de uso incluye tipos de eventos, fechas, versión de la app y plataforma. No incluye nombres, identificadores de cuenta o familia ni contenido escrito.",
     "funnel": "Embudo",
     "funnelRow": "{{step}}. {{name}}: {{installs}} ({{installs30}} en los últimos 30 días)",
     "weekly": "Semana por semana",
