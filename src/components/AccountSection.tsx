@@ -5,7 +5,7 @@ import { useAiConsent } from '@/components/AiConsent';
 import { Body, Button, Card, Field, Intro, Row, Section, Sheet, Small } from '@/components/ui';
 import { friendlyAuthError, sessionLost, userGone } from '@/lib/authErrors';
 import { functionFailure } from '@/lib/errors';
-import { PRIVACY_URL, TERMS_URL } from '@/lib/legal';
+import { DATA_SAFETY_URL, PRIVACY_URL, TERMS_URL } from '@/lib/legal';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
@@ -86,6 +86,7 @@ export function AccountSection() {
         </Row>
         <Row style={{ flexWrap: 'wrap', gap: 4 }}>
           <Button small kind="ghost" icon="shield-checkmark-outline" title={t('privacy')} onPress={() => Linking.openURL(PRIVACY_URL)} />
+          <Button small kind="ghost" icon="shield-checkmark-outline" title={t('dataSafety', { defaultValue: 'Data Safety' })} onPress={() => Linking.openURL(DATA_SAFETY_URL)} />
           <Button small kind="ghost" icon="document-text-outline" title={t('terms')} onPress={() => Linking.openURL(TERMS_URL)} />
         </Row>
         {live ? <Button small kind="danger" icon="trash-outline" title={t('delete.button')} onPress={() => { setTyped(''); setErr(null); setOpen(true); }} /> : null}
