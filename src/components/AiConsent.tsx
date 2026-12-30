@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Linking, Modal, Platform, ScrollView, View } from 'react-native';
 import { Body, Button, Card, H2, Row, Small } from '@/components/ui';
 import { friendlyAuthError } from '@/lib/authErrors';
-import { PRIVACY_URL } from '@/lib/legal';
+import { DATA_SAFETY_URL, PRIVACY_URL } from '@/lib/legal';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
@@ -46,6 +46,7 @@ export function AiConsentProvider({ children }: { children: ReactNode }) {
   const [saving, setSaving] = useState(false);
   const savingNow = useRef(false);
   const [saveErr, setSaveErr] = useState<string | null>(null);
+  const [dataSafetyError, setDataSafetyError] = useState(false);
 
   useEffect(() => {
     if (live) setGranted(!!session?.user.user_metadata?.ai_consent_at);
@@ -75,6 +76,7 @@ export function AiConsentProvider({ children }: { children: ReactNode }) {
       }
       waiting.current = resolve;
       setSaveErr(null);
+      setDataSafetyError(false);
       setOpen(true);
     });
   }, [live, granted]);
@@ -141,6 +143,8 @@ export function AiConsentProvider({ children }: { children: ReactNode }) {
               </Card>
               <Small>{t('safety')}</Small>
               <Button small kind="ghost" icon="open-outline" title={t('privacy')} onPress={() => Linking.openURL(PRIVACY_URL)} />
+              <Button small kind="ghost" icon="open-outline" title={t('dataSafety')} accessibilityLabel={t('dataSafetyAccessibility')} onPress={() => { setDataSafetyError(false); void Linking.openURL(DATA_SAFETY_URL).catch(() => setDataSafetyError(true)); }} />
+              {dataSafetyError ? <Small style={{ color: colors.coralDeep }}>{t('dataSafetyOpenError')}</Small> : null}
               {saveErr ? <Small style={{ color: colors.coralDeep }}>{saveErr}</Small> : null}
               <Button icon="checkmark" title={t('agree')} disabled={saving} onPress={() => finish(true)} />
               <Button kind="ghost" title={t('notNow')} disabled={saving} onPress={() => finish(false)} />
