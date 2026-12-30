@@ -157,6 +157,20 @@ test('Android practice billing shows owner status with refresh and no store or c
   for (const owner of [true, false]) {
     const h = screens();
     const record = (s: string) => { h.events.push(s); };
+    // miniReact's default useCallback always returns a new function. Match React's
+    // dependency comparison so rendering a button doesn't itself fetch a plan.
+    const hooks = h.deps.react;
+    h.deps.react = {
+      ...hooks,
+      useCallback(fn: () => unknown, dependencies: unknown[]) {
+        const saved = hooks.useRef(null);
+        const prior = saved.current?.dependencies;
+        if (!prior || prior.length !== dependencies.length || dependencies.some((v, i) => !Object.is(v, prior[i]))) {
+          saved.current = { fn, dependencies };
+        }
+        return saved.current.fn;
+      },
+    };
     Object.assign(h.deps, {
       '@/lib/legal': {}, '@/lib/dates': {}, '@/lib/billingPhase': { billingPhase: () => 'trial', renewsOnSquare: () => false },
       '@/store/ProStore': { usePro: () => ({
@@ -173,6 +187,7 @@ test('Android practice billing shows owner status with refresh and no store or c
     await tick();
     assert.ok(texts(view()).includes(owner ? 'billing.android.info' : 'billing.ownerOnly'));
     assert.ok(!texts(view()).some(v => ['billing.checkout', 'billing.restore'].includes(v)));
+    assert.deepEqual(h.events, owner ? ['status:fixture'] : []);
     if (owner) await press('billing.android.refresh');
     assert.deepEqual(h.events, owner ? ['status:fixture', 'status:fixture', 'refresh'] : []);
   }
