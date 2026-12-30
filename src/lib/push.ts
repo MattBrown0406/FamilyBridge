@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
+import { ALERTS, ensureChannel } from '@/lib/androidChannel';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
@@ -20,6 +21,9 @@ const TOKEN_KEY = 'familybridge:push:token';
 /** Asking Expo for the token can hang. A lookup that never answers must not hold the token queue (and so a later claim). */
 export const TOKEN_LOOKUP_MS = 8_000;
 async function expoToken(): Promise<string> {
+  if (Platform.OS === 'android' && Constants.expoConfig?.extra?.androidPushConfigured !== true) {
+    throw new Error('Android remote notifications are not configured');
+  }
   const projectId = Constants.expoConfig?.extra?.eas?.projectId as string | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -63,8 +67,13 @@ export async function registerForPush(userId: string, opts: { ask?: boolean } = 
   if (Platform.OS === 'web' || !Device.isDevice || !supabase) return false;
   const started = generation;
   try {
+    // Android 13+ requires a channel before requesting notification permission.
+    // Local reminders still need permission in builds without Firebase.
+    if (Platform.OS === 'android') {
+      if (!userId || !(await ensureChannel(ALERTS)) || started !== generation) return false;
+    }
     const current = await Notifications.getPermissionsAsync();
-    if (!current.granted && opts.ask === false) return false;
+    if (started !== generation || (!current.granted && opts.ask === false)) return false;
     const status = current.granted ? 'granted' : (await Notifications.requestPermissionsAsync()).status;
     if (status !== 'granted' || started !== generation) return false;
     const token = await expoToken();

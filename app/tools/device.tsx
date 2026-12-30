@@ -1,7 +1,7 @@
 import { Stack } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Platform, Switch, View } from 'react-native';
+import { AppState, Linking, Platform, Switch, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { Body, Button, Card, H2, Label, Row, Screen, Section, Small } from '@/components/ui';
 import { ConfirmButton } from '@/components/ConfirmButton';
@@ -18,6 +18,25 @@ export default function Device() {
   const { session, state, mode, save, refresh, waitingToSend, member } = useFamily();
   const client = useQueryClient();
   const privacy = useNotificationPrivacy();
+  const [androidStatus, setAndroidStatus] = useState<'off' | 'local' | 'allowed' | 'unknown'>('unknown');
+  const [settingsFailed, setSettingsFailed] = useState(false);
+  useEffect(() => {
+    if (Platform.OS !== 'android' || mode === 'demo') return;
+    let revision = 0;
+    const check = async () => {
+      const read = ++revision;
+      try {
+        const { androidNotificationStatus } = await import('@/lib/androidChannel');
+        const next = await androidNotificationStatus();
+        if (read === revision) setAndroidStatus(next);
+      } catch {
+        if (read === revision) setAndroidStatus('unknown');
+      }
+    };
+    void check();
+    const sub = AppState.addEventListener('change', state => { if (state === 'active') void check(); });
+    return () => { revision++; sub.remove(); };
+  }, [mode]);
   const [, rerender] = useState(0);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -87,6 +106,16 @@ export default function Device() {
       })}
     </Section>
     <Section title={t('notifications')}>
+      {Platform.OS === 'android' && mode !== 'demo' ? (
+        <Card style={{ gap: space(2) }}>
+          <Small>{t(`android.${androidStatus}`)}</Small>
+          <Button kind="secondary" title={t('android.settings')} onPress={() => {
+            setSettingsFailed(false);
+            void Linking.openSettings().catch(() => setSettingsFailed(true));
+          }} />
+          {settingsFailed ? <Small>{t('android.manual')}</Small> : null}
+        </Card>
+      ) : null}
       <Card style={{ gap: space(2) }}>
         <Row>
           <View style={{ flex: 1 }}><H2>{t('private')}</H2></View>

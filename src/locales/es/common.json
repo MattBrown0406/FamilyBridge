@@ -114,6 +114,14 @@
     "amountRange": "Escribe una cantidad entre 0,01 y 99.999.999,99."
   },
   "device": {
+    "android": {
+      "settings": "Abrir los ajustes de Android",
+      "manual": "Abre Ajustes, selecciona Aplicaciones, FamilyBridge y luego Notificaciones.",
+      "off": "Los avisos están desactivados. Revisa el permiso y los canales de notificación en Android.",
+      "local": "Esta versión solo admite recordatorios locales. Los avisos remotos no están disponibles.",
+      "allowed": "Android permite notificaciones. Revisa los canales en Ajustes. La entrega también depende de la conexión y de tu cuenta.",
+      "unknown": "Revisa el permiso y los canales de notificación en los ajustes de Android."
+    },
     "title": "Sincronización y avisos",
     "review": "Revisar cambios sin conexión",
     "clear": "Sin cambios pendientes",

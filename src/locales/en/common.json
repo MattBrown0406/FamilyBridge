@@ -114,6 +114,14 @@
     "amountRange": "Enter an amount from 0.01 to 99,999,999.99."
   },
   "device": {
+    "android": {
+      "settings": "Open Android app settings",
+      "manual": "Open Settings, choose Apps, then FamilyBridge and Notifications.",
+      "off": "Alerts are off. Check notification permission and individual channels in Android settings.",
+      "local": "This version supports local reminders only. Remote notifications are unavailable.",
+      "allowed": "Android allows notifications. Check individual channels in Settings. Delivery also depends on your connection and account.",
+      "unknown": "Check notification permission and channels in Android settings."
+    },
     "title": "Sync & notifications",
     "review": "Review offline changes",
     "clear": "No changes waiting",

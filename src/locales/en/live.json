@@ -1,4 +1,10 @@
 {
+  "android": {
+    "visual": "On Android, read suggestions on screen. Your phone may vibrate for urgent cues. Spoken coaching is off for privacy.",
+    "phone": "Use speakerphone on a second phone or landline. Place this Android device close to that speaker. Keep the conversation private and get everyone’s consent.",
+    "permission": "Allow microphone access in Settings → Apps → FamilyBridge → Permissions, then try again.",
+    "micBusy": "Another app or call may be using your microphone. Use a second phone for the call and try again."
+  },
   "title": "Live Coaching",
   "intro": "Get real-time suggestions during a hard conversation. Put your phone where it can hear, and glance at it when you need help. Tap \"Help me say something\" any time.",
   "useAgreements": "Use our agreed boundaries",

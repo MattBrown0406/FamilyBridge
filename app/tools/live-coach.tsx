@@ -141,6 +141,14 @@ export function LiveSession() {
   const resumeOnActive = useRef<number | null>(null);
   // Whether this screen is the one in front (another screen pushed over it leaves it there, underneath).
   const focused = useRef(true);
+  const android = Platform.OS === 'android';
+  const startAttempt = useRef(0);
+  const starting = useRef(false);
+  const micVisible = () => mounted.current && focused.current && AppState.currentState === 'active';
+  const recognitionAvailable = () => {
+    try { return ExpoSpeechRecognitionModule.isRecognitionAvailable(); }
+    catch { return false; }
+  };
 
   useEffect(() => {
     AsyncStorage.getItem(CONSENT_KEY)
@@ -203,7 +211,7 @@ export function LiveSession() {
       setError(null);
       try {
         // The coach's voice comes with the cue only when it would be spoken now: earbuds on and private.
-        const voice = kind === 'cue' && canSpeakCues && speakRef.current && canPlayClips() && routeNow(answers.current).state === 'private';
+        const voice = !android && kind === 'cue' && canSpeakCues && speakRef.current && canPlayClips() && routeNow(answers.current).state === 'private';
         if (state.familyId !== sessionFamily.current) throw new LiveError('generic');
         const r = await askLive(kind, text, setting, talkingToName, sessionFamily.current, planText, voice, useAgreements);
         if (talkNo.current !== talk) return false;
@@ -249,6 +257,7 @@ export function LiveSession() {
 
   // Speech recognition events (native + web).
   useSpeechRecognitionEvent('result', (e) => {
+    if (android && (!micVisible() || sampleRef.current || !listening.current)) return;
     const heard = e.results[0]?.transcript ?? '';
     const best = withoutSpoken(heard, spokenSince.current);
     if (e.isFinal) spokenSince.current = [];
@@ -262,14 +271,15 @@ export function LiveSession() {
   });
   useSpeechRecognitionEvent('end', () => {
     // iOS/Android can end a recognition task after a pause; keep listening until the user taps Stop.
-    if (listening.current) startRecognizer();
+    if (listening.current && !sampleRef.current && (!android || micVisible())) startRecognizer();
   });
   useSpeechRecognitionEvent('error', (e) => {
     if (quietError(e.error)) return;
     // Not this screen's listening (the conversation already ended, or it is the sample): nothing here to stop.
     if (!listening.current || sampleRef.current) return;
     const next = afterRecognizerError(e.error, !!fullText());
-    const msg = t(`errors.${next.reason}`);
+    const msg = android && next.reason === 'micBusy' ? t('android.micBusy')
+      : android && next.reason === 'permission' ? t('android.permission') : t(`errors.${next.reason}`);
     // A real error: stop listening (the 'end' event would otherwise restart the mic in a loop).
     listening.current = false;
     stopCue();
@@ -283,7 +293,7 @@ export function LiveSession() {
     // summary can still be asked for, and listening can go on from where it stopped.
     // Only with this screen in front: stopped underneath another screen, nothing starts by itself later, whenever she
     // comes back to this one ("Keep listening" is still there).
-    resumeOnActive.current = next.resume && focused.current ? Date.now() : null;
+    resumeOnActive.current = !android && next.resume && focused.current ? Date.now() : null;
     setStopNote(msg);
     setSaved(false);
     setLogged(false);
@@ -301,7 +311,14 @@ export function LiveSession() {
         iosCategory: { category: 'playAndRecord', categoryOptions: ['defaultToSpeaker', 'allowBluetoothA2DP'], mode: 'measurement' },
       });
     } catch {
-      setError(t('errors.unavailable'));
+      listening.current = false;
+      if (fullText()) {
+        setStopNote(t('errors.unavailable'));
+        setPhase('ask');
+      } else {
+        setError(t('errors.unavailable'));
+        setPhase('setup');
+      }
     }
   };
 
@@ -339,7 +356,8 @@ export function LiveSession() {
   const keepListening = () => {
     resumeOnActive.current = null;
     if (listening.current || sampleRef.current || !mounted.current) return;
-    if (!ExpoSpeechRecognitionModule.isRecognitionAvailable()) {
+    if (android && !micVisible()) return;
+    if (!recognitionAvailable()) {
       setStopNote(t('errors.unavailable'));
       return;
     }
@@ -355,11 +373,28 @@ export function LiveSession() {
   // The app (on the web: the tab) is back in front soon after an interruption while she was listening: listening starts
   // again by itself. One chance only: back too late, or with another screen in front, nothing starts by itself any more
   // and the "Keep listening" button is what is left.
+  // A backgrounded Android activity or covered screen must not restart the
+  // microphone. Preserve the words heard so far for an explicit resume.
+  const pauseAndroid = useCallback(() => {
+    if (Platform.OS !== 'android') return;
+    startAttempt.current++;
+    starting.current = false;
+    resumeOnActive.current = null;
+    if (!listening.current || sampleRef.current) return;
+    listening.current = false;
+    try { ExpoSpeechRecognitionModule.abort(); } catch { /* already stopped */ }
+    if (!mounted.current) return;
+    setStopNote(t('errors.interrupted'));
+    setPhase('ask');
+  }, [t]);
+  const pauseRef = useRef(pauseAndroid);
+  pauseRef.current = pauseAndroid;
   const keepRef = useRef(keepListening);
   keepRef.current = keepListening;
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => {
-      if (s !== 'active' || resumeOnActive.current === null) return;
+      if (s !== 'active') { pauseRef.current(); return; }
+      if (resumeOnActive.current === null) return;
       const may = canAutoResume(resumeOnActive.current, Date.now(), focused.current);
       resumeOnActive.current = null;
       if (may) keepRef.current();
@@ -374,37 +409,47 @@ export function LiveSession() {
     resumeOnActive.current = null;
     return () => {
       focused.current = false;
+      pauseRef.current();
       resumeOnActive.current = null;
     };
   }, []));
 
   const start = async () => {
+    if (!consent || starting.current || listening.current || (android && !micVisible())) return;
+    const attempt = ++startAttempt.current;
+    starting.current = true;
     reset();
-    // A test line still playing stops before listening starts.
     stopCue();
     setSample(false);
     sampleRef.current = false;
-    if (!consent) return;
-    if (live && !(await ai.request())) return;
-    if (!mounted.current) return;
-    const perm = await ExpoSpeechRecognitionModule.requestPermissionsAsync().catch(() => null);
-    // Left while the mic prompt was open (the web keeps the page): don't start a microphone no screen can stop.
-    if (!mounted.current) return;
-    if (!perm?.granted) {
-      setError(t('errors.permission'));
-      return;
+    const current = () => mounted.current && startAttempt.current === attempt && (!android || micVisible());
+    try {
+      if (live && !(await ai.request())) return;
+      if (!current()) return;
+      const perm = await ExpoSpeechRecognitionModule.requestPermissionsAsync().catch(() => null);
+      if (!current()) return;
+      if (!perm?.granted) {
+        setError(t(android ? 'android.permission' : 'errors.permission'));
+        return;
+      }
+      if (!recognitionAvailable()) {
+        setError(t('errors.unavailable'));
+        return;
+      }
+      listening.current = true;
+      setPhase('listening');
+      startRecognizer();
+    } catch {
+      if (current()) setError(t('errors.unavailable'));
+    } finally {
+      if (attempt === startAttempt.current) starting.current = false;
     }
-    if (!ExpoSpeechRecognitionModule.isRecognitionAvailable()) {
-      setError(t('errors.unavailable'));
-      return;
-    }
-    listening.current = true;
-    setPhase('listening');
-    startRecognizer();
   };
 
   // Offline demo: play a scripted conversation with sample cues.
   const startSample = () => {
+    startAttempt.current++;
+    starting.current = false;
     reset();
     setSample(true);
     sampleRef.current = true;
@@ -569,6 +614,7 @@ export function LiveSession() {
   // "Test my earbuds": a line spoken where cues would go, only in the verified coach voice.
   // Never out loud: the same check as a cue (wired headphones, or Bluetooth confirmed as the person's own earbuds).
   const testEarbuds = async () => {
+    if (!canSpeakCues || android) return;
     const my = ++testNo.current;
     const outs = currentOutputs();
     lastOutputs.current = JSON.stringify(outs);
@@ -620,10 +666,11 @@ export function LiveSession() {
             {t('intro')}
           </Intro>
           <LiveSetupGuide setting={setting} earbuds={canSpeakCues} />
+        {android && live ? <Small>{t('android.visual')}</Small> : null}
           <Card style={{ gap: space(3) }}>
             <Label>{t('whereLabel')}</Label>
             <Chips options={SETTINGS} value={setting} onChange={setSetting} labels={{ phone: t('setting.phone'), in_person: t('setting.in_person') }} />
-            <Small style={{ color: colors.ink }}>{setting === 'phone' ? t('settingHelp.phone') : t('settingHelp.in_person')}</Small>
+            <Small style={{ color: colors.ink }}>{setting === 'phone' ? t(android ? 'android.phone' : 'settingHelp.phone') : t('settingHelp.in_person')}</Small>
             <Label>{t('whoLabel')}</Label>
             <Chips
               options={[...people.map((p) => p.id), 'other']}
