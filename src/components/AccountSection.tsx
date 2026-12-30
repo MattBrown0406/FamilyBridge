@@ -5,14 +5,14 @@ import { useAiConsent } from '@/components/AiConsent';
 import { Body, Button, Card, Field, Intro, Row, Section, Sheet, Small } from '@/components/ui';
 import { friendlyAuthError, sessionLost, userGone } from '@/lib/authErrors';
 import { functionFailure } from '@/lib/errors';
-import { DATA_SAFETY_URL, PRIVACY_URL, TERMS_URL } from '@/lib/legal';
+import { dataSafetyUrl, PRIVACY_URL, TERMS_URL } from '@/lib/legal';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 
 /** Settings → Privacy & account: AI consent, legal links, and deleting the account (App Store 5.1.1(v)). */
 export function AccountSection() {
-  const { t } = useTranslation('account');
+  const { t, i18n } = useTranslation('account');
   const { mode, signOut, markDeletion, unmarkDeletion, forgetDeleted } = useFamily();
   const ai = useAiConsent();
   const live = mode === 'synced' || mode === 'pro' || mode === 'pending' || mode === 'proPending' || mode === 'noFamily';
@@ -95,7 +95,7 @@ export function AccountSection() {
             accessibilityLabel={t('dataSafetyAccessibility')}
             onPress={() => {
               setErr(null);
-              void Linking.openURL(DATA_SAFETY_URL).catch(() => {
+              void Linking.openURL(dataSafetyUrl(i18n.resolvedLanguage || i18n.language)).catch(() => {
                 setErr(t('dataSafetyOpenError'));
               });
             }}
